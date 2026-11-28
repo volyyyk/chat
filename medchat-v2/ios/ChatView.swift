@@ -4,8 +4,8 @@ import SwiftUI
 // x25519-box (metadata.e2e) расшифровываются на устройстве приватным
 // ключом из Keychain (CryptoService.openEnvelope); отправка шифруется,
 // только если у КАЖДОГО участника есть активный ключ
-// (GET /api/chats/:id/keys), иначе честный plaintext — «чат никогда
-// не ломается» (как в мобильном клиенте). 402 — тариф исчерпан.
+// (GET /api/chats/:id/keys), иначе отправка блокируется с ошибкой
+// (fail-closed, plaintext не отправляется). 402 — тариф исчерпан.
 // Double Ratchet (этап 7, зеркало desktop-склейки): при включённом
 // тумблере plaintext конверта — payload {"t":"r1","k":keyId,"w":wire}
 // (wire ratchet-сообщения), состояние сессии — в Keychain через
@@ -45,7 +45,7 @@ struct ChatView: View {
                     .font(.footnote)
                     .padding(6)
             } else if app.e2eEnabled {
-                Text("E2E недоступен: не у всех участников есть активный ключ — отправка в plaintext")
+                Text("E2E недоступен: у собеседника нет ключа шифрования, отправка заблокирована")
                     .font(.footnote)
                     .foregroundColor(.orange)
                     .padding(6)
@@ -227,6 +227,10 @@ struct ChatView: View {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !sending else { return }
         guard let service = app.api else { return }
+        guard chatE2E else {
+            status = "У собеседника нет ключа шифрования, сообщение не отправлено"
+            return
+        }
         sending = true
         status = ""
         ratchetNote = ""
@@ -237,11 +241,12 @@ struct ChatView: View {
             }
         }
         do {
-            if chatE2E, let envelope = buildEnvelope(outgoing) {
-                try await service.send(chatId: chat.id, content: "", envelope: envelope)
-            } else {
-                try await service.send(chatId: chat.id, content: text)
+            guard let envelope = buildEnvelope(outgoing) else {
+                status = "У собеседника нет ключа шифрования, сообщение не отправлено"
+                sending = false
+                return
             }
+            try await service.send(chatId: chat.id, content: "", envelope: envelope)
             input = ""
             await reload()
         } catch let apiError as ApiError where apiError.status == 402 {

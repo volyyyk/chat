@@ -59,7 +59,8 @@ import org.json.JSONObject
 // — секрет не лежит в plaintext).
 // E2E: конверт x25519-box при полном покрытии ключами участников
 // (content пуст, по боксу на участника — последний активный ключ, бокс
-// отправителя обязателен), honest-fallback на plaintext; входящие
+// отправителя обязателен); fail-closed: без ключа у участника ничего не
+// отправляется (plaintext запрещён), показывается ошибка; входящие
 // расшифровываются лениво, при неудаче — честная плашка.
 // Double Ratchet (этап 7, зеркало desktop/iOS): при включённом тумблере
 // plaintext конверта — payload {"t":"r1","k":keyId,"w":wire}; сессии
@@ -295,30 +296,32 @@ fun MedchatApp() {
                     participants.add(uid)
                     val ids = participants.distinct()
                     val chatE2E = ids.isNotEmpty() && ids.all { byUser[it] != null }
+                    if (!chatE2E) {
+                        busy = false
+                        status = "У собеседника нет ключа шифрования, сообщение не отправлено"
+                        return@Thread
+                    }
                     var outgoing = text
-                    if (chatE2E && ratchetOn) {
+                    if (ratchetOn) {
                         val payload = ratchetPayload(chat.chatId, uid, byUser, text)
                         if (payload != null) {
                             outgoing = payload
                         }
                     }
-                    if (chatE2E) {
-                        val recipients = ids.mapNotNull { id ->
-                            byUser[id]?.let { key -> id to key.publicKey }
-                        }
-                        val envelope = if (recipients.size == ids.size) {
-                            CryptoService(uid).buildEnvelope(outgoing, recipients)
-                        } else {
-                            null
-                        }
-                        if (envelope != null) {
-                            service.send(chat.chatId, "", envelope)
-                        } else {
-                            service.send(chat.chatId, text)
-                        }
-                    } else {
-                        service.send(chat.chatId, text)
+                    val recipients = ids.mapNotNull { id ->
+                        byUser[id]?.let { key -> id to key.publicKey }
                     }
+                    val envelope = if (recipients.size == ids.size) {
+                        CryptoService(uid).buildEnvelope(outgoing, recipients)
+                    } else {
+                        null
+                    }
+                    if (envelope == null) {
+                        busy = false
+                        status = "У собеседника нет ключа шифрования, сообщение не отправлено"
+                        return@Thread
+                    }
+                    service.send(chat.chatId, "", envelope)
                     loadMessages(chat)
                 } catch (e: ApiError) {
                     busy = false
@@ -421,7 +424,7 @@ fun MedchatApp() {
                             try {
                                 service.registerKey(pair.keyId, pair.publicKeyB64)
                             } catch (e: Exception) {
-                                // честно: без ключа в реестре исходящие уйдут plaintext
+                                // без ключа в реестре отправка будет отклонена (fail-closed)
                                 ApiLog.record("POST /api/keys -> не критично: " + (e.message ?: "?"))
                             }
                         }

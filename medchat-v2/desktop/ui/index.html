@@ -827,7 +827,7 @@ function renderChats() {
 // Manager / libsecret, сервис medchat.e2e) и никогда не покидает устройство;
 // сервер получает один публичный ключ (POST /api/keys, upsert по
 // (userId, keyId)). Без Tauri (ui/index.html, открытый в браузере) E2E
-// отключается — чат честно работает в plaintext.
+// недоступен — отправка блокируется (fail-closed, plaintext не уходит).
 async function ensureE2eKey() {
   state.e2e = null;
   state.e2eEnabled = false;
@@ -868,7 +868,7 @@ function uniqueIds(list) {
 
 // Активные ключи участников чата (реестр сервера) + решение, возможен ли E2E:
 // у КАЖДОГО участника (включая отправителя) должен быть хотя бы один активный
-// ключ — иначе честный plaintext (как в мобильном клиенте).
+// ключ — иначе отправка блокируется (fail-closed).
 async function loadChatKeys(id) {
   state.chatKeys = [];
   state.chatE2e = false;
@@ -1033,7 +1033,7 @@ async function selectChat(id) {
     if (state.chatE2e) {
       setStatus("send-status", "🔒 E2E: сообщения этого чата шифруются на устройстве", false);
     } else if (state.e2eEnabled) {
-      setStatus("send-status", "E2E недоступен: не у всех участников есть активный ключ — отправка в plaintext", true);
+      setStatus("send-status", "E2E недоступен: у собеседника нет ключа шифрования, отправка заблокирована", true);
     }
   } catch (e) {
     $("msg-list").textContent = "";
@@ -1190,20 +1190,25 @@ async function sendMessage() {
   var input = $("msg-input");
   var text = trimValue(input.value);
   if (!text || !state.chatId) return;
+  if (!state.chatE2e) {
+    setStatus("send-status", "У собеседника нет ключа шифрования, сообщение не отправлено", true);
+    return;
+  }
   setStatus("send-status", "Отправляем...");
   try {
-    var body = { content: text, type: "text", clientType: "desktop" };
     var ratchetNote = "";
-    if (state.chatE2e) {
-      var payload = text;
-      if (ratchetEnabled(state.chatId)) {
-        var rr = await ratchetPayload(text);
-        payload = rr.payload;
-        ratchetNote = rr.note || "";
-      }
-      var env = await buildEnvelope(payload);
-      if (env) body = { content: "", type: "text", clientType: "desktop", envelope: env };
+    var payload = text;
+    if (ratchetEnabled(state.chatId)) {
+      var rr = await ratchetPayload(text);
+      payload = rr.payload;
+      ratchetNote = rr.note || "";
     }
+    var env = await buildEnvelope(payload);
+    if (!env) {
+      setStatus("send-status", "У собеседника нет ключа шифрования, сообщение не отправлено", true);
+      return;
+    }
+    var body = { content: "", type: "text", clientType: "desktop", envelope: env };
     await api("/api/chats/" + state.chatId + "/messages", {
       method: "POST",
       body: body
