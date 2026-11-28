@@ -1,0 +1,3 @@
+
+# test backups produced by smoke tests
+medchat-v2/server/backups/*.enc
