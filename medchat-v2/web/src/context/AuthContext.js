@@ -2,7 +2,7 @@
  * Auth context for the web app
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api, setToken, getToken } from '../services/api';
+import { api, setToken, setRefreshToken, getToken } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -24,6 +24,7 @@ export const AuthProvider = ({ children }) => {
     const token = data.accessToken || data.token || (data.data && (data.data.accessToken || data.data.token));
     const userData = data.user || (data.data && data.data.user);
     setToken(token);
+    setRefreshToken(data.refreshToken || (data.data && data.data.refreshToken));
     localStorage.setItem('userData', JSON.stringify(userData));
     setUser(userData);
     return userData;
@@ -42,6 +43,7 @@ export const AuthProvider = ({ children }) => {
       // Ignore logout errors
     }
     setToken(null);
+    setRefreshToken(null);
     localStorage.removeItem('userData');
     setUser(null);
   }, []);

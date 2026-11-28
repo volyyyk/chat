@@ -16,7 +16,47 @@ export const setToken = (token) => {
 
 export const getToken = () => accessToken;
 
-async function request(path, { method = 'GET', body, formData, auth = true } = {}) {
+let refreshToken = localStorage.getItem('refreshToken') || null;
+
+export const setRefreshToken = (token) => {
+  refreshToken = token || null;
+  if (token) {
+    localStorage.setItem('refreshToken', token);
+  } else {
+    localStorage.removeItem('refreshToken');
+  }
+};
+
+// Access tokens live ~15 min. On 401 try one refresh (rotating refresh token)
+// and retry; concurrent requests share a single refresh call.
+let refreshing = null;
+async function tryRefresh() {
+  if (!refreshToken) return false;
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const res = await fetch(API_URL + '/api/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data.accessToken) return false;
+        setToken(data.accessToken);
+        if (data.refreshToken) setRefreshToken(data.refreshToken);
+        return true;
+      } catch (e) {
+        return false;
+      } finally {
+        refreshing = null;
+      }
+    })();
+  }
+  return refreshing;
+}
+
+async function request(path, { method = 'GET', body, formData, auth = true, _retried = false } = {}) {
   const headers = {};
   if (auth && accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
   if (body && !formData) headers['Content-Type'] = 'application/json';
@@ -32,6 +72,10 @@ async function request(path, { method = 'GET', body, formData, auth = true } = {
     data = await response.json();
   } catch (e) {
     data = null;
+  }
+
+  if (response.status === 401 && auth && !_retried && (await tryRefresh())) {
+    return request(path, { method, body, formData, auth, _retried: true });
   }
 
   if (!response.ok) {
