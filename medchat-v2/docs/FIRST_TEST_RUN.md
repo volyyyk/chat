@@ -129,4 +129,8 @@ docker compose --profile web down -v
 - Вход `patient1@medchat.test` / `Test1234!`, открытие чата, отправка: сообщение хранится в БД как шифротекст `x25519-box`, веб-клиент врача читает его, ответ врача из веба расшифровывается на Android.
 - Double Ratchet на Android и iOS по умолчанию выключен: он экспериментальный, самодельный и без внешнего аудита (см. `E2E_PROTOCOL.md`).
 - `E2E_REQUIRED=true` в окружении сервера запрещает отправку открытым текстом.
-- Если телефон не подключается к ПК: откройте порт 3000 в брандмауэре Windows для частной сети (команда от администратора: `netsh advfirewall firewall add rule name=MedChat dir=in action=allow protocol=TCP localport=3000 profile=private`) и введите IPv4 ПК из `ipconfig`.
+- Если телефон не подключается к ПК, чаще всего виноват брандмауэр Windows. Проверка: `curl http://<IPv4 ПК>:3000/health` с самого ПК отвечает всегда, поэтому она ничего не доказывает; проверять надо с телефона (браузер → `http://<IPv4 ПК>:3000/health`).
+  1. Wi-Fi сеть должна быть «Частной», иначе правило для частных сетей не действует. В PowerShell от администратора: `Get-NetConnectionProfile`, затем `Set-NetConnectionProfile -InterfaceAlias "Беспроводная сеть" -NetworkCategory Private` (подставьте своё имя адаптера).
+  2. Правило входящего порта: `netsh advfirewall firewall add rule name=MedChat dir=in action=allow protocol=TCP localport=3000 profile=private`.
+  3. Введите в приложении IPv4 ПК из `ipconfig` (адаптер Wi-Fi, не 172.x от Docker/WSL).
+  4. Включённый на ПК VPN может перехватывать трафик локальной сети; на время теста его лучше отключить.
