@@ -29,7 +29,10 @@ export const useForm = (initialValues = {}, validationSchema = {}, onSubmit = nu
       initialTouched[key] = false;
     });
     setTouched(initialTouched);
-  }, [initialValues]);
+    // Screens pass a fresh object literal on every render; depending on the
+    // object itself re-ran this effect forever ("Maximum update depth exceeded").
+    // Key on the field names instead.
+  }, [Object.keys(initialValues).join('|')]);
 
   // Validate form
   const validate = useCallback((valuesToValidate = values) => {
