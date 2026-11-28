@@ -19,6 +19,21 @@ const {
 // All routes require authentication
 router.use(authenticate());
 
+// Clients may address a chat by its public chatId (CHAT_xxx / test-chat-xxx)
+// instead of the UUID; resolve it once here so every :id handler (findByPk) works.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+router.param('id', async (req, res, next, value) => {
+  if (UUID_RE.test(value)) return next();
+  try {
+    const models = require('../models');
+    const chat = await models.Chat.findOne({ where: { chatId: value }, attributes: ['id'] });
+    if (chat) req.params.id = chat.id;
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
 /**
  * @swagger
  * /api/chats:

@@ -461,7 +461,10 @@ class ChatController {
         freeMessageReason,
         paymentTransactionId: usedTransaction ? usedTransaction.id : null,
         paymentAmount: isPaid ? Number(usedTransaction ? usedTransaction.amount : 0) : 0,
-        clientType,
+        // Native clients send 'android'/'ios'; the DB enum has mobile/web/desktop.
+        clientType: ['android', 'ios'].includes(clientType)
+          ? 'mobile'
+          : (['mobile', 'web', 'desktop'].includes(clientType) ? clientType : null),
         clientVersion,
       });
 
