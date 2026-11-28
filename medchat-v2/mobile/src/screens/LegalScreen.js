@@ -7,7 +7,7 @@ import { textStyles, cardStyles } from '../styles/commonStyles';
 
 const LegalScreen = ({ navigation, route }) => {
   const type = route.params?.type || 'privacy';
-  const isOffer = type === 'offer';
+  const isOffer = type === 'offer' || type === 'terms';
   const title = isOffer ? 'Публичная оферта' : 'Политика конфиденциальности';
   const url = isOffer ? 'https://medchat.example.com/docs/OFFER.md' : 'https://medchat.example.com/docs/PRIVACY_POLICY.md';
 
