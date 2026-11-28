@@ -14,41 +14,33 @@ const FONT_NAMES = {
   LIGHT: 'Inter-Light',
 };
 
-// Font files mapping
-const FONT_FILES = {
-  [FONT_NAMES.REGULAR]: require('../../assets/fonts/Inter-Regular.ttf'),
-  [FONT_NAMES.MEDIUM]: require('../../assets/fonts/Inter-Medium.ttf'),
-  [FONT_NAMES.SEMIBOLD]: require('../../assets/fonts/Inter-SemiBold.ttf'),
-  [FONT_NAMES.BOLD]: require('../../assets/fonts/Inter-Bold.ttf'),
-  [FONT_NAMES.LIGHT]: require('../../assets/fonts/Inter-Light.ttf'),
-};
+// The Inter .ttf files were never committed (assets/fonts is absent), so the
+// bundle could not even resolve. Until they are added, use the system font:
+// loadFonts is a no-op and getFontFamily returns undefined (React Native default).
+// To enable Inter: add assets/fonts/Inter-*.ttf and map them in FONT_FILES.
+const FONT_FILES = {};
 
-// Load all fonts
 const loadFonts = async () => {
-  await Font.loadAsync({
-    [FONT_NAMES.REGULAR]: FONT_FILES[FONT_NAMES.REGULAR],
-    [FONT_NAMES.MEDIUM]: FONT_FILES[FONT_NAMES.MEDIUM],
-    [FONT_NAMES.SEMIBOLD]: FONT_FILES[FONT_NAMES.SEMIBOLD],
-    [FONT_NAMES.BOLD]: FONT_FILES[FONT_NAMES.BOLD],
-    [FONT_NAMES.LIGHT]: FONT_FILES[FONT_NAMES.LIGHT],
-  });
+  const entries = Object.entries(FONT_FILES);
+  if (entries.length) await Font.loadAsync(Object.fromEntries(entries));
 };
 
 // Font family getter
 const getFontFamily = (weight = 'regular') => {
-  const weightMap = {
+  const name = {
     light: FONT_NAMES.LIGHT,
     regular: FONT_NAMES.REGULAR,
     medium: FONT_NAMES.MEDIUM,
     semibold: FONT_NAMES.SEMIBOLD,
     bold: FONT_NAMES.BOLD,
-  };
-  return weightMap[weight.toLowerCase()] || FONT_NAMES.REGULAR;
+  }[String(weight).toLowerCase()] || FONT_NAMES.REGULAR;
+  return FONT_FILES[name] ? name : undefined;
 };
 
 // Check if font is loaded
 const isFontLoaded = async (fontName) => {
   try {
+    if (!FONT_FILES[fontName]) return false;
     await Font.loadAsync({ [fontName]: FONT_FILES[fontName] });
     return true;
   } catch (error) {

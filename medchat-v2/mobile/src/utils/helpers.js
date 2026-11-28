@@ -191,7 +191,7 @@ const parseBackupFilename = (filename) => {
   
   return {
     userId: match[1],
-    date: new Date(match[2].replace(/-/g, ':'));
+    date: new Date(match[2].replace(/-/g, ':'))
   };
 };
 

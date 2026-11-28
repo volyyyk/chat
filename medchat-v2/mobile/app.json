@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "MedChat",
+    "slug": "medchat",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "medchat.rn"
+    },
+    "ios": {
+      "bundleIdentifier": "medchat.rn"
+    }
+  }
+}

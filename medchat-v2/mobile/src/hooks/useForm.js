@@ -124,9 +124,9 @@ export const useForm = (initialValues = {}, validationSchema = {}, onSubmit = nu
             }
             break;
           case 'backupPassword':
-            const passwordValidation = validateBackupPassword(value);
-            if (!passwordValidation.valid) {
-              newErrors[fieldName] = passwordValidation.message;
+            const backupPasswordValidation = validateBackupPassword(value);
+            if (!backupPasswordValidation.valid) {
+              newErrors[fieldName] = backupPasswordValidation.message;
               valid = false;
             }
             break;
