@@ -367,7 +367,11 @@ async function main() {
   // ------------------------------------------------------------------
   console.log('\n[8] Приёмы (Appointments)');
 
-  const futureStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  // Random slot (7..~370 days ahead, whole hours) so repeated runs on one DB
+  // do not hit the doctor's conflict check from a previous run.
+  const futureStart = new Date(
+    Date.now() + (7 * 24 + Math.floor(Math.random() * 360 * 24)) * 60 * 60 * 1000
+  ).toISOString();
   const createAppt = await request('POST', '/api/appointments', {
     token: patient1.accessToken,
     body: {
