@@ -45,6 +45,8 @@ pub use hotpath::{sha256_hex, sha256_verify};
 // кода проверяется отдельным cargo check --tests (type-check без линковки).
 #[cfg(feature = "napi-bind")]
 pub mod node;
+#[cfg(all(feature = "napi-bind", feature = "olm"))]
+pub mod node_olm;
 
 // UniFFI-биндинги (Swift/Kotlin, этап 2 ROADMAP_NATIVE.md): модуль
 // uniffi_iface (src/uniffi_iface.rs), опциональная feature uniffi-bind
