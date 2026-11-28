@@ -211,6 +211,17 @@ async function main() {
   const p1SeesChat1 = await request('GET', '/api/chats/' + chat1.id, { token: patient1.accessToken });
   log(p1SeesChat1.status === 200, 'пациент 1 видит свой чат');
 
+  // Native clients address chats by public chatId (not UUID) and send clientType android/ios.
+  const p1ByPublicId = await request('GET', '/api/chats/test-chat-0001/messages?limit=1', { token: patient1.accessToken });
+  log(p1ByPublicId.status === 200, 'чат доступен по публичному chatId (test-chat-0001), не только по UUID', p1ByPublicId.status);
+  const p2ByForeignId = await request('GET', '/api/chats/test-chat-0001/messages?limit=1', { token: patient2.accessToken });
+  log(p2ByForeignId.status === 403, 'чужой пациент не читает чат по публичному chatId (403)', p2ByForeignId.status);
+  const androidSend = await request('POST', '/api/chats/test-chat-0001/messages', {
+    token: patient1.accessToken,
+    body: { content: 'Смоук-тест: клиент android', type: 'text', clientType: 'android' },
+  });
+  log(androidSend.status === 201, 'сообщение с clientType=android принимается (201)', androidSend.status);
+
   const p1Blocked = await request('GET', '/api/chats/' + chat2.id, { token: patient1.accessToken });
   log(p1Blocked.status === 403, 'пациент 1 НЕ видит чужой чат (403)', p1Blocked.status);
 
