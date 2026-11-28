@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback, useContext } from 'react';
 import { NotificationContext } from '../context/NotificationContext';
+import { AuthContext } from '../context/AuthContext';
 import { notificationService } from '../services/notificationService';
 import { database } from '../services/database';
 import config from '../config/config';
@@ -17,6 +18,7 @@ import * as Permissions from 'expo-permissions';
  */
 export const useNotifications = () => {
   const { state, dispatch } = useContext(NotificationContext);
+  const authToken = (useContext(AuthContext) || {}).token;
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [hasPermission, setHasPermission] = useState(null);
@@ -121,11 +123,11 @@ export const useNotifications = () => {
       setIsLoading(true);
       setError(null);
 
-      const result = await notificationService.getNotifications();
+      const result = await notificationService.getNotifications(authToken);
 
       if (result.success) {
         // Save to local database
-        await database.saveNotifications(result.notifications);
+        result.notifications = result.notifications || result.data || [];
 
         // Update context
         dispatch({
@@ -143,12 +145,12 @@ export const useNotifications = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [dispatch]);
+  }, [dispatch, authToken]);
 
   // Mark notification as read
   const markAsRead = useCallback(async (notificationId) => {
     try {
-      const result = await notificationService.markAsRead(notificationId);
+      const result = await notificationService.markAsRead(authToken, notificationId);
 
       if (result.success) {
         // Update in local database
@@ -173,7 +175,7 @@ export const useNotifications = () => {
   // Mark all notifications as read
   const markAllAsRead = useCallback(async () => {
     try {
-      const result = await notificationService.markAllAsRead();
+      const result = await notificationService.markAllAsRead(authToken);
 
       if (result.success) {
         // Update in local database
@@ -195,7 +197,7 @@ export const useNotifications = () => {
   // Delete notification
   const deleteNotification = useCallback(async (notificationId) => {
     try {
-      const result = await notificationService.deleteNotification(notificationId);
+      const result = await notificationService.deleteNotification(authToken, notificationId);
 
       if (result.success) {
         // Delete from local database
@@ -370,11 +372,11 @@ export const useNotifications = () => {
     const initialize = async () => {
       await checkPermissions();
       await getSettings();
-      await getNotifications();
+      if (authToken) await getNotifications();
     };
 
     initialize();
-  }, [checkPermissions, getSettings, getNotifications]);
+  }, [checkPermissions, getSettings, getNotifications, authToken]);
 
   // Listen for push notifications
   useEffect(() => {

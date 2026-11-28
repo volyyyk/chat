@@ -3,7 +3,7 @@
  * Manages push notifications and in-app notifications
  */
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
@@ -222,7 +222,7 @@ export const NotificationProvider = ({ children }) => {
 
   // hooks/useNotifications.js is written reducer-style ({ state, dispatch }); adapt
   // those actions onto this provider's own setters so both APIs stay in sync.
-  const dispatch = (action) => {
+  const dispatch = useCallback((action) => {
     const { type, payload } = action || {};
     switch (type) {
       case 'SET_NOTIFICATIONS': {
@@ -253,7 +253,7 @@ export const NotificationProvider = ({ children }) => {
       default:
         break;
     }
-  };
+  }, []);
 
   const value = {
     state: { notifications, unreadCount, settings },

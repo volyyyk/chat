@@ -49,8 +49,8 @@ const SettingsScreen = ({ navigation }) => {
 
         // Load convenient time (for doctors)
         if (user?.role === 'doctor') {
-          const userData = await database.getUserData();
-          setConvenientTime(userData?.convenientTime || config.DEFAULT_CONVENIENT_TIME);
+          const saved = await database.getSetting('convenientTime', null).catch(() => null);
+          setConvenientTime(saved || user?.convenientTime || config.DEFAULT_CONVENIENT_TIME);
         }
       } catch (err) {
         console.error('Error loading settings:', err);
