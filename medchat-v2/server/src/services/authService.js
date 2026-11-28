@@ -21,12 +21,9 @@ try {
   };
 }
 
-const {
-  JWT_SECRET,
-  JWT_EXPIRES_IN,
-  JWT_REFRESH_EXPIRES_IN,
-  NODE_ENV,
-} = process.env;
+const { JWT_SECRET, JWT_REFRESH_EXPIRES_IN, NODE_ENV } = process.env;
+// jwt.sign падает на expiresIn: undefined; дефолт как в .env.example
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
 
 class AuthService {
   /**

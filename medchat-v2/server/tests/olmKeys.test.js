@@ -1,0 +1,107 @@
+/**
+ * Olm one-time key upload/claim (prototype). Models are mocked.
+ */
+
+process.env.NODE_ENV = 'test';
+
+const mockTx = { LOCK: { UPDATE: 'UPDATE' } };
+jest.mock('../src/models', () => ({
+  Chat: { findByPk: jest.fn() },
+  ChatParticipant: { findAll: jest.fn() },
+  Doctor: { findByPk: jest.fn() },
+  Patient: { findByPk: jest.fn() },
+  UserKey: { findOrCreate: jest.fn(), findOne: jest.fn() },
+  OlmOneTimeKey: { bulkCreate: jest.fn(), count: jest.fn(), findOne: jest.fn() },
+  sequelize: { transaction: jest.fn((fn) => fn(mockTx)) },
+}));
+jest.mock('../src/utils/chatAccess', () => ({
+  canAccessChat: jest.fn().mockResolvedValue(true),
+}));
+
+const models = require('../src/models');
+const { canAccessChat } = require('../src/utils/chatAccess');
+const KeyController = require('../src/controllers/keysController');
+const { uploadOlmKeysSchema } = require('../src/validators/key');
+
+const K = (n) => Buffer.alloc(32, n).toString('base64');
+const res = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
+
+describe('uploadOlmKeys', () => {
+  test('registers device and dedupes one-time keys', async () => {
+    models.UserKey.findOrCreate.mockResolvedValue([{}, true]);
+    models.OlmOneTimeKey.count.mockResolvedValue(2);
+    const r = res();
+    const next = jest.fn();
+    await KeyController.uploadOlmKeys(
+      { user: { id: 'u1' }, body: { keyId: 'device-001', identityKey: K(1), oneTimeKeys: [K(2), K(2), K(3)] } },
+      r,
+      next
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(models.OlmOneTimeKey.bulkCreate.mock.calls[0][0]).toHaveLength(2);
+    expect(r.status).toHaveBeenCalledWith(201);
+  });
+
+  test('refuses to overwrite a non-Olm key with the same keyId', async () => {
+    models.UserKey.findOrCreate.mockResolvedValue([{ algorithm: 'x25519-box' }, false]);
+    const next = jest.fn();
+    await KeyController.uploadOlmKeys(
+      { user: { id: 'u1' }, body: { keyId: 'device-001', identityKey: K(1), oneTimeKeys: [K(2)] } },
+      res(),
+      next
+    );
+    expect(next.mock.calls[0][0].statusCode).toBe(409);
+  });
+
+  test('schema rejects empty and oversized batches', () => {
+    const base = { keyId: 'device-001', identityKey: K(1) };
+    expect(uploadOlmKeysSchema.validate({ ...base, oneTimeKeys: [] }).error).toBeDefined();
+    const many = Array.from({ length: 101 }, (_, i) => K(i));
+    expect(uploadOlmKeysSchema.validate({ ...base, oneTimeKeys: many }).error).toBeDefined();
+  });
+});
+
+describe('claimOlmKey', () => {
+  const body = { userId: 'bob', keyId: 'device-bob1' };
+  const req = () => ({ params: { id: 'c1' }, user: { id: 'alice' }, body });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    canAccessChat.mockResolvedValue(true);
+    models.Chat.findByPk.mockResolvedValue({ id: 'c1' });
+    models.ChatParticipant.findAll.mockResolvedValue([{ userId: 'alice' }, { userId: 'bob' }]);
+    models.UserKey.findOne.mockResolvedValue({ publicKey: K(1) });
+  });
+
+  test('hands out one key and marks it claimed', async () => {
+    const row = { publicKey: K(9), update: jest.fn() };
+    models.OlmOneTimeKey.findOne.mockResolvedValue(row);
+    const r = res();
+    await KeyController.claimOlmKey(req(), r, jest.fn());
+    expect(row.update).toHaveBeenCalledWith({ claimedAt: expect.any(Date) }, { transaction: mockTx });
+    expect(r.json.mock.calls[0][0].data.oneTimeKey).toBe(K(9));
+    expect(models.OlmOneTimeKey.findOne.mock.calls[0][0].lock).toBe('UPDATE');
+  });
+
+  test('409 when keys are exhausted', async () => {
+    models.OlmOneTimeKey.findOne.mockResolvedValue(null);
+    const next = jest.fn();
+    await KeyController.claimOlmKey(req(), res(), next);
+    expect(next.mock.calls[0][0].code).toBe('NO_ONE_TIME_KEYS');
+  });
+
+  test('403 for a user outside the chat', async () => {
+    models.ChatParticipant.findAll.mockResolvedValue([{ userId: 'alice' }]);
+    const next = jest.fn();
+    await KeyController.claimOlmKey(req(), res(), next);
+    expect(next.mock.calls[0][0].statusCode).toBe(403);
+    expect(models.OlmOneTimeKey.findOne).not.toHaveBeenCalled();
+  });
+
+  test('403 when caller has no chat access', async () => {
+    canAccessChat.mockResolvedValue(false);
+    const next = jest.fn();
+    await KeyController.claimOlmKey(req(), res(), next);
+    expect(next.mock.calls[0][0].statusCode).toBe(403);
+  });
+});

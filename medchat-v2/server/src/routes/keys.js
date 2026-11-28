@@ -8,7 +8,7 @@ const router = express.Router();
 const KeyController = require('../controllers/keysController');
 const { validate } = require('../middleware/validation');
 const { authenticate } = require('../middleware/auth');
-const { registerKeySchema } = require('../validators/key');
+const { registerKeySchema, uploadOlmKeysSchema } = require('../validators/key');
 
 // All key routes require authentication
 router.use(authenticate());
@@ -81,6 +81,22 @@ router.get('/', KeyController.listMyKeys);
  *       200:
  *         description: Key deactivated
  */
+/**
+ * @swagger
+ * /api/keys/olm:
+ *   post:
+ *     summary: Upload the caller's Olm identity key and one-time keys (prototype)
+ *     tags: [E2E Keys]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       201:
+ *         description: Device registered
+ *       200:
+ *         description: One-time keys added
+ */
+router.post('/olm', validate(uploadOlmKeysSchema), KeyController.uploadOlmKeys);
+
 router.delete('/:keyId', KeyController.deactivateKey);
 
 module.exports = router;

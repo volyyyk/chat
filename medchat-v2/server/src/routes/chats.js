@@ -6,6 +6,7 @@ const express = require('express');
 const router = express.Router();
 const ChatController = require('../controllers/chatController');
 const KeyController = require('../controllers/keysController');
+const { claimOlmKeySchema } = require('../validators/key');
 const { validate } = require('../middleware/validation');
 const { authenticate, authorize, isDoctor, isPatient } = require('../middleware/auth');
 const {
@@ -401,6 +402,22 @@ router.get('/:id/participants', ChatController.getParticipants);
  *                         format: date-time
  */
 router.get('/:id/keys', KeyController.getChatKeys);
+
+/**
+ * @swagger
+ * /api/chats/{id}/olm-claim:
+ *   post:
+ *     summary: Claim one one-time key of a chat participant's Olm device (prototype)
+ *     tags: [E2E Keys]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Identity key and one single-use one-time key
+ *       409:
+ *         description: No one-time keys left
+ */
+router.post('/:id/olm-claim', validate(claimOlmKeySchema), KeyController.claimOlmKey);
 
 /**
  * @swagger

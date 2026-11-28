@@ -114,6 +114,118 @@ class KeyController {
     }
   }
 
+
+  /**
+   * User ids that take part in a chat: caller-independent set of explicit
+   * participants plus doctor/patient profile owners.
+   */
+  static async chatUserIds(chat) {
+    const userIds = new Set();
+    const participants = await models.ChatParticipant.findAll({
+      where: { chatId: chat.id },
+      attributes: ['userId'],
+    });
+    participants.forEach((p) => userIds.add(p.userId));
+    if (chat.doctorId) {
+      const doctor = await models.Doctor.findByPk(chat.doctorId, { attributes: ['userId'] });
+      if (doctor) userIds.add(doctor.userId);
+    }
+    if (chat.patientId) {
+      const patient = await models.Patient.findByPk(chat.patientId, { attributes: ['userId'] });
+      if (patient) userIds.add(patient.userId);
+    }
+    return userIds;
+  }
+
+  /**
+   * Upload the caller's Olm identity key and a batch of one-time keys.
+   * POST /api/keys/olm
+   */
+  static async uploadOlmKeys(req, res, next) {
+    try {
+      const { keyId, identityKey, oneTimeKeys, deviceName } = req.body;
+      const check = (k) => Buffer.from(k, 'base64').length === 32;
+      if (!check(identityKey) || !oneTimeKeys.every(check)) {
+        throw new AppError('Keys must be base64-encoded 32-byte Curve25519 keys', 400, 'VALIDATION_ERROR');
+      }
+
+      const [key, created] = await models.UserKey.findOrCreate({
+        where: { userId: req.user.id, keyId },
+        defaults: {
+          userId: req.user.id,
+          keyId,
+          publicKey: identityKey,
+          algorithm: 'olm-v1',
+          deviceName: deviceName || null,
+          isActive: true,
+          lastSeenAt: new Date(),
+        },
+      });
+      if (!created) {
+        if (key.algorithm !== 'olm-v1') {
+          throw new AppError('keyId is already used by a non-Olm key', 409, 'CONFLICT');
+        }
+        await key.update({ publicKey: identityKey, isActive: true, lastSeenAt: new Date() });
+      }
+
+      await models.OlmOneTimeKey.bulkCreate(
+        [...new Set(oneTimeKeys)].map((publicKey) => ({ userId: req.user.id, keyId, publicKey })),
+        { ignoreDuplicates: true }
+      );
+      const available = await models.OlmOneTimeKey.count({
+        where: { userId: req.user.id, keyId, claimedAt: null },
+      });
+      res.status(created ? 201 : 200).json({ data: { keyId, availableOneTimeKeys: available } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Claim one unused one-time key of a chat participant's Olm device.
+   * POST /api/chats/:id/olm-claim
+   * Atomic: the row is locked and marked claimed in one transaction, so a key
+   * is never handed out twice.
+   */
+  static async claimOlmKey(req, res, next) {
+    try {
+      const { userId, keyId } = req.body;
+      const chat = await models.Chat.findByPk(req.params.id);
+      if (!chat) throw new AppError('Chat not found', 404, 'NOT_FOUND');
+      if (!(await canAccessChat(req.user, chat))) {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+      }
+      const ids = await KeyController.chatUserIds(chat);
+      if (!ids.has(userId)) {
+        throw new AppError('User is not a participant of this chat', 403, 'AUTHORIZATION_ERROR');
+      }
+
+      const device = await models.UserKey.findOne({
+        where: { userId, keyId, algorithm: 'olm-v1', isActive: true },
+      });
+      if (!device) throw new AppError('Olm device not found', 404, 'NOT_FOUND');
+
+      const otk = await models.sequelize.transaction(async (t) => {
+        const row = await models.OlmOneTimeKey.findOne({
+          where: { userId, keyId, claimedAt: null },
+          order: [['createdAt', 'ASC']],
+          transaction: t,
+          lock: t.LOCK.UPDATE,
+        });
+        if (!row) return null;
+        await row.update({ claimedAt: new Date() }, { transaction: t });
+        return row;
+      });
+      if (!otk) throw new AppError('No one-time keys left for this device', 409, 'NO_ONE_TIME_KEYS');
+
+      res.json({
+        data: { userId, keyId, identityKey: device.publicKey, oneTimeKey: otk.publicKey },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * Public keys of all participants of a chat (active devices only).
    * GET /api/chats/:id/keys
@@ -137,23 +249,8 @@ class KeyController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      // Collect participant user ids: explicit participants first,
-      // plus doctor/patient profile owners as a fallback.
-      const userIds = new Set([req.user.id]);
-      const participants = await models.ChatParticipant.findAll({
-        where: { chatId: id },
-        attributes: ['userId'],
-      });
-      participants.forEach((p) => userIds.add(p.userId));
-
-      if (chat.doctorId) {
-        const doctor = await models.Doctor.findByPk(chat.doctorId, { attributes: ['userId'] });
-        if (doctor) userIds.add(doctor.userId);
-      }
-      if (chat.patientId) {
-        const patient = await models.Patient.findByPk(chat.patientId, { attributes: ['userId'] });
-        if (patient) userIds.add(patient.userId);
-      }
+      const userIds = await KeyController.chatUserIds(chat);
+      userIds.add(req.user.id);
 
       const keys = await models.UserKey.findAll({
         where: {

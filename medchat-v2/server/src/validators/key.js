@@ -18,6 +18,23 @@ const registerKeySchema = Joi.object({
   deviceName: Joi.string().max(100).optional().allow(null, ''),
 });
 
+const olmKey = Joi.string().base64({ paddingRequired: false }).min(43).max(44);
+
+// Olm device upload: identity key plus a batch of one-time keys
+const uploadOlmKeysSchema = Joi.object({
+  keyId: Joi.string().min(8).max(64).required(),
+  identityKey: olmKey.required(),
+  oneTimeKeys: Joi.array().items(olmKey).min(1).max(100).required(),
+  deviceName: Joi.string().max(100).optional().allow(null, ''),
+});
+
+const claimOlmKeySchema = Joi.object({
+  userId: Joi.string().uuid().required(),
+  keyId: Joi.string().min(8).max(64).required(),
+});
+
 module.exports = {
   registerKeySchema,
+  uploadOlmKeysSchema,
+  claimOlmKeySchema,
 };
