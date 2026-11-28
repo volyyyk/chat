@@ -3,11 +3,25 @@
  * API endpoints, WebSocket URLs, and app settings
  */
 
+// Dev server host: on a real phone "localhost" is the phone itself, so use the
+// machine that serves the Expo bundle (hostUri = "<PC LAN IP>:8081"). Override with
+// expo.extra.apiUrl in app.json (e.g. "http://192.168.1.115:3000").
+let Constants = null;
+try {
+  Constants = require('expo-constants').default;
+} catch (e) {
+  Constants = null;
+}
+const expoExtra = (Constants && Constants.expoConfig && Constants.expoConfig.extra) || {};
+const expoHostUri = Constants && Constants.expoConfig && Constants.expoConfig.hostUri;
+const devHost = expoHostUri ? String(expoHostUri).split(':')[0] : 'localhost';
+const DEV_API_URL = expoExtra.apiUrl || `http://${devHost}:3000`;
+
 // Development configuration (local server)
 const DEV_CONFIG = {
-  API_BASE_URL: 'http://localhost:3000',
-  WS_BASE_URL: 'http://localhost:3000',
-  MINIO_ENDPOINT: 'localhost',
+  API_BASE_URL: DEV_API_URL,
+  WS_BASE_URL: DEV_API_URL,
+  MINIO_ENDPOINT: devHost,
   MINIO_PORT: 9000,
   MINIO_USE_SSL: false,
 };
