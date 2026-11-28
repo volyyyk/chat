@@ -8,7 +8,7 @@ import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
 
-const NotificationContext = createContext(null);
+export const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
   const { user, token } = useAuth();

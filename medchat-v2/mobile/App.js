@@ -6,7 +6,6 @@
 import React, { useState, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
 import { PaperProvider, MD3LightTheme as DefaultTheme } from 'react-native-paper';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -73,13 +72,12 @@ export default function App() {
         <PaperProvider theme={theme}>
           <AuthProvider>
             <NotificationProvider>
-              <NavigationContainer>
-                <StatusBar
-                  style="dark"
-                  backgroundColor={theme.colors.background}
-                />
-                <AppNavigator />
-              </NavigationContainer>
+              {/* AppNavigator owns the single NavigationContainer */}
+              <StatusBar
+                style="dark"
+                backgroundColor={theme.colors.background}
+              />
+              <AppNavigator />
             </NotificationProvider>
           </AuthProvider>
         </PaperProvider>

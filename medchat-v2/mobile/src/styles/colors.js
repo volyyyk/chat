@@ -431,7 +431,35 @@ const darkTheme = {
 };
 
 // Export all colors
-module.exports = {
+// Screens import { colors }: expose every palette group under one object.
+const colors = {
+  shadow: card.shadow,
+  primary,
+  secondary,
+  success,
+  warning,
+  error,
+  neutral,
+  gray,
+  semantic,
+  background,
+  surface,
+  text,
+  border,
+  overlay,
+  chat,
+  button,
+  input,
+  card,
+  navigation,
+  modal,
+  loading,
+  lightTheme,
+  darkTheme,
+};
+
+export {
+  colors,
   primary,
   secondary,
   success,

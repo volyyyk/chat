@@ -392,7 +392,7 @@ const formatPhone = (phone) => {
 };
 
 // Export all formatters
-module.exports = {
+export {
   formatDate,
   formatTime,
   formatDateTime,

@@ -49,7 +49,7 @@ const isFontLoaded = async (fontName) => {
 };
 
 // Export font utilities
-module.exports = {
+export {
   FONT_NAMES,
   FONT_FILES,
   loadFonts,

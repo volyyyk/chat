@@ -434,7 +434,7 @@ const getFileExtension = (filename) => {
 };
 
 // Export all helpers
-module.exports = {
+export {
   generateUniqueId,
   generateRandomString,
   generateQRCodeData,

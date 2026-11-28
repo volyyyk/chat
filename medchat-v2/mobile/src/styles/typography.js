@@ -388,7 +388,7 @@ const textTransform = {
 };
 
 // Export all typography
-module.exports = {
+export {
   fontWeights,
   fontSizes,
   lineHeights,

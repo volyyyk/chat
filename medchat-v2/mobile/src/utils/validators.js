@@ -251,7 +251,7 @@ const validateBackupPassword = (password) => {
 };
 
 // Export all validators
-module.exports = {
+export {
   validateEmail,
   validatePhone,
   validatePassword,

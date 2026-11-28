@@ -1287,7 +1287,7 @@ const chatStyles = StyleSheet.create({
 });
 
 // Export all styles
-module.exports = {
+export {
   baseStyles,
   textStyles,
   buttonStyles,
