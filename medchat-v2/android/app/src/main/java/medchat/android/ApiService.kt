@@ -106,6 +106,10 @@ class ApiService private constructor(val baseUrl: String) {
         }
 
         // id в JSON может прийти строкой или числом — нормализуем в String.
+        // org.json optString() turns JSON null into the literal "null"; treat it as empty.
+        private fun strOrEmpty(obj: JSONObject, key: String): String =
+            if (obj.isNull(key)) "" else obj.optString(key)
+
         private fun anyId(value: Any?): String? = when (value) {
             null -> null
             is String -> value
@@ -224,10 +228,10 @@ class ApiService private constructor(val baseUrl: String) {
             ChatSummary(
                 id = anyId(row.opt("id")) ?: "",
                 chatId = anyId(row.opt("chatId")) ?: anyId(row.opt("id")) ?: "",
-                title = row.optString("title").ifEmpty { row.optString("doctorName") },
-                specialty = row.optString("specialty").ifEmpty { row.optJSONObject("doctor")?.optString("specialty").orEmpty() },
-                lastMessageText = row.optString("lastMessageText"),
-                lastMessageAt = row.optString("lastMessageAt"),
+                title = strOrEmpty(row, "title").ifEmpty { strOrEmpty(row, "doctorName") },
+                specialty = strOrEmpty(row, "specialty").ifEmpty { row.optJSONObject("doctor")?.let { strOrEmpty(it, "specialty") }.orEmpty() },
+                lastMessageText = strOrEmpty(row, "lastMessageText"),
+                lastMessageAt = strOrEmpty(row, "lastMessageAt"),
                 doctorUserId = participantId(row.opt("doctor")),
                 patientUserId = participantId(row.opt("patient")))
         }
