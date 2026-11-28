@@ -229,7 +229,7 @@ class ClinicController {
         where,
         include: [
           { model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email', 'avatar'] },
-          { model: models.Specialty, as: 'specialties' },
+          { model: models.Specialty, as: 'specialtyDetails' },
         ],
         order: [['user', 'lastName', 'ASC']],
         offset,

@@ -1,0 +1,60 @@
+/**
+ * Feedback Screen - opens the mail app with a prefilled message to support
+ */
+
+import React, { useState } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Linking, Alert,
+} from 'react-native';
+import ScreenHeader from '../components/ScreenHeader';
+import { colors } from '../styles/colors';
+import { spacing } from '../styles/spacing';
+import { textStyles, buttonStyles } from '../styles/commonStyles';
+
+const SUPPORT_EMAIL = 'support@medchat.ru';
+
+const FeedbackScreen = ({ navigation }) => {
+  const [text, setText] = useState('');
+
+  const send = async () => {
+    if (!text.trim()) {
+      Alert.alert('Обратная связь', 'Напишите сообщение');
+      return;
+    }
+    const url = 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('MedChat: обратная связь')
+      + '&body=' + encodeURIComponent(text.trim());
+    try {
+      await Linking.openURL(url);
+    } catch (e) {
+      Alert.alert('Не удалось открыть почту', 'Напишите нам на ' + SUPPORT_EMAIL);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScreenHeader title="Обратная связь" navigation={navigation} />
+      <View style={styles.content}>
+        <Text style={textStyles.bodySmall}>
+          Опишите проблему или идею. Не указывайте медицинские данные: письмо уйдёт обычной почтой.
+        </Text>
+        <TextInput style={styles.input} value={text} onChangeText={setText} multiline />
+        <TouchableOpacity style={[buttonStyles.primary, styles.button]} onPress={send}>
+          <Text style={styles.buttonText}>Написать в поддержку</Text>
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background.primary },
+  content: { padding: spacing[4] },
+  input: {
+    borderWidth: 1, borderColor: colors.border.primary, borderRadius: spacing[2],
+    padding: spacing[3], marginVertical: spacing[3], minHeight: 120, color: colors.text.primary,
+  },
+  button: { alignItems: 'center', padding: spacing[3] },
+  buttonText: { color: '#fff', fontWeight: '600' },
+});
+
+export default FeedbackScreen;

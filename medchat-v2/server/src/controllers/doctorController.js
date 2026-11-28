@@ -22,7 +22,7 @@ class DoctorController {
         include: [
           { model: models.User, as: 'user' },
           { model: models.Clinic, as: 'clinic' },
-          { model: models.Specialty, as: 'specialties' },
+          { model: models.Specialty, as: 'specialtyDetails' },
         ],
       });
 
@@ -76,7 +76,7 @@ class DoctorController {
         include: [
           { model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email', 'avatar'] },
           { model: models.Clinic, as: 'clinic', attributes: ['id', 'name', 'code'] },
-          { model: models.Specialty, as: 'specialties' },
+          { model: models.Specialty, as: 'specialtyDetails' },
         ],
         order: [['user', 'lastName', 'ASC']],
         offset,
@@ -109,7 +109,7 @@ class DoctorController {
         include: [
           { model: models.User, as: 'user' },
           { model: models.Clinic, as: 'clinic' },
-          { model: models.Specialty, as: 'specialties' },
+          { model: models.Specialty, as: 'specialtyDetails' },
         ],
       });
 

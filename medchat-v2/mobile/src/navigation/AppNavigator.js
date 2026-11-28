@@ -33,6 +33,17 @@ import ConsentScreen from '../screens/ConsentScreen';
 import BackupScreen from '../screens/BackupScreen';
 import AppointmentsScreen from '../screens/AppointmentsScreen';
 import EPrescriptionsScreen from '../screens/EPrescriptionsScreen';
+import ProfileScreen from '../screens/ProfileScreen';
+import BalanceScreen from '../screens/BalanceScreen';
+import TransactionsScreen from '../screens/TransactionsScreen';
+import PatientsScreen from '../screens/PatientsScreen';
+import EditConvenientTimeScreen from '../screens/EditConvenientTimeScreen';
+import AboutScreen from '../screens/AboutScreen';
+import HelpScreen from '../screens/HelpScreen';
+import LegalScreen from '../screens/LegalScreen';
+import FeedbackScreen from '../screens/FeedbackScreen';
+import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
+import NotificationsSettingsScreen from '../screens/NotificationsSettingsScreen';
 
 // Create navigators
 const Stack = createNativeStackNavigator();
@@ -139,6 +150,7 @@ function AuthStackNavigator() {
       <Stack.Screen name="DoctorLogin" component={DoctorLoginScreen} />
       <Stack.Screen name="DoctorRegister" component={DoctorRegisterScreen} />
       <Stack.Screen name="Consent" component={ConsentScreen} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
     </Stack.Navigator>
   );
 }
@@ -167,6 +179,12 @@ function PatientStackNavigator() {
       <Stack.Screen name="QRCode" component={QRCodeScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="TransferExport" component={TransferExportScreen} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
+      <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="Help" component={HelpScreen} />
+      <Stack.Screen name="Legal" component={LegalScreen} />
+      <Stack.Screen name="Feedback" component={FeedbackScreen} />
     </Stack.Navigator>
   );
 }
@@ -194,6 +212,16 @@ function DoctorStackNavigator() {
       <Stack.Screen name="QRCode" component={QRCodeScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="TransferExport" component={TransferExportScreen} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
+      <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="Help" component={HelpScreen} />
+      <Stack.Screen name="Legal" component={LegalScreen} />
+      <Stack.Screen name="Feedback" component={FeedbackScreen} />
+      <Stack.Screen name="Balance" component={BalanceScreen} />
+      <Stack.Screen name="Transactions" component={TransactionsScreen} />
+      <Stack.Screen name="Patients" component={PatientsScreen} />
+      <Stack.Screen name="EditConvenientTime" component={EditConvenientTimeScreen} />
     </Stack.Navigator>
   );
 }
