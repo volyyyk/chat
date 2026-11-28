@@ -16,6 +16,7 @@ export const NotificationProvider = ({ children }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [settings, setSettings] = useState({});
 
   // Request notification permissions
   useEffect(() => {
@@ -219,7 +220,44 @@ export const NotificationProvider = ({ children }) => {
     setError(null);
   };
 
+  // hooks/useNotifications.js is written reducer-style ({ state, dispatch }); adapt
+  // those actions onto this provider's own setters so both APIs stay in sync.
+  const dispatch = (action) => {
+    const { type, payload } = action || {};
+    switch (type) {
+      case 'SET_NOTIFICATIONS': {
+        const list = Array.isArray(payload) ? payload : [];
+        setNotifications(list);
+        setUnreadCount(list.filter((n) => !n.read).length);
+        break;
+      }
+      case 'ADD_NOTIFICATION':
+        setNotifications((prev) => [payload, ...prev]);
+        setUnreadCount((c) => c + 1);
+        break;
+      case 'MARK_READ':
+        setNotifications((prev) => prev.map((n) => (
+          n.id === payload.notificationId ? { ...n, read: true } : n)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+        break;
+      case 'MARK_ALL_READ':
+        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+        setUnreadCount(0);
+        break;
+      case 'DELETE_NOTIFICATION':
+        setNotifications((prev) => prev.filter((n) => n.id !== payload.notificationId));
+        break;
+      case 'SET_SETTINGS':
+        setSettings(payload || {});
+        break;
+      default:
+        break;
+    }
+  };
+
   const value = {
+    state: { notifications, unreadCount, settings },
+    dispatch,
     notifications,
     unreadCount,
     isLoading,
