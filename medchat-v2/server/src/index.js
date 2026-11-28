@@ -298,6 +298,8 @@ app.use('/api/appointments', authMiddleware.authenticate(), appointmentRoutes);
 app.use('/api/eprescriptions', authMiddleware.authenticate(), eprescriptionRoutes);
 app.use('/api/reminders', authMiddleware.authenticate(), reminderRoutes);
 app.use('/api/keys', authMiddleware.authenticate(), keyRoutes);
+app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/notifications'));
+app.use('/api/devices', authMiddleware.authenticate(), require('./routes/devices'));
 app.use('/api/webhooks', webhookRoutes);
 
 // QR-приглашения: guest-роутер публичный, глобальный rateLimiter применён выше
