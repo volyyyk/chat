@@ -28,19 +28,24 @@ const PatientHomeScreen = ({ navigation }) => {
       setIsLoading(true);
       setError(null);
 
-      // Load patient info
-      const info = await database.getPatientInfo();
-      setPatientInfo(info);
-
       // Load chats
       const chatList = await getChatList();
       setChats(chatList);
+
+      // Patient info is derived from the account and the first chat
+      // (database.getPatientInfo does not exist)
+      const first = (chatList || [])[0] || {};
+      setPatientInfo(user ? {
+        login: user.name || user.email || '',
+        doctorName: first.doctorName || first.name || '',
+        clinicName: first.clinicName || '',
+      } : null);
     } catch (err) {
       setError(err.message);
     } finally {
       setIsLoading(false);
     }
-  }, [getChatList]);
+  }, [getChatList, user]);
 
   // Initialize
   useEffect(() => {
