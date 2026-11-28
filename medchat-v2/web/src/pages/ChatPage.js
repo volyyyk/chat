@@ -1,8 +1,8 @@
 /**
  * Chat with a patient: real-time via Socket.IO, convenience time note.
  * E2E-конверты x25519-box (этап 7): шифрование и расшифровка на устройстве
- * (tweetnacl, services/e2eCrypto.js), honest plaintext-fallback при неполном
- * покрытии ключами — чат никогда не ломается. Ratchet/mc:2-payload — честные
+ * (tweetnacl, services/e2eCrypto.js), fail-closed при неполном
+ * покрытии ключами — plaintext не отправляется, пользователю показывается ошибка. Ratchet/mc:2-payload — честные
  * плашки (веб ratchet-сессию не держит, как RN-мобилка).
  * Длинные чаты: обратная курсор-пагинация (?limit=50&before=<ISO createdAt>
  * самого старого загруженного; сервер отдаёт хронологию, total в pagination —
@@ -245,22 +245,24 @@ const ChatPage = () => {
     if (!text.trim()) return;
     setSending(true);
     try {
-      let body = { content: text.trim(), type: "text" };
-      // E2E при полном покрытии ключами; иначе honest plaintext-fallback.
-      if (chatE2e && user && user.id && chat) {
+      // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
+      let envelope = null;
+      if (user && user.id && chat) {
         const participants = uniqueIds(chatParticipants(chat).concat([user.id]));
         const latest = latestKeysPerUser(chatKeys);
         const recipients = participants
           .filter((uid) => latest[uid] && latest[uid].publicKey)
           .map((uid) => ({ userId: uid, publicKey: latest[uid].publicKey }));
-        const envelope =
+        envelope =
           recipients.length === participants.length
             ? encryptForRecipients(text.trim(), recipients)
             : null;
-        if (envelope) {
-          body = { content: "", type: "text", envelope };
-        }
       }
+      if (!envelope) {
+        setError("У собеседника нет ключа шифрования, сообщение не отправлено");
+        return;
+      }
+      const body = { content: "", type: "text", envelope };
       const data = await api.post("/api/chats/" + chatId + "/messages", body);
       const raw = data.data || data;
       const message = user && user.id ? await decorateMessage(raw, user.id) : raw;
@@ -403,7 +405,7 @@ const ChatPage = () => {
           <div className="convenience-note" style={{ alignSelf: "center", margin: "10px 18px" }}>
             {chatE2e
               ? "🔒 E2E: сообщения этого чата шифруются на устройстве"
-              : "E2E недоступен: не у всех участников есть активный ключ — отправка в plaintext"}
+              : "E2E недоступен: у собеседника нет ключа шифрования, отправка заблокирована"}
           </div>
         )}
 

@@ -36,6 +36,8 @@ import {
 } from '../services/e2eCryptoService';
 import * as FileSystem from 'expo-file-system';
 
+const E2E_KEY_ERROR = 'У собеседника нет ключа шифрования, сообщение не отправлено';
+
 const getToken = async () => (await AsyncStorage.getItem('authToken')) || null;
 
 const getUser = async () => {
@@ -202,8 +204,8 @@ export const useChat = (chatId) => {
         await ensureRegisteredKey(token, u.id, 'mobile');
         if (!cancelled) e2eRegisteredRef.current = true;
       } catch (e) {
-        // Best-effort: without a registered key the chat falls back to
-        // plaintext sending, it never breaks.
+        // Best-effort: without a registered key sending is refused
+        // (fail-closed, see E2E_KEY_ERROR), never downgraded to plaintext.
       }
     })();
     return () => { cancelled = true; };
@@ -246,8 +248,8 @@ export const useChat = (chatId) => {
    * - fetch participant ids and their active public keys,
    * - require EVERY participant (including us) to have a key,
    * - encrypt to all keys (so recipients + our own devices can read).
-   * Returns the envelope, or null when E2E is not possible (graceful
-   * fallback to the plaintext path happens in sendMessage).
+   * Returns the envelope, or null when E2E is not possible (sendMessage
+   * then refuses to send: fail-closed, no plaintext path).
    */
   const getE2ERecipientKeys = useCallback(async (myUserId) => {
     try {
@@ -355,15 +357,15 @@ export const useChat = (chatId) => {
 
       // E2E: when every participant has a key, encrypt on-device and send
       // only the ciphertext envelope (content stays empty for the server).
-      // If any participant has no key yet, fall back to plaintext so the
-      // chat keeps working - security degrades, availability does not.
+      // If any participant has no key yet, refuse to send (fail-closed):
+      // plaintext is never sent to the server.
       const envelope = await buildE2EEnvelope(content, myUser && myUser.id);
-      if (envelope) {
-        body.envelope = envelope;
-        body.content = '';
-      } else {
-        body.content = content;
+      if (!envelope) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        throw new Error(E2E_KEY_ERROR);
       }
+      body.envelope = envelope;
+      body.content = '';
 
       const result = await apiFetch(`/api/chats/${chatId}/messages`, {
         method: 'POST',
@@ -452,7 +454,7 @@ export const useChat = (chatId) => {
   // on-device with a random secretbox key; only ciphertext is uploaded
   // (wire = nonce || ciphertext), and the key rides inside the message
   // envelope via buildFileMessageContent. If any participant has no key,
-  // fall back to the legacy plaintext upload so the chat never breaks.
+  // nothing is uploaded or sent (fail-closed).
   const sendFile = useCallback(async (file) => {
     if (!chatId || !file) return null;
 
@@ -466,30 +468,28 @@ export const useChat = (chatId) => {
       let uploadArg = file;
       let contentOverride = null;
 
-      if (myId && file.uri) {
-        const keys = await getE2ERecipientKeys(myId);
-        if (keys) {
-          // Read the payload fully in memory (fine for voice notes and
-          // documents), encrypt, then stage the ciphertext as a temp file
-          // for the multipart upload (FormData needs a file URI).
-          const payloadB64 = await FileSystem.readAsStringAsync(file.uri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-          const enc = encryptFilePayload(base64ToBytes(payloadB64));
-          if (enc && enc.wire && enc.fileKey) {
-            wireUri = `${FileSystem.cacheDirectory}e2e-${Date.now()}.bin`;
-            await FileSystem.writeAsStringAsync(wireUri, bytesToBase64(enc.wire), {
-              encoding: FileSystem.EncodingType.Base64,
-            });
-            uploadArg = {
-              uri: wireUri,
-              name: 'payload.bin',
-              type: 'application/octet-stream',
-            };
-            contentOverride = buildFileMessageContent(file.name || 'Файл', enc.fileKey, file.type || '');
-          }
-        }
-      }
+      if (!myId || !file.uri) throw new Error(E2E_KEY_ERROR);
+      const keys = await getE2ERecipientKeys(myId);
+      if (!keys) throw new Error(E2E_KEY_ERROR);
+
+      // Read the payload fully in memory (fine for voice notes and
+      // documents), encrypt, then stage the ciphertext as a temp file
+      // for the multipart upload (FormData needs a file URI).
+      const payloadB64 = await FileSystem.readAsStringAsync(file.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const enc = encryptFilePayload(base64ToBytes(payloadB64));
+      if (!enc || !enc.wire || !enc.fileKey) throw new Error(E2E_KEY_ERROR);
+      wireUri = `${FileSystem.cacheDirectory}e2e-${Date.now()}.bin`;
+      await FileSystem.writeAsStringAsync(wireUri, bytesToBase64(enc.wire), {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      uploadArg = {
+        uri: wireUri,
+        name: 'payload.bin',
+        type: 'application/octet-stream',
+      };
+      contentOverride = buildFileMessageContent(file.name || 'Файл', enc.fileKey, file.type || '');
 
       const upload = await chatService.uploadFile(token, chatId, uploadArg);
 
