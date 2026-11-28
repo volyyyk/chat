@@ -5,17 +5,23 @@
  * нативными iOS/Android (medchat-core через napi/UniFFI):
  * { v:1, alg:"x25519-box", epk, nonce, boxes: { [userId]: base64 } }.
  *
- * ЧЕСТНЫЙ КОМПРОМИСС БРАУЗЕРА: у веб-клиента нет системного secure storage
- * (Keychain / Keystore / Credential Manager), приватный ключ хранится в
- * localStorage — тот же прецедент, что и fallback на AsyncStorage в мобильном
- * клиенте на платформах без secure storage (expo web, LEGAL.md §2). Ключ
- * никогда не покидает устройство (на сервер уезжает только publicKey).
+ * ХРАНЕНИЕ ПРИВАТНОГО КЛЮЧА:
+ * - Генерируется X25519 keypair через tweetnacl (Web Crypto X25519 пока не везде)
+ * - Приватный ключ шифруется AES-GCM (Web Crypto SubtleCrypto) ключом-обёрткой
+ * - Ключ-обёртка: генерируется при первом визите, хранится как JWK в IndexedDB
+ * - Зашифрованный приватный ключ + IV + salt хранятся в IndexedDB (object store "e2e_keys")
+ * - Это честный компромисс браузера: нет Keychain/Keystore, но ключ не лежит в открытом виде
+ *   в localStorage. Атакующий нужен доступ к IndexedDB + извлечённый wrapping key.
  */
 
 import nacl from "tweetnacl";
 import { api } from "./api";
 
 const KEYPAIR_PREFIX = "e2e.keypair.";
+const DB_NAME = "medchat-e2e";
+const DB_VERSION = 1;
+const STORE_NAME = "e2e_keys";
+const WRAPPING_KEY_NAME = "wrapping-key";
 
 const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -49,6 +55,15 @@ function base64ToBytes(str) {
     }
   }
   return new Uint8Array(out);
+}
+
+function base64UrlToBytes(str) {
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  return base64ToBytes(b64);
+}
+
+function bytesToBase64Url(bytes) {
+  return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
 function utf8Encode(str) {
@@ -104,42 +119,192 @@ function storageKey(userId) {
   return KEYPAIR_PREFIX + userId;
 }
 
-function randomKeyId() {
-  const raw = nacl.randomBytes(12);
-  return "web-" + bytesToBase64(raw).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+// --- IndexedDB helpers ---
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+  });
 }
 
-function getLocalKeyPair(userId) {
+async function dbGet(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.get(key);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+async function dbPut(key, value) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.put(value, key);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve();
+  });
+}
+
+async function dbDelete(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.delete(key);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve();
+  });
+}
+
+// --- Web Crypto wrapping key ---
+
+async function getOrCreateWrappingKey() {
+  // Try to get existing wrapping key from IndexedDB
+  const stored = await dbGet(WRAPPING_KEY_NAME);
+  if (stored) {
+    try {
+      return await crypto.subtle.importKey(
+        "jwk",
+        stored,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
+      );
+    } catch (e) {
+      // Corrupted, will regenerate
+    }
+  }
+  // Generate new wrapping key
+  const key = await crypto.subtle.generateKey(
+    { name: "AES-GCM", length: 256 },
+    true, // extractable: true so we can store JWK
+    ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", key);
+  await dbPut(WRAPPING_KEY_NAME, jwk);
+  return key;
+}
+
+async function wrapKey(wrappingKey, rawKey) {
+  // rawKey is Uint8Array (32 bytes for X25519 private key)
+  const iv = crypto.getRandomValues(new Uint8Array(12)); // 96-bit IV for AES-GCM
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    wrappingKey,
+    rawKey
+  );
+  return { iv: bytesToBase64Url(iv), data: bytesToBase64Url(new Uint8Array(encrypted)) };
+}
+
+async function unwrapKey(wrappingKey, wrapped) {
+  const iv = base64UrlToBytes(wrapped.iv);
+  const data = base64UrlToBytes(wrapped.data);
+  const decrypted = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    wrappingKey,
+    data
+  );
+  return new Uint8Array(decrypted);
+}
+
+// --- Key pair storage (encrypted in IndexedDB) ---
+
+async function getLocalKeyPair(userId) {
   try {
-    const raw = localStorage.getItem(storageKey(userId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.keyId || !parsed.publicKey || !parsed.secretKey) return null;
-    return parsed;
+    // First check legacy localStorage for migration
+    const legacyRaw = localStorage.getItem(storageKey(userId));
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      if (parsed && parsed.keyId && parsed.publicKey && parsed.secretKey) {
+        // Migrate to new encrypted storage
+        await migrateLegacyKey(userId, parsed);
+        localStorage.removeItem(storageKey(userId));
+        return parsed;
+      }
+    }
+
+    // Try new encrypted storage
+    const stored = await dbGet(storageKey(userId));
+    if (!stored) return null;
+
+    const wrappingKey = await getOrCreateWrappingKey();
+    const secretKeyBytes = await unwrapKey(wrappingKey, stored.wrappedSecretKey);
+
+    return {
+      keyId: stored.keyId,
+      publicKey: stored.publicKey,
+      secretKey: bytesToBase64(secretKeyBytes),
+      createdAt: stored.createdAt,
+    };
   } catch (e) {
+    console.error("Failed to get local keypair:", e);
     return null;
   }
 }
 
-function getOrCreateKeyPair(userId) {
-  const existing = getLocalKeyPair(userId);
-  if (existing) return existing;
-  const pair = nacl.box.keyPair();
+async function migrateLegacyKey(userId, legacyRecord) {
+  const wrappingKey = await getOrCreateWrappingKey();
+  const secretKeyBytes = base64ToBytes(legacyRecord.secretKey);
+  const wrapped = await wrapKey(wrappingKey, secretKeyBytes);
   const record = {
-    keyId: randomKeyId(),
-    publicKey: bytesToBase64(pair.publicKey),
-    secretKey: bytesToBase64(pair.secretKey),
-    createdAt: new Date().toISOString(),
+    keyId: legacyRecord.keyId,
+    publicKey: legacyRecord.publicKey,
+    wrappedSecretKey: wrapped,
+    createdAt: legacyRecord.createdAt,
   };
-  localStorage.setItem(storageKey(userId), JSON.stringify(record));
-  return record;
+  await dbPut(storageKey(userId), record);
+}
+
+async function getOrCreateKeyPair(userId) {
+  const existing = await getLocalKeyPair(userId);
+  if (existing) return existing;
+
+  const pair = nacl.box.keyPair();
+  const keyId = randomKeyId();
+  const createdAt = new Date().toISOString();
+
+  const wrappingKey = await getOrCreateWrappingKey();
+  const secretKeyBytes = new Uint8Array(pair.secretKey);
+  const wrapped = await wrapKey(wrappingKey, secretKeyBytes);
+
+  const record = {
+    keyId,
+    publicKey: bytesToBase64(pair.publicKey),
+    wrappedSecretKey: wrapped,
+    createdAt,
+  };
+  await dbPut(storageKey(userId), record);
+
+  return {
+    keyId,
+    publicKey: record.publicKey,
+    secretKey: bytesToBase64(secretKeyBytes),
+    createdAt,
+  };
+}
+
+function randomKeyId() {
+  const raw = nacl.randomBytes(12);
+  return "web-" + bytesToBase64(raw).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
 // Регистрация публичного ключа устройства (upsert по (userId, keyId));
 // безопасно вызывать на каждом входе/монтировании чата. Best-effort:
 // ошибка регистрации НЕ ломает чат (plaintext-fallback на отправке).
 async function ensureRegisteredKey(userId) {
-  const pair = getOrCreateKeyPair(userId);
+  const pair = await getOrCreateKeyPair(userId);
   await api.post("/api/keys", {
     keyId: pair.keyId,
     publicKey: pair.publicKey,
@@ -184,7 +349,7 @@ function encryptForRecipients(plaintext, recipientKeys) {
 async function decryptEnvelope(envelope, myUserId) {
   if (!envelope || envelope.v !== 1 || envelope.alg !== "x25519-box") return null;
   if (!envelope.epk || !envelope.nonce || !envelope.boxes) return null;
-  const pair = getLocalKeyPair(myUserId);
+  const pair = await getLocalKeyPair(myUserId);
   if (!pair) return null;
   const boxB64 = envelope.boxes[String(myUserId)];
   if (!boxB64) return null;
@@ -233,6 +398,12 @@ function isRatchetPayload(plain) {
   }
 }
 
+// Удаление ключей (logout, смена аккаунта)
+async function removeLocalKeyPair(userId) {
+  await dbDelete(storageKey(userId));
+  localStorage.removeItem(storageKey(userId)); // legacy cleanup
+}
+
 export {
   bytesToBase64,
   base64ToBytes,
@@ -246,4 +417,5 @@ export {
   getEnvelope,
   parseFileMessageContent,
   isRatchetPayload,
+  removeLocalKeyPair,
 };
