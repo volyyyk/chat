@@ -7,6 +7,37 @@ import * as SQLite from 'expo-sqlite';
 
 const DB_NAME = 'medchat.db';
 
+// expo-sqlite on web relies on window.openDatabase (WebSQL), which current
+// browsers no longer ship, so openDatabase throws and `this.db` stayed null:
+// every `database.*` call then crashed with a TypeError. The client is
+// server-first, so on web the local cache is an empty no-op store instead:
+// every statement succeeds with an empty result set and nothing is persisted.
+const EMPTY_RESULT = {
+  insertId: undefined,
+  rowsAffected: 0,
+  rows: { length: 0, item: () => undefined, _array: [] },
+};
+
+const createNoopDatabase = () => ({
+  transaction(callback, onError, onSuccess) {
+    const tx = {
+      executeSql: (_sql, _args, success) => {
+        if (typeof success === 'function') success(tx, EMPTY_RESULT);
+      },
+    };
+    try {
+      callback(tx);
+    } catch (err) {
+      if (typeof onError === 'function') onError(err);
+      return;
+    }
+    if (typeof onSuccess === 'function') onSuccess();
+  },
+  readTransaction(callback, onError, onSuccess) {
+    return this.transaction(callback, onError, onSuccess);
+  },
+});
+
 class DatabaseService {
   constructor() {
     this.db = null;
@@ -20,7 +51,12 @@ class DatabaseService {
     if (this.isInitialized) return;
 
     try {
-      this.db = SQLite.openDatabase(DB_NAME);
+      try {
+        this.db = SQLite.openDatabase(DB_NAME);
+      } catch (openErr) {
+        console.warn('SQLite unavailable, local cache disabled:', openErr.message);
+        this.db = createNoopDatabase();
+      }
       
       // Create tables
       await this.createTables();

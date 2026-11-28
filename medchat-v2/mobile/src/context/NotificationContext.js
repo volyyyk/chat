@@ -7,6 +7,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
+import { getPushToken } from '../services/pushToken';
 
 export const NotificationContext = createContext(null);
 
@@ -39,7 +40,7 @@ export const NotificationProvider = ({ children }) => {
     const configurePushNotifications = async () => {
       try {
         // Get push token
-        const pushToken = await Notifications.getExpoPushTokenAsync();
+        const pushToken = await getPushToken();
         
         if (pushToken && user) {
           // Register device with server

@@ -8,6 +8,7 @@ import { NotificationContext } from '../context/NotificationContext';
 import { AuthContext } from '../context/AuthContext';
 import { notificationService } from '../services/notificationService';
 import { database } from '../services/database';
+import { getPushToken } from '../services/pushToken';
 import config from '../config/config';
 import * as Notifications from 'expo-notifications';
 import * as Permissions from 'expo-permissions';
@@ -46,7 +47,7 @@ export const useNotifications = () => {
       });
 
       // Get push notification token
-      const token = await Notifications.getExpoPushTokenAsync();
+      const token = await getPushToken();
       
       if (token) {
         // Save token to server
@@ -80,7 +81,7 @@ export const useNotifications = () => {
       setIsLoading(true);
       setError(null);
 
-      const token = await Notifications.getExpoPushTokenAsync();
+      const token = await getPushToken();
       
       if (!token) {
         throw new Error('Не удалось получить токен устройства');
@@ -104,7 +105,7 @@ export const useNotifications = () => {
   // Unregister device
   const unregisterDevice = useCallback(async () => {
     try {
-      const token = await Notifications.getExpoPushTokenAsync();
+      const token = await getPushToken();
       
       if (token) {
         await notificationService.unregisterDevice(token.data);
