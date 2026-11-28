@@ -15,7 +15,20 @@ import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles, cardStyles } from '../styles/commonStyles';
 
-const formatValue = (value, fallback) => (value ? value : fallback);
+const formatValue = (value, fallback) => {
+  if (!value) return fallback;
+  if (Array.isArray(value)) {
+    // e.g. workingHours: [{ day, start, end }]
+    return value.map((v) => formatValue(v, '')).filter(Boolean).join(', ') || fallback;
+  }
+  if (typeof value === 'object') {
+    if (value.day !== undefined || value.start !== undefined) {
+      return [value.day, [value.start, value.end].filter(Boolean).join('-')].filter(Boolean).join(' ');
+    }
+    return fallback;
+  }
+  return String(value);
+};
 
 const formatDate = (iso) => {
   if (!iso) return 'нет данных';
