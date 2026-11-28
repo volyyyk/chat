@@ -108,6 +108,9 @@ function startServer() {
     RATE_LIMIT_AUTH_MAX: '100000',
     LOG_LEVEL: process.env.LOG_LEVEL || 'error',
     LOG_TO_FILE: 'false',
+    // Most smoke steps send legacy plaintext; the E2E_REQUIRED refusal is
+    // covered by jest (tests/e2eRequired.test.js). Override: E2E_REQUIRED=true.
+    E2E_REQUIRED: process.env.E2E_REQUIRED || 'false',
   };
   delete env.LOG_DIR;
 

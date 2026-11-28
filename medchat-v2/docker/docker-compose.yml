@@ -90,7 +90,7 @@ services:
       ENCRYPTION_SECRET: your-encryption-secret-key
       FILE_RETENTION_DAYS: 3
       FREE_MESSAGE_DAYS: 30
-      E2E_REQUIRED: ${E2E_REQUIRED:-false}
+      E2E_REQUIRED: ${E2E_REQUIRED:-true}
       MESSAGE_PRICE_RUB: 50
       DOCTOR_SHARE_PERCENT: 80
       CLINIC_SHARE_PERCENT: 20

@@ -9,7 +9,7 @@ const { AppError } = require('../middleware/errorHandler');
 const CryptoService = require('../services/cryptoService');
 const PaymentService = require('../services/paymentService');
 const { canAccessChat } = require('../utils/chatAccess');
-const { validateE2EEnvelope } = require('../utils/e2eEnvelope');
+const { validateE2EEnvelope, isE2ERequired } = require('../utils/e2eEnvelope');
 
 const CHAT_INCLUDE = [
   { model: models.Doctor, as: 'doctor', include: [{ model: models.User, as: 'user' }] },

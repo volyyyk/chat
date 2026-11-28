@@ -79,3 +79,21 @@ describe('validateE2EEnvelope', () => {
     expect(validateE2EEnvelope(validEnvelope({ boxes }))).toBe('envelope exceeds 256KB');
   });
 });
+
+describe('isE2ERequired (fail-closed default)', () => {
+  const { isE2ERequired } = require('../src/utils/e2eEnvelope');
+
+  test('on by default outside tests', () => {
+    expect(isE2ERequired({ NODE_ENV: 'production' })).toBe(true);
+    expect(isE2ERequired({})).toBe(true);
+  });
+
+  test('off under NODE_ENV=test unless explicitly true', () => {
+    expect(isE2ERequired({ NODE_ENV: 'test' })).toBe(false);
+    expect(isE2ERequired({ NODE_ENV: 'test', E2E_REQUIRED: 'true' })).toBe(true);
+  });
+
+  test('explicit false disables it', () => {
+    expect(isE2ERequired({ NODE_ENV: 'production', E2E_REQUIRED: 'false' })).toBe(false);
+  });
+});

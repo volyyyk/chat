@@ -44,7 +44,18 @@ function validateE2EEnvelope(envelope) {
   return null;
 }
 
+/**
+ * Is plaintext sending forbidden? Default: yes. Explicit E2E_REQUIRED
+ * ('true'/'false') wins; otherwise on, except under NODE_ENV=test.
+ */
+function isE2ERequired(env = process.env) {
+  if (env.E2E_REQUIRED === 'true') return true;
+  if (env.E2E_REQUIRED === 'false') return false;
+  return env.NODE_ENV !== 'test';
+}
+
 module.exports = {
+  isE2ERequired,
   validateE2EEnvelope,
   E2E_MAX_BOXES,
   E2E_MAX_BOX_CHARS,

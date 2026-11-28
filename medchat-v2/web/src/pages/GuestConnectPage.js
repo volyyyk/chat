@@ -9,6 +9,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, setToken } from '../services/api';
+import { ensureRegisteredKey } from '../services/e2eCrypto';
 
 const GuestConnectPage = () => {
   const [searchParams] = useSearchParams();
@@ -57,6 +58,8 @@ const GuestConnectPage = () => {
       );
       setToken(data.token);
       localStorage.setItem('userData', JSON.stringify(data.user));
+      // E2E_REQUIRED: гость сразу регистрирует свой публичный ключ, иначе врач не сможет ему писать.
+      try { await ensureRegisteredKey(data.user.id); } catch (e) { /* повтор при открытии чата */ }
       // Полная перезагрузка обязательна: AuthContext читает localStorage
       // только при монтировании, иначе Protected перенаправит на /login.
       window.location.href = '/chats/' + data.chat.id;
