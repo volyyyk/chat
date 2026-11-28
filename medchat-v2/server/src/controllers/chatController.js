@@ -350,6 +350,19 @@ class ChatController {
 
       // E2E: the server must never receive plaintext for envelope messages
       const isE2E = envelope !== undefined && envelope !== null;
+      // E2E_REQUIRED=true: no plaintext fallback for user text/voice/file
+      // messages. Off by default because guest patients join without keys.
+      if (
+        !isE2E &&
+        process.env.E2E_REQUIRED === 'true' &&
+        ['text', 'audio', 'file', 'image', 'video'].includes(req.body.type || 'text')
+      ) {
+        throw new AppError(
+          'E2E_REQUIRED: message must be sent as an encrypted envelope',
+          400,
+          'E2E_REQUIRED'
+        );
+      }
       if (isE2E) {
         const envelopeError = validateE2EEnvelope(envelope);
         if (envelopeError) {

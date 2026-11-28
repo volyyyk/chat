@@ -1,0 +1,3 @@
+# Test vectors and shell scripts must keep LF: CRLF breaks KAT parsing (bcrypt/AES) on Windows checkouts.
+medchat-v2/core/tests/* text eol=lf
+*.sh text eol=lf
