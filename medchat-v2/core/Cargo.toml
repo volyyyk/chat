@@ -42,6 +42,8 @@ uniffi-bind = ["dep:uniffi"]
 # serde не нужен сборкам .node/cdylib без персистентности; CI-прогон ядра
 # включает её: cargo test --no-default-features --features serde.
 serde = ["dep:serde", "dep:postcard"]
+# Olm (src/olm.rs): сессии через vodozemac. НЕ default, прототип без аудита.
+olm = ["dep:vodozemac"]
 
 [dependencies]
 crypto_box = "0.9"
@@ -62,6 +64,7 @@ aes-gcm = "0.11"
 # (RFC 1952), читается node:zlib и любым gunzip (parity — napi-smoke.js).
 # Бэкенд rust (miniz_oxide), C-кода не появляется.
 flate2 = "1"
+vodozemac = { version = "0.9", optional = true }
 # bcrypt (src/lib.rs::bcrypt_verify): проверка паролей в формате OpenBSD
 # ($2a$/$2b$/$2y$, любой cost) — паритет с сервером (нативный bcrypt-пакет,
 # cost 12 в authService). Pure Rust (крейт blowfish), НЕ гейтится за

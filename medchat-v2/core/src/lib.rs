@@ -28,6 +28,8 @@ use crypto_box::aead::{Aead, AeadCore, OsRng};
 use crypto_box::{Nonce, PublicKey, SalsaBox, SecretKey};
 
 pub mod ratchet;
+#[cfg(feature = "olm")]
+pub mod olm;
 pub use ratchet::{RatchetMessage, RatchetState};
 
 // Серверные горячие пути (этап 6 ROADMAP_NATIVE.md): CPU-bound операции
