@@ -52,7 +52,7 @@ crypto_box = "0.9"
 # AeadCore::generate_nonce — энтропию берём из OsRng crypto_box-линии,
 # новых источников случайности не добавляется (rand_core 0.6 уже в дереве
 # crypto_box, прямой деп лишь выводит трейт RngCore в скоуп ядра).
-rand_core = "0.6"
+rand_core = "0.10"
 # Double Ratchet (src/ratchet.rs): raw X25519 (DH-выход для KDF_RK),
 # HMAC-SHA256 (цепочки KDF_RK/KDF_CK), AES-256-GCM (AEAD на message keys).
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
@@ -64,7 +64,7 @@ aes-gcm = "0.11"
 # (RFC 1952), читается node:zlib и любым gunzip (parity — napi-smoke.js).
 # Бэкенд rust (miniz_oxide), C-кода не появляется.
 flate2 = "1"
-vodozemac = { version = "0.9", optional = true }
+vodozemac = { version = "0.11", optional = true }
 # bcrypt (src/lib.rs::bcrypt_verify): проверка паролей в формате OpenBSD
 # ($2a$/$2b$/$2y$, любой cost) — паритет с сервером (нативный bcrypt-пакет,
 # cost 12 в authService). Pure Rust (крейт blowfish), НЕ гейтится за
