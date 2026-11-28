@@ -1,0 +1,6 @@
+# Generated/fetched at build time (UniFFI bindings + native libs come from CI/release artifacts)
+app/src/main/java/uniffi/
+app/src/main/jniLibs/
+build/
+.gradle/
+local.properties

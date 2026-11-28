@@ -144,7 +144,7 @@ fun MedchatApp() {
         var chats by remember { mutableStateOf(listOf<ChatSummary>()) }
         var openChat by remember { mutableStateOf<ChatSummary?>(null) }
         var selectedChatId by remember { mutableStateOf<String?>(null) }
-        var ratchetOn by remember { mutableStateOf(true) }
+        var ratchetOn by remember { mutableStateOf(false) }
         var ratchetNote by remember { mutableStateOf<String?>(null) }
         var olderRemaining by remember { mutableStateOf(0) }
         var loadingOlder by remember { mutableStateOf(false) }
@@ -339,7 +339,7 @@ fun MedchatApp() {
             messages.clear()
             olderRemaining = 0
             openChat = c
-            ratchetOn = (SecureStore.get(ratchetFlagKey(c.chatId)) ?: "1") == "1"
+            ratchetOn = (SecureStore.get(ratchetFlagKey(c.chatId)) ?: "0") == "1"
             ratchetNote = null
             screen = "chat"
             loadMessages(c)

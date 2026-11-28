@@ -156,7 +156,7 @@ struct ChatView: View {
             let covered = Set(chatKeys.map { $0.userId })
             let ids = participants()
             chatE2E = app.e2eEnabled && app.crypto != nil && !ids.isEmpty && ids.allSatisfy { covered.contains($0) }
-            ratchetEnabled = (UserDefaults.standard.object(forKey: ratchetStorageKey) as? Bool) ?? true
+            ratchetEnabled = (UserDefaults.standard.object(forKey: ratchetStorageKey) as? Bool) ?? false
             messages = page.rows
             olderRemaining = max(0, page.total - page.rows.count)
             let decoded = decode(page.rows)
