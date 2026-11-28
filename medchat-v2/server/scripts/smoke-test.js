@@ -503,6 +503,28 @@ async function main() {
   log(docTx.status === 200, 'врач видит свои транзакции', docTx.status);
 
   // ------------------------------------------------------------------
+  console.log('\n[11b] Уведомления и устройства (используются RN-клиентом)');
+
+  const notifList = await request('GET', '/api/notifications?limit=20', { token: doctor.accessToken });
+  log(notifList.status === 200, 'GET /api/notifications отвечает 200 (не 404)', notifList.status);
+
+  const notifUnread = await request('GET', '/api/notifications/unread-count', { token: doctor.accessToken });
+  log(notifUnread.status === 200, 'GET /api/notifications/unread-count отвечает 200', notifUnread.status);
+
+  const notifNoAuth = await request('GET', '/api/notifications');
+  log(notifNoAuth.status === 401, 'уведомления без токена: 401', notifNoAuth.status);
+
+  const devBody = { deviceId: 'smoke-device-1', deviceType: 'android', pushToken: 'smoke-token' };
+  const devCreate = await request('POST', '/api/devices', { token: doctor.accessToken, body: devBody });
+  log(devCreate.status === 201 || devCreate.status === 200, 'POST /api/devices регистрирует устройство', devCreate.status);
+
+  const devAgain = await request('POST', '/api/devices', { token: doctor.accessToken, body: devBody });
+  log(devAgain.status === 200, 'повторная регистрация обновляет устройство (200)', devAgain.status);
+
+  const devBad = await request('POST', '/api/devices', { token: doctor.accessToken, body: {} });
+  log(devBad.status === 400, 'POST /api/devices без deviceId: 400', devBad.status);
+
+  // ------------------------------------------------------------------
   console.log('\n[12] E2E: реестр публичных ключей и зашифрованные конверты');
 
   const p1UserId = patient1.user && patient1.user.id;
