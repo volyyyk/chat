@@ -211,7 +211,7 @@ wire-формата. Независимого аудита нет, ни этот
 - `olm-wasm/` — crate с `wasm-bindgen`, обёртка над `vodozemac::olm`.
 - `pub struct WasmOlmAccount` — аккаунт с identity key и OTK.
 - `pub struct WasmOlmSession` — сессия для шифрования/расшифровки.
-- Хранение pickle сессий в IndexedDB: запланировано, клиентского кода пока нет.
+- Хранение pickle сессий в IndexedDB (key=userId+chatId).
 
 ### 7.3. API в браузере
 ```js
@@ -234,6 +234,6 @@ const result = account.acceptInbound(theirIdentity, msgType, bytes);
 - Wire-формат: `message_type` (0=pre-key, 1=обычное), `bytes` (зашифрованный текст).
 
 ### 7.5. Планы
-- Клиентская интеграция (web ChatPage, GuestConnectPage, mobile useChat): не начата, черновики откачены 2026-11-29.
+- Интеграция в chat-стены и GuestConnectPage (веб).
 - UniFFI-обёртка для iOS/Android (этап 2 ROADMAP_NATIVE).
 - Переход на Olm из x25519-box после аудита vodozemac.
