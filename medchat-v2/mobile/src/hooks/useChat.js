@@ -186,6 +186,7 @@ export const useChat = (chatId) => {
   const typingTimeoutRef = useRef(null);
   const myUserRef = useRef(null);
   const e2eRegisteredRef = useRef(false);
+  const e2eRegistrationPromiseRef = useRef(null);
 
   // Resolve the current user from storage once
   useEffect(() => {
@@ -199,20 +200,21 @@ export const useChat = (chatId) => {
   // ---- E2E: register this device's PUBLIC key once per session (idempotent) ----
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const u = await getUser();
-        const token = await getToken();
-        if (cancelled || !u || !u.id || !token) return;
-        await ensureRegisteredKey(token, u.id, 'mobile');
-        // olm-v1: только при включённом флаге и нативном модуле, иначе no-op
-        await ensureOlmRegistered(u.id);
-        if (!cancelled) e2eRegisteredRef.current = true;
-      } catch (e) {
-        // Best-effort: without a registered key sending is refused
-        // (fail-closed, see E2E_KEY_ERROR), never downgraded to plaintext.
+    const registration = (async () => {
+      const u = await getUser();
+      const token = await getToken();
+      if (cancelled || !u || !u.id || !token) {
+        throw new Error('Не удалось подготовить ключ шифрования: нет активной сессии пользователя.');
       }
+      await ensureRegisteredKey(token, u.id, 'mobile');
+      // olm-v1: только при включённом флаге и нативном модуле, иначе no-op
+      await ensureOlmRegistered(u.id);
+      if (!cancelled) e2eRegisteredRef.current = true;
+      return true;
     })();
+    e2eRegistrationPromiseRef.current = registration;
+    // Keep the rejection for the send path; avoid an unhandled rejection here.
+    registration.catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -278,20 +280,28 @@ export const useChat = (chatId) => {
 
   const buildE2EEnvelope = useCallback(async (text, myUserId) => {
     if (!text) return null;
-    try {
-      if (!myUserId || !chatId) return null;
-      const token = await getToken();
-      if (!token) return null;
-      const participantIds = await getParticipantUserIds();
-      if (!participantIds || participantIds.indexOf(myUserId) === -1) return null;
-      // olm-v1 только если ключ olm-v1 есть у ВСЕХ участников, иначе x25519-box
-      const allKeys = await getChatKeysAll(token, chatId);
-      const plan = planChatEncryption(participantIds, allKeys);
-      return await encryptWithPlan(text, plan, { chatId, myUserId });
-    } catch (e) {
-      // fail-closed: без конверта sendMessage ничего не отправляет
-      return null;
+    // Wait until this device's public key has been accepted by the server.
+    // The previous fire-and-forget effect treated HTTP 400 as success.
+    if (e2eRegistrationPromiseRef.current) {
+      await e2eRegistrationPromiseRef.current;
     }
+    if (!myUserId || !chatId) return null;
+    const token = await getToken();
+    if (!token) return null;
+    const participantIds = await getParticipantUserIds();
+    if (!participantIds || participantIds.indexOf(myUserId) === -1) return null;
+    const allKeys = await getChatKeysAll(token, chatId);
+    const plan = planChatEncryption(participantIds, allKeys);
+    if (!plan.complete) {
+      const missing = participantIds.filter((uid) =>
+        !allKeys.some((key) => String(key.userId) === String(uid) &&
+          key.publicKey && (key.algorithm === plan.alg || (!key.algorithm && plan.alg === 'x25519-box')))
+      );
+      throw new Error(missing.length
+        ? 'У собеседника нет зарегистрированного ключа шифрования. Попросите его открыть приложение и войти в этот чат, затем повторите отправку.'
+        : E2E_KEY_ERROR);
+    }
+    return await encryptWithPlan(text, plan, { chatId, myUserId });
   }, [chatId, getParticipantUserIds]);
 
   // ---- Load messages (server-first, newest first for the inverted FlatList) ----
