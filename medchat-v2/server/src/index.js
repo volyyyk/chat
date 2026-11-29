@@ -4,6 +4,9 @@
  */
 
 require('dotenv').config();
+// SECURITY: production-only validation of secrets (JWT length/placeholder).
+// No-op in test/development — see src/config/productionGuard.js.
+require('./config/productionGuard');
 require('./config/database'); // Initialize database connection
 require('./config/redis'); // Initialize Redis connection
 
@@ -19,6 +22,11 @@ const { Server } = require('socket.io');
 
 // Logger (also sets global.logger)
 const logger = require('./utils/logger');
+
+// CORS: единая конфигурация для HTTP и Socket.IO (src/config/corsConfig.js).
+// Список доменов — из CORS_ORIGINS (или legacy CORS_ORIGIN); в production
+// без списка кросс-доменные запросы запрещены, wildcard '*' не используется.
+const corsConfig = require('./config/corsConfig');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -84,11 +92,7 @@ if (process.env.TRUST_PROXY) {
 
 // Initialize Socket.IO
 const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.CORS_ORIGIN?.split(',') || '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true,
-  },
+  cors: corsConfig.socketCorsOptions(logger),
   pingTimeout: 60000,
   pingInterval: 25000,
 });
@@ -219,24 +223,11 @@ app.set('io', io);
 app.use(helmet());
 app.use(compression());
 
-// CORS configuration
-app.use(cors({
-  origin: process.env.CORS_ORIGIN?.split(',') || '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-  credentials: true,
-  maxAge: 86400, // 24 hours
-}));
-
-// SECURITY: in production an unrestricted CORS policy is an open door for
-// credential abuse from arbitrary origins. Do not block startup (operators
-// may have a valid reason), but make the misconfiguration loud.
-if (process.env.NODE_ENV === 'production' && !process.env.CORS_ORIGIN) {
-  logger.warn(
-    'CORS_ORIGIN is not set and NODE_ENV=production: ALL origins are allowed. ' +
-    'Set CORS_ORIGIN=https://app.example.com,https://admin.example.com to restrict access.'
-  );
-}
+// CORS configuration: origin list from environment (CORS_ORIGINS /
+// legacy CORS_ORIGIN). Production without a list denies cross-origin
+// requests; development falls back to localhost ports of the stack.
+// See src/config/corsConfig.js.
+app.use(cors(corsConfig.httpCorsOptions(logger)));
 
 // Rate limiting (global + stricter limiter for auth endpoints)
 app.use(rateLimiter);
