@@ -1,0 +1,107 @@
+/**
+ * ChatController.sendMessage with an olm-v1 E2E envelope.
+ * Models and payment service are mocked; no database is used.
+ */
+
+process.env.NODE_ENV = 'test';
+
+jest.mock('../src/models', () => ({
+  Chat: { findByPk: jest.fn() },
+  Message: { create: jest.fn(), findByPk: jest.fn() },
+  Doctor: {},
+  Patient: {},
+  Clinic: {},
+  User: {},
+  File: { update: jest.fn() },
+  Sequelize: { literal: jest.fn((s) => s), Op: { in: 'in' } },
+}));
+jest.mock('../src/utils/chatAccess', () => ({
+  canAccessChat: jest.fn().mockResolvedValue(true),
+}));
+jest.mock('../src/services/paymentService', () => ({
+  resolveMessageFree: jest.fn().mockResolvedValue({ isFree: true, reason: 'test' }),
+}));
+
+const models = require('../src/models');
+const ChatController = require('../src/controllers/chatController');
+
+function olmEnvelope(overrides = {}) {
+  return {
+    v: 1,
+    alg: 'olm-v1',
+    from: 'sender-key-1',
+    boxes: { u1: 'QUJD+/==', u2: 'REVG' },
+    types: { u1: 1, u2: 0 },
+    ...overrides,
+  };
+}
+
+function run(body) {
+  const req = {
+    params: { id: 'chat-1' },
+    body,
+    user: { id: 'u1', role: 'patient' },
+    app: { get: () => null },
+  };
+  const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+  const next = jest.fn();
+  return ChatController.sendMessage(req, res, next).then(() => ({ res, next }));
+}
+
+describe('sendMessage with olm-v1 envelope', () => {
+  beforeEach(() => {
+    process.env.E2E_REQUIRED = 'true';
+    models.Chat.findByPk.mockResolvedValue({
+      id: 'chat-1',
+      doctor: { userId: 'u2' },
+      patient: { userId: 'u1' },
+      update: jest.fn().mockResolvedValue(undefined),
+    });
+    models.Message.create.mockReset().mockResolvedValue({ id: 'm1' });
+    models.Message.findByPk.mockReset().mockResolvedValue({ id: 'm1', toJSON: () => ({ id: 'm1' }) });
+  });
+  afterEach(() => {
+    delete process.env.E2E_REQUIRED;
+  });
+
+  test('valid olm-v1 envelope is stored as-is in metadata.e2e', async () => {
+    const envelope = olmEnvelope();
+    const { res, next } = await run({ type: 'text', envelope });
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(models.Message.create).toHaveBeenCalledTimes(1);
+    const arg = models.Message.create.mock.calls[0][0];
+    expect(arg.isEncrypted).toBe(true);
+    expect(arg.content).toBe('');
+    expect(arg.metadata).toEqual({ e2e: envelope });
+    expect(arg.metadata.e2e).toBe(envelope);
+  });
+
+  test('envelope without a box for the sender is rejected', async () => {
+    const { next } = await run({
+      type: 'text',
+      envelope: olmEnvelope({ boxes: { u2: 'REVG' }, types: { u2: 0 } }),
+    });
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toMatch(/sender/);
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('invalid olm-v1 envelope (types mismatch) is rejected and not stored', async () => {
+    const { next } = await run({
+      type: 'text',
+      envelope: olmEnvelope({ types: { u1: 1 } }),
+    });
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.code).toBe('VALIDATION_ERROR');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('plaintext content together with olm-v1 envelope is rejected', async () => {
+    const { next } = await run({ type: 'text', content: 'synthetic', envelope: olmEnvelope() });
+    expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+});
