@@ -306,6 +306,15 @@ async function apiJson(path, options) {
  */
 async function ensureRegisteredKey(token, userId, deviceName) {
   const pair = await getOrCreateKeyPair(userId);
+  // Do not silently accept a rejected registration: without this key the
+  // sender cannot encrypt to its own device, and send would misleadingly
+  // report that the peer has no key.
+  const publicKeyBytes = base64ToBytes(pair.publicKey || '');
+  if (!pair.keyId || pair.keyId.length < 8 || pair.keyId.length > 64 ||
+      publicKeyBytes.length !== nacl.box.publicKeyLength) {
+    throw new Error('Локальный ключ шифрования имеет неверный формат. Не очищайте данные приложения: сначала восстановите или перенесите ключ.');
+  }
+
   const result = await apiJson('/keys', {
     method: 'POST',
     headers: {
@@ -319,6 +328,11 @@ async function ensureRegisteredKey(token, userId, deviceName) {
       deviceName: deviceName || 'mobile',
     }),
   });
+  if (!result.ok) {
+    const detail = result.data && (result.data.message || result.data.error);
+    throw new Error('Не удалось зарегистрировать ключ шифрования на сервере (' +
+      result.status + '): ' + (detail || 'неизвестная ошибка'));
+  }
   return { pair, result };
 }
 
