@@ -182,6 +182,26 @@ class KeyController {
   }
 
   /**
+   * Number of unclaimed one-time keys left for the caller's Olm device.
+   * GET /api/keys/olm/:keyId/otk-count
+   */
+  static async olmKeyCount(req, res, next) {
+    try {
+      const { keyId } = req.params;
+      const device = await models.UserKey.findOne({
+        where: { userId: req.user.id, keyId, algorithm: 'olm-v1', isActive: true },
+      });
+      if (!device) throw new AppError('Olm device not found', 404, 'NOT_FOUND');
+      const available = await models.OlmOneTimeKey.count({
+        where: { userId: req.user.id, keyId, claimedAt: null },
+      });
+      res.json({ data: { keyId, availableOneTimeKeys: available } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Claim one unused one-time key of a chat participant's Olm device.
    * POST /api/chats/:id/olm-claim
    * Atomic: the row is locked and marked claimed in one transaction, so a key

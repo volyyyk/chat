@@ -96,6 +96,21 @@ router.get('/', KeyController.listMyKeys);
  *         description: One-time keys added
  */
 router.post('/olm', validate(uploadOlmKeysSchema), KeyController.uploadOlmKeys);
+/**
+ * @swagger
+ * /api/keys/olm/{keyId}/otk-count:
+ *   get:
+ *     summary: Unclaimed one-time keys left for the caller's Olm device
+ *     tags: [E2E Keys]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: availableOneTimeKeys
+ *       404:
+ *         description: Olm device not found
+ */
+router.get('/olm/:keyId/otk-count', KeyController.olmKeyCount);
 
 router.delete('/:keyId', KeyController.deactivateKey);
 

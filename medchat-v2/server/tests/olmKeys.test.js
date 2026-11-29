@@ -105,3 +105,28 @@ describe('claimOlmKey', () => {
     expect(next.mock.calls[0][0].statusCode).toBe(403);
   });
 });
+
+describe('olmKeyCount', () => {
+  test('returns unclaimed count for own olm device', async () => {
+    models.UserKey.findOne.mockResolvedValue({ keyId: 'device-001' });
+    models.OlmOneTimeKey.count.mockResolvedValue(7);
+    const r = res();
+    const next = jest.fn();
+    await KeyController.olmKeyCount({ user: { id: 'u1' }, params: { keyId: 'device-001' } }, r, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(models.UserKey.findOne).toHaveBeenCalledWith({
+      where: { userId: 'u1', keyId: 'device-001', algorithm: 'olm-v1', isActive: true },
+    });
+    expect(models.OlmOneTimeKey.count).toHaveBeenCalledWith({
+      where: { userId: 'u1', keyId: 'device-001', claimedAt: null },
+    });
+    expect(r.json).toHaveBeenCalledWith({ data: { keyId: 'device-001', availableOneTimeKeys: 7 } });
+  });
+
+  test('404 for unknown device', async () => {
+    models.UserKey.findOne.mockResolvedValue(null);
+    const next = jest.fn();
+    await KeyController.olmKeyCount({ user: { id: 'u1' }, params: { keyId: 'nope-0001' } }, res(), next);
+    expect(next.mock.calls[0][0].statusCode).toBe(404);
+  });
+});
