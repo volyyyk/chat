@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Linking, Alert } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import ScreenHeader from '../components/ScreenHeader';
+import { Alert } from '../utils/alert';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, cardStyles } from '../styles/commonStyles';

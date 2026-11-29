@@ -53,8 +53,8 @@ const EditConvenientTimeScreen = ({ navigation }) => {
           multiline
           maxLength={255}
         />
-        <TouchableOpacity style={[buttonStyles.primary, styles.button]} onPress={save} disabled={saving}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Сохранить</Text>}
+        <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={save} disabled={saving}>
+          {saving ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Сохранить</Text>}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     padding: spacing[3], marginVertical: spacing[3], minHeight: 80, color: colors.text.primary,
   },
   button: { alignItems: 'center', padding: spacing[3] },
-  buttonText: { color: '#fff', fontWeight: '600' },
+  buttonText: { color: colors.text.primaryInverse, fontWeight: '600' },
 });
 
 export default EditConvenientTimeScreen;

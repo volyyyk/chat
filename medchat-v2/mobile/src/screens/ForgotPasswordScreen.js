@@ -4,10 +4,12 @@
 
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert, ActivityIndicator,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator,
 } from 'react-native';
 import ScreenHeader from '../components/ScreenHeader';
 import { apiRequest } from '../services/apiRequest';
+import { Alert } from '../utils/alert';
+import { validateEmail } from '../utils/validators';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles } from '../styles/commonStyles';
@@ -19,6 +21,10 @@ const ForgotPasswordScreen = ({ navigation }) => {
   const send = async () => {
     if (!email.trim()) {
       Alert.alert('Восстановление пароля', 'Введите email');
+      return;
+    }
+    if (!validateEmail(email.trim())) {
+      Alert.alert('Восстановление пароля', 'Введите корректный email, например name@example.ru');
       return;
     }
     setSending(true);
@@ -46,8 +52,8 @@ const ForgotPasswordScreen = ({ navigation }) => {
           keyboardType="email-address"
           placeholder="email"
         />
-        <TouchableOpacity style={[buttonStyles.primary, styles.button]} onPress={send} disabled={sending}>
-          {sending ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Отправить</Text>}
+        <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={send} disabled={sending}>
+          {sending ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Отправить</Text>}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -62,7 +68,7 @@ const styles = StyleSheet.create({
     padding: spacing[3], marginVertical: spacing[3], color: colors.text.primary,
   },
   button: { alignItems: 'center', padding: spacing[3] },
-  buttonText: { color: '#fff', fontWeight: '600' },
+  buttonText: { color: colors.text.primaryInverse, fontWeight: '600' },
 });
 
 export default ForgotPasswordScreen;

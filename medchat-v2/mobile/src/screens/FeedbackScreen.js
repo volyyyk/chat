@@ -38,7 +38,7 @@ const FeedbackScreen = ({ navigation }) => {
           Опишите проблему или идею. Не указывайте медицинские данные: письмо уйдёт обычной почтой.
         </Text>
         <TextInput style={styles.input} value={text} onChangeText={setText} multiline />
-        <TouchableOpacity style={[buttonStyles.primary, styles.button]} onPress={send}>
+        <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={send}>
           <Text style={styles.buttonText}>Написать в поддержку</Text>
         </TouchableOpacity>
       </View>
@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
     padding: spacing[3], marginVertical: spacing[3], minHeight: 120, color: colors.text.primary,
   },
   button: { alignItems: 'center', padding: spacing[3] },
-  buttonText: { color: '#fff', fontWeight: '600' },
+  buttonText: { color: colors.text.primaryInverse, fontWeight: '600' },
 });
 
 export default FeedbackScreen;
