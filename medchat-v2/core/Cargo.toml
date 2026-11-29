@@ -64,7 +64,7 @@ aes-gcm = "0.11"
 # (RFC 1952), читается node:zlib и любым gunzip (parity — napi-smoke.js).
 # Бэкенд rust (miniz_oxide), C-кода не появляется.
 flate2 = "1"
-vodozemac = { version = "0.9", optional = true }
+vodozemac = { version = "0.11.2", optional = true }
 # bcrypt (src/lib.rs::bcrypt_verify): проверка паролей в формате OpenBSD
 # ($2a$/$2b$/$2y$, любой cost) — паритет с сервером (нативный bcrypt-пакет,
 # cost 12 в authService). Pure Rust (крейт blowfish), НЕ гейтится за

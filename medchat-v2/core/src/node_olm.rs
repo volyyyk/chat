@@ -106,7 +106,8 @@ impl JsOlmAccount {
     ) -> Result<String> {
         let s = self
             .inner
-            .open_outbound(key32(&their_identity, "theirIdentity")?, key32(&their_otk, "theirOtk")?);
+            .open_outbound(key32(&their_identity, "theirIdentity")?, key32(&their_otk, "theirOtk")?)
+            .map_err(err)?;
         Ok(s.pickle(&key32(&key, "key")?))
     }
 
@@ -154,8 +155,9 @@ impl JsOlmSession {
     }
 
     #[napi]
-    pub fn encrypt(&mut self, plaintext: Buffer) -> JsOlmMessage {
-        from_enc(self.inner.encrypt(plaintext.as_ref()))
+    pub fn encrypt(&mut self, plaintext: Buffer) -> Result<JsOlmMessage> {
+        let m = self.inner.encrypt(plaintext.as_ref()).map_err(err)?;
+        Ok(from_enc(m))
     }
 
     #[napi]

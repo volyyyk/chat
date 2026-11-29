@@ -47,13 +47,20 @@ impl OlmAccount {
     }
 
     /// Создаёт исходящую сессию к собеседнику по его identity и одному OTK.
-    pub fn open_outbound(&self, their_identity: [u8; 32], their_otk: [u8; 32]) -> OlmSession {
-        let s = self.0.create_outbound_session(
-            SessionConfig::version_2(),
-            Curve25519PublicKey::from_bytes(their_identity),
-            Curve25519PublicKey::from_bytes(their_otk),
-        );
-        OlmSession(s)
+    pub fn open_outbound(
+        &self,
+        their_identity: [u8; 32],
+        their_otk: [u8; 32],
+    ) -> Result<OlmSession, String> {
+        let s = self
+            .0
+            .create_outbound_session(
+                SessionConfig::version_1(),
+                Curve25519PublicKey::from_bytes(their_identity),
+                Curve25519PublicKey::from_bytes(their_otk),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(OlmSession(s))
     }
 
     /// Принимает первое (pre-key) сообщение, возвращает сессию и открытый текст.
@@ -68,7 +75,11 @@ impl OlmAccount {
         };
         let r = self
             .0
-            .create_inbound_session(Curve25519PublicKey::from_bytes(their_identity), &pk)
+            .create_inbound_session(
+                SessionConfig::version_1(),
+                Curve25519PublicKey::from_bytes(their_identity),
+                &pk,
+            )
             .map_err(|e| e.to_string())?;
         Ok((OlmSession(r.session), r.plaintext))
     }
@@ -93,9 +104,13 @@ impl Default for OlmAccount {
 pub struct OlmSession(Session);
 
 impl OlmSession {
-    pub fn encrypt(&mut self, plaintext: &[u8]) -> Encrypted {
-        let (message_type, bytes) = self.0.encrypt(plaintext).to_parts();
-        Encrypted { message_type, bytes }
+    pub fn encrypt(&mut self, plaintext: &[u8]) -> Result<Encrypted, String> {
+        let (message_type, bytes) = self
+            .0
+            .encrypt(plaintext)
+            .map_err(|e| e.to_string())?
+            .to_parts();
+        Ok(Encrypted { message_type, bytes })
     }
 
     pub fn decrypt(&mut self, msg: &Encrypted) -> Result<Vec<u8>, String> {
@@ -121,8 +136,10 @@ mod tests {
         let mut alice = OlmAccount::new();
         let mut bob = OlmAccount::new();
         let bundle = bob.publish_bundle(2);
-        let mut sa = alice.open_outbound(bundle.identity_key, bundle.one_time_keys[0]);
-        let first = sa.encrypt(b"hello bob");
+        let mut sa = alice
+            .open_outbound(bundle.identity_key, bundle.one_time_keys[0])
+            .unwrap();
+        let first = sa.encrypt(b"hello bob").unwrap();
         let _ = &mut alice;
         (alice, bob, sa, first)
     }
@@ -133,9 +150,9 @@ mod tests {
         assert_eq!(first.message_type, 0);
         let (mut sb, pt) = bob.accept_inbound(alice.identity_key(), &first).unwrap();
         assert_eq!(pt, b"hello bob");
-        let r = sb.encrypt(b"hi alice");
+        let r = sb.encrypt(b"hi alice").unwrap();
         assert_eq!(sa.decrypt(&r).unwrap(), b"hi alice");
-        let m2 = sa.encrypt(b"second");
+        let m2 = sa.encrypt(b"second").unwrap();
         assert_eq!(m2.message_type, 1);
         assert_eq!(sb.decrypt(&m2).unwrap(), b"second");
     }
@@ -144,7 +161,7 @@ mod tests {
     fn tampered_message_rejected() {
         let (alice, mut bob, mut sa, first) = pair();
         let (mut sb, _) = bob.accept_inbound(alice.identity_key(), &first).unwrap();
-        let mut m = sa.encrypt(b"x");
+        let mut m = sa.encrypt(b"x").unwrap();
         let last = m.bytes.len() - 1;
         m.bytes[last] ^= 1;
         assert!(sb.decrypt(&m).is_err());
@@ -163,7 +180,7 @@ mod tests {
         let (sb, _) = bob.accept_inbound(alice.identity_key(), &first).unwrap();
         let key = [7u8; 32];
         let mut sb2 = OlmSession::from_pickle(&sb.pickle(&key), &key).unwrap();
-        let m = sa.encrypt(b"after restore");
+        let m = sa.encrypt(b"after restore").unwrap();
         assert_eq!(sb2.decrypt(&m).unwrap(), b"after restore");
         assert!(OlmSession::from_pickle(&sb.pickle(&key), &[8u8; 32]).is_err());
         let acc = OlmAccount::from_pickle(&bob.pickle(&key), &key).unwrap();
