@@ -4,8 +4,9 @@
 
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Linking, Alert,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Linking,
 } from 'react-native';
+import { Alert } from '../utils/alert';
 import ScreenHeader from '../components/ScreenHeader';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';

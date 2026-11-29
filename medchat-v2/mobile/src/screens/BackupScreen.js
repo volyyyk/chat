@@ -6,8 +6,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet,
-  SafeAreaView, ActivityIndicator, Alert, Switch, RefreshControl,
+  SafeAreaView, ActivityIndicator, Switch, RefreshControl,
 } from 'react-native';
+import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';

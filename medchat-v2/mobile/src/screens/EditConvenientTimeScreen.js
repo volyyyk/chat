@@ -5,8 +5,9 @@
 
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert, ActivityIndicator,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator,
 } from 'react-native';
+import { Alert } from '../utils/alert';
 import { useAuth } from '../hooks/useAuth';
 import ScreenHeader from '../components/ScreenHeader';
 import { apiRequest } from '../services/apiRequest';
