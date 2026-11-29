@@ -80,6 +80,97 @@ describe('validateE2EEnvelope', () => {
   });
 });
 
+function olmEnvelope(overrides = {}) {
+  return {
+    v: 1,
+    alg: 'olm-v1',
+    from: 'key-1.dev:A',
+    boxes: { [SENDER]: 'QUJD+/==', 'user-2': 'REVG' },
+    types: { [SENDER]: 1, 'user-2': 0 },
+    ...overrides,
+  };
+}
+
+describe('validateE2EEnvelope olm-v1', () => {
+  test('accepts a well-formed olm-v1 envelope without epk/nonce', () => {
+    expect(validateE2EEnvelope(olmEnvelope())).toBeNull();
+  });
+
+  test('x25519-box is still accepted', () => {
+    expect(validateE2EEnvelope(validEnvelope())).toBeNull();
+  });
+
+  test('rejects missing or malformed from', () => {
+    const e = olmEnvelope();
+    delete e.from;
+    expect(validateE2EEnvelope(e)).toMatch(/from/);
+    expect(validateE2EEnvelope(olmEnvelope({ from: '' }))).toMatch(/from/);
+    expect(validateE2EEnvelope(olmEnvelope({ from: 'a'.repeat(65) }))).toMatch(/from/);
+    expect(validateE2EEnvelope(olmEnvelope({ from: 'bad key!' }))).toMatch(/from/);
+    expect(validateE2EEnvelope(olmEnvelope({ from: 5 }))).toMatch(/from/);
+    expect(validateE2EEnvelope(olmEnvelope({ from: 'a'.repeat(64) }))).toBeNull();
+  });
+
+  test('rejects missing types or types keys that differ from boxes', () => {
+    const e = olmEnvelope();
+    delete e.types;
+    expect(validateE2EEnvelope(e)).toMatch(/types/);
+    expect(validateE2EEnvelope(olmEnvelope({ types: [0, 1] }))).toMatch(/types/);
+    expect(validateE2EEnvelope(olmEnvelope({ types: { [SENDER]: 1 } }))).toMatch(/match/);
+    expect(
+      validateE2EEnvelope(olmEnvelope({ types: { [SENDER]: 1, 'user-3': 0 } }))
+    ).toMatch(/match/);
+    expect(
+      validateE2EEnvelope(olmEnvelope({ types: { [SENDER]: 1, 'user-2': 0, 'user-3': 0 } }))
+    ).toMatch(/match/);
+  });
+
+  test('rejects types values other than integer 0 or 1', () => {
+    for (const bad of [2, -1, 1.5, '1', true, null]) {
+      expect(validateE2EEnvelope(olmEnvelope({ types: { [SENDER]: bad, 'user-2': 0 } }))).toMatch(
+        /must be 0 or 1/
+      );
+    }
+  });
+
+  test('rejects non-base64 characters in boxes', () => {
+    expect(validateE2EEnvelope(olmEnvelope({ boxes: { [SENDER]: 'ab c', 'user-2': 'REVG' } }))).toMatch(
+      /base64/
+    );
+    expect(validateE2EEnvelope(olmEnvelope({ boxes: { [SENDER]: 'a-b_', 'user-2': 'REVG' } }))).toMatch(
+      /base64/
+    );
+  });
+
+  test('rejects empty boxes, too many boxes and oversized total', () => {
+    expect(validateE2EEnvelope(olmEnvelope({ boxes: {}, types: {} }))).toBe('envelope.boxes must not be empty');
+    const boxes = {};
+    const types = {};
+    for (let i = 0; i < E2E_MAX_BOXES + 1; i++) {
+      boxes['user-' + i] = 'QUJD';
+      types['user-' + i] = 0;
+    }
+    expect(validateE2EEnvelope(olmEnvelope({ boxes, types }))).toMatch(/exceeds/);
+    const big = {};
+    const bigTypes = {};
+    for (let i = 0; i < E2E_MAX_BOXES; i++) {
+      big['user-' + i] = 'A'.repeat(E2E_MAX_BOX_CHARS);
+      bigTypes['user-' + i] = 1;
+    }
+    expect(validateE2EEnvelope(olmEnvelope({ boxes: big, types: bigTypes }))).toBe('envelope exceeds 256KB');
+  });
+
+  test('rejects unknown top-level fields, including epk and nonce', () => {
+    expect(validateE2EEnvelope(olmEnvelope({ extra: 1 }))).toBe('envelope has unknown field: extra');
+    expect(validateE2EEnvelope(olmEnvelope({ epk: 'A'.repeat(43) }))).toMatch(/unknown field: epk/);
+    expect(validateE2EEnvelope(olmEnvelope({ nonce: 'B'.repeat(32) }))).toMatch(/unknown field: nonce/);
+  });
+
+  test('x25519-box with a types field is not affected (no whitelist)', () => {
+    expect(validateE2EEnvelope(validEnvelope({ types: { [SENDER]: 0 } }))).toBeNull();
+  });
+});
+
 describe('isE2ERequired (fail-closed default)', () => {
   const { isE2ERequired } = require('../src/utils/e2eEnvelope');
 
