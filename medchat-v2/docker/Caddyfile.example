@@ -1,0 +1,46 @@
+# Пример reverse proxy перед MedChat с автоматическим HTTPS (Caddy 2).
+#
+# Что делает:
+#   - сам получает и продлевает TLS-сертификат Let's Encrypt;
+#   - проксирует HTTP и WebSocket (/socket.io) на контейнер server:3000;
+#   - добавляет защитные заголовки (HSTS, X-Content-Type-Options и др.).
+#
+# Подготовка (один раз):
+#   1. Домен (ниже — medchat.example.com) должен указывать A-записью на ваш
+#      сервер; порты 80 и 443 открыты наружу.
+#   2. Замените medchat.example.com на свой домен (заголовок сайта ниже).
+#
+# Запуск Caddy рядом со стеком (compose-сеть medchat-network уже существует):
+#   docker run -d --name medchat-caddy \
+#     --network medchat-network \
+#     -p 80:80 -p 443:443 \
+#     -v caddy_data:/data -v caddy_config:/config \
+#     -v "$(pwd)/Caddyfile:/etc/caddy/Caddyfile:ro" \
+#     caddy:2
+#   (файл должен называться Caddyfile — скопируйте этот пример)
+#
+# После запуска задайте контейнеру medchat-server (docker-compose.yml или
+# окружение) и перезапустите его:
+#   CORS_ORIGINS=https://medchat.example.com
+#   TRUST_PROXY=1
+# После проверки порт 3000 наружу можно закрыть (см. docs/PRODUCTION_CHECKLIST.md).
+
+medchat.example.com {
+	encode gzip
+
+	reverse_proxy server:3000
+
+	header {
+		# HSTS: браузер год ходит на сайт только по HTTPS (включая поддомены)
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Запретить браузеру «угадывать» тип файла — защита от XSS через upload
+		X-Content-Type-Options "nosniff"
+		# Не позволять встраивать сайт в iframe чужих сайтов
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Камера/микрофон — только самому сайту (на будущее для видеозвонков)
+		Permissions-Policy "camera=(self), microphone=(self)"
+		# Не раскрывать, чем отдаётся ответ
+		-Server
+	}
+}

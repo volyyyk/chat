@@ -94,7 +94,9 @@ services:
       MESSAGE_PRICE_RUB: 50
       DOCTOR_SHARE_PERCENT: 80
       CLINIC_SHARE_PERCENT: 20
-      CORS_ORIGIN: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://127.0.0.1:3002,http://localhost:19006
+      # Список доменов через запятую; в production без переменной
+      # кросс-доменные запросы запрещены (см. src/config/corsConfig.js).
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://127.0.0.1:3002,http://localhost:19006
       LOG_LEVEL: info
     depends_on:
       postgres:
