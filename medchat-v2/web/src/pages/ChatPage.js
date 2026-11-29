@@ -150,6 +150,19 @@ const ChatPage = () => {
   const scrollBottomRef = useRef(true);
   const keysRef = useRef([]);
 
+  // Свежий реестр ключей чата (best-effort: при ошибке остаются прежние).
+  const refreshKeys = useCallback(async () => {
+    try {
+      const resp = await api.get("/api/chats/" + chatId + "/keys");
+      const keys = (resp && resp.data) || [];
+      keysRef.current = keys;
+      setChatKeys(keys);
+      return keys;
+    } catch (e) {
+      return keysRef.current;
+    }
+  }, [chatId]);
+
   const loadChat = useCallback(async () => {
     try {
       const data = await api.get("/api/chats/" + chatId);
@@ -260,6 +273,16 @@ const ChatPage = () => {
     socketRef.current = socket;
     socket.emit("joinChat", chatId);
     socket.on("newMessage", async (message) => {
+      // Собеседник мог зарегистрировать ключ после загрузки чата: для olm-v1
+      // от неизвестного ключа перечитываем реестр.
+      const env = getEnvelope(message);
+      if (
+        env &&
+        env.alg === "olm-v1" &&
+        !keysRef.current.some((k) => String(k.userId) === String(message.senderId) && k.keyId === env.from)
+      ) {
+        await refreshKeys();
+      }
       const m = user && user.id ? await decorateMessage(message, user.id, keysRef.current) : message;
       // Автоскролл только если пользователь у нижнего края окна.
       const el = containerRef.current;
@@ -274,7 +297,7 @@ const ChatPage = () => {
       socket.emit("leaveChat", chatId);
       socket.disconnect();
     };
-  }, [chatId, loadChat, user]);
+  }, [chatId, loadChat, refreshKeys, user]);
 
   // Якорь прокрутки после препенда старших/сдвига окна: контент вырос
   // сверху — компенсируем разницей высот, позиция чтения сохраняется.
@@ -303,7 +326,8 @@ const ChatPage = () => {
       // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
       let envelope = null;
       if (user && user.id && chat) {
-        const plan = planEncryption(chat, user.id, chatKeys);
+        const freshKeys = await refreshKeys();
+        const plan = planEncryption(chat, user.id, freshKeys);
         if (plan.complete && plan.alg === "olm-v1") {
           envelope = await encryptOlm(text.trim(), {
             chatId,
@@ -329,7 +353,7 @@ const ChatPage = () => {
       const body = { content: "", type: "text", envelope };
       const data = await api.post("/api/chats/" + chatId + "/messages", body);
       const raw = data.data || data;
-      const message = user && user.id ? await decorateMessage(raw, user.id, chatKeys) : raw;
+      const message = user && user.id ? await decorateMessage(raw, user.id, keysRef.current) : raw;
       scrollBottomRef.current = true;
       setMessages((prev) => (prev.some((x) => x.id === message.id) ? prev : [...prev, message]));
       setText("");
