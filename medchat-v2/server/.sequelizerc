@@ -1,0 +1,8 @@
+// Конфиг sequelize-cli. CLI сам ищет .sequelizerc в текущей папке,
+// поэтому npm-скрипты (db:migrate и т.д.) работают из корня server/.
+const path = require('path');
+
+module.exports = {
+  config: path.resolve(__dirname, 'config', 'config.js'),
+  'migrations-path': path.resolve(__dirname, 'migrations'),
+};
