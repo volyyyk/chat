@@ -61,6 +61,8 @@ uniffi::setup_scaffolding!();
 
 #[cfg(feature = "uniffi-bind")]
 pub mod uniffi_iface;
+#[cfg(all(feature = "uniffi-bind", feature = "olm"))]
+pub mod uniffi_olm;
 
 /// Размер приватного/публичного ключа X25519.
 pub const KEY_SIZE: usize = 32;

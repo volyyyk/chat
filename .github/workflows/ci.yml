@@ -610,14 +610,14 @@ jobs:
       - name: Build cdylib with UniFFI scaffolding
         run: |
           set -o pipefail
-          { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; cargo build --release --no-default-features --features uniffi-bind,serde; cargo build --no-default-features --features uniffi-bind,serde; } 2>&1 | tee ../../ci-uniffi.log
+          { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; cargo build --release --no-default-features --features uniffi-bind,serde,olm; cargo build --no-default-features --features uniffi-bind,serde,olm; } 2>&1 | tee ../../ci-uniffi.log
 
       # В отличие от napi-обёрток, uniffi-код линкуется в тестовый бинарник
       # чисто (metadata-функции — обычный Rust) — гоняем юнит-тесты обёрток.
       - name: Run uniffi wrapper unit tests
         run: |
           set -o pipefail
-          { cargo test --no-default-features --features uniffi-bind,serde; } 2>&1 | tee -a ../../ci-uniffi.log
+          { cargo test --no-default-features --features uniffi-bind,serde,olm; } 2>&1 | tee -a ../../ci-uniffi.log
 
       # Генерация обвязки из debug cdylib (без LTO): release-артефакт остаётся
       # для runtime smoke; debug используется только для metadata extraction. Сгенерированная
@@ -627,7 +627,7 @@ jobs:
       - name: Diagnose UniFFI metadata extraction
         run: |
           set -o pipefail
-          cargo run --example inspect_uniffi_metadata --no-default-features --features uniffi-bind,serde -- target/debug/libmedchat_core.so 2>&1 | tee -a ../../ci-uniffi.log
+          cargo run --example inspect_uniffi_metadata --no-default-features --features uniffi-bind,serde,olm -- target/debug/libmedchat_core.so 2>&1 | tee -a ../../ci-uniffi.log
 
       - name: Generate Kotlin bindings
         run: |
@@ -688,7 +688,7 @@ jobs:
       - name: Build host cdylib with UniFFI scaffolding
         run: |
           set -o pipefail
-          { cargo build --release --no-default-features --features uniffi-bind,serde; cargo build --no-default-features --features uniffi-bind,serde; } 2>&1 | tee -a ../../ci-ios.log
+          { cargo build --release --no-default-features --features uniffi-bind,serde,olm; cargo build --no-default-features --features uniffi-bind,serde,olm; } 2>&1 | tee -a ../../ci-ios.log
 
       - name: Generate Swift bindings
         run: |
@@ -756,9 +756,9 @@ jobs:
           set -o pipefail
           exec > >(tee -a ../../ci-ios.log) 2>&1
           echo "[ci-ios] cross-compile iOS device (staticlib): start"
-          cargo rustc --release --no-default-features --features uniffi-bind,serde --target aarch64-apple-ios -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios -- --crate-type staticlib
           echo "[ci-ios] cross-compile simulator (staticlib): start"
-          cargo rustc --release --no-default-features --features uniffi-bind,serde --target aarch64-apple-ios-sim -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios-sim -- --crate-type staticlib
           # override crate-type НЕ продвигается в release-корень (cargo
           # продвигает только типы из [lib] манифеста) — .a лежит в deps/
           # с hash-суффиксом; находим и кладём в путь, ожидаемый xcframework.
@@ -852,7 +852,7 @@ jobs:
       - name: Build host cdylib with UniFFI scaffolding
         run: |
           set -o pipefail
-          { cargo build --release --no-default-features --features uniffi-bind,serde; cargo build --no-default-features --features uniffi-bind,serde; } 2>&1 | tee -a ../../ci-android.log
+          { cargo build --release --no-default-features --features uniffi-bind,serde,olm; cargo build --no-default-features --features uniffi-bind,serde,olm; } 2>&1 | tee -a ../../ci-android.log
 
       - name: Generate Kotlin bindings
         run: |
@@ -1017,7 +1017,7 @@ jobs:
           # ANDROID_NDK_ROOT выравниваем с нашей зафиксированной NDK,
           # иначе cargo-ndk предупреждает о несовпадении с
           # предустановленной NDK раннера (warning, но шумно).
-          ANDROID_NDK_HOME=/opt/android-ndk-r27c ANDROID_NDK_ROOT=/opt/android-ndk-r27c cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde
+          ANDROID_NDK_HOME=/opt/android-ndk-r27c ANDROID_NDK_ROOT=/opt/android-ndk-r27c cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde,olm
           ls -la target/aarch64-linux-android/release/libmedchat_core.so
           ls -la target/armv7-linux-androideabi/release/libmedchat_core.so
           ls -la target/x86_64-linux-android/release/libmedchat_core.so
