@@ -27,10 +27,9 @@
  * - Olm не расшифровывает одно и то же сообщение дважды (ratchet двигается).
  *   Если передан messageId, открытый текст кешируется здесь и повторный
  *   decryptOlm с тем же messageId возвращает его без новой расшифровки.
- * - На сервере нет эндпоинта "сколько OTK осталось". Остаток оценивается:
- *   availableOneTimeKeys из ответа последней загрузки минус число принятых
- *   pre-key сообщений. Если собеседники забрали ключ через claim, но не
- *   отправили сообщение, оценка завышена.
+ * - Остаток OTK берётся с сервера (GET /api/keys/olm/:keyId/otk-count) при
+ *   каждом ensureOlmDevice; если api.get нет или сеть недоступна, остаётся
+ *   локальная оценка (ответ последней загрузки минус принятые pre-key).
  */
 
 import nacl from "tweetnacl";
@@ -268,6 +267,7 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
     if (!userId) throw new Error("olm: userId is required");
     const W = await getWasm();
     let rec = await store.get(devKey(userId));
+    const isNew = !rec;
     if (!rec) {
       const acc = new W.WasmOlmAccount();
       try {
@@ -287,7 +287,21 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
         free(acc);
       }
       await store.put(devKey(userId), rec);
-    } else if (rec.pending.length === 0 && rec.available < OTK_LOW_WATERMARK) {
+    }
+    if (!isNew && rec.pending.length === 0) {
+      // реальный остаток с сервера (учитывает claim без отправленного сообщения);
+      // при ошибке сети остаётся локальная оценка
+      if (typeof api.get === "function") {
+        try {
+          const r = await api.get("/api/keys/olm/" + encodeURIComponent(rec.keyId) + "/otk-count");
+          const n = r && r.data && r.data.availableOneTimeKeys;
+          if (Number.isInteger(n)) rec.available = n;
+        } catch (_) {
+          /* оставляем локальную оценку */
+        }
+      }
+    }
+    if (rec.pending.length === 0 && rec.available < OTK_LOW_WATERMARK && !isNew) {
       const pickleKey = await vault.unwrap(rec.pickleKey);
       const acc = W.WasmOlmAccount.fromPickle(rec.accountPickle, pickleKey);
       try {

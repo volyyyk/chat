@@ -18,6 +18,13 @@ function fakeServer() {
     devices,
     apiFor(userId) {
       return {
+        async get(path) {
+          const m = path.match(/^\/api\/keys\/olm\/([^/]+)\/otk-count$/);
+          if (!m) throw new Error("unexpected " + path);
+          const d = devices.get(userId + "|" + decodeURIComponent(m[1]));
+          if (!d) throw Object.assign(new Error("Olm device not found"), { status: 404 });
+          return { data: { keyId: m[1], availableOneTimeKeys: d.otks.filter((o) => !o.claimed).length } };
+        },
         async post(path, body) {
           if (path === "/api/keys/olm") {
             const id = userId + "|" + body.keyId;
@@ -281,4 +288,18 @@ test("messageId: повторная расшифровка берётся из �
   const o2 = { myUserId: BOB, senderUserId: ALICE, senderIdentityKey: alice.dev.identityKey };
   assert.equal(await bob.crypto.decryptOlm(env2, o2), "второе");
   await assert.rejects(() => bob.crypto.decryptOlm(env2, o2));
+});
+
+test("пополнение OTK по реальному остатку сервера (claim без сообщения)", async () => {
+  const server = fakeServer();
+  const store = memStore();
+  const api = server.apiFor(ALICE);
+  const crypto = createOlmCrypto({ api, store, wasm });
+  const dev = await crypto.ensureOlmDevice(ALICE);
+  // собеседники забрали почти все ключи, сообщений не было
+  const d = server.devices.get(ALICE + "|" + dev.keyId);
+  d.otks.slice(0, 40).forEach((o) => (o.claimed = true));
+  const again = await createOlmCrypto({ api, store, wasm }).ensureOlmDevice(ALICE);
+  assert.ok(again.availableOneTimeKeys >= 50, "ожидали пополнение, есть " + again.availableOneTimeKeys);
+  assert.equal(d.otks.filter((o) => !o.claimed).length, again.availableOneTimeKeys);
 });
