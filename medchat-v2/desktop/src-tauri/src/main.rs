@@ -29,6 +29,9 @@
 
 use medchat_core::{generate_keypair, open_sealed, seal_for_recipients, SealedMessage};
 
+// olm-v1: логика без tauri/keyring (и её юнит-тесты) — в olm_proto.rs.
+mod olm_proto;
+
 /// Smoke-команда: roundtrip конверта x25519-box через ядро
 /// (та же схема, что в юнит-тестах lib.rs).
 #[tauri::command]
@@ -620,6 +623,176 @@ fn ratchet_decrypt(
     }
 }
 
+// ----- olm-v1 (vodozemac через medchat-core, feature olm) -----
+
+/// Хранилища olm в системном keyring, ДВА отдельных service:
+///  - medchat.olm       — запись устройства и pickle'ы сессий (blob'ы режутся
+///                        на части: лимит записи Windows Credential Manager
+///                        2560 байт, аккаунт с 50 OTK больше);
+///  - medchat.olm.keys  — 32-байтные ключи pickle / истории / кеша
+///                        (случайные, OsRng). Ключ pickle никогда не лежит
+///                        в той же записи или в том же service, что pickle.
+/// Секреты в логи не пишутся: ошибки содержат только текст keyring.
+mod olm_store {
+    use crate::olm_proto::{ChunkedKv, RawKv};
+
+    pub const BLOBS_SERVICE: &str = "medchat.olm";
+    pub const KEYS_SERVICE: &str = "medchat.olm.keys";
+    /// Часть записи ≤ 1500 байт: запас до лимита Credential Manager.
+    pub const CHUNK: usize = 1500;
+
+    pub struct KeyringKv(pub &'static str);
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    impl RawKv for KeyringKv {
+        fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            match entry.get_secret() {
+                Ok(v) => Ok(Some(v)),
+                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(e) => Err(format!("keyring get: {e}")),
+            }
+        }
+        fn put(&self, key: &str, value: &[u8]) -> Result<(), String> {
+            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            entry.set_secret(value).map_err(|e| format!("keyring set: {e}"))
+        }
+        fn delete(&self, key: &str) -> Result<(), String> {
+            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(e) => Err(format!("keyring delete: {e}")),
+            }
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    impl RawKv for KeyringKv {
+        fn get(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
+            Err("secure storage недоступен на этой платформе".into())
+        }
+        fn put(&self, _: &str, _: &[u8]) -> Result<(), String> {
+            Err("secure storage недоступен на этой платформе".into())
+        }
+        fn delete(&self, _: &str) -> Result<(), String> {
+            Err("secure storage недоступен на этой платформе".into())
+        }
+    }
+
+    pub fn blobs() -> ChunkedKv<KeyringKv> {
+        ChunkedKv::new(KeyringKv(BLOBS_SERVICE), CHUNK)
+    }
+
+    pub fn keys() -> KeyringKv {
+        KeyringKv(KEYS_SERVICE)
+    }
+}
+
+/// Все olm-операции читают-меняют-пишут аккаунт и сессии: сериализуем
+/// (в web для этого цепочка промисов).
+static OLM_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn olm_guard() -> std::sync::MutexGuard<'static, ()> {
+    OLM_LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Путь кеша открытого текста входящих (значения запечатаны ключом из
+/// keyring): каталог данных приложения, имя — hex от userId.
+fn olm_cache_path(app: &tauri::AppHandle, user_id: &str) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("app data dir: {e}"))?;
+    let name: String = user_id.bytes().map(|b| format!("{b:02x}")).collect();
+    Ok(dir.join(format!("olm-cache-{name}.json")))
+}
+
+/// Создать аккаунт olm-v1 при первом вызове; вернуть keyId, identityKey и
+/// ещё не отправленные one-time ключи (pendingOneTimeKeys). Если они есть,
+/// UI шлёт их POST /api/keys/olm и вызывает olm_publish_ack. serverAvailable —
+/// остаток с GET /api/keys/olm/:keyId/otk-count (ниже 20 — новая пачка из 50).
+#[tauri::command]
+fn olm_ensure_account(
+    user_id: String,
+    server_available: Option<u32>,
+) -> Result<olm_proto::DeviceInfo, String> {
+    let _g = olm_guard();
+    let (b, k) = (olm_store::blobs(), olm_store::keys());
+    olm_proto::Olm::new(&b, &k).ensure_account(&user_id, server_available)
+}
+
+/// Сервер принял pendingOneTimeKeys: сбросить их. available — число
+/// availableOneTimeKeys из ответа POST /api/keys/olm.
+#[tauri::command]
+fn olm_publish_ack(user_id: String, available: Option<u32>) -> Result<olm_proto::DeviceInfo, String> {
+    let _g = olm_guard();
+    let (b, k) = (olm_store::blobs(), olm_store::keys());
+    olm_proto::Olm::new(&b, &k).publish_ack(&user_id, available)
+}
+
+/// 'olm-v1' только если у каждого участника есть активный ключ olm-v1,
+/// иначе 'x25519-box' (как chooseAlg в web). keys — ответ GET /api/chats/:id/keys.
+#[tauri::command]
+fn olm_choose_alg(keys: Vec<olm_proto::ChatKey>, participants: Vec<String>) -> String {
+    olm_proto::choose_alg(&keys, &participants).to_string()
+}
+
+/// Шаг 1 отправки: каким участникам нужен POST /api/chats/:id/olm-claim
+/// (сессии ещё нет).
+#[tauri::command]
+fn olm_prepare_seal(
+    user_id: String,
+    participants: Vec<olm_proto::Participant>,
+) -> Result<Vec<olm_proto::ClaimRequest>, String> {
+    let _g = olm_guard();
+    let (b, k) = (olm_store::blobs(), olm_store::keys());
+    olm_proto::Olm::new(&b, &k).prepare_seal(&user_id, &participants)
+}
+
+/// Шаг 2 отправки: конверт {v:1, alg:"olm-v1", from, boxes, types}. claims —
+/// ответы olm-claim ({userId, identityKey, oneTimeKey}) для участников из
+/// olm_prepare_seal. Бокс отправителя — secretbox ключом истории устройства.
+#[tauri::command]
+fn olm_seal(
+    user_id: String,
+    plaintext: String,
+    participants: Vec<olm_proto::Participant>,
+    claims: Vec<olm_proto::Claim>,
+) -> Result<olm_proto::Envelope, String> {
+    let _g = olm_guard();
+    let (b, k) = (olm_store::blobs(), olm_store::keys());
+    olm_proto::Olm::new(&b, &k).seal(&user_id, &plaintext, &participants, &claims)
+}
+
+/// Открыть конверт olm-v1. null — не для этого устройства / нет сессии.
+/// senderIdentityKey — identity ключ отправителя из реестра чата (нужен для
+/// pre-key). С messageId открытый текст чужих сообщений кешируется: Olm не
+/// расшифровывает одно сообщение дважды.
+#[tauri::command]
+fn olm_open(
+    app: tauri::AppHandle,
+    user_id: String,
+    envelope: serde_json::Value,
+    sender_user_id: String,
+    sender_identity_key: Option<String>,
+    message_id: Option<String>,
+) -> Result<Option<String>, String> {
+    let _g = olm_guard();
+    let (b, k) = (olm_store::blobs(), olm_store::keys());
+    let path = olm_cache_path(&app, &user_id)?;
+    let mut cache = olm_proto::MessageCache::load_file(&path)?;
+    olm_proto::Olm::new(&b, &k).open(
+        &user_id,
+        &envelope,
+        &sender_user_id,
+        sender_identity_key.as_deref(),
+        message_id.as_deref(),
+        &mut cache,
+        &mut |c| c.save_file(&path),
+    )
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -634,7 +807,13 @@ fn main() {
             e2e_open,
             e2e_open_batch,
             ratchet_encrypt,
-            ratchet_decrypt
+            ratchet_decrypt,
+            olm_ensure_account,
+            olm_publish_ack,
+            olm_choose_alg,
+            olm_prepare_seal,
+            olm_seal,
+            olm_open
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

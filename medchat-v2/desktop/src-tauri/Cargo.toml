@@ -18,7 +18,15 @@ tauri = { version = "2", features = [] }
 # features serde: сериализация RatchetState (bincode) — персистентность
 # сессии Double Ratchet между запусками (этап 7): blob сохраняется в
 # системном secure storage (ratchet_save/ratchet_load, см. main.rs).
-medchat-core = { path = "../../core", default-features = false, features = ["serde"] }
+# features olm: протокол olm-v1 (core/src/olm.rs, vodozemac) — модуль
+# olm_proto.rs и tauri-команды olm_* (pickle и ключи — в системном keyring).
+medchat-core = { path = "../../core", default-features = false, features = ["serde", "olm"] }
+# olm-v1: бокс отправителя самому себе — nacl.secretbox (XSalsa20-Poly1305),
+# как в web/src/services/olmCrypto.js; та же линия crypto_secretbox 0.1, что
+# тянет crypto_box ядра. rand_core 0.6 (OsRng) — случайные ключи pickle,
+# истории и кеша, nonce секретбокса.
+crypto_secretbox = "0.1"
+rand_core = { version = "0.6", features = ["getrandom"] }
 # Бинарный формат персистентности RatchetState — тот же bincode 1, что и в
 # ядре (feature serde): save/restore-путь desktop обязан сериализовать
 # состояние так же, как это делают биндинги napi/UniFFI.
