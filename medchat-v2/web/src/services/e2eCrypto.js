@@ -411,6 +411,73 @@ async function removeLocalKeyPair(userId) {
   localStorage.removeItem(storageKey(userId)); // legacy cleanup
 }
 
+
+
+// ---------------------------------------------------------------------------
+// Hybrid encryption support: choose algorithm based on recipient key types
+// and fall back appropriately when not all parties support Olm
+// ---------------------------------------------------------------------------
+
+/**
+ * Determine which encryption algorithm to use for a chat.
+ * Returns 'olm' if ALL participants have olm-v1 keys, 'x25519-box' otherwise.
+ * Web clients prefer Olm when available, but fall back to x25519-box for
+ * compatibility with legacy keys and non-Olm devices.
+ */
+function chooseEncryptionAlg(participantKeys) {
+  if (!Array.isArray(participantKeys) || participantKeys.length === 0) {
+    return null;
+  }
+  const hasOlm = participantKeys.some(k => k && k.algorithm === 'olm-v1');
+  const allOlm = participantKeys.every(k => k && k.algorithm === 'olm-v1');
+  // Use Olm only if all participants have Olm keys (bidirectional communication)
+  return allOlm && hasOlm ? 'olm' : 'x25519-box';
+}
+
+// ---------------------------------------------------------------------------
+// Olm encryption via WASM (when available)
+// ---------------------------------------------------------------------------
+
+// Lazy-loaded WASM module - only loads when Olm encryption is needed
+let wasmOlmModule = null;
+let WasmOlmAccount = null;
+let WasmOlmSession = null;
+
+async function loadWasmOlm() {
+  if (wasmOlmModule) return wasmOlmModule;
+  try {
+    const response = await fetch('/medchat_olm_wasm_bg.wasm');
+    const wasmBytes = await response.arrayBuffer();
+    wasmOlmModule = await WebAssembly.instantiate(wasmBytes, {});
+    const init = (await import('./pkg/medchat_olm_wasm.js')).default;
+    await init(wasmModule);
+    const exports = await import('./pkg/medchat_olm_wasm.js');
+    WasmOlmAccount = exports.WasmOlmAccount;
+    WasmOlmSession = exports.WasmOlmSession;
+    return wasmModule;
+  } catch (e) {
+    console.warn('WASM Olm not available, falling back to x25519-box:', e);
+    return null;
+  }
+}
+
+/**
+ * Encrypt using Olm: requires establishing Olm sessions for all recipients.
+ * This is a simplified implementation - production version needs:
+ * 1. Fetch Olm devices from server (GET /api/chats/:id/keys)
+ * 2. For each recipient with olm-v1 key:
+ *    - Claim OTK via POST /api/chats/:id/olm-claim
+ *    - Create Olm session
+ * 3. Encrypt message for each session
+ * 4. Return Olm-compatible envelope
+ */
+async function encryptWithOlm(plaintext, myIdentityKey, myOtks, recipients) {
+  // This function is a placeholder for Olm encryption
+  // Full implementation requires server calls to claim OTKs
+  // which should be done when the chat opens, not on send
+  console.warn('Olm encryption not fully implemented - use x25519-box');
+  return null;
+}
 export {
   bytesToBase64,
   base64ToBytes,
@@ -425,4 +492,7 @@ export {
   parseFileMessageContent,
   isRatchetPayload,
   removeLocalKeyPair,
+  chooseEncryptionAlg,
+  loadWasmOlm,
+  encryptWithOlm,
 };
