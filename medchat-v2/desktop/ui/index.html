@@ -222,6 +222,7 @@
         <button id="probe-core" class="ghost">Конверт x25519-box</button>
         <button id="probe-ratchet" class="ghost">Double Ratchet</button>
         <button id="probe-storage" class="ghost">Secure storage</button>
+        <button id="olm-toggle" class="ghost" title="Протокол olm-v1 (по умолчанию выключен)">Olm-v1: выкл</button>
         <pre id="out" class="out"></pre>
       </div>
     </aside>
@@ -258,6 +259,11 @@ var state = {
   e2eEnabled: false,
   chatKeys: [],
   chatE2e: false,
+  // olm-v1 (флаг medchat.olm, по умолчанию выключен): DeviceInfo устройства,
+  // все ключи чата (любых алгоритмов) и выбранный алгоритм чата.
+  olm: null,
+  allKeys: [],
+  chatAlg: "x25519-box",
   // Длинные чаты: полная история в state.msgs, окно рендера RENDER_CAP.
   msgs: [],
   msgViewStart: 0,
@@ -779,6 +785,7 @@ async function enterMain() {
   $("me").textContent = userLabel(state.user);
   show("main");
   await ensureE2eKey();
+  await ensureOlmDevice();
   try {
     await loadChats();
   } catch (e) {
@@ -847,6 +854,126 @@ async function ensureE2eKey() {
   }
 }
 
+// ----- olm-v1 (команды olm_* в ядре; wire-формат как web/olmCrypto.js) -----
+
+// Флаг клиентского предпочтения; по умолчанию ВЫКЛЮЧЕН (как REACT_APP_OLM в web).
+function olmEnabled() { return localStorage.getItem("medchat.olm") === "1"; }
+
+function renderOlmToggle() {
+  $("olm-toggle").textContent = "Olm-v1: " + (olmEnabled() ? "вкл" : "выкл");
+}
+
+async function toggleOlm() {
+  if (olmEnabled()) localStorage.removeItem("medchat.olm");
+  else localStorage.setItem("medchat.olm", "1");
+  renderOlmToggle();
+  if (!state.user) return;
+  await ensureOlmDevice();
+  if (state.chatId) await selectChat(state.chatId);
+}
+
+// Аккаунт olm устройства + публикация ключей: pending OTK -> POST /api/keys/olm
+// -> olm_publish_ack. Любая ошибка: olm недоступен, чаты остаются на x25519-box.
+async function ensureOlmDevice() {
+  state.olm = null;
+  var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+  if (!olmEnabled() || !tauri || !state.user) return;
+  try {
+    var uid = state.user.id;
+    var info = await tauri("olm_ensure_account", { userId: uid, serverAvailable: null });
+    if (!info.pendingOneTimeKeys.length) {
+      // реальный остаток с сервера; при ошибке остаётся локальная оценка
+      try {
+        var c = await api("/api/keys/olm/" + encodeURIComponent(info.keyId) + "/otk-count");
+        var n = c && c.data && c.data.availableOneTimeKeys;
+        if (Number.isInteger(n)) info = await tauri("olm_ensure_account", { userId: uid, serverAvailable: n });
+      } catch (e) { /* локальная оценка */ }
+    }
+    if (info.pendingOneTimeKeys.length) {
+      var res = await api("/api/keys/olm", {
+        method: "POST",
+        body: { keyId: info.keyId, identityKey: info.identityKey, oneTimeKeys: info.pendingOneTimeKeys, deviceName: "desktop" }
+      });
+      var av = res && res.data && res.data.availableOneTimeKeys;
+      info = await tauri("olm_publish_ack", { userId: uid, available: Number.isInteger(av) ? av : null });
+    }
+    state.olm = info;
+  } catch (e) {
+    state.olm = null;
+  }
+}
+
+// Самый свежий активный ключ olm-v1 каждого участника (реестр отсортирован ASC).
+function latestOlmKeys() {
+  var latest = {};
+  state.allKeys.forEach(function (k) {
+    if (k.algorithm === "olm-v1" && k.isActive !== false) latest[String(k.userId)] = k;
+  });
+  return latest;
+}
+
+// Конверт olm-v1: prepare_seal -> olm-claim для участников без сессии -> seal.
+async function buildOlmEnvelope(text) {
+  var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+  if (!tauri || !state.olm) return null;
+  var chat = state.chats.filter(function (c) { return c.id === state.chatId; })[0];
+  var ids = uniqueIds(chatParticipants(chat).concat([state.user.id]));
+  var latest = latestOlmKeys();
+  var participants = [];
+  for (var i = 0; i < ids.length; i++) {
+    var k = latest[ids[i]];
+    if (!k || !k.publicKey) return null;
+    participants.push({ userId: ids[i], keyId: k.keyId, identityKey: k.publicKey });
+  }
+  try {
+    var need = await tauri("olm_prepare_seal", { userId: state.user.id, participants: participants });
+    var claims = [];
+    for (var j = 0; j < need.length; j++) {
+      var r = await api("/api/chats/" + encodeURIComponent(state.chatId) + "/olm-claim", {
+        method: "POST",
+        body: { userId: need[j].userId, keyId: need[j].keyId }
+      });
+      var c = r && r.data;
+      if (!c || !c.identityKey || !c.oneTimeKey) return null;
+      claims.push({ userId: need[j].userId, identityKey: c.identityKey, oneTimeKey: c.oneTimeKey });
+    }
+    return await tauri("olm_seal", { userId: state.user.id, plaintext: text, participants: participants, claims: claims });
+  } catch (e) {
+    return null;
+  }
+}
+
+// Расшифровка olm-v1 конвертов окна: строго по порядку (ratchet двигается).
+async function decryptOlmItems(list, idx, out) {
+  var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+  for (var k = 0; k < idx.length; k++) {
+    var m = list[idx[k]];
+    var env = m.metadata.e2e;
+    var mine = String(m.senderId) === String(state.user.id);
+    var sender = null;
+    state.allKeys.forEach(function (key) {
+      if (String(key.userId) === String(m.senderId) && key.keyId === env.from && key.algorithm === "olm-v1") sender = key;
+    });
+    var plain = null;
+    if (olmEnabled() && state.olm && tauri && (mine || sender)) {
+      try {
+        plain = await tauri("olm_open", {
+          userId: state.user.id,
+          envelope: env,
+          senderUserId: String(m.senderId),
+          senderIdentityKey: sender ? sender.publicKey : null,
+          messageId: m.id ? String(m.id) : null
+        });
+      } catch (e) {
+        plain = null;
+      }
+    }
+    out[idx[k]] = (typeof plain === "string" && plain !== "")
+      ? { text: plain, e2e: true }
+      : { text: "🔒 Зашифрованное сообщение (olm-v1): не расшифровано на этом устройстве.", e2e: true };
+  }
+}
+
 function chatParticipants(chat) {
   var ids = [];
   if (chat && chat.doctor && chat.doctor.userId) ids.push(chat.doctor.userId);
@@ -872,16 +999,34 @@ function uniqueIds(list) {
 async function loadChatKeys(id) {
   state.chatKeys = [];
   state.chatE2e = false;
-  if (!state.e2eEnabled) return;
+  state.allKeys = [];
+  state.chatAlg = "x25519-box";
+  if (!state.e2eEnabled && !state.olm) return;
   try {
     var r = await api("/api/chats/" + id + "/keys");
+    state.allKeys = (r && r.data) || [];
     // Только x25519-box: ключ olm-v1 нельзя использовать как ключ бокса.
-    state.chatKeys = ((r && r.data) || []).filter(function (k) { return !k.algorithm || k.algorithm === "x25519-box"; });
+    state.chatKeys = state.allKeys.filter(function (k) { return !k.algorithm || k.algorithm === "x25519-box"; });
   } catch (e) {
     state.chatKeys = [];
+    state.allKeys = [];
   }
   var chat = state.chats.filter(function (c) { return c.id === id; })[0];
   var participants = uniqueIds(chatParticipants(chat).concat([state.user.id]));
+  var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+  if (olmEnabled() && state.olm && tauri) {
+    try {
+      state.chatAlg = await tauri("olm_choose_alg", { keys: state.allKeys, participants: participants });
+    } catch (e) {
+      state.chatAlg = "x25519-box";
+    }
+    if (state.chatAlg === "olm-v1") {
+      var olmLatest = latestOlmKeys();
+      state.chatE2e = participants.every(function (uid) { return olmLatest[uid] && olmLatest[uid].publicKey; });
+      return;
+    }
+  }
+  if (!state.e2eEnabled) return;
   var covered = {};
   state.chatKeys.forEach(function (k) { covered[String(k.userId)] = true; });
   state.chatE2e = participants.every(function (uid) { return covered[uid]; });
@@ -1028,7 +1173,7 @@ async function selectChat(id) {
     await loadChatKeys(id);
     await renderWindow(true);
     var chat = state.chats.filter(function (c) { return c.id === id; })[0];
-    $("chat-title").textContent = ((chat && (chat.title || chat.chatId)) || "Чат") + (state.chatE2e ? " · 🔒 E2E" : "") + (state.chatE2e && ratchetEnabled(id) ? " · Ratchet" : "");
+    $("chat-title").textContent = ((chat && (chat.title || chat.chatId)) || "Чат") + (state.chatE2e ? " · 🔒 E2E" + (state.chatAlg === "olm-v1" ? " (olm-v1)" : "") : "") + (state.chatE2e && ratchetEnabled(id) ? " · Ratchet" : "");
     renderRatchetToggle();
     updateOlderBar();
     if (state.chatE2e) {
@@ -1083,10 +1228,13 @@ async function decryptWindow(list) {
   var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
   var out = [];
   var envIdx = [];
+  var olmIdx = [];
   list.forEach(function (m, i) {
-    if (m.metadata && m.metadata.e2e) { envIdx.push(i); out.push(null); }
+    if (m.metadata && m.metadata.e2e && m.metadata.e2e.alg === "olm-v1") { olmIdx.push(i); out.push(null); }
+    else if (m.metadata && m.metadata.e2e) { envIdx.push(i); out.push(null); }
     else { out.push({ text: m.content || "", e2e: false }); }
   });
+  if (olmIdx.length && state.user) await decryptOlmItems(list, olmIdx, out);
   if (!envIdx.length) return out;
   if (!state.e2eEnabled || !tauri || !state.user) {
     envIdx.forEach(function (i) {
@@ -1199,12 +1347,18 @@ async function sendMessage() {
   try {
     var ratchetNote = "";
     var payload = text;
-    if (ratchetEnabled(state.chatId)) {
-      var rr = await ratchetPayload(text);
-      payload = rr.payload;
-      ratchetNote = rr.note || "";
+    var env;
+    if (state.chatAlg === "olm-v1") {
+      // olm-v1 сам даёт ratchet: Double Ratchet поверх него не используется
+      env = await buildOlmEnvelope(text);
+    } else {
+      if (ratchetEnabled(state.chatId)) {
+        var rr = await ratchetPayload(text);
+        payload = rr.payload;
+        ratchetNote = rr.note || "";
+      }
+      env = await buildEnvelope(payload);
     }
-    var env = await buildEnvelope(payload);
     if (!env) {
       setStatus("send-status", "У собеседника нет ключа шифрования, сообщение не отправлено", true);
       return;
@@ -1277,6 +1431,8 @@ async function init() {
   $("btn-refresh").addEventListener("click", refreshAll);
   $("msg-form").addEventListener("submit", function (e) { e.preventDefault(); sendMessage(); });
   $("ratchet-toggle").addEventListener("click", toggleRatchet);
+  $("olm-toggle").addEventListener("click", toggleOlm);
+  renderOlmToggle();
   $("btn-older").addEventListener("click", function () { showOlder(); });
   $("btn-latest").addEventListener("click", toLatest);
   $("probe-core").addEventListener("click", probe("core_probe", "Конверт x25519-box"));
