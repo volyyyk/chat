@@ -875,7 +875,8 @@ async function loadChatKeys(id) {
   if (!state.e2eEnabled) return;
   try {
     var r = await api("/api/chats/" + id + "/keys");
-    state.chatKeys = (r && r.data) || [];
+    // Только x25519-box: ключ olm-v1 нельзя использовать как ключ бокса.
+    state.chatKeys = ((r && r.data) || []).filter(function (k) { return !k.algorithm || k.algorithm === "x25519-box"; });
   } catch (e) {
     state.chatKeys = [];
   }

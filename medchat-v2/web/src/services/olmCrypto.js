@@ -21,10 +21,12 @@
  *   olm.wrapkey                          JWK wrapping key
  *   olm.device.<userId>                  аккаунт Olm, keyId, pickle аккаунта
  *   olm.session.<me>.<peerUser>.<peerKeyId>  { pickle, peerIdentityKey }
+ *   olm.msg.<me>.<messageId>             кеш открытого текста (под wrapping key)
  *
  * Ограничения:
  * - Olm не расшифровывает одно и то же сообщение дважды (ratchet двигается).
- *   Вызывающий код обязан кешировать открытый текст.
+ *   Если передан messageId, открытый текст кешируется здесь и повторный
+ *   decryptOlm с тем же messageId возвращает его без новой расшифровки.
  * - На сервере нет эндпоинта "сколько OTK осталось". Остаток оценивается:
  *   availableOneTimeKeys из ответа последней загрузки минус число принятых
  *   pre-key сообщений. Если собеседники забрали ключ через claim, но не
@@ -241,6 +243,7 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
 
   const devKey = (u) => "olm.device." + u;
   const sessKey = (me, peer, peerKey) => "olm.session." + me + "." + peer + "." + peerKey;
+  const msgKey = (me, messageId) => "olm.msg." + me + "." + messageId;
 
   async function uploadPending(userId, rec) {
     const res = await api.post("/api/keys/olm", {
@@ -390,7 +393,7 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
     return { v: 1, alg: ALG, from: rec.keyId, boxes, types };
   }
 
-  async function doDecrypt(envelope, { myUserId, senderUserId, senderIdentityKey } = {}) {
+  async function doDecrypt(envelope, { myUserId, senderUserId, senderIdentityKey, messageId } = {}) {
     if (!myUserId || !senderUserId) throw new Error("olm: myUserId and senderUserId are required");
     if (!isOlmEnvelope(envelope)) return null;
     const boxB64 = envelope.boxes[myUserId];
@@ -398,6 +401,15 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
     const rec = await store.get(devKey(myUserId));
     if (!rec) return null;
     const bytes = unb64(boxB64);
+
+    // Olm не расшифровывает сообщение дважды: открытый текст чужих сообщений
+    // кешируется под wrapping key по id сообщения (иначе история теряется
+    // после перезагрузки страницы).
+    const cacheKey = messageId ? msgKey(myUserId, messageId) : null;
+    if (cacheKey && String(senderUserId) !== String(myUserId)) {
+      const cached = await store.get(cacheKey);
+      if (cached) return textDec.decode(await vault.unwrap(cached));
+    }
 
     if (String(senderUserId) === String(myUserId)) {
       if (envelope.from !== rec.keyId) return null; // бокс другого устройства
@@ -444,6 +456,8 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
         accepted = true;
       }
       const identity = senderIdentityKey || (loaded && loaded.saved.peerIdentityKey);
+      // кеш пишем раньше сессии: если сохранение сессии прервётся, текст уже не потерян
+      if (cacheKey) await store.put(cacheKey, await vault.wrap(plainBytes));
       await saveSession(myUserId, senderUserId, peerKey, session, pickleKey, identity);
       if (accepted) {
         // аккаунт потерял использованный OTK: сохраняем pickle до выдачи текста

@@ -27,6 +27,20 @@ import {
   parseFileMessageContent,
   isRatchetPayload,
 } from "../services/e2eCrypto";
+import {
+  configureOlm,
+  createIndexedDbStore,
+  ensureOlmDevice,
+  encryptOlm,
+  decryptOlm,
+  chooseAlg,
+} from "../services/olmCrypto";
+
+// Olm (olm-v1) работает рядом с x25519-box: алгоритм чата выбирает chooseAlg
+// (olm только если у ВСЕХ участников есть ключ olm-v1). Включается явно:
+// REACT_APP_OLM=1 (по умолчанию выключено, пока мобильный клиент не умеет Olm).
+const OLM_ENABLED = process.env.REACT_APP_OLM === "1";
+if (OLM_ENABLED) configureOlm({ api, store: createIndexedDbStore() });
 
 const PAGE_SIZE = 50;
 const RENDER_CAP = 300;
@@ -44,24 +58,52 @@ function uniqueIds(list) {
 }
 
 // Самый свежий активный ключ каждого участника (реестр отсортирован ASC).
-function latestKeysPerUser(keys) {
+// alg: берутся только ключи этого алгоритма (ключ olm-v1 нельзя использовать
+// как x25519-box и наоборот).
+function latestKeysPerUser(keys, alg) {
   const latest = {};
   (keys || []).forEach((k) => {
+    if (alg && (k.algorithm || "x25519-box") !== alg) return;
     latest[String(k.userId)] = k;
   });
   return latest;
 }
 
+// Алгоритм чата: olm-v1, только если он есть у всех участников.
+function planEncryption(chatData, myUserId, keys) {
+  const participants = uniqueIds(chatParticipants(chatData).concat([myUserId]));
+  const alg = OLM_ENABLED ? chooseAlg(keys, participants) : "x25519-box";
+  const latest = latestKeysPerUser(keys, alg);
+  const complete = participants.every((uid) => latest[uid] && latest[uid].publicKey);
+  return { participants, alg, latest, complete };
+}
+
 // Отображаемый текст: E2E-конверт расшифровывается на устройстве;
 // ratchet/mc:2 — честные плашки; ошибка расшифровки — честная плашка.
-async function decorateMessage(m, myUserId) {
+// keys: ключи чата (для olm-v1 нужен identity key отправителя).
+async function decorateMessage(m, myUserId, keys) {
   const env = getEnvelope(m);
   if (!env) {
     return { ...m, displayText: m.content || "", e2e: false };
   }
   let plain = null;
   try {
-    plain = await decryptEnvelope(env, myUserId);
+    if (env.alg === "olm-v1") {
+      const mine = String(m.senderId) === String(myUserId);
+      const sender = (keys || []).find(
+        (k) => String(k.userId) === String(m.senderId) && k.keyId === env.from && k.algorithm === "olm-v1"
+      );
+      if (OLM_ENABLED && (mine || sender)) {
+        plain = await decryptOlm(env, {
+          myUserId,
+          senderUserId: m.senderId,
+          senderIdentityKey: sender ? sender.publicKey : undefined,
+          messageId: m.id,
+        });
+      }
+    } else {
+      plain = await decryptEnvelope(env, myUserId);
+    }
   } catch (e) {
     plain = null;
   }
@@ -106,6 +148,7 @@ const ChatPage = () => {
   const socketRef = useRef(null);
   const anchorRef = useRef(null);
   const scrollBottomRef = useRef(true);
+  const keysRef = useRef([]);
 
   const loadChat = useCallback(async () => {
     try {
@@ -118,16 +161,23 @@ const ChatPage = () => {
       let e2e = false;
       let keys = [];
       if (user && user.id) {
+        // Ключ olm-v1 этого устройства должен быть в реестре до запроса ключей чата.
+        if (OLM_ENABLED) {
+          try {
+            await ensureOlmDevice(user.id);
+          } catch (e) {
+            // без olm чат работает на x25519-box
+          }
+        }
         try {
           const resp = await api.get("/api/chats/" + chatId + "/keys");
           keys = (resp && resp.data) || [];
         } catch (e) {
           keys = [];
         }
-        const participants = uniqueIds(chatParticipants(chatData).concat([user.id]));
-        const latest = latestKeysPerUser(keys);
-        e2e = participants.every((uid) => latest[uid] && latest[uid].publicKey);
+        e2e = planEncryption(chatData, user.id, keys).complete;
       }
+      keysRef.current = keys;
       setChatKeys(keys);
       setChatE2e(e2e);
 
@@ -136,7 +186,10 @@ const ChatPage = () => {
       const msgs = await api.get("/api/chats/" + chatId + "/messages?limit=" + PAGE_SIZE);
       let list = msgs.data || [];
       if (user && user.id) {
-        list = await Promise.all(list.map((m) => decorateMessage(m, user.id)));
+        // Olm-сессия двигается по порядку: расшифровываем последовательно.
+        const decorated = [];
+        for (const m of list) decorated.push(await decorateMessage(m, user.id, keys));
+        list = decorated;
       }
       setMessages(list);
       setRemainingOlder(Math.max(0, ((msgs.pagination && msgs.pagination.total) || list.length) - list.length));
@@ -160,7 +213,9 @@ const ChatPage = () => {
       );
       let older = msgs.data || [];
       if (older.length && user && user.id) {
-        older = await Promise.all(older.map((m) => decorateMessage(m, user.id)));
+        const decorated = [];
+        for (const m of older) decorated.push(await decorateMessage(m, user.id, keysRef.current));
+        older = decorated;
       }
       if (older.length) {
         const el = containerRef.current;
@@ -205,7 +260,7 @@ const ChatPage = () => {
     socketRef.current = socket;
     socket.emit("joinChat", chatId);
     socket.on("newMessage", async (message) => {
-      const m = user && user.id ? await decorateMessage(message, user.id) : message;
+      const m = user && user.id ? await decorateMessage(message, user.id, keysRef.current) : message;
       // Автоскролл только если пользователь у нижнего края окна.
       const el = containerRef.current;
       if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
@@ -248,15 +303,24 @@ const ChatPage = () => {
       // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
       let envelope = null;
       if (user && user.id && chat) {
-        const participants = uniqueIds(chatParticipants(chat).concat([user.id]));
-        const latest = latestKeysPerUser(chatKeys);
-        const recipients = participants
-          .filter((uid) => latest[uid] && latest[uid].publicKey)
-          .map((uid) => ({ userId: uid, publicKey: latest[uid].publicKey }));
-        envelope =
-          recipients.length === participants.length
-            ? encryptForRecipients(text.trim(), recipients)
-            : null;
+        const plan = planEncryption(chat, user.id, chatKeys);
+        if (plan.complete && plan.alg === "olm-v1") {
+          envelope = await encryptOlm(text.trim(), {
+            chatId,
+            myUserId: user.id,
+            participants: plan.participants.map((uid) => ({
+              userId: uid,
+              keyId: plan.latest[uid].keyId,
+              identityKey: plan.latest[uid].publicKey,
+            })),
+          });
+        } else if (plan.complete) {
+          const recipients = plan.participants.map((uid) => ({
+            userId: uid,
+            publicKey: plan.latest[uid].publicKey,
+          }));
+          envelope = encryptForRecipients(text.trim(), recipients);
+        }
       }
       if (!envelope) {
         setError("У собеседника нет ключа шифрования, сообщение не отправлено");
@@ -265,7 +329,7 @@ const ChatPage = () => {
       const body = { content: "", type: "text", envelope };
       const data = await api.post("/api/chats/" + chatId + "/messages", body);
       const raw = data.data || data;
-      const message = user && user.id ? await decorateMessage(raw, user.id) : raw;
+      const message = user && user.id ? await decorateMessage(raw, user.id, chatKeys) : raw;
       scrollBottomRef.current = true;
       setMessages((prev) => (prev.some((x) => x.id === message.id) ? prev : [...prev, message]));
       setText("");

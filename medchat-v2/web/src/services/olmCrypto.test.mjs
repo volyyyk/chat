@@ -267,3 +267,18 @@ test("смена identity key собеседника отклоняется", as
     alice.crypto.encryptOlm("2", { chatId: CHAT, myUserId: ALICE, participants: parts })
   );
 });
+
+test("messageId: повторная расшифровка берётся из кеша, в том числе после перезапуска", async () => {
+  const { alice, bob } = await setup();
+  const env = await send(alice, bob, "один раз");
+  const opts = { myUserId: BOB, senderUserId: ALICE, senderIdentityKey: alice.dev.identityKey, messageId: "m-1" };
+  assert.equal(await bob.crypto.decryptOlm(env, opts), "один раз");
+  assert.equal(await bob.crypto.decryptOlm(env, opts), "один раз");
+  const bob2 = createOlmCrypto({ api: { post: async () => { throw new Error("no net"); } }, store: bob.store, wasm });
+  assert.equal(await bob2.decryptOlm(env, opts), "один раз");
+  // без messageId второй раз расшифровать нельзя
+  const env2 = await send(alice, bob, "второе");
+  const o2 = { myUserId: BOB, senderUserId: ALICE, senderIdentityKey: alice.dev.identityKey };
+  assert.equal(await bob.crypto.decryptOlm(env2, o2), "второе");
+  await assert.rejects(() => bob.crypto.decryptOlm(env2, o2));
+});

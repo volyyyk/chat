@@ -336,7 +336,9 @@ async function getChatKeys(token, chatId) {
   if (!result.ok || !result.data || !Array.isArray(result.data.data)) {
     return [];
   }
-  return result.data.data;
+  // Только x25519-box: ключи olm-v1 (identity key Olm) нельзя использовать как
+  // ключ бокса, иначе собеседник на Olm-устройстве не прочтёт сообщение.
+  return result.data.data.filter((k) => !k.algorithm || k.algorithm === "x25519-box");
 }
 
 /**
