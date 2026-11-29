@@ -24,6 +24,7 @@ import nacl from 'tweetnacl';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL } from '../config/config';
+import { planEncryption, createOlmCrypto, createOlmProvider, olmFlag } from './olmCrypto';
 
 const API_URL = API_BASE_URL + '/api';
 const KEYPAIR_STORAGE_PREFIX = 'e2e.keypair.';
@@ -608,6 +609,240 @@ function chatFingerprint(keys) {
   return groups.join(' ');
 }
 
+// ---------------------------------------------------------------------------
+// Olm (olm-v1) рядом с x25519-box
+//
+// Включается флагом (по умолчанию ВЫКЛЮЧЕНО, как REACT_APP_OLM в web):
+// expo.extra.olm = true в app.json или EXPO_PUBLIC_OLM=1. Нужен нативный
+// модуль medcore-crypto (dev client / prebuild). В Expo Go и на web модуля нет:
+// provider возвращает null, и всё работает на x25519-box без ошибок.
+// olm-v1 выбирается только если у ВСЕХ участников есть ключ olm-v1.
+// ---------------------------------------------------------------------------
+
+let ExpoConstants = null;
+try {
+  ExpoConstants = require('expo-constants').default;
+} catch (e) {
+  ExpoConstants = null;
+}
+const OLM_ENABLED = olmFlag(
+  ExpoConstants && ExpoConstants.expoConfig && ExpoConstants.expoConfig.extra
+    ? ExpoConstants.expoConfig.extra.olm
+    : undefined,
+  typeof process !== 'undefined' && process.env ? process.env.EXPO_PUBLIC_OLM : undefined
+);
+
+const OLM_SECRET_PREFIX = 'olm.secrets.';
+const OLM_STORE_PREFIX = 'olm.store.';
+
+async function authToken() {
+  return (await AsyncStorage.getItem('authToken')) || null;
+}
+
+// Адаптер к REST: возвращает разобранное тело ответа ({ data: ... }), как web api.
+async function olmRequest(method, path, body) {
+  const token = await authToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const response = await fetch(API_BASE_URL + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error((data && (data.error || data.message)) || 'HTTP ' + response.status);
+    err.status = response.status;
+    throw err;
+  }
+  return data;
+}
+
+const olmApi = {
+  get: (path) => olmRequest('GET', path),
+  post: (path, body) => olmRequest('POST', path, body),
+};
+
+// Метаданные устройства, сессии и зашифрованный кеш: AsyncStorage (JSON).
+const olmStore = {
+  async get(key) {
+    const raw = await AsyncStorage.getItem(OLM_STORE_PREFIX + key);
+    return raw ? JSON.parse(raw) : undefined;
+  },
+  async put(key, value) {
+    await AsyncStorage.setItem(OLM_STORE_PREFIX + key, JSON.stringify(value));
+  },
+  async delete(key) {
+    await AsyncStorage.removeItem(OLM_STORE_PREFIX + key);
+  },
+};
+
+// Ключ pickle и ключ истории: SecureStore (Keychain / Keystore), иначе AsyncStorage.
+const olmSecrets = {
+  async get(userId) {
+    const key = OLM_SECRET_PREFIX + userId;
+    let raw = null;
+    if (await isSecureStoreAvailable()) {
+      try {
+        raw = await SecureStore.getItemAsync(key);
+      } catch (e) {
+        raw = null;
+      }
+    }
+    if (!raw) raw = await AsyncStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  },
+  async put(userId, value) {
+    const key = OLM_SECRET_PREFIX + userId;
+    const raw = JSON.stringify(value);
+    if (await isSecureStoreAvailable()) {
+      try {
+        await SecureStore.setItemAsync(key, raw, {
+          keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+        });
+        return;
+      } catch (e) {
+        // fall back below
+      }
+    }
+    await AsyncStorage.setItem(key, raw);
+  },
+};
+
+function loadMedcoreCrypto() {
+  // require, а не import: в Expo Go / web нативного модуля нет, ошибку ловит provider.
+  // eslint-disable-next-line global-require
+  return require('medcore-crypto');
+}
+
+const olmProvider = createOlmProvider({
+  enabled: () => OLM_ENABLED,
+  loadMedcore: loadMedcoreCrypto,
+  build: (medcore) =>
+    createOlmCrypto({
+      api: olmApi,
+      store: olmStore,
+      secrets: olmSecrets,
+      medcore,
+      utf8: { encode: utf8Encode, decode: utf8Decode },
+      deviceName: 'mobile',
+    }),
+});
+
+/** true, если флаг включён и нативный модуль загрузился. */
+function isOlmActive() {
+  return olmProvider.get() !== null;
+}
+
+/**
+ * Регистрирует olm-v1 ключ этого устройства на сервере (идемпотентно).
+ * Без флага / без нативного модуля / при ошибке возвращает null, не бросает.
+ */
+async function ensureOlmRegistered(userId) {
+  const olm = olmProvider.get();
+  if (!olm || !userId) return null;
+  try {
+    return await olm.ensureOlmDevice(userId);
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Все активные ключи участников чата, без фильтра по алгоритму
+ * (getChatKeys оставляет только x25519-box).
+ */
+async function getChatKeysAll(token, chatId) {
+  const result = await apiJson('/chats/' + chatId + '/keys', {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+  });
+  if (!result.ok || !result.data || !Array.isArray(result.data.data)) return [];
+  chatKeysCache.set(chatId, result.data.data);
+  return result.data.data;
+}
+
+/**
+ * План шифрования чата: { participants, alg, latest, complete }.
+ * participantUserIds ДОЛЖЕН включать отправителя. alg = 'olm-v1' только если
+ * Olm доступен и ключ olm-v1 есть у всех участников, иначе 'x25519-box'.
+ */
+function planChatEncryption(participantUserIds, allKeys) {
+  return planEncryption(participantUserIds, allKeys, isOlmActive());
+}
+
+/**
+ * Конверт по плану. Ошибки olm-v1 не подменяются молча на x25519-box:
+ * encryptOlm бросает, вызывающий показывает ошибку отправки (fail-closed).
+ */
+async function encryptWithPlan(plaintext, plan, ctx) {
+  if (!plan || !plan.complete) return null;
+  if (plan.alg === 'olm-v1') {
+    const olm = olmProvider.get();
+    if (!olm) return null;
+    return olm.encryptOlm(plaintext, {
+      chatId: ctx.chatId,
+      myUserId: ctx.myUserId,
+      participants: plan.participants.map((uid) => ({
+        userId: uid,
+        keyId: plan.latest[uid].keyId,
+        identityKey: plan.latest[uid].publicKey,
+      })),
+    });
+  }
+  return encryptForRecipients(
+    plaintext,
+    plan.participants.map((uid) => ({ userId: uid, publicKey: plan.latest[uid].publicKey }))
+  );
+}
+
+// Кеш реестра ключей чата для расшифровки olm-v1 (нужен identity key отправителя).
+const chatKeysCache = new Map();
+
+async function findOlmSender(chatId, message, envelope) {
+  const match = (keys) =>
+    (keys || []).find(
+      (k) =>
+        String(k.userId) === String(message.senderId) &&
+        k.keyId === envelope.from &&
+        k.algorithm === 'olm-v1'
+    );
+  let sender = match(chatKeysCache.get(chatId));
+  if (!sender) {
+    // собеседник мог зарегистрировать ключ после загрузки: перечитываем реестр
+    const token = await authToken();
+    if (token) sender = match(await getChatKeysAll(token, chatId));
+  }
+  return sender || null;
+}
+
+/**
+ * Расшифровка конверта любого поддерживаемого алгоритма.
+ * message: серверное сообщение ({ id, chatId, senderId }).
+ * Возвращает строку или null (не удалось, нет модуля, чужое устройство).
+ * Не бросает.
+ */
+async function decryptAnyEnvelope(envelope, message, myUserId) {
+  try {
+    if (envelope && envelope.alg === 'olm-v1') {
+      const olm = olmProvider.get();
+      if (!olm || !message) return null;
+      const mine = String(message.senderId) === String(myUserId);
+      const sender = mine ? null : await findOlmSender(message.chatId, message, envelope);
+      if (!mine && !sender) return null;
+      return await olm.decryptOlm(envelope, {
+        myUserId,
+        senderUserId: message.senderId,
+        senderIdentityKey: sender ? sender.publicKey : undefined,
+        messageId: message.id,
+      });
+    }
+    return await decryptEnvelope(envelope, myUserId);
+  } catch (e) {
+    return null;
+  }
+}
+
 export {
   bytesToBase64,
   base64ToBytes,
@@ -631,4 +866,10 @@ export {
   getEnvelope,
   allParticipantsHaveKeys,
   chatFingerprint,
+  isOlmActive,
+  ensureOlmRegistered,
+  getChatKeysAll,
+  planChatEncryption,
+  encryptWithPlan,
+  decryptAnyEnvelope,
 };

@@ -24,8 +24,11 @@ import config, { API_BASE_URL } from '../config/config';
 import {
   ensureRegisteredKey,
   getChatKeys,
-  encryptForRecipients,
-  decryptEnvelope,
+  decryptAnyEnvelope,
+  ensureOlmRegistered,
+  getChatKeysAll,
+  planChatEncryption,
+  encryptWithPlan,
   getEnvelope,
   allParticipantsHaveKeys,
   base64ToBytes,
@@ -116,7 +119,7 @@ const mapMessageWithE2E = async (msg, myUser) => {
   if (!envelope) return mapped;
 
   const myId = myUser && myUser.id;
-  const plain = myId ? await decryptEnvelope(envelope, myId) : null;
+  const plain = myId ? await decryptAnyEnvelope(envelope, msg, myId) : null;
   if (plain) {
     // E2E file messages carry a JSON payload { mc: 2, t: <name>, k: <key> }
     // inside the box instead of plain text (hybrid encryption) - unwrap it.
@@ -202,6 +205,8 @@ export const useChat = (chatId) => {
         const token = await getToken();
         if (cancelled || !u || !u.id || !token) return;
         await ensureRegisteredKey(token, u.id, 'mobile');
+        // olm-v1: только при включённом флаге и нативном модуле, иначе no-op
+        await ensureOlmRegistered(u.id);
         if (!cancelled) e2eRegisteredRef.current = true;
       } catch (e) {
         // Best-effort: without a registered key sending is refused
@@ -273,9 +278,21 @@ export const useChat = (chatId) => {
 
   const buildE2EEnvelope = useCallback(async (text, myUserId) => {
     if (!text) return null;
-    const keys = await getE2ERecipientKeys(myUserId);
-    return keys ? encryptForRecipients(text, keys) : null;
-  }, [getE2ERecipientKeys]);
+    try {
+      if (!myUserId || !chatId) return null;
+      const token = await getToken();
+      if (!token) return null;
+      const participantIds = await getParticipantUserIds();
+      if (!participantIds || participantIds.indexOf(myUserId) === -1) return null;
+      // olm-v1 только если ключ olm-v1 есть у ВСЕХ участников, иначе x25519-box
+      const allKeys = await getChatKeysAll(token, chatId);
+      const plan = planChatEncryption(participantIds, allKeys);
+      return await encryptWithPlan(text, plan, { chatId, myUserId });
+    } catch (e) {
+      // fail-closed: без конверта sendMessage ничего не отправляет
+      return null;
+    }
+  }, [chatId, getParticipantUserIds]);
 
   // ---- Load messages (server-first, newest first for the inverted FlatList) ----
   const loadMessages = useCallback(async (reset = true) => {
@@ -294,7 +311,12 @@ export const useChat = (chatId) => {
 
       const myUser = myUserRef.current || (await getUser());
       const rows = (result.data && result.data.data) || [];
-      const mapped = (await Promise.all(rows.map((m) => mapMessageWithE2E(m, myUser)))).filter(Boolean);
+      // Olm-сессия двигается по порядку: расшифровываем последовательно.
+      const mapped = [];
+      for (const m of rows) {
+        const item = await mapMessageWithE2E(m, myUser);
+        if (item) mapped.push(item);
+      }
 
       // Server returns chronological order; the FlatList is inverted,
       // so the display array must be newest-first.
