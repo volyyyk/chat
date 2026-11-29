@@ -1,0 +1,21 @@
+# WASM-обёртка над ../src/olm.rs для веб-клиента. Отдельный крейт: medchat-core
+# тянет napi/bcrypt/uniffi, которые для браузера не нужны. Прототип, без аудита.
+[package]
+name = "medchat-olm-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.88"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+vodozemac = "0.11.2"
+wasm-bindgen = "0.2"
+# vodozemac тянет getrandom 0.4: ему нужны фича wasm_js и cfg-флаг (.cargo/config.toml)
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[profile.release]
+lto = true
+opt-level = "s"
