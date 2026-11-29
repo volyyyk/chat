@@ -410,6 +410,67 @@ jobs:
             **/ci-*.log
           if-no-files-found: ignore
           retention-days: 7
+
+  olm-wasm:
+    name: Olm WASM build (wasm32-unknown-unknown, web + Node)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: medchat-v2/core/olm-wasm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: medchat-v2/core/olm-wasm
+
+      - name: Install wasm-bindgen-cli (0.2.130)
+        run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
+
+      - name: Build WASM (release)
+        run: |
+          set -o pipefail
+          { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; cargo build --release --target wasm32-unknown-unknown; } 2>&1 | tee ../../ci-olm-wasm.log
+
+      - name: Generate web bindings
+        run: wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/medchat_olm_wasm.wasm
+
+      - name: Generate Node.js bindings
+        run: wasm-bindgen --target nodejs --out-dir pkg-node target/wasm32-unknown-unknown/release/medchat_olm_wasm.wasm
+
+      - name: Run smoke test (Node.js)
+        run: node smoke.js
+
+      - name: Upload web artifact (pkg)
+        uses: actions/upload-artifact@v7
+        with:
+          name: olm-wasm-pkg-web
+          path: medchat-v2/core/olm-wasm/pkg
+          if-no-files-found: error
+
+      - name: Upload Node.js artifact (pkg-node)
+        uses: actions/upload-artifact@v7
+        with:
+          name: olm-wasm-pkg-node
+          path: medchat-v2/core/olm-wasm/pkg-node
+          if-no-files-found: error
+
+      - name: Upload CI diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-diagnostics-${{ github.job }}
+          path: |
+            ci-*.log
+            **/ci-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   fuzz-smoke:
     name: Fuzz smoke (cargo-fuzz, nightly + ASan, ограниченные итерации)
     runs-on: ubuntu-latest
