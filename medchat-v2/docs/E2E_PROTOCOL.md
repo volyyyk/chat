@@ -199,3 +199,41 @@ ratchet делает крейт. Статус: прототип. Собирае�
 серверу и клиентам: нет API публикации/выдачи one-time keys и нового
 wire-формата. Независимого аудита нет, ни этот модуль, ни `ratchet.rs`
 аудированными заявлять нельзя.
+
+## 7. Олм-протокол (WASM) — прототип
+
+### 7.1. Статус
+`core/olm-wasm/` — отдельный крейт для браузера (WASM). Собран, smoke-test прошёл.
+Не используется в продакшене: вместо него используется x25519-box (tweetnacl) —
+рабочий путь с обратной совместимостью на мобильных клиентах.
+
+### 7.2. Архитектура
+- `olm-wasm/` — crate с `wasm-bindgen`, обёртка над `vodozemac::olm`.
+- `pub struct WasmOlmAccount` — аккаунт с identity key и OTK.
+- `pub struct WasmOlmSession` — сессия для шифрования/расшифровки.
+- Хранение pickle сессий в IndexedDB (key=userId+chatId).
+
+### 7.3. API в браузере
+```js
+const { WasmOlmAccount, WasmOlmSession } = await import('./medchat_olm_wasm.js');
+const account = new WasmOlmAccount();
+const identityKey = account.identityKey(); // Uint8Array
+const otks = account.publishOneTimeKeys(50); // Uint8Array (50*32 байт)
+
+// Открыть сессию к собеседнику
+const session = account.openOutbound(theirIdentity, theirOTK);
+const msg = session.encrypt(plaintext); // { messageType, bytes }
+
+// Принять входящее
+const result = account.acceptInbound(theirIdentity, msgType, bytes);
+```
+
+### 7.4. Связь с сервером
+- `POST /api/keys/olm` — загрузка identityKey + oneTimeKeys (50 шт).
+- `POST /api/chats/:id/olm-claim` — получение OTK по userId/keyId.
+- Wire-формат: `message_type` (0=pre-key, 1=обычное), `bytes` (зашифрованный текст).
+
+### 7.5. Планы
+- Интеграция в chat-стены и GuestConnectPage (веб).
+- UniFFI-обёртка для iOS/Android (этап 2 ROADMAP_NATIVE).
+- Переход на Olm из x25519-box после аудита vodozemac.
