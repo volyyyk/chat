@@ -324,15 +324,22 @@ function encryptForRecipients(plaintext, recipientKeys) {
   const boxes = {};
   for (const entry of recipientKeys) {
     if (!entry || !entry.userId || !entry.publicKey) continue;
-    let recipientPk;
-    try {
-      recipientPk = base64ToBytes(entry.publicKey);
-    } catch (e) {
-      continue;
+    // Поддерживаем оба алгоритма: x25519-box (tweetnacl) и olm-v1 (WASM)
+    // Для x25519-box: используем напрямую
+    // Для olm-v1: требуется отдельная логика через WASM (не реализовано в v1)
+    if (!entry.algorithm || entry.algorithm === "x25519-box") {
+      let recipientPk;
+      try {
+        recipientPk = base64ToBytes(entry.publicKey);
+      } catch (e) {
+        continue;
+      }
+      if (recipientPk.length !== nacl.box.publicKeyLength) continue;
+      const box = nacl.box(messageBytes, nonce, recipientPk, ephemeral.secretKey);
+      boxes[String(entry.userId)] = bytesToBase64(box);
     }
-    if (recipientPk.length !== nacl.box.publicKeyLength) continue;
-    const box = nacl.box(messageBytes, nonce, recipientPk, ephemeral.secretKey);
-    boxes[String(entry.userId)] = bytesToBase64(box);
+    // olm-v1 требует отдельной обработки (сессии, OTK и т.д.)
+    // Временно игнорируем olm-v1 ключи в веб-клиенте
   }
   if (Object.keys(boxes).length === 0) {
     return null;
