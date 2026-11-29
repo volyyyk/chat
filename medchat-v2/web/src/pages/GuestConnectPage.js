@@ -5,16 +5,14 @@
  * Сценарий: врач показывает QR (POST /api/chats/invites), пациент сканирует
  * его камерой, попадает сюда, видит врача и клинику, даёт согласие на
  * обработку персональных данных (152-ФЗ) и сразу попадает в чат с врачом.
- *
- * E2E: гость сразу регистрирует свой X25519 device key (x25519-box algorithm).
  */
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { api, setToken, getToken } from '../services/api';
+import { useSearchParams } from 'react-router-dom';
+import { api, setToken } from '../services/api';
+import { ensureRegisteredKey } from '../services/e2eCrypto';
 
 const GuestConnectPage = () => {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const token = searchParams.get('token') || '';
   const [preview, setPreview] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -58,23 +56,10 @@ const GuestConnectPage = () => {
         },
         { auth: false }
       );
-
-      // E2E: гость генерирует X25519 keypair и регистрирует устройство
-      // Используем tweetnacl для совместимости с web-клиентом (x25519-box)
-      const nacl = await import('tweetnacl');
-      const deviceKeyPair = nacl.box.keyPair();
-      const keyId = 'web-' + Buffer.from(deviceKeyPair.publicKey).toString('base64').slice(0, 12);
-
-      await api.post('/api/keys', {
-        keyId,
-        publicKey: Buffer.from(deviceKeyPair.publicKey).toString('base64'),
-        algorithm: 'x25519-box',
-        deviceName: 'Web (guest)',
-      });
-
       setToken(data.token);
       localStorage.setItem('userData', JSON.stringify(data.user));
-
+      // E2E_REQUIRED: гость сразу регистрирует свой публичный ключ, иначе врач не сможет ему писать.
+      try { await ensureRegisteredKey(data.user.id); } catch (e) { /* повтор при открытии чата */ }
       // Полная перезагрузка обязательна: AuthContext читает localStorage
       // только при монтировании, иначе Protected перенаправит на /login.
       window.location.href = '/chats/' + data.chat.id;

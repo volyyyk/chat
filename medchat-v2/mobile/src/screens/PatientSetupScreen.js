@@ -1,18 +1,15 @@
 /**
  * MedChat Mobile App - Patient Setup Screen
  * Patient onboarding and QR scanning
- *
- * E2E: после создания чата гость регистрирует Olm-устройство, чтобы
- * быть готовым к E2E-шифрованию сообщений.
  */
+
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView } from 'react-native';
 import { Alert } from '../utils/alert';
 import { BarCodeScanner } from 'expo-barcode-scanner';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useChat } from '../hooks/useChat';
 import { useAuth } from '../hooks/useAuth';
-import { useOlmDevice } from '../hooks/useOlmDevice';
 import { database } from '../services/database';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
@@ -28,11 +25,8 @@ const PatientSetupScreen = ({ navigation }) => {
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [doctorId, setDoctorId] = useState('');
   const [clinicId, setClinicId] = useState('');
-  const [registreringOlm, setOlmRegistering] = useState(false);
   
   const { createChat } = useChat();
-  const { token } = useAuth();
-  const { registerDevice, ready: olmReady, error: olmError } = useOlmDevice();
 
   // Request camera permission
   useEffect(() => {
@@ -89,16 +83,6 @@ const PatientSetupScreen = ({ navigation }) => {
                   specialtyName: qrData.specialtyName || '',
                 });
 
-                // E2E: Register Olm device for encrypted messaging
-                setOlmRegistering(true);
-                try {
-                  await registerDevice();
-                } catch (e) {
-                  Alert.alert('Предупреждение', 'Не удалось зарегистрировать шифрование: ' + e.message);
-                } finally {
-                  setOlmRegistering(false);
-                }
-
                 // Navigate to chat
                 navigation.replace('PatientMain', {
                   screen: 'Chat',
@@ -121,7 +105,7 @@ const PatientSetupScreen = ({ navigation }) => {
       setScanned(false);
       setScanning(true);
     }
-  }, [createChat, navigation, token, registerDevice]);
+  }, [createChat, navigation]);
 
   // Handle manual entry
   const handleManualEntry = async () => {
@@ -142,16 +126,6 @@ const PatientSetupScreen = ({ navigation }) => {
           clinicName: 'Клиника',
           specialtyName: '',
         });
-
-        // E2E: Register Olm device for encrypted messaging
-        setOlmRegistering(true);
-        try {
-          await registerDevice();
-        } catch (e) {
-          Alert.alert('Предупреждение', 'Не удалось зарегистрировать шифрование: ' + e.message);
-        } finally {
-          setOlmRegistering(false);
-        }
 
         navigation.replace('PatientMain', {
           screen: 'Chat',
@@ -209,23 +183,242 @@ const PatientSetupScreen = ({ navigation }) => {
     );
   }
 
-  // Показываем индикатор регистрации Olm-устройства
-  if (registreringOlm || !olmReady) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary[600]} />
-          <Text style={[textStyles.body, styles.loadingText]}>
-            {registreringOlm ? 'Регистрация защитного ключа...' : 'Инициализация шифрования...'}
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container}>
       {showManualEntry ? (
         <View style={styles.manualEntryContainer}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={toggleMan
+            <TouchableOpacity onPress={toggleManualEntry} style={styles.backButton}>
+              <MaterialIcons name="arrow-back" size={24} color={colors.text.primary} />
+            </TouchableOpacity>
+            <Text style={[textStyles.h3, styles.headerTitle]}>Ввод данных</Text>
+          </View>
+
+          <View style={styles.form}>
+            <View style={styles.field}>
+              <Text style={[textStyles.label, styles.label]}>ID врача</Text>
+              <View style={[styles.inputContainer, styles.input]}>
+                <Text style={textStyles.inputText}>{doctorId || 'Не указан'}</Text>
+              </View>
+            </View>
+
+            <View style={styles.field}>
+              <Text style={[textStyles.label, styles.label]}>ID клиники</Text>
+              <View style={[styles.inputContainer, styles.input]}>
+                <Text style={textStyles.inputText}>{clinicId || 'Не указан'}</Text>
+              </View>
+            </View>
+
+            <View style={styles.field}>
+              <Text style={[textStyles.label, styles.label]}>
+                Ваш уникальный логин *
+              </Text>
+              <View style={[styles.inputContainer, styles.input]}>
+                <Text style={textStyles.inputText}>{patientLogin || 'Введите логин'}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.button]}
+              onPress={handleManualEntry}
+            >
+              <Text style={buttonStyles.buttonPrimaryText}>Создать чат</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.infoContainer}>
+            <MaterialIcons name="info" size={20} color={colors.text.tertiary} />
+            <Text style={[textStyles.caption, styles.infoText]}>
+              {formatFileRetentionWarning()}
+            </Text>
+          </View>
+        </View>
+      ) : scanning ? (
+        <View style={styles.scannerContainer}>
+          <BarCodeScanner
+            onBarCodeScanned={handleBarCodeScanned}
+            style={StyleSheet.absoluteFillObject}
+          />
+
+          <View style={chatStyles.qrScannerOverlay}>
+            <View style={chatStyles.qrScannerFrame}>
+              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerTopLeft]} />
+              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerTopRight]} />
+              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerBottomLeft]} />
+              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerBottomRight]} />
+            </View>
+          </View>
+
+          <View style={chatStyles.qrScannerInstructions}>
+            <MaterialIcons name="qr-code-scanner" size={24} color={colors.primary[600]} />
+            <Text style={chatStyles.qrScannerInstructionsText}>
+              Отсканируйте QR-код врача
+            </Text>
+          </View>
+
+          <View style={styles.toggleContainer}>
+            <TouchableOpacity
+              style={[buttonStyles.buttonGhost, styles.toggleButton]}
+              onPress={toggleManualEntry}
+            >
+              <Text style={[buttonStyles.buttonGhostText, styles.toggleText]}>
+                Ввести данные вручную
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.successContainer}>
+          <MaterialIcons name="check-circle" size={64} color={colors.success[500]} />
+          <Text style={[textStyles.h3, styles.successTitle]}>QR-код отсканирован!</Text>
+          <Text style={[textStyles.bodySmall, styles.successText]}>
+            Введите свой уникальный логин для этого врача
+          </Text>
+
+          <TouchableOpacity
+            style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.button]}
+            onPress={resetScanner}
+          >
+            <Text style={buttonStyles.buttonPrimaryText}>Отсканировать другой код</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background.primary,
+  },
+  
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  
+  errorContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing[6],
+  },
+  
+  errorTitle: {
+    marginTop: spacing[4],
+    color: colors.error[500],
+  },
+  
+  errorText: {
+    marginTop: spacing[2],
+    textAlign: 'center',
+    color: colors.text.secondary,
+  },
+  
+  scannerContainer: {
+    flex: 1,
+    position: 'relative',
+  },
+  
+  toggleContainer: {
+    position: 'absolute',
+    bottom: spacing[6],
+    left: spacing[4],
+    right: spacing[4],
+    alignItems: 'center',
+  },
+  
+  toggleButton: {
+    backgroundColor: colors.surface.primary,
+    borderWidth: 1,
+    borderColor: colors.border.primary,
+  },
+  
+  toggleText: {
+    color: colors.text.primary,
+  },
+  
+  manualEntryContainer: {
+    flex: 1,
+    padding: spacing[4],
+  },
+  
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing[4],
+  },
+  
+  backButton: {
+    padding: spacing[1],
+    marginRight: spacing[2],
+  },
+  
+  headerTitle: {
+    color: colors.text.primary,
+  },
+  
+  form: {
+    flex: 1,
+  },
+  
+  field: {
+    marginBottom: spacing[4],
+  },
+  
+  label: {
+    marginBottom: spacing[1],
+    color: colors.text.primary,
+  },
+  
+  inputContainer: {
+    borderWidth: 1,
+    borderColor: colors.border.primary,
+    borderRadius: spacing[2],
+    padding: spacing[3],
+  },
+  
+  input: {
+    minHeight: spacing[10],
+  },
+  
+  button: {
+    marginTop: spacing[2],
+  },
+  
+  infoContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing[4],
+    padding: spacing[3],
+    backgroundColor: colors.warning[50],
+    borderRadius: spacing[2],
+  },
+  
+  infoText: {
+    marginLeft: spacing[2],
+    color: colors.warning[800],
+  },
+  
+  successContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing[6],
+  },
+  
+  successTitle: {
+    marginTop: spacing[4],
+    color: colors.success[500],
+  },
+  
+  successText: {
+    marginTop: spacing[2],
+    textAlign: 'center',
+    color: colors.text.secondary,
+  },
+});
+
+export default PatientSetupScreen;
