@@ -103,9 +103,15 @@ async function loadWasm(baseUrl, nodePkgPath) {
   if (isNode) {
     const { createRequire } = await import(/* webpackIgnore: true */ "node:module");
     const { fileURLToPath } = await import(/* webpackIgnore: true */ "node:url");
+    const nodePath = await import(/* webpackIgnore: true */ "node:path");
+    // Не new URL(..., import.meta.url): webpack принял бы это за ассет и искал бы
+    // файл при сборке (pkg-node в git не лежит, сборка CI падала).
     const path =
       nodePkgPath ||
-      fileURLToPath(new URL("../../../core/olm-wasm/pkg-node/medchat_olm_wasm.js", import.meta.url));
+      nodePath.resolve(
+        nodePath.dirname(fileURLToPath(import.meta.url)),
+        "../../../core/olm-wasm/pkg-node/medchat_olm_wasm.js"
+      );
     return createRequire(import.meta.url)(path);
   }
   const base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
