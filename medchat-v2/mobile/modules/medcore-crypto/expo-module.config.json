@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["MedcoreCryptoModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.medcorecrypto.MedcoreCryptoModule"]
+  }
+}

@@ -1,0 +1,9 @@
+# Артефакты CI, в git не коммитим (см. README.md)
+android/src/main/jniLibs/
+android/src/main/java/uniffi/
+ios/medchat_core.swift
+ios/medchat_coreFFI.h
+ios/medchat_coreFFI.modulemap
+ios/MedchatCore.xcframework/
+*.so
+*.a

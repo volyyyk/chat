@@ -33,6 +33,7 @@
     "expo-image-picker": "~14.1.0",
     "expo-localization": "~14.1.0",
     "expo-modules-core": "~1.2.0",
+    "medcore-crypto": "file:./modules/medcore-crypto",
     "expo-notifications": "~0.18.0",
     "expo-secure-store": "~12.4.0",
     "expo-sharing": "~11.2.0",

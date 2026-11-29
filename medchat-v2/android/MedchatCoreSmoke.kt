@@ -29,6 +29,20 @@ private fun check(cond: Boolean, name: String) {
     }
 }
 
+// Ожидаем MedOlmException с предикатом варианта; успех тела — FAIL
+private fun expectOlmError(name: String, isError: (MedOlmException) -> Boolean, body: () -> Unit) {
+    try {
+        body()
+        println("[android-smoke] FAIL: " + name + " — исключения не было")
+        exitProcess(1)
+    } catch (e: MedOlmException) {
+        check(isError(e), name)
+    } catch (t: Throwable) {
+        println("[android-smoke] FAIL: " + name + " — не MedOlmException: " + t)
+        exitProcess(1)
+    }
+}
+
 // Ожидаем MedCryptoException с предикатом варианта; успех тела — FAIL
 private fun expectMedError(name: String, isError: (MedCryptoException) -> Boolean, body: () -> Unit) {
     try {
@@ -202,6 +216,45 @@ fun main() {
     expectMedError("restore мусорного буфера — InvalidArgument",
         { e -> e is MedCryptoException.InvalidArgument }) {
         MedRatchetState.restore(ByteArray(4) { 0xff.toByte() })
+    }
+
+    // ---------- Olm (src/uniffi_olm.rs): зеркало юнит-тестов обёртки ----------
+    run {
+        val oa = MedOlmAccount()
+        val ob = MedOlmAccount()
+        val otks = ob.publishOneTimeKeys(2u)
+        check(otks.size == 64, "olm publishOneTimeKeys(2) = 64 байта")
+        val sa = oa.openOutbound(ob.identityKey(), otks.copyOfRange(0, 32))
+        val first = sa.encrypt("hello bob".toByteArray())
+        check(first.messageType == 0u, "olm первое сообщение — pre-key (тип 0)")
+        val inb = ob.acceptInbound(oa.identityKey(), first.messageType, first.bytes)
+        check(inb.plaintext.contentEquals("hello bob".toByteArray()), "olm acceptInbound: plaintext")
+        val reply = inb.session.encrypt("hi alice".toByteArray())
+        check(sa.decrypt(reply.messageType, reply.bytes).contentEquals("hi alice".toByteArray()), "olm ответ Боба")
+        val next = sa.encrypt("second".toByteArray())
+        check(next.messageType == 1u, "olm после ответа — обычное сообщение (тип 1)")
+        check(inb.session.decrypt(next.messageType, next.bytes).contentEquals("second".toByteArray()), "olm второе сообщение")
+
+        expectOlmError("olm повторный pre-key (OTK израсходован) — Failed", { it is MedOlmException.Failed }) {
+            ob.acceptInbound(oa.identityKey(), first.messageType, first.bytes)
+        }
+
+        val pk = b32(7)
+        val restored = MedOlmSession.fromPickle(inb.session.pickle(pk), pk)
+        val after = sa.encrypt("after pickle".toByteArray())
+        check(restored.decrypt(after.messageType, after.bytes).contentEquals("after pickle".toByteArray()), "olm pickle сессии")
+        val accRestored = MedOlmAccount.fromPickle(ob.pickle(pk), pk)
+        check(accRestored.identityKey().contentEquals(ob.identityKey()), "olm pickle аккаунта")
+
+        expectOlmError("olm fromPickle с неверным ключом — Failed", { it is MedOlmException.Failed }) {
+            MedOlmAccount.fromPickle(ob.pickle(pk), b32(9))
+        }
+        expectOlmError("olm pickle-ключ 31 байт — InvalidArgument", { it is MedOlmException.InvalidArgument }) {
+            oa.pickle(ByteArray(31))
+        }
+        expectOlmError("olm identity 5 байт — InvalidArgument", { it is MedOlmException.InvalidArgument }) {
+            oa.openOutbound(ByteArray(5), b32(0))
+        }
     }
 
     println("[android-smoke] все проверки пройдены: " + passed)
