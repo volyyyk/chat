@@ -607,7 +607,36 @@ class ChatController {
         include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'avatar', 'role'] }],
       });
 
-      res.json(participants);
+      // The key registry treats doctor/patient profile owners as participants
+      // even when legacy/demo chats have no ChatParticipant rows. Keep this
+      // endpoint consistent or mobile E2E can falsely report a missing key.
+      const rows = participants.map((participant) => participant.toJSON());
+      const knownUserIds = new Set(rows.map((participant) => String(participant.userId)));
+      const profileUserIds = [];
+
+      if (chat.doctorId) {
+        const doctor = await models.Doctor.findByPk(chat.doctorId, { attributes: ['userId'] });
+        if (doctor && doctor.userId) profileUserIds.push(doctor.userId);
+      }
+      if (chat.patientId) {
+        const patient = await models.Patient.findByPk(chat.patientId, { attributes: ['userId'] });
+        if (patient && patient.userId) profileUserIds.push(patient.userId);
+      }
+
+      const missingUserIds = [...new Set(profileUserIds.map(String))]
+        .filter((userId) => !knownUserIds.has(userId));
+
+      if (missingUserIds.length) {
+        const users = await models.User.findAll({
+          where: { id: missingUserIds },
+          attributes: ['id', 'firstName', 'lastName', 'avatar', 'role'],
+        });
+        users.forEach((user) => {
+          rows.push({ userId: user.id, user: user.toJSON() });
+        });
+      }
+
+      res.json(rows);
     } catch (error) {
       next(error);
     }
