@@ -274,6 +274,10 @@ router.get('/:id/messages', ChatController.getMessages);
  *       If 'envelope' is provided the message is end-to-end encrypted on the
  *       sender's device and 'content' must be empty; the server stores only
  *       the ciphertext envelope (see E2E contract in docs/readme_for_AI.md).
+ *       Supported envelope algorithms: 'x25519-box' ({v, alg, epk, nonce, boxes})
+ *       and 'olm-v1' ({v, alg, from, boxes, types}; types maps userId to the
+ *       olm message type 0|1 and must have the same keys as boxes). The
+ *       envelope must contain a box for the sender. Server only relays ciphertext.
  *     tags: [Chats]
  *     security:
  *       - bearerAuth: []
