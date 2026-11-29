@@ -10,7 +10,7 @@
 // Юнит-тесты обёрток (uniffi-bindings, cargo test) гоняют Rust напрямую;
 // здесь проверяется СГЕНЕРИРОВАННАЯ обвязка в реальном использовании:
 // конверт roundtrip, бокс отправителя, битые длины, Double Ratchet
-// (in-order/wire/skip-store/replay), save/restore, bcrypt KAT.
+// (in-order/wire/skip-store/replay), save/restore, bcrypt KAT, Olm.
 
 import Foundation
 
@@ -241,5 +241,75 @@ expectMedError("битый bcrypt-хэш — BadHash", match: badHashCase) {
     _ = try bcryptVerify(password: "x", hash: "not-a-bcrypt-hash")
 }
 ok("bcryptVerify — KAT OpenBSD (U*U) + BadHash")
+
+
+// ---------- Olm-ошибки (MedOlmError) ----------
+func expectOlmError<T>(_ name: String, match: (MedOlmError) -> Bool, _ body: () throws -> T) {
+    do {
+        _ = try body()
+        print("[swift-smoke] FAIL: ожидалась ошибка, вызов прошёл: " + name)
+        exit(1)
+    } catch let e as MedOlmError {
+        if match(e) {
+            ok(name)
+        } else {
+            print("[swift-smoke] FAIL: не тот вариант MedOlmError: " + name)
+            exit(1)
+        }
+    } catch {
+        print("[swift-smoke] FAIL: неожиданная ошибка: " + name)
+        exit(1)
+    }
+}
+
+let olmFailedCase: (MedOlmError) -> Bool = { e in
+    if case .Failed = e { return true }
+    return false
+}
+let olmInvalidArgCase: (MedOlmError) -> Bool = { e in
+    if case .InvalidArgument = e { return true }
+    return false
+}
+
+// ---------- Olm (MedOlmAccount/Session) ----------
+let oa = MedOlmAccount()
+let ob = MedOlmAccount()
+let otks = ob.publishOneTimeKeys(n: 2)
+check(otks.count == 64, "olm publishOneTimeKeys(2) = 64 байта")
+check(otks.subdata(in: 0..<32).count == 32, "olm первые 32 байта OTK")
+let sa = try! oa.openOutbound(theirIdentity: ob.identityKey(), theirOtk: otks.subdata(in: 0..<32))
+let first = try! sa.encrypt(plaintext: Data("hello bob".utf8))
+check(first.messageType == 0, "olm первое сообщение — pre-key (тип 0)")
+let inb = try! ob.acceptInbound(theirIdentity: oa.identityKey(), messageType: UInt32(first.messageType), bytes: first.bytes)
+check(inb.plaintext == Data("hello bob".utf8), "olm acceptInbound: plaintext")
+let reply = try! inb.session.encrypt(plaintext: Data("hi alice".utf8))
+check(try! sa.decrypt(messageType: reply.messageType, bytes: reply.bytes) == Data("hi alice".utf8), "olm ответ Боба")
+let next = try! sa.encrypt(plaintext: Data("second".utf8))
+check(next.messageType == 1, "olm после ответа — обычное сообщение (тип 1)")
+check(try! inb.session.decrypt(messageType: next.messageType, bytes: next.bytes) == Data("second".utf8), "olm второе сообщение")
+
+expectOlmError("olm повторный pre-key (OTK израсходован) — Failed", match: olmFailedCase) {
+    _ = try ob.acceptInbound(theirIdentity: oa.identityKey(), messageType: UInt32(first.messageType), bytes: first.bytes)
+}
+
+let b32Olm: (UInt8) -> Data = { Data(repeating: $0, count: 32) }
+let sessionPickle = try! inb.session.pickle(key: b32Olm(7))
+let restored = try! MedOlmSession.fromPickle(pickle: sessionPickle, key: b32Olm(7))
+let after = try! sa.encrypt(plaintext: Data("after pickle".utf8))
+check(try! restored.decrypt(messageType: after.messageType, bytes: after.bytes) == Data("after pickle".utf8), "olm pickle сессии")
+let accountPickle = try! ob.pickle(key: b32Olm(7))
+let accRestored = try! MedOlmAccount.fromPickle(pickle: accountPickle, key: b32Olm(7))
+check(accRestored.identityKey() == ob.identityKey(), "olm pickle аккаунта")
+
+expectOlmError("olm fromPickle с неверным ключом — Failed", match: olmFailedCase) {
+    _ = try MedOlmAccount.fromPickle(pickle: accountPickle, key: b32Olm(9))
+}
+expectOlmError("olm pickle-ключ 31 байт — InvalidArgument", match: olmInvalidArgCase) {
+    _ = try oa.pickle(key: Data(repeating: 0, count: 31))
+}
+expectOlmError("olm identity 5 байт — InvalidArgument", match: olmInvalidArgCase) {
+    _ = try oa.openOutbound(theirIdentity: Data(repeating: 0, count: 5), theirOtk: b32Olm(0))
+}
+ok("olm: обмен Alice-Bob, pre-key, pickle, ошибки")
 
 print("[swift-smoke] все проверки пройдены: " + String(passed))
