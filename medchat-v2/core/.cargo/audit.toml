@@ -1,0 +1,10 @@
+# cargo-audit читает этот файл из каталога крейта (CI: job core-audit).
+[advisories]
+ignore = [
+  # curve25519-dalek 4.1.3 приходит через crypto_box 0.9.1 (исправленной стабильной
+  # версии crypto_box нет, есть только 0.10.0-pre). Баг в AVX-512 backend 4.x
+  # включается только при сборке на nightly и запуске на CPU с avx512ifma/avx512vl.
+  # Мы собираем на stable, и x25519 (x-only умножение) баг не затрагивает.
+  # Снять игнор, когда выйдет crypto_box на curve25519-dalek >= 5.1.0.
+  "RUSTSEC-2026-0620",
+]
