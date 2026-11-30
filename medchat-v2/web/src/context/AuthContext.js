@@ -11,12 +11,18 @@ export const AuthProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('userData');
-    const storedToken = localStorage.getItem('authToken');
-    if (storedUser && storedToken) {
-      setUser(JSON.parse(storedUser));
+    try {
+      const storedUser = localStorage.getItem('userData');
+      const storedToken = localStorage.getItem('authToken');
+      if (storedUser && storedToken) setUser(JSON.parse(storedUser));
+    } catch (error) {
+      // Corrupt cached profile must not crash the login application.
+      localStorage.removeItem('userData');
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('refreshToken');
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   }, []);
 
   const login = useCallback(async (loginData) => {
@@ -31,7 +37,8 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const registerDoctor = useCallback(async (registerData) => {
-    return api.post('/api/auth/register/doctor', registerData);
+    // The server exposes one validated registration endpoint; role is explicit.
+    return api.post('/api/auth/register', { ...registerData, role: 'doctor' });
   }, []);
 
   const logout = useCallback(async () => {
