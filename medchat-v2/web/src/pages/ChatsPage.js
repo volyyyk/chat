@@ -45,21 +45,70 @@ const ChatsPage = () => {
   };
 
 
-  // Распечатать QR-приглашение (например, повесить в регистратуре).
+  // Распечатать QR-приглашение. Данные API вставляются только через
+  // textContent/DOM properties: document.write с именем врача или URL
+  // создавал XSS в отдельном окне печати.
   const printInvite = (inv) => {
-    const w = window.open('', '_blank', 'width=640,height=800');
-    if (!w) return;
-    w.document.write(
-      '<html><head><title>QR-приглашение</title></head>' +
-      '<body style="font-family: Arial, sans-serif; text-align: center; padding: 24px;">' +
-      '<h2>Приглашение в чат</h2>' +
-      (inv.doctor && inv.doctor.fullName ? '<p>' + inv.doctor.fullName + '</p>' : '') +
-      '<img src="' + inv.qrImage + '" width="360" height="360" />' +
-      '<p style="word-break: break-all; font-size: 12px;">' + inv.inviteUrl + '</p>' +
-      '<p style="font-size: 12px;">Действует до: ' + new Date(inv.expiresAt).toLocaleString('ru-RU') + '</p>' +
-      '</body></html>'
-    );
-    w.document.close();
+    const qrImage = typeof inv?.qrImage === 'string' ? inv.qrImage : '';
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qrImage)) {
+      setInviteError('Не удалось подготовить безопасное изображение QR-кода. Создайте приглашение заново.');
+      return;
+    }
+
+    const w = window.open('', '_blank', 'popup,width=640,height=800');
+    if (!w) {
+      setInviteError('Разрешите всплывающие окна, чтобы распечатать приглашение.');
+      return;
+    }
+    w.opener = null;
+
+    const doc = w.document;
+    doc.title = 'QR-приглашение';
+    doc.documentElement.lang = 'ru';
+    const style = doc.createElement('style');
+    style.textContent = [
+      'body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;text-align:center;padding:32px;color:#1c1c1e}',
+      'main{max-width:520px;margin:0 auto}',
+      'img{display:block;width: min(360px, 100%);height:auto;margin:24px auto}',
+      '.url{overflow-wrap:anywhere;font-size:12px;color:#636366}',
+      '.expiry{font-size:12px;color:#636366}',
+      '@media print{body{padding:12mm}}'
+    ].join('');
+    doc.head.appendChild(style);
+
+    const main = doc.createElement('main');
+    const heading = doc.createElement('h2');
+    heading.textContent = 'Приглашение в чат';
+    main.appendChild(heading);
+
+    const doctorName = inv?.doctor?.fullName;
+    if (typeof doctorName === 'string' && doctorName.trim()) {
+      const doctor = doc.createElement('p');
+      doctor.textContent = doctorName;
+      main.appendChild(doctor);
+    }
+
+    const image = doc.createElement('img');
+    image.alt = 'QR-код приглашения MedChat';
+    image.width = 360;
+    image.height = 360;
+    image.src = qrImage;
+    main.appendChild(image);
+
+    const url = doc.createElement('p');
+    url.className = 'url';
+    url.textContent = typeof inv?.inviteUrl === 'string' ? inv.inviteUrl : '';
+    main.appendChild(url);
+
+    const expiry = doc.createElement('p');
+    expiry.className = 'expiry';
+    const expiryDate = new Date(inv?.expiresAt);
+    expiry.textContent = Number.isNaN(expiryDate.getTime())
+      ? 'Срок действия приглашения указан в приложении'
+      : 'Действует до: ' + expiryDate.toLocaleString('ru-RU');
+    main.appendChild(expiry);
+
+    doc.body.replaceChildren(main);
     w.focus();
     w.print();
   };
