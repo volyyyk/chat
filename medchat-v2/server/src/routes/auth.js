@@ -224,6 +224,7 @@ router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => 
     const result = await AuthService.refreshToken(refreshToken, req);
     authCookie.sendAuthResult(req, res, result);
   } catch (error) {
+    if (authCookie.isWebCookieTransport(req)) authCookie.clearAuthCookies(res);
     res.status(401).json({ error: error.message });
   }
 });
