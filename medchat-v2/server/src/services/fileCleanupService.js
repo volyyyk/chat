@@ -135,7 +135,7 @@ class FileCleanupService {
       }
 
       return {
-        success: true,
+        success: errors.length === 0,
         deletedCount,
         errors,
         message: `Cleaned up ${deletedCount} doctor files`,
@@ -191,7 +191,7 @@ class FileCleanupService {
       }
 
       return {
-        success: true,
+        success: errors.length === 0,
         deletedCount,
         errors,
         message: `Cleaned up ${deletedCount} temporary files`,
