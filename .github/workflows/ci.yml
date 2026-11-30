@@ -610,6 +610,10 @@ jobs:
         run: node --test src/services/olmCrypto.test.mjs
         working-directory: medchat-v2/mobile
 
+      - name: Mobile authenticated file download contract tests
+        run: node --test src/services/fileAuthContract.test.mjs
+        working-directory: medchat-v2/mobile
+
       - name: Mobile UI and registration contract tests
         run: npm run test:ui-contract
         working-directory: medchat-v2/mobile
