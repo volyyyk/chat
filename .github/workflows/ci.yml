@@ -506,6 +506,9 @@ jobs:
 
       - name: Mobile Olm tests (lost claim response + partial secure storage)
         run: node --test src/services/olmCrypto.test.mjs
+
+      - name: Mobile UI and registration contract tests
+        run: npm run test:ui-contract
         working-directory: medchat-v2/mobile
 
   fuzz-smoke:
