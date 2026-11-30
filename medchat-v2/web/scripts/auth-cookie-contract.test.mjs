@@ -11,7 +11,7 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 test('browser API uses credentialed cookie transport and never persists JWTs', () => {
   const api = read('src/services/api.js');
   assert.match(api, /credentials:\s*'include'/);
-  assert.match(api, /X-Requested-With:\s*'MedChat-Web'/);
+  assert.match(api, /['\"]X-Requested-With['\"]:\s*'MedChat-Web'/);
   assert.match(api, /api\/auth\/refresh/);
   assert.match(api, /navigator\.locks\?\.request/);
   assert.match(api, /getDownloadUrl:\s*\(path\)\s*=>\s*API_URL\s*\+\s*path/);
