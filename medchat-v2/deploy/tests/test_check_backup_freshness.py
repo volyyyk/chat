@@ -1,13 +1,18 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import importlib.util
 import os
 import tempfile
 import unittest
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from check_backup_freshness import check
+DEPLOY_DIR = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "check_backup_freshness",
+    DEPLOY_DIR / "check-backup-freshness.py",
+)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+check = MODULE.check
 
 
 class BackupFreshnessTests(unittest.TestCase):
