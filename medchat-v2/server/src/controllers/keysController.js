@@ -149,33 +149,59 @@ class KeyController {
         throw new AppError('Keys must be base64-encoded 32-byte Curve25519 keys', 400, 'VALIDATION_ERROR');
       }
 
-      const [key, created] = await models.UserKey.findOrCreate({
-        where: { userId: req.user.id, keyId },
-        defaults: {
-          userId: req.user.id,
-          keyId,
-          publicKey: identityKey,
-          algorithm: 'olm-v1',
-          deviceName: deviceName || null,
-          isActive: true,
-          lastSeenAt: new Date(),
-        },
-      });
-      if (!created) {
-        if (key.algorithm !== 'olm-v1') {
-          throw new AppError('keyId is already used by a non-Olm key', 409, 'CONFLICT');
-        }
-        await key.update({ publicKey: identityKey, isActive: true, lastSeenAt: new Date() });
-      }
+      // Identity rotation and OTK replacement must be atomic. Otherwise an OTK
+      // published by the previous Olm account could be claimed after this
+      // device has replaced its identity key and can no longer decrypt it.
+      const result = await models.sequelize.transaction(async (transaction) => {
+        const [key, created] = await models.UserKey.findOrCreate({
+          where: { userId: req.user.id, keyId },
+          defaults: {
+            userId: req.user.id,
+            keyId,
+            publicKey: identityKey,
+            algorithm: 'olm-v1',
+            deviceName: deviceName || null,
+            isActive: true,
+            lastSeenAt: new Date(),
+          },
+          transaction,
+        });
 
-      await models.OlmOneTimeKey.bulkCreate(
-        [...new Set(oneTimeKeys)].map((publicKey) => ({ userId: req.user.id, keyId, publicKey })),
-        { ignoreDuplicates: true }
-      );
-      const available = await models.OlmOneTimeKey.count({
-        where: { userId: req.user.id, keyId, claimedAt: null },
+        let identityRotated = false;
+        if (!created) {
+          if (key.algorithm !== 'olm-v1') {
+            throw new AppError('keyId is already used by a non-Olm key', 409, 'CONFLICT');
+          }
+          identityRotated = key.publicKey !== identityKey;
+          await key.update(
+            { publicKey: identityKey, isActive: true, lastSeenAt: new Date() },
+            { transaction }
+          );
+        }
+
+        if (identityRotated) {
+          // Claimed keys may still belong to in-flight sessions; only remove
+          // stale keys that have not yet been disclosed to another participant.
+          await models.OlmOneTimeKey.destroy({
+            where: { userId: req.user.id, keyId, claimedAt: null },
+            transaction,
+          });
+        }
+
+        await models.OlmOneTimeKey.bulkCreate(
+          [...new Set(oneTimeKeys)].map((publicKey) => ({ userId: req.user.id, keyId, publicKey })),
+          { ignoreDuplicates: true, transaction }
+        );
+        const available = await models.OlmOneTimeKey.count({
+          where: { userId: req.user.id, keyId, claimedAt: null },
+          transaction,
+        });
+        return { created, available };
       });
-      res.status(created ? 201 : 200).json({ data: { keyId, availableOneTimeKeys: available } });
+
+      res.status(result.created ? 201 : 200).json({
+        data: { keyId, availableOneTimeKeys: result.available },
+      });
     } catch (error) {
       next(error);
     }
