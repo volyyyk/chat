@@ -30,7 +30,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
     handleBlur, 
     handleSubmit,
     setFieldValue,
-    resetForm,
   } = useForm(
     {
       email: '',
@@ -424,7 +423,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
             <TouchableOpacity
               style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
               onPress={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoading}
             >
               {isSubmitting ? (
                 <ActivityIndicator size="small" color={colors.text.primaryInverse} />
