@@ -99,7 +99,6 @@ function PatientTabNavigator() {
     >
       <Tab.Screen name="Home" component={PatientHomeScreen} options={{ title: 'Главная' }} />
       <Tab.Screen name="Chats" component={ChatListScreen} options={{ title: 'Чаты' }} />
-      <Tab.Screen name="QRScanner" component={PatientSetupScreen} options={{ title: 'QR' }} />
       <Tab.Screen name="Appointments" component={AppointmentsScreen} options={{ title: 'Записи' }} />
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Настройки' }} />
     </Tab.Navigator>
@@ -177,7 +176,6 @@ function PatientStackNavigator() {
       <Stack.Screen name="Backup" component={BackupScreen} />
       <Stack.Screen name="Appointments" component={AppointmentsScreen} />
       <Stack.Screen name="EPrescriptions" component={EPrescriptionsScreen} />
-      <Stack.Screen name="QRCode" component={QRCodeScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="TransferExport" component={TransferExportScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
