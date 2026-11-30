@@ -7,6 +7,7 @@
  *   npm start        (from the repository root)
  */
 const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const http = require('node:http');
@@ -30,8 +31,23 @@ function run(tag, cmd, args, opts = {}) {
   const child = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (d) => log(tag, d));
   child.stderr.on('data', (d) => log(tag, d));
+  // Without this a Windows ENOENT (for example a bare `npx`) kills the whole
+  // preview silently.
+  child.on('error', (err) => {
+    console.error(`[${tag}] could not start ${cmd}: ${err.code || err.message}`);
+  });
   children.push(child);
   return child;
+}
+
+// npm ships its CLI next to the node binary; running it through node avoids the
+// Windows ENOENT you get when spawning a bare `npx`/`npm` shim.
+const NODE = process.execPath;
+const NPX_CLI = path.join(path.dirname(NODE), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+
+function runNpmBin(tag, args, opts = {}) {
+  if (fs.existsSync(NPX_CLI)) return run(tag, NODE, [NPX_CLI, ...args], opts);
+  return run(tag, 'npx', args, { ...opts, shell: process.platform === 'win32' });
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,10 +72,15 @@ async function ensurePostgres() {
   return false;
 }
 
+function sequelizeCli(args, env) {
+  if (fs.existsSync(NPX_CLI)) return spawnSync(NODE, [NPX_CLI, 'sequelize-cli', ...args], { cwd: SERVER_DIR, env, stdio: 'pipe' });
+  return spawnSync('npx', ['sequelize-cli', ...args], { cwd: SERVER_DIR, env, stdio: 'pipe', shell: process.platform === 'win32' });
+}
+
 function runMigrations(dbName) {
   const env = { ...process.env, ...(dbName ? { DB_NAME: dbName } : {}) };
-  spawnSync('npx', ['sequelize-cli', 'db:create'], { cwd: SERVER_DIR, env, stdio: 'pipe' });
-  const result = spawnSync('npx', ['sequelize-cli', 'db:migrate'], { cwd: SERVER_DIR, env, stdio: 'pipe' });
+  sequelizeCli(['db:create'], env);
+  const result = sequelizeCli(['db:migrate'], env);
   log('db', result.stdout || '');
   if (result.status !== 0) log('db', result.stderr || '');
   return result.status === 0;
@@ -80,32 +101,37 @@ function waitForHealth(timeoutMs = 60000) {
 }
 
 async function main() {
-  const dbReady = await ensurePostgres();
-  if (!dbReady) {
-    console.error('[db] Postgres did not start; the API will fail until it is available.');
-  } else if (!process.env.SKIP_MIGRATE) {
-    console.log('[db] applying migrations');
-    runMigrations();
-  }
+  const alreadyRunning = await waitForHealth(1500);
+  if (alreadyRunning) {
+    console.log(`[api] reusing the API already listening on ${API_ORIGIN}`);
+  } else {
+    const dbReady = await ensurePostgres();
+    if (!dbReady) {
+      console.error('[db] Postgres did not start; the API will fail until it is available.');
+    } else if (!process.env.SKIP_MIGRATE) {
+      console.log('[db] applying migrations');
+      runMigrations();
+    }
 
-  console.log(`[api] starting on ${API_ORIGIN}`);
-  run('api', 'node', ['src/index.js'], {
-    cwd: SERVER_DIR,
-    env: {
-      PORT: API_PORT,
-      NODE_ENV: process.env.NODE_ENV || 'development',
-      JWT_SECRET: process.env.JWT_SECRET || 'dev-only-jwt-secret-change-me',
-      JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || 'dev-only-refresh-secret-change-me',
-      ENCRYPTION_SECRET: process.env.ENCRYPTION_SECRET || 'dev-only-encryption-secret-change-me',
-    },
-  });
+    console.log(`[api] starting on ${API_ORIGIN}`);
+    run('api', NODE, ['src/index.js'], {
+      cwd: SERVER_DIR,
+      env: {
+        PORT: API_PORT,
+        NODE_ENV: process.env.NODE_ENV || 'development',
+        JWT_SECRET: process.env.JWT_SECRET || 'dev-only-jwt-secret-change-me',
+        JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || 'dev-only-refresh-secret-change-me',
+        ENCRYPTION_SECRET: process.env.ENCRYPTION_SECRET || 'dev-only-encryption-secret-change-me',
+      },
+    });
 
-  if (!(await waitForHealth())) {
-    console.error('[api] did not become healthy in time, see the log above');
+    if (!(await waitForHealth())) {
+      console.error('[api] did not become healthy in time, see the log above');
+    }
   }
 
   console.log(`[web] starting on port ${WEB_PORT}`);
-  run('web', 'npx', ['react-scripts', 'start'], {
+  runNpmBin('web', ['react-scripts', 'start'], {
     cwd: WEB_DIR,
     env: {
       PORT: WEB_PORT,
