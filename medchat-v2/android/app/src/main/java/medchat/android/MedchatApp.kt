@@ -192,6 +192,8 @@ fun MedchatApp() {
         var invite by remember { mutableStateOf<ChatInvite?>(null) }
         var openChat by remember { mutableStateOf<ChatSummary?>(null) }
         var selectedChatId by remember { mutableStateOf<String?>(null) }
+        // Ignore responses from an earlier visit to the same chat after A -> B -> A.
+        var chatSelectionEpoch by remember { mutableStateOf(0) }
         var ratchetOn by remember { mutableStateOf(false) }
         var ratchetNote by remember { mutableStateOf<String?>(null) }
         var olderRemaining by remember { mutableStateOf(0) }
@@ -214,6 +216,7 @@ fun MedchatApp() {
             chats = emptyList()
             invite = null
             openChat = null
+            chatSelectionEpoch++
             selectedChatId = null
             messages.clear()
             ratchetOn = false
@@ -263,6 +266,7 @@ fun MedchatApp() {
 
         fun loadMessages(chat: ChatSummary, before: String? = null) {
             if (selectedChatId != chat.id) return
+            val requestEpoch = chatSelectionEpoch
             val service = api ?: return
             val uid = userId ?: return
             busy = true
@@ -298,7 +302,7 @@ fun MedchatApp() {
                         }
                         parsed.add(UiMessage(row.senderId == uid, text, row.createdAt, isRatchet))
                     }
-                    if (selectedChatId == chat.id) {
+                    if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch) {
                         olderRemaining = Math.max(0, page.total - page.rows.size)
                         if (before == null) {
                             messages.clear()
@@ -310,9 +314,9 @@ fun MedchatApp() {
                         }
                     }
                 } catch (e: Exception) {
-                    if (selectedChatId == chat.id) status = e.message ?: "ошибка сети"
+                    if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch) status = e.message ?: "ошибка сети"
                 }
-                if (selectedChatId == chat.id) {
+                if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch) {
                     busy = false
                     loadingOlder = false
                 }
@@ -456,6 +460,7 @@ fun MedchatApp() {
         }
 
         fun openChatById(c: ChatSummary) {
+            chatSelectionEpoch++
             selectedChatId = c.id
             messages.clear()
             olderRemaining = 0
@@ -657,6 +662,7 @@ fun MedchatApp() {
                         chats = emptyList()
                         invite = null
                         openChat = null
+                        chatSelectionEpoch++
                         selectedChatId = null
                         messages.clear()
                         ratchetOn = false
@@ -695,6 +701,7 @@ fun MedchatApp() {
                     chats = emptyList()
                     invite = null
                     openChat = null
+                    chatSelectionEpoch++
                     selectedChatId = null
                     messages.clear()
                     ratchetOn = false
@@ -712,6 +719,7 @@ fun MedchatApp() {
                     chats = emptyList()
                     invite = null
                     openChat = null
+                    chatSelectionEpoch++
                     selectedChatId = null
                     messages.clear()
                     ratchetOn = false
@@ -729,6 +737,7 @@ fun MedchatApp() {
                     chats = emptyList()
                     invite = null
                     openChat = null
+                    chatSelectionEpoch++
                     selectedChatId = null
                     messages.clear()
                     ratchetOn = false
@@ -772,6 +781,7 @@ fun MedchatApp() {
                         },
                         onSend = { text -> sendText(chat, text) },
                         onBack = {
+                            chatSelectionEpoch++
                             selectedChatId = null
                             openChat = null
                             messages.clear()
