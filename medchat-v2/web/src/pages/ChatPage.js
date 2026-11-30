@@ -172,7 +172,7 @@ const ChatPage = () => {
     participantIdsRef.current = ids;
     setParticipantError("");
     return ids;
-  }, [chatId, user]);
+  }, [chatId, user, refreshParticipants]);
 
   // При сетевой ошибке не используем старый реестр как будто он актуален.
   const refreshKeys = useCallback(async () => {
@@ -199,7 +199,14 @@ const ChatPage = () => {
       // участника (включая отправителя) должен быть активный ключ.
       let e2e = false;
       let keys = [];
+      let participants = [];
       if (user && user.id) {
+        try {
+          participants = await refreshParticipants();
+        } catch (participantLoadError) {
+          participantIdsRef.current = [];
+          setParticipantError(participantLoadError.message || "Не удалось получить состав участников.");
+        }
         // Ключ olm-v1 этого устройства должен быть в реестре до запроса ключей чата.
         if (OLM_ENABLED) {
           try {
@@ -213,8 +220,9 @@ const ChatPage = () => {
           keys = (resp && resp.data) || [];
         } catch (e) {
           keys = [];
+          setKeyFetchError(e.message || "Не удалось загрузить ключи чата.");
         }
-        e2e = planEncryption(chatData, user.id, keys).complete;
+        e2e = participants.length >= 2 && planEncryption(chatData, user.id, keys, participants).complete;
       }
       keysRef.current = keys;
       setChatKeys(keys);
