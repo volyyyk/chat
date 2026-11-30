@@ -24,6 +24,15 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
 
     private val messages = ConcurrentHashMap<String, CopyOnWriteArrayList<JSONObject>>()
     private val freeUntil = ConcurrentHashMap<String, Long>()
+    private val userKeys = ConcurrentHashMap<String, CopyOnWriteArrayList<JSONObject>>()
+
+    // Один процесс mock-сервера обслуживает один тестовый аккаунт за раз.
+    @Volatile private var activeUserId = "user-mock-patient"
+
+    // Публичный тестовый Curve25519 key fixture (u-coordinate 9).
+    // Он НЕ имеет соответствующего пользовательского приватного ключа и
+    // никогда не должен использоваться вне локального mock-контура.
+    private val mockPeerPublicKey = "CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
     private val chats: List<JSONObject> = listOf(
         demoChat("chat-demo-1", "Иванов Алексей Борисович", "Терапевт", System.currentTimeMillis() - 2 * HOUR),
@@ -34,6 +43,20 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         // Один демо-чат в окне бесплатных сообщений, второй старше 24 часов.
         seedMessages("chat-demo-1")
         seedMessages("chat-demo-2")
+        seedMockPeerKey("doctor-mock", "mock-doctor-key")
+        seedMockPeerKey("user-mock-patient", "mock-patient-key")
+    }
+
+    private fun seedMockPeerKey(userId: String, keyId: String) {
+        userKeys[userId] = CopyOnWriteArrayList(listOf(
+            JSONObject()
+                .put("userId", userId)
+                .put("keyId", keyId)
+                .put("publicKey", mockPeerPublicKey)
+                .put("algorithm", "x25519-box")
+                .put("deviceName", "mock-peer-test-only")
+                .put("isActive", true)
+        ))
     }
 
     private fun demoChat(id: String, doctor: String, specialty: String, createdAt: Long): JSONObject {
@@ -67,6 +90,8 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         val response = try {
             route(method, uri, session)
         } catch (e: Exception) {
+            // честно пишем причину сбоя обработки, а не только факт запроса
+            onLog(method.name + " " + uri + " -> ошибка обработки: " + (e.message ?: "internal error"))
             json(Response.Status.INTERNAL_ERROR, JSONObject()
                 .put("success", false)
                 .put("message", e.message ?: "internal error"))
@@ -103,8 +128,8 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         // --- Auth: /api/auth/login | register | refresh | me ---
         if (parts.size >= 3 && parts[0] == "api" && parts[1] == "auth") {
             return when {
-                method == Method.POST && (parts[2] == "login" || parts[2] == "register") -> authResponse()
-                method == Method.POST && parts[2] == "refresh" -> authResponse()
+                method == Method.POST && (parts[2] == "login" || parts[2] == "register") -> authResponse(session)
+                method == Method.POST && parts[2] == "refresh" -> authResponse(session)
                 method == Method.GET && parts[2] == "me" -> jsonOk(mockUser())
                 else -> notFound()
             }
@@ -123,17 +148,43 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
                 sub == null -> jsonOk(chat)
                 method == Method.GET && sub == "messages" -> messagesResponse(chatId)
                 method == Method.POST && sub == "messages" -> postMessage(chatId, session)
+                method == Method.GET && sub == "participants" -> participantsResponse()
                 method == Method.GET && sub == "check-free" -> checkFree(chatId)
                 method == Method.GET && sub == "pricing" -> pricing(chatId)
                 method == Method.POST && sub == "read" -> jsonOk(JSONObject().put("success", true))
-                method == Method.GET && sub == "keys" -> jsonOk(JSONArray())
+                method == Method.GET && sub == "keys" -> chatKeysResponse()
                 else -> notFound()
             }
         }
 
         // --- Прочее ---
         if (uri == "/api/keys" && method == Method.POST) {
-            return jsonOk(JSONObject().put("success", true))
+            val key = body(session)
+            val keyId = key.optString("keyId")
+            val publicKey = key.optString("publicKey")
+            val algorithm = key.optString("algorithm", "x25519-box")
+            if (keyId.isBlank() || publicKey.isBlank() || algorithm != "x25519-box") {
+                return json(Response.Status.BAD_REQUEST, JSONObject()
+                    .put("success", false)
+                    .put("message", "mock: expected keyId, publicKey and algorithm=x25519-box"))
+            }
+            val keys = userKeys.computeIfAbsent(activeUserId) { CopyOnWriteArrayList() }
+            keys.removeAll { it.optString("keyId") == keyId }
+            keys.add(JSONObject()
+                .put("userId", activeUserId)
+                .put("keyId", keyId)
+                .put("publicKey", publicKey)
+                .put("algorithm", algorithm)
+                .put("deviceName", key.optString("deviceName", "android"))
+                .put("isActive", true))
+            onLog("MOCK key registered user=" + activeUserId.takeLast(6) + " algorithm=" + algorithm)
+            return jsonOk(JSONObject().put("success", true).put("keyId", keyId))
+        }
+
+        if (uri == "/api/chats/invites" && method == Method.POST) {
+            return json(Response.Status.NOT_IMPLEMENTED, JSONObject()
+                .put("success", false)
+                .put("message", "Mock server не создаёт настоящие QR-приглашения. Для QR-теста подключите backend."))
         }
 
         return when (method) {
@@ -143,8 +194,11 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         }
     }
 
-    private fun authResponse(): Response {
-        val user = mockUser()
+    private fun authResponse(session: IHTTPSession): Response {
+        val login = body(session)
+        val email = login.optString("email", "patient@test.local")
+        activeUserId = if (email.contains("doctor", ignoreCase = true)) "doctor-mock" else "user-mock-patient"
+        val user = mockUser(activeUserId, email)
         val inner = JSONObject()
             .put("user", user)
             .put("accessToken", "mock-access-token")
@@ -160,14 +214,36 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         return cors(NanoHTTPD.newFixedLengthResponse(Response.Status.OK, MIME_JSON, payload.toString()))
     }
 
-    private fun mockUser(): JSONObject = JSONObject()
-        .put("id", "user-mock-patient")
-        .put("email", "patient@test.local")
-        .put("role", "patient")
-        .put("status", "active")
-        .put("firstName", "Тест")
-        .put("lastName", "Пациент")
-        .put("phoneVerified", true)
+    private fun mockUser(userId: String = activeUserId, email: String = "patient@test.local"): JSONObject {
+        val doctor = userId == "doctor-mock"
+        return JSONObject()
+            .put("id", userId)
+            .put("email", email)
+            .put("role", if (doctor) "doctor" else "patient")
+            .put("status", "active")
+            .put("firstName", if (doctor) "Тестовый" else "Тест")
+            .put("lastName", if (doctor) "Врач" else "Пациент")
+            .put("phoneVerified", true)
+    }
+
+    private fun participantsResponse(): Response {
+        val rows = JSONArray()
+            .put(JSONObject().put("userId", "doctor-mock")
+                .put("user", mockUser("doctor-mock", "doctor@test.local")))
+            .put(JSONObject().put("userId", "user-mock-patient")
+                .put("user", mockUser("user-mock-patient", "patient@test.local")))
+        return jsonOk(rows)
+    }
+
+    private fun chatKeysResponse(): Response {
+        val rows = JSONArray()
+        listOf("doctor-mock", "user-mock-patient").forEach { userId ->
+            userKeys[userId]?.filter { it.optBoolean("isActive", true) }?.forEach { key ->
+                rows.put(JSONObject(key.toString()))
+            }
+        }
+        return jsonOk(rows)
+    }
 
     // Формат клиента: { data: [...], pagination: { total } }.
     private fun messagesResponse(chatId: String): Response {
@@ -185,9 +261,21 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
 
     private fun postMessage(chatId: String, session: IHTTPSession): Response {
         val b = body(session)
-        val content = b.optString("content", "").ifEmpty { b.optString("text", "(пусто)") }
-        val m = msg(chatId, "user-mock-patient", content, System.currentTimeMillis())
+        val envelope = b.optJSONObject("envelope")
+        if (envelope == null) {
+            return json(Response.Status.BAD_REQUEST, JSONObject()
+                .put("success", false)
+                .put("message", "mock: plaintext messages are disabled; send an E2E envelope"))
+        }
+        val m = msg(chatId, activeUserId, "", System.currentTimeMillis())
+            .put("metadata", JSONObject().put("e2e", envelope))
+            .put("isEncrypted", true)
         messages.computeIfAbsent(chatId) { CopyOnWriteArrayList() }.add(m)
+        chats.firstOrNull { it.optString("id") == chatId }?.let {
+            it.put("lastMessageText", "🔒 Зашифрованное сообщение")
+                .put("lastMessageAt", iso(System.currentTimeMillis()))
+        }
+        onLog("MOCK encrypted message stored chat=" + chatId.takeLast(6) + " sender=" + activeUserId.takeLast(6))
         val payload = JSONObject()
             .put("success", true)
             .put("data", m)
