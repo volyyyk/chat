@@ -71,7 +71,7 @@ class FileCleanupService {
       }
 
       return {
-        success: true,
+        success: errors.length === 0,
         deletedCount,
         errors,
         message: `Cleaned up ${deletedCount} expired files`,
@@ -298,9 +298,10 @@ class FileCleanupService {
    * @param {string} fileId - File ID
    * @param {string} userId - User ID (for access control)
    * @param {string} reason - Deletion reason
+   * @param {string[]} userRoles - Roles from the authenticated principal
    * @returns {Promise<Object>} - Deletion result
    */
-  static async manualDeleteFile(fileId, userId, reason) {
+  static async manualDeleteFile(fileId, userId, reason, userRoles = []) {
     try {
       const file = await models.File.findOne({ where: { id: fileId } });
 
@@ -312,7 +313,7 @@ class FileCleanupService {
       }
 
       // Access control - only owner or admin can delete
-      if (file.ownerId !== userId && !req.user?.roles?.includes('admin')) {
+      if (file.ownerId !== userId && !userRoles.includes('system_admin')) {
         return {
           success: false,
           message: 'Cannot delete this file',
@@ -322,7 +323,7 @@ class FileCleanupService {
       // Delete from MinIO
       await minioClient.removeObject(bucketName, file.storagePath);
 
-      // Hard delete from database
+      // Hard delete from database after the object has been removed.
       await file.destroy();
 
       return {
@@ -342,9 +343,10 @@ class FileCleanupService {
    * Restore a soft-deleted file
    * @param {string} fileId - File ID
    * @param {string} userId - User ID (for access control)
+   * @param {string[]} userRoles - Roles from the authenticated principal
    * @returns {Promise<Object>} - Restoration result
    */
-  static async restoreFile(fileId, userId) {
+  static async restoreFile(fileId, userId, userRoles = []) {
     try {
       const file = await models.File.findOne({
         where: { id: fileId, deleted: true },
@@ -358,12 +360,15 @@ class FileCleanupService {
       }
 
       // Access control - only owner or admin can restore
-      if (file.ownerId !== userId && !req.user?.roles?.includes('admin')) {
+      if (file.ownerId !== userId && !userRoles.includes('system_admin')) {
         return {
           success: false,
           message: 'Cannot restore this file',
         };
       }
+
+      // Do not resurrect a DB row if its object has already disappeared.
+      await minioClient.statObject(bucketName, file.storagePath);
 
       // Restore the file
       await file.update({
