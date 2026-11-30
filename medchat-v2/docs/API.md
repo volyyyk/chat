@@ -870,7 +870,6 @@ Get file details
   "originalFilename": "...",
   "size": 1024,
   "mimeType": "image/jpeg",
-  "url": "http://...",
   "chatId": "...",
   "uploaderId": "...",
   "uploader": { ... },
