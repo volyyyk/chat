@@ -11,14 +11,13 @@
 //   GET  /api/chats/:id/participants → [ { userId, user } ]
 //   POST /api/chats/invites → { inviteUrl, qrImage, expiresAt, doctor }
 //   POST /api/keys { keyId, publicKey, algorithm, deviceName } (upsert)
-// accessToken живёт 30 минут; refreshToken сознательно НЕ хранится:
-// при протухании access пользователь входит заново. 401 от любой
-// точки API сбрасывает токен и дёргает onUnauthorized (UI вернёт на
-// экран входа). Чистый JVM (HttpURLConnection + org.json платформы
-// Android), без androidx/Compose — поэтому typecheck сервиса возможен
-// без Gradle. Этап 4 ч.3: файл живёт в Gradle-проекте (package
-// medchat.android); UI-слой (Compose) — MedchatApp.kt, сборку UI
-// гейтит джоба CI android-build.
+// Access token обновляется через сохранённый refresh token. При 401 клиент
+// один раз пробует /api/auth/refresh и повторяет исходный запрос; при отказе
+// refresh token очищается и UI возвращается на экран входа. Оба токена
+// сохраняются в SecureStore и ротируются при успешном refresh.
+// Чистый JVM (HttpURLConnection + org.json платформы Android), без
+// androidx/Compose. UI-слой — MedchatApp.kt; Compose compile-only job
+// проверяет UI на feature-ветках без сборки APK.
 
 package medchat.android
 
@@ -32,7 +31,7 @@ private fun safeLogPath(path: String): String =
 
 class ApiError(val status: Int, message: String) : Exception(message)
 
-// Диагностический журнал сетевых запросов (in-memory, последние 200 записей).
+// Диагностический журнал сетевых запросов (in-memory, последние 500 записей).
 // Его показывает кнопка «Логи» на экранах подключения/входа; журнал можно
 // скопировать в буфер одним нажатием, чтобы понять, где и когда произошёл сбой.
 object ApiLog {
