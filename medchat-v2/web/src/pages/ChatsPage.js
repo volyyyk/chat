@@ -6,6 +6,38 @@ import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
+const cleanName = (value) =>
+  String(value || '')
+    .replace(/\uFFFD/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const initialsOf = (name) => {
+  const parts = cleanName(name).split(/\s+/).filter(Boolean).slice(0, 2);
+  return parts.map((part) => part[0].toUpperCase()).join('') || '?';
+};
+
+const chatPreview = (chat) => {
+  const text = (chat.lastMessageText || (chat.lastMessage && chat.lastMessage.content) || '').trim();
+  if (text) return text;
+  if (chat.lastMessage || chat.lastMessageAt) return 'Зашифрованное сообщение';
+  return 'Нет сообщений';
+};
+
+const formatChatTime = (iso) => {
+  const date = iso ? new Date(iso) : null;
+  if (!date || isNaN(date.getTime())) return '';
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+  if (sameDay) {
+    return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+  const days = (now - date) / 86400000;
+  if (days < 7) return date.toLocaleDateString('ru-RU', { weekday: 'short' });
+  return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+};
+
 const ChatsPage = () => {
   const [chats, setChats] = useState([]);
   const [search, setSearch] = useState('');
@@ -149,7 +181,7 @@ const ChatsPage = () => {
       <h2>Чаты</h2>
       {error && <div className="alert alert-error">{error}</div>}
 
-      <div className="file-toolbar">
+      <div className="file-toolbar chats-toolbar">
         <input
           className="search-input"
           placeholder="Поиск по пациентам..."
@@ -204,17 +236,30 @@ const ChatsPage = () => {
         </div>
       )}
 
-      <div className="card" style={{ padding: 0 }}>
+      <div className="card" style={{ padding: 6 }}>
         {chats.length === 0 && <div style={{ padding: 20 }} className="muted">Ничего не найдено</div>}
-        {chats.map((chat) => (
-          <Link key={chat.id} to={'/chats/' + chat.id} className="chat-list-item" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <div className="info">
-              <div className="name">{chat.title || (chat.patient && chat.patient.fullName) || 'Пациент'}</div>
-              <div className="last">{chat.lastMessage ? (chat.lastMessage.content || (chat.lastMessage.metadata && chat.lastMessage.metadata.e2e ? '🔒 Сообщение зашифровано' : '')) : 'Нет сообщений'}</div>
-            </div>
-            {(chat.unreadCount || 0) > 0 && <span className="unread-badge">{chat.unreadCount}</span>}
-          </Link>
-        ))}
+        {chats.map((chat) => {
+          // Для врача собеседник — пациент, для пациента/гостя — врач.
+          const counterpart = isDoctor
+            ? (chat.patient && chat.patient.user && chat.patient.user.fullName) || (chat.patient && chat.patient.fullName)
+            : (chat.doctor && chat.doctor.user && chat.doctor.user.fullName) || (chat.doctor && chat.doctor.fullName);
+          const title = cleanName(counterpart) || cleanName(chat.title) || 'Пациент';
+          const time = formatChatTime(chat.lastMessageAt || (chat.lastMessage && chat.lastMessage.createdAt));
+          return (
+            <Link key={chat.id} to={'/chats/' + chat.id} className="chat-list-item">
+              <span className="chat-avatar" aria-hidden="true">{initialsOf(title)}</span>
+              <div className="info">
+                <div className="name">{title}</div>
+                <div className="last">{chatPreview(chat)}</div>
+              </div>
+              <div className="meta">
+                {time && <span className="chat-time">{time}</span>}
+                {(chat.unreadCount || 0) > 0 && <span className="unread-badge">{chat.unreadCount}</span>}
+              </div>
+              <span className="chat-chevron" aria-hidden="true">›</span>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

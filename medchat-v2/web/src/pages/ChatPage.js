@@ -22,6 +22,13 @@ import { io } from "socket.io-client";
 import { WS_URL } from "../config";
 import { api, getToken } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+
+const cleanName = (value) =>
+  String(value || "")
+    .replace(/\uFFFD/g, "")
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 import {
   ensureRegisteredKey,
   encryptForRecipients,
@@ -603,7 +610,7 @@ const ChatPage = () => {
 
   useEffect(() => { handleMarkRead(); }, [chatId]);
 
-  const patientName = chat ? (chat.title || (chat.patient && chat.patient.fullName) || "Пациент") : "Пациент";
+  const patientName = chat ? (cleanName((chat.patient && chat.patient.user && chat.patient.user.fullName) || chat.title) || "Пациент") : "Пациент";
   const settings = (chat && chat.settings) || {};
   const convenience = settings.convenienceTime || (chat && chat.convenienceTime);
   const visible = messages.slice(viewStart, viewStart + RENDER_CAP);

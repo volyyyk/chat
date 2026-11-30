@@ -34,10 +34,13 @@ function isWebCookieTransport(req) {
 
 function isTrustedOrigin(origin) {
   if (!origin || origin === 'null') return false;
-  const configured = corsConfig.configuredOrigins();
-  const allowed = configured || (
-    process.env.NODE_ENV === 'production' ? [] : corsConfig.DEV_LOCALHOST_ORIGINS
-  );
+  const configured = corsConfig.configuredOrigins() || [];
+  // Вне production локальные адреса разработки доверены всегда, даже если
+  // CORS_ORIGINS задан боевым доменом: иначе превью на localhost не может
+  // сохранить cookie-сессию и молча падает обратно на экран входа.
+  const allowed = process.env.NODE_ENV === 'production'
+    ? configured
+    : [...corsConfig.DEV_LOCALHOST_ORIGINS, ...configured];
   return allowed.includes(origin);
 }
 

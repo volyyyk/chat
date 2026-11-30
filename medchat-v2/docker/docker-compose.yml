@@ -96,7 +96,7 @@ services:
       CLINIC_SHARE_PERCENT: 20
       # Список доменов через запятую; в production без переменной
       # кросс-доменные запросы запрещены (см. src/config/corsConfig.js).
-      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://127.0.0.1:3002,http://localhost:5000,http://localhost:19006
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001,http://localhost:3002,http://127.0.0.1:3002,http://localhost:5000,http://localhost:19006,http://127.0.0.1:19006
       LOG_LEVEL: info
     depends_on:
       postgres:

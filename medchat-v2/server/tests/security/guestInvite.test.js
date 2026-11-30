@@ -128,6 +128,41 @@ describe('POST /api/guest/join', () => {
     expect(models.ChatParticipant.bulkCreate).toHaveBeenCalledTimes(1);
   });
 
+  const redeemWith = async (body) => {
+    const invite = makeInvite();
+    models.ChatInvite.findOne.mockResolvedValue(invite);
+    models.User.create.mockResolvedValue({ id: 'guest-user-1', status: 'active', role: 'patient' });
+    models.Patient.create.mockResolvedValue({ id: 'patient-1' });
+    models.Chat.create.mockResolvedValue({ id: 'chat-1' });
+    models.Chat.findByPk.mockResolvedValue({ id: 'chat-1' });
+    models.ChatParticipant.bulkCreate.mockResolvedValue([]);
+    const response = await request(app)
+      .post('/api/guest/join')
+      .send({ token: 'd'.repeat(64), consent: true, ...body });
+    return { response, created: models.User.create.mock.calls[0][0] };
+  };
+
+  test('strips replacement characters and control bytes from the guest name', async () => {
+    const { response, created } = await redeemWith({ firstName: 'Ив\uFFFDан\u0000\u0007  Петров', lastName: '\u001F' });
+
+    expect(response.status).toBe(201);
+    expect(created.firstName).toBe('Иван Петров');
+    expect(created.lastName).toBeNull();
+  });
+
+  test('falls back to a neutral name when the guest sends only whitespace', async () => {
+    const { created } = await redeemWith({ firstName: '   ', lastName: '' });
+
+    expect(created.firstName).toBe('Гость');
+    expect(created.lastName).toBeNull();
+  });
+
+  test('caps a hostile overlong guest name at 100 characters', async () => {
+    const { created } = await redeemWith({ firstName: 'я'.repeat(500) });
+
+    expect(created.firstName).toHaveLength(100);
+  });
+
   test('requires explicit consent before opening a transaction', async () => {
     const response = await request(app)
       .post('/api/guest/join')

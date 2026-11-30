@@ -196,7 +196,7 @@ const LoginPage = () => {
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="********"
+          placeholder="Введите пароль"
           required
         />
 

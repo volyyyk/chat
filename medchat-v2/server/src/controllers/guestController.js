@@ -18,6 +18,22 @@
 const crypto = require('crypto');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
+
+/**
+ * Имена гостя приходят из свободного поля; клиенты с битой кодировкой
+ * (cp1251/обрывки байтов) дают U+FFFD и управляющие символы, которые потом
+ * видны врачу в списке чатов. Оставляем только читаемый текст.
+ */
+function sanitizeGuestName(value) {
+  return String(value == null ? '' : value)
+    .replace(/\uFFFD/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100)
+    .trim();
+}
 const AuthService = require('../services/authService');
 const authCookie = require('../utils/authCookie');
 const CryptoService = require('../services/cryptoService');
@@ -148,8 +164,8 @@ class GuestController {
           throw new AppError('Это приглашение уже использовано. Попросите врача создать новое.', 410, 'INVITE_USED');
         }
 
-        const firstName = String((req.body && req.body.firstName) || '').trim().slice(0, 100) || 'Гость';
-        const lastName = String((req.body && req.body.lastName) || '').trim().slice(0, 100) || null;
+        const firstName = sanitizeGuestName(req.body && req.body.firstName) || 'Гость';
+        const lastName = sanitizeGuestName(req.body && req.body.lastName) || null;
         const guestEmail = 'guest-' + crypto.randomBytes(8).toString('hex') + '@guest.medchat.local';
         const passwordHash = await AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
         const user = await models.User.create({

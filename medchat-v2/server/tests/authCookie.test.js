@@ -59,6 +59,39 @@ describe('HttpOnly browser authentication cookies', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  test('trusts localhost dev origins outside production even when CORS_ORIGINS points at a domain', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'http://127.0.0.1:3000',
+    });
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, {}, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not trust localhost origins implicitly in production', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'http://127.0.0.1:3000',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   test('sets HttpOnly, Secure, SameSite cookies with narrow paths and clears them', () => {
     process.env.NODE_ENV = 'production';
     process.env.AUTH_COOKIE_SECURE = 'true';
