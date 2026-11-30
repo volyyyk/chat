@@ -18,6 +18,7 @@ const WEB_DIR = path.join(ROOT, 'medchat-v2', 'web');
 const API_PORT = process.env.API_PORT || '5000';
 const WEB_PORT = process.env.PORT || '3000';
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
+const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 
 const children = [];
 
@@ -100,6 +101,26 @@ function waitForHealth(timeoutMs = 60000) {
   });
 }
 
+// A dev server left over from a previous run keeps :3000 bound; spawning a
+// second react-scripts then exits with "Something is already running", which
+// leaves the preview blank. Reuse the live one just like a running API.
+function waitForWeb(timeoutMs = 2000) {
+  const started = Date.now();
+  return new Promise((resolve) => {
+    const attempt = () => {
+      const req = http.get(`${WEB_ORIGIN}/`, (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      });
+      req.on('error', () => {
+        if (Date.now() - started > timeoutMs) resolve(false);
+        else setTimeout(attempt, 500);
+      });
+    };
+    attempt();
+  });
+}
+
 async function main() {
   const alreadyRunning = await waitForHealth(1500);
   if (alreadyRunning) {
@@ -130,17 +151,28 @@ async function main() {
     }
   }
 
-  console.log(`[web] starting on port ${WEB_PORT}`);
-  runNpmBin('web', ['react-scripts', 'start'], {
-    cwd: WEB_DIR,
-    env: {
-      PORT: WEB_PORT,
-      HOST: '0.0.0.0',
-      BROWSER: 'none',
-      DANGEROUSLY_DISABLE_HOST_CHECK: 'true',
-      REACT_APP_DEV_API_URL: API_ORIGIN,
-    },
-  });
+  if (await waitForWeb()) {
+    console.log(`[web] reusing the dev server already listening on ${WEB_ORIGIN}`);
+  } else {
+    console.log(`[web] starting on port ${WEB_PORT}`);
+    runNpmBin('web', ['react-scripts', 'start'], {
+      cwd: WEB_DIR,
+      env: {
+        PORT: WEB_PORT,
+        HOST: '0.0.0.0',
+        BROWSER: 'none',
+        DANGEROUSLY_DISABLE_HOST_CHECK: 'true',
+        REACT_APP_DEV_API_URL: API_ORIGIN,
+      },
+    });
+  }
+
+  // Nothing spawned means nothing would keep the process (and the preview)
+  // alive; hold the event loop while both services are reused.
+  if (children.length === 0) {
+    console.log(`[dev] reusing running services; preview at ${WEB_ORIGIN}`);
+    setInterval(() => {}, 1 << 30);
+  }
 }
 
 function shutdown() {
