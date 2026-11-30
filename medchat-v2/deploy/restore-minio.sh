@@ -46,12 +46,13 @@ import hmac
 import os
 import sys
 
+digest = hmac.new(
+    os.environ["MINIO_BACKUP_HMAC_KEY"].encode("utf-8"),
+    digestmod=hashlib.sha256,
+)
 with open(sys.argv[1], "rb") as source:
-    digest = hmac.new(
-        os.environ["MINIO_BACKUP_HMAC_KEY"].encode("utf-8"),
-        source.read(),
-        hashlib.sha256,
-    )
+    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(chunk)
 print(digest.hexdigest())
 PY
 }
@@ -95,12 +96,13 @@ fi
 MINIO_ACCESS_KEY="$("${COMPOSE[@]}" exec -T minio printenv MINIO_ROOT_USER | tr -d '\r')"
 MINIO_SECRET_KEY="$("${COMPOSE[@]}" exec -T minio printenv MINIO_ROOT_PASSWORD | tr -d '\r')"
 
+export MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_BUCKET
 docker run --rm \
   --network "container:${MINIO_ID}" \
   --entrypoint /bin/sh \
-  -e MINIO_ACCESS_KEY="$MINIO_ACCESS_KEY" \
-  -e MINIO_SECRET_KEY="$MINIO_SECRET_KEY" \
-  -e MINIO_BUCKET="$MINIO_BUCKET" \
+  --env MINIO_ACCESS_KEY \
+  --env MINIO_SECRET_KEY \
+  --env MINIO_BUCKET \
   -v "$TMPDIR/restore:/backup:ro" \
   "$MC_IMAGE" -ec '
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
