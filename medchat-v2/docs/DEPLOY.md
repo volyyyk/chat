@@ -67,7 +67,7 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ## 5.1 Веб-сессии и CSRF
 
-Веб-клиент больше не сохраняет access/refresh JWT или профиль пользователя в `localStorage`. Сервер выдаёт два HttpOnly cookie: короткоживущий access (`Path=/api`) и refresh (`Path=/api/auth`); JavaScript не может прочитать их. После обновления пользователю потребуется один раз войти заново — старые значения из localStorage клиент очищает.
+Веб-клиент больше не сохраняет access/refresh JWT или профиль пользователя в `localStorage`. Сервер выдаёт два HttpOnly cookie: короткоживущий access (два узких cookie для `Path=/api` и `Path=/socket.io`) и refresh (`Path=/api/auth`); JavaScript не может прочитать их. После обновления пользователю потребуется один раз войти заново — старые значения из localStorage клиент очищает.
 
 Для production оставьте `AUTH_COOKIE_SECURE=true` и `AUTH_COOKIE_SAME_SITE=lax`. Если фронтенд и API действительно находятся на разных сайтах (не просто разных поддоменах), используйте `AUTH_COOKIE_SAME_SITE=none` вместе с `AUTH_COOKIE_SECURE=true`; это требует HTTPS. `AUTH_COOKIE_DOMAIN` обычно оставляют пустым, чтобы cookie были host-only. `CORS_ORIGINS`/`CORS_ORIGIN` должен содержать точный origin веб-клиента. Cookie-authenticated unsafe requests дополнительно проверяют Origin; native clients продолжают использовать bearer-токены в JSON-контракте.
 
