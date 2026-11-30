@@ -1,0 +1,107 @@
+'use strict';
+
+const authCookie = require('../src/utils/authCookie');
+
+function request(headers = {}, method = 'POST') {
+  return {
+    method,
+    headers,
+    get(name) {
+      return headers[name.toLowerCase()] || headers[name] || undefined;
+    },
+  };
+}
+
+describe('HttpOnly browser authentication cookies', () => {
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  test('recognizes only the explicit MedChat browser transport marker', () => {
+    expect(authCookie.isWebCookieTransport(request({ 'x-requested-with': 'MedChat-Web' }))).toBe(true);
+    expect(authCookie.isWebCookieTransport(request({ 'x-requested-with': 'XMLHttpRequest' }))).toBe(false);
+  });
+
+  test('rejects unsafe cookie-authenticated requests from untrusted origins', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://attacker.example',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Forbidden' }));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('allows unsafe cookie-authenticated requests from configured origins', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://app.medchat.example',
+    });
+    const res = {};
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('sets HttpOnly, Secure, SameSite cookies with narrow paths and clears them', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    process.env.AUTH_COOKIE_SAME_SITE = 'lax';
+    const calls = [];
+    const res = {
+      cookie: (...args) => calls.push(['cookie', ...args]),
+      clearCookie: (...args) => calls.push(['clearCookie', ...args]),
+    };
+
+    authCookie.setAuthCookies(res, {
+      accessToken: 'access-test',
+      refreshToken: 'refresh-test',
+    });
+    authCookie.clearAuthCookies(res);
+
+    expect(calls[0][1]).toBe('medchat_access');
+    expect(calls[0][3]).toEqual(expect.objectContaining({
+      httpOnly: true, secure: true, sameSite: 'lax', path: '/api',
+    }));
+    expect(calls[1][1]).toBe('medchat_refresh');
+    expect(calls[1][3]).toEqual(expect.objectContaining({
+      httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth',
+    }));
+    expect(calls[2][1]).toBe('medchat_access');
+    expect(calls[3][1]).toBe('medchat_refresh');
+  });
+
+  test('rejects insecure SameSite=None cookie configuration', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.AUTH_COOKIE_SECURE = 'false';
+    process.env.AUTH_COOKIE_SAME_SITE = 'none';
+    expect(() => authCookie.setAuthCookies({ cookie: jest.fn() }, {
+      accessToken: 'a',
+      refreshToken: 'r',
+    })).toThrow('AUTH_COOKIE_SAME_SITE=none requires AUTH_COOKIE_SECURE=true');
+  });
+
+  test('reads access and refresh cookies without exposing a cookie parser dependency', () => {
+    const req = request({
+      cookie: 'other=value; medchat_access=access%2Dtoken; medchat_refresh=refresh-token',
+    }, 'GET');
+    expect(authCookie.getAccessToken(req)).toBe('access-token');
+    expect(authCookie.getRefreshToken(req)).toBe('refresh-token');
+  });
+});
