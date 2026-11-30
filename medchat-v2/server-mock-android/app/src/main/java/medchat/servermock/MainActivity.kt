@@ -115,8 +115,11 @@ private fun ServerScreen() {
                         try {
                             val p = port.toIntOrNull() ?: 8080
                             val s = MockServer(p) { line ->
-                                log.add(0, line)
-                                while (log.size > 200) log.removeAt(log.size - 1)
+                                val timestamp = java.text.SimpleDateFormat(
+                                    "yyyy-MM-dd HH:mm:ss.SSS",
+                                    java.util.Locale.US).format(java.util.Date())
+                                log.add(0, timestamp + " " + line)
+                                while (log.size > 300) log.removeAt(log.size - 1)
                             }
                             s.start(5000, false)
                             MainActivity.liveServer = s
