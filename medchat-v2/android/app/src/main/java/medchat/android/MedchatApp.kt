@@ -906,6 +906,17 @@ private fun SettingsScreen(
 }
 
 @Composable
+private fun formatInviteExpiry(value: String): String {
+    return runCatching {
+        val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val date = parser.parse(value) ?: return value
+        java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(date)
+    }.getOrDefault(value)
+}
+
+@Composable
 private fun InviteScreen(
     invite: ChatInvite?,
     busy: Boolean,
@@ -961,7 +972,7 @@ private fun InviteScreen(
                 }
             }
             Text(invite?.inviteUrl.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            Text("Действует до: " + invite?.expiresAt.orEmpty(), style = MaterialTheme.typography.bodySmall)
+            Text("Действует до: " + formatInviteExpiry(invite?.expiresAt.orEmpty()), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -979,6 +990,10 @@ private fun InviteScreen(
             OutlinedButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (busy) "Создаём…" else "Обновить QR-код")
             }
+            Text(
+                "При обновлении предыдущая ссылка отзывается. Покажите пациенту только новый QR-код.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary)
         } else if (!busy) {
             Text("QR-код пока не создан. Проверьте подключение и попробуйте ещё раз.")
             OutlinedButton(onClick = onRefresh) { Text("Повторить") }
