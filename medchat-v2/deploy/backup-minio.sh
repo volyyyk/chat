@@ -60,10 +60,10 @@ if [ -z "$MINIO_ID" ]; then
   exit 1
 fi
 
-MINIO_ACCESS_KEY="$(read_env MINIO_ROOT_USER)"
-MINIO_SECRET_KEY="$(read_env MINIO_ROOT_PASSWORD)"
-: "${MINIO_ACCESS_KEY:?Set MINIO_ROOT_USER in .env.prod}"
-: "${MINIO_SECRET_KEY:?Set MINIO_ROOT_PASSWORD in .env.prod}"
+MINIO_ACCESS_KEY="$(read_env MINIO_ACCESS_KEY)"
+MINIO_SECRET_KEY="$(read_env MINIO_SECRET_KEY)"
+: "${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env.prod}"
+: "${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env.prod}"
 
 mkdir -p "$WORKDIR/objects"
 touch "$WORKDIR/.incomplete"
