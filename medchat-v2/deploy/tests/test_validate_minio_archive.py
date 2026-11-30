@@ -12,10 +12,12 @@ class ValidateMinioArchiveTests(unittest.TestCase):
         handle = tempfile.NamedTemporaryFile(suffix=".tar.gz", delete=False)
         handle.close()
         with tarfile.open(handle.name, "w:gz") as archive:
-            for name, kind in members:
+            for entry in members:
+                name, kind = entry[:2]
+                payload_override = entry[2] if len(entry) > 2 else b"test"
                 info = tarfile.TarInfo(name)
                 if kind == "file":
-                    payload = b"test"
+                    payload = payload_override
                     info.size = len(payload)
                     archive.addfile(info, io.BytesIO(payload))
                 elif kind == "dir":
@@ -71,6 +73,24 @@ class ValidateMinioArchiveTests(unittest.TestCase):
     def test_rejects_parent_conflict_even_when_child_is_listed_first(self):
         path = self.make_archive([("objects/a", "file"), ("objects", "file")])
         with self.assertRaisesRegex(ValueError, "file used as directory"):
+            validate_archive(path)
+
+    def test_rejects_snapshot_object_count_mismatch(self):
+        path = self.make_archive([
+            ("objects", "dir"),
+            ("objects/a.pdf", "file"),
+            ("manifest.txt", "file", b"bucket=medchat-files\n"),
+            ("object-count.txt", "file", b"2\n"),
+        ])
+        with self.assertRaisesRegex(ValueError, "object count mismatch"):
+            validate_archive(path)
+
+    def test_rejects_snapshot_missing_manifest(self):
+        path = self.make_archive([
+            ("objects", "dir"),
+            ("object-count.txt", "file", b"0\n"),
+        ])
+        with self.assertRaisesRegex(ValueError, "manifest.txt"):
             validate_archive(path)
 
 
