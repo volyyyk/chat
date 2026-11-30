@@ -914,54 +914,6 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun LoginScreen(
-    busy: Boolean,
-    status: String?,
-    role: String,
-    onBack: () -> Unit,
-    onLogin: (String, String) -> Unit) {
-    var email by remember { mutableStateOf(SecureStore.get(KEY_EMAIL) ?: "") }
-    var password by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        OutlinedButton(onClick = onBack, enabled = !busy) { Text("← Назад к выбору роли") }
-        Text("Вход для " + if (role == "doctor") "врача" else "пациента",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Пароль") },
-                    enabled = !busy,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth())
-                Button(
-                    onClick = { onLogin(email, password) },
-                    enabled = !busy && email.isNotEmpty() && password.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()) {
-                    Text(if (busy) "Вход..." else "Войти")
-                }
-            }
-        }
-        if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-        status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LogsButton()
-    }
-}
-
-@Composable
 private fun ChatsScreen(
     chats: List<ChatSummary>,
     busy: Boolean,
