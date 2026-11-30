@@ -169,6 +169,7 @@ fun MedchatApp() {
         var api by remember { mutableStateOf<ApiService?>(null) }
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf<String?>(null) }
+        var guestInviteToken by remember { mutableStateOf<String?>(null) }
         val scanInviteLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
             val scanned = result.contents
             if (!scanned.isNullOrBlank()) {
@@ -180,8 +181,9 @@ fun MedchatApp() {
                     uri.path?.trimEnd('/')?.endsWith("/connect") == true &&
                     token.matches(Regex("^[0-9a-fA-F]{64}$"))
                 if (valid) {
-                    runCatching { appContext.startActivity(Intent(Intent.ACTION_VIEW, uri!!)) }
-                        .onFailure { status = "Не удалось открыть ссылку приглашения." }
+                    guestInviteToken = token
+                    screen = "guest-join"
+                    status = null
                 } else {
                     status = "QR-код не содержит корректную ссылку MedChat. Используйте приглашение /connect?token=…"
                 }
@@ -609,6 +611,65 @@ fun MedchatApp() {
                     }
                     scanInviteLauncher.launch(options)
                 })
+            "guest-join" -> GuestJoinScreen(
+                api = api,
+                token = guestInviteToken.orEmpty(),
+                busy = busy,
+                status = status,
+                onBack = { screen = "mode"; status = null }) { firstName, lastName, consent ->
+                    val service = api
+                    if (service == null) {
+                        status = "Сначала подключитесь к серверу."
+                        return@GuestJoinScreen
+                    }
+                    busy = true
+                    status = null
+                    Thread {
+                        try {
+                            val user = service.joinAsGuest(
+                                guestInviteToken.orEmpty(), firstName, lastName, consent)
+                            if (user.role != "patient") {
+                                service.clearSession()
+                                throw IllegalStateException("Гостевой вход открывает только чат с врачом.")
+                            }
+                            check(SecureStore.setAll(mapOf(
+                                KEY_TOKEN to (service.token ?: ""),
+                                KEY_REFRESH_TOKEN to service.refreshToken.orEmpty(),
+                                KEY_USER_ID to user.id,
+                                KEY_EMAIL to user.email
+                            ))) {
+                                "Не удалось безопасно сохранить сессию. Проверьте хранилище устройства и повторите вход."
+                            }
+                            service.onUnauthorized = { resetToLogin() }
+                            userId = user.id
+                            val pair = CryptoService(user.id).getOrCreateKeyPair()
+                                ?: throw IllegalStateException("Не удалось безопасно создать или восстановить ключ этого устройства.")
+                            try {
+                                service.registerKey(pair.keyId, pair.publicKeyB64)
+                            } catch (e: Exception) {
+                                throw IllegalStateException(
+                                    "Не удалось зарегистрировать ключ шифрования устройства на сервере. Повторите вход при стабильном соединении.", e)
+                            }
+                            selectedRole = "patient"
+                            guestInviteToken = null
+                            status = null
+                            screen = "chats"
+                            ApiLog.record("guest join ok; chats screen")
+                        } catch (e: Exception) {
+                            service.clearSession()
+                            SecureStore.deleteAll(setOf(
+                                KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID, KEY_EMAIL))
+                            userId = null
+                            chats = emptyList()
+                            selectedChatId = null
+                            messages.clear()
+                            ApiLog.record("guest join failed; see on-screen error")
+                            status = e.message ?: "не удалось войти по приглашению"
+                        } finally {
+                            busy = false
+                        }
+                    }.start()
+                }
             "login" -> LoginScreen(
                 busy = busy,
                 status = status,

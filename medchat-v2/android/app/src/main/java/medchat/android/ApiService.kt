@@ -528,7 +528,7 @@ class ApiService private constructor(val baseUrl: String) {
             .put("deviceName", "android"))
     }
 
-    private fun parseUser(row: JSONObject): UserProfile = UserProfile(
+    internal fun parseUser(row: JSONObject): UserProfile = UserProfile(
         id = anyId(row.opt("id")) ?: "",
         email = row.optString("email"),
         firstName = row.optString("firstName"),
