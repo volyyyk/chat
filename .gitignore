@@ -1,3 +1,7 @@
 
 # test backups produced by smoke tests
 medchat-v2/server/backups/*.enc
+
+# local-only helper scripts and bridge key
+scripts/.bridge-key
+scripts/host/

@@ -104,7 +104,21 @@ class GuestController {
       // Lock the invite row for the entire redemption transaction. A QR invite
       // is a one-time bearer credential: never return an existing guest JWT to
       // anyone who presents a screenshot of an already-used QR code.
+      //
+      // The row is locked on its own first: PostgreSQL rejects
+      // `FOR UPDATE` on the nullable side of an outer join, and the doctor's
+      // clinic is optional (LEFT JOIN). With the row already locked, the
+      // follow-up read with associations is safe inside the same transaction.
       const created = await models.sequelize.transaction(async (transaction) => {
+        const locked = await models.ChatInvite.findOne({
+          where: { token },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!locked) {
+          throw new AppError('Приглашение не найдено', 404, 'NOT_FOUND');
+        }
+
         const invite = await models.ChatInvite.findOne({
           where: { token },
           include: [{
@@ -116,7 +130,6 @@ class GuestController {
             ],
           }],
           transaction,
-          lock: transaction.LOCK.UPDATE,
         });
 
         if (!invite || !invite.doctor || !invite.doctor.user) {
