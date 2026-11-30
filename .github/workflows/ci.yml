@@ -33,6 +33,36 @@ jobs:
           bash -n medchat-v2/deploy/backup-minio.sh
           bash -n medchat-v2/deploy/restore-postgres.sh
           bash -n medchat-v2/deploy/restore-minio.sh
+      - name: Smoke-test backup encryption and HMAC primitives
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          export MINIO_BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
+          export MINIO_BACKUP_HMAC_KEY="$(openssl rand -hex 32)"
+          printf 'medchat backup integrity smoke\\n' > "$tmp/plain"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass env:MINIO_BACKUP_PASSPHRASE -in "$tmp/plain" -out "$tmp/cipher"
+          python3 - "$tmp/cipher" > "$tmp/hmac" <<'PY'
+          import hashlib, hmac, os, sys
+          digest = hmac.new(os.environ["MINIO_BACKUP_HMAC_KEY"].encode(), digestmod=hashlib.sha256)
+          with open(sys.argv[1], "rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          print(digest.hexdigest())
+          PY
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:MINIO_BACKUP_PASSPHRASE -in "$tmp/cipher" -out "$tmp/restored"
+          cmp "$tmp/plain" "$tmp/restored"
+          printf 'tamper' >> "$tmp/cipher"
+          actual="$(python3 - "$tmp/cipher" <<'PY'
+          import hashlib, hmac, os, sys
+          digest = hmac.new(os.environ["MINIO_BACKUP_HMAC_KEY"].encode(), digestmod=hashlib.sha256)
+          with open(sys.argv[1], "rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          print(digest.hexdigest())
+          PY
+          )"
+          test "$actual" != "$(cat "$tmp/hmac")"
       - name: Check web security policy invariants
         run: |
           grep -F "script-src 'self' https://telegram.org;" medchat-v2/deploy/nginx/medchat.conf
