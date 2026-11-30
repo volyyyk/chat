@@ -13,6 +13,10 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     let active = true;
+    const handleSessionExpired = () => {
+      if (active) setUser(null);
+    };
+    window.addEventListener('medchat:session-expired', handleSessionExpired);
 
     // Remove credentials/profile persisted by older builds. The browser now
     // restores sessions only by presenting its HttpOnly refresh cookie.
@@ -33,6 +37,7 @@ export const AuthProvider = ({ children }) => {
 
     return () => {
       active = false;
+      window.removeEventListener('medchat:session-expired', handleSessionExpired);
     };
   }, []);
 
