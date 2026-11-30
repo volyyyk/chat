@@ -51,8 +51,10 @@ function isTrustedWebRequest(req) {
 }
 
 function cookieBaseOptions(path) {
-  const secure = process.env.AUTH_COOKIE_SECURE === 'true'
-    || (process.env.AUTH_COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production');
+  if (process.env.NODE_ENV === 'production' && process.env.AUTH_COOKIE_SECURE === 'false') {
+    throw new Error('AUTH_COOKIE_SECURE cannot be disabled in production');
+  }
+  const secure = process.env.NODE_ENV === 'production' || process.env.AUTH_COOKIE_SECURE === 'true';
   const sameSite = String(process.env.AUTH_COOKIE_SAME_SITE || 'lax').toLowerCase();
   if (!['strict', 'lax', 'none'].includes(sameSite)) {
     throw new Error('AUTH_COOKIE_SAME_SITE must be strict, lax, or none');
