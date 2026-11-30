@@ -147,6 +147,7 @@ describe('claimOlmKey', () => {
     const r = res();
     await KeyController.claimOlmKey(req(), r, jest.fn());
     expect(row.update).toHaveBeenCalledWith({ claimedAt: expect.any(Date) }, { transaction: mockTx });
+    expect(r.json.mock.calls[0][0].data.identityKey).toBe(K(1));
     expect(r.json.mock.calls[0][0].data.oneTimeKey).toBe(K(9));
     expect(models.UserKey.findOne).toHaveBeenCalledWith({
       where: { userId: 'bob', keyId: 'device-bob1', algorithm: 'olm-v1', isActive: true },
@@ -154,6 +155,16 @@ describe('claimOlmKey', () => {
       lock: 'UPDATE',
     });
     expect(models.OlmOneTimeKey.findOne.mock.calls[0][0].lock).toBe('UPDATE');
+  });
+
+  test('does not claim an OTK when the locked device is inactive or missing', async () => {
+    models.UserKey.findOne.mockResolvedValue(null);
+    const next = jest.fn();
+
+    await KeyController.claimOlmKey(req(), res(), next);
+
+    expect(next.mock.calls[0][0].statusCode).toBe(404);
+    expect(models.OlmOneTimeKey.findOne).not.toHaveBeenCalled();
   });
 
   test('409 when keys are exhausted', async () => {
