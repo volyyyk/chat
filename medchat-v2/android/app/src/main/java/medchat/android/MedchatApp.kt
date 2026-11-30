@@ -292,11 +292,23 @@ fun MedchatApp() {
                     for (key in keys) {
                         byUser[key.userId] = key
                     }
-                    val participants = ArrayList<String>()
-                    chat.doctorUserId?.let { participants.add(it) }
-                    chat.patientUserId?.let { participants.add(it) }
-                    participants.add(uid)
-                    val ids = participants.distinct()
+                    // Не полагаемся на неполные doctor/patient поля из списка чатов:
+                    // сервер возвращает полный состав, включая владельцев профилей
+                    // в старых демо-чатах без строк ChatParticipant.
+                    val ids = service.chatParticipants(chat.chatId).distinct()
+                    if (ids.size < 2) {
+                        ApiLog.record("E2E invalid participants chat=" + chat.chatId.takeLast(6) +
+                            " count=" + ids.size + "; currentUser=" + maskDiagnosticId(uid))
+                        busy = false
+                        status = "Сервер вернул неполный состав участников чата. Обновите чат или проверьте его данные."
+                        return@Thread
+                    }
+                    if (!ids.contains(uid)) {
+                        ApiLog.record("E2E current user is not a participant chat=" + chat.chatId.takeLast(6))
+                        busy = false
+                        status = "Ваш аккаунт не найден среди участников этого чата."
+                        return@Thread
+                    }
                     val missingIds = ids.filter { byUser[it] == null }
                     ApiLog.record(
                         "E2E send check chat=" + chat.chatId.takeLast(6) +
