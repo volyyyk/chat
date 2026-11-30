@@ -74,7 +74,7 @@ function authenticate() {
       }
 
       // Check if doctor is verified (if role is doctor)
-      if (user.role === 'doctor' && user.doctorProfile && user.doctorProfile.invitationStatus !== 'accepted') {
+      if (user.role === 'doctor' && (!user.doctorProfile || user.doctorProfile.invitationStatus !== 'accepted')) {
         return res.status(403).json({
           error: 'Forbidden',
           message: 'Doctor account not verified. Please contact clinic administration.',
