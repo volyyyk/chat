@@ -171,7 +171,7 @@ const formSpacing = {
   },
   
   label: {
-    marginBottom: spacing[1],
+    marginBottom: spacing[2],
   },
   
   input: {
