@@ -103,6 +103,15 @@ input:focus, select:focus, textarea:focus {
 }
 .auth-card .btn { width: 100%; margin-top: 22px; }
 .auth-switch { margin-top: 18px; color: var(--text-muted); font-size: 14px; text-align: center; }
+.auth-patient-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  margin-top: 22px; padding: 15px; background: var(--surface-soft);
+  border: 1px solid var(--border); border-radius: 14px;
+}
+.auth-patient-entry > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.auth-patient-entry strong { color: var(--text); font-size: 13px; }
+.auth-patient-entry span { color: var(--text-muted); font-size: 12px; }
+.auth-patient-entry .btn { flex: 0 0 auto; white-space: nowrap; }
 
 /* Buttons */
 .btn {
@@ -217,6 +226,8 @@ input:focus, select:focus, textarea:focus {
   .content { padding: 20px 14px 28px; }
   .auth-page { padding: 16px; }
   .auth-card { padding: 26px 20px; border-radius: 20px; }
+  .auth-patient-entry { align-items: stretch; flex-direction: column; }
+  .auth-patient-entry .btn { width: 100%; }
   .card { padding: 17px; border-radius: 15px; }
   .file-toolbar { flex-wrap: wrap; }
   .file-toolbar > input { flex-basis: 100%; }
