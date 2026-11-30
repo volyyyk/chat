@@ -66,8 +66,14 @@ class OlmService {
     }
 
     private fun persistAccount(acc: MedOlmAccount) {
+        val pickle = try {
+            acc.pickle(pickleKey())
+        } catch (e: Exception) {
+            account = null
+            throw IllegalStateException("olm: не удалось сериализовать аккаунт", e)
+        }
         val values = mapOf(
-            ACCOUNT_ENTRY to acc.pickle(pickleKey()),
+            ACCOUNT_ENTRY to pickle,
             ACCOUNT_READY_ENTRY to "1"
         )
         if (!SecureStore.setAll(values, OLM_SERVICE)) {
@@ -135,7 +141,13 @@ class OlmService {
 
     private fun persistSession(userId: String, peerKeyId: String, session: MedOlmSession) {
         val entry = sessionEntry(userId, peerKeyId)
-        val saved = SecureStore.set(session.pickle(pickleKey()), entry, OLM_SERVICE)
+        val pickle = try {
+            session.pickle(pickleKey())
+        } catch (e: Exception) {
+            sessions.remove(entry)
+            throw IllegalStateException("olm: не удалось сериализовать сессию", e)
+        }
+        val saved = SecureStore.set(pickle, entry, OLM_SERVICE)
         if (!saved) {
             // session has been mutated by encrypt/decrypt; discard it and
             // reload the last durable pickle on the next operation.
@@ -195,11 +207,17 @@ class OlmService {
             val acc = ensureAccount()
             val inbound = acc.acceptInbound(identity, 0u, bytes)
             val entry = sessionEntry(userId, peerKeyId)
-            val values = mapOf(
-                ACCOUNT_ENTRY to acc.pickle(pickleKey()),
-                ACCOUNT_READY_ENTRY to "1",
-                entry to inbound.session.pickle(pickleKey())
-            )
+            val values = try {
+                mapOf(
+                    ACCOUNT_ENTRY to acc.pickle(pickleKey()),
+                    ACCOUNT_READY_ENTRY to "1",
+                    entry to inbound.session.pickle(pickleKey())
+                )
+            } catch (e: Exception) {
+                account = null
+                sessions.remove(entry)
+                throw IllegalStateException("olm: не удалось сериализовать входящую сессию", e)
+            }
             if (!SecureStore.setAll(values, OLM_SERVICE)) {
                 account = null
                 sessions.remove(entry)
