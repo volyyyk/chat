@@ -666,7 +666,9 @@ const ChatPage = () => {
       <div className="chat-window">
         <div className="chat-header">
           <div className="row">
-            <button className="btn btn-secondary btn-small" aria-label="Назад к чатам" onClick={() => navigate("/chats")}>&larr;</button>
+            <button className="btn btn-secondary btn-small chat-back" aria-label="Назад к чатам" onClick={() => navigate("/chats")}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            </button>
             <div className="chat-avatar" aria-hidden="true">{initialsOf(patientName)}</div>
             <div>
               <div style={{ fontWeight: 600 }}>{patientName}</div>
