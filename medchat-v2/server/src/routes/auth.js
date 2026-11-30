@@ -669,6 +669,7 @@ router.get('/oauth/config', (req, res) => {
  */
 router.post('/oauth/telegram', async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     if (!botToken) {
       return res.status(501).json({ error: 'Telegram auth is not configured' });
@@ -686,7 +687,7 @@ router.post('/oauth/telegram', async (req, res, next) => {
       lastName: data.last_name || null,
       req,
     });
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     next(error);
   }
@@ -710,6 +711,7 @@ router.post('/oauth/telegram', async (req, res, next) => {
  */
 router.post('/oauth/vk', async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const clientId = process.env.VK_CLIENT_ID;
     if (!clientId) {
       return res.status(501).json({ error: 'VK ID auth is not configured' });
@@ -764,7 +766,7 @@ router.post('/oauth/vk', async (req, res, next) => {
       lastName: vkUser.last_name || null,
       req,
     });
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     next(error);
   }
