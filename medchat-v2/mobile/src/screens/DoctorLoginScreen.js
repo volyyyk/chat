@@ -37,7 +37,7 @@ const DoctorLoginScreen = ({ navigation }) => {
     { identifier: '', password: '' },
     validationSchemas.login,
     async (values) => {
-      const result = await login(values.identifier, values.password, true);
+      const result = await login(values.identifier, values.password, true, 'doctor');
       
       if (result.success) {
         // Check if doctor is verified
