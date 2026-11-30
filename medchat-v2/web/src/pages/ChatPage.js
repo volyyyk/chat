@@ -218,6 +218,7 @@ const ChatPage = () => {
         try {
           const resp = await api.get("/api/chats/" + chatId + "/keys");
           keys = (resp && resp.data) || [];
+          setKeyFetchError("");
         } catch (e) {
           keys = [];
           setKeyFetchError(e.message || "Не удалось загрузить ключи чата.");
@@ -296,12 +297,21 @@ const ChatPage = () => {
   };
 
   useEffect(() => {
-    // Ключ устройства + регистрация публичного ключа (best-effort, upsert).
+    // Не скрываем отказ регистрации ключа: без собственного ключа отправка
+    // невозможна, даже если у собеседника ключ уже есть.
     if (user && user.id) {
-      ensureRegisteredKey(user.id).catch(() => {});
+      ensureRegisteredKey(user.id)
+        .then(() => {
+          setKeyRegistrationError("");
+          loadChat();
+        })
+        .catch((registrationError) => {
+          setKeyRegistrationError(registrationError.message || "Не удалось зарегистрировать ключ этого устройства.");
+          loadChat();
+        });
+    } else {
+      loadChat();
     }
-
-    loadChat();
 
     const socket = io(WS_URL, { auth: { token: getToken() } });
     socketRef.current = socket;
