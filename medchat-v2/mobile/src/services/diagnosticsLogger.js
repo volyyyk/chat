@@ -5,10 +5,20 @@ const STORAGE_KEY = 'medchat:diagnostics:v1';
 const MAX_ENTRIES = 250;
 let queue = Promise.resolve();
 
+const redactText = (value) => String(value)
+  .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [redacted]')
+  .replace(/(access[_-]?token|refresh[_-]?token|token|password|secret|authorization)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[redacted]')
+  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email]')
+  .replace(/\\b[0-9a-f]{32,}\\b/gi, '[id]')
+  .replace(/[A-Za-z0-9+/]{48,}={0,2}/g, '[base64]')
+  .slice(0, 180);
+
 const safePath = (value) => String(value || '')
   .split('?')[0]
-  .replace(/\/([0-9a-f]{8}-[0-9a-f-]{20,})/gi, '/:id')
-  .replace(/\/\d+(?=\/|$)/g, '/:id');
+  .replace(/(\\/api\\/guest\\/invites\\/)[^/]+/gi, '$1:token')
+  .replace(/(\\/api\\/chats\\/)[^/]+/gi, '$1:id')
+  .replace(/\\/([0-9a-f]{8}-[0-9a-f-]{20,})/gi, '/:id')
+  .replace(/\\/\\d+(?=\\/|$)/g, '/:id');
 
 const safeDetails = (details = {}) => {
   const allowed = ['method', 'path', 'status', 'durationMs', 'phase', 'reason',
@@ -18,7 +28,7 @@ const safeDetails = (details = {}) => {
   allowed.forEach((key) => {
     if (details[key] !== undefined && details[key] !== null) {
       const value = details[key];
-      result[key] = key === 'path' ? safePath(value) : String(value).slice(0, 180);
+      result[key] = key === 'path' ? safePath(value) : redactText(value);
     }
   });
   return result;
@@ -27,7 +37,7 @@ const safeDetails = (details = {}) => {
 export const logDiagnostic = (event, details) => {
   const entry = {
     at: new Date().toISOString(),
-    event: String(event || 'event').slice(0, 80),
+    event: redactText(event || 'event').slice(0, 80),
     ...safeDetails(details),
   };
   queue = queue.then(async () => {
@@ -44,6 +54,7 @@ export const logDiagnostic = (event, details) => {
 };
 
 export const readDiagnostics = async () => {
+  await queue;
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     const entries = raw ? JSON.parse(raw) : [];
@@ -54,7 +65,8 @@ export const readDiagnostics = async () => {
 };
 
 export const clearDiagnostics = async () => {
-  await AsyncStorage.removeItem(STORAGE_KEY);
+  queue = queue.then(() => AsyncStorage.removeItem(STORAGE_KEY)).catch(() => {});
+  await queue;
 };
 
 export const formatDiagnostics = async () => {
