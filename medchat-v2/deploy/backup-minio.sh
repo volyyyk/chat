@@ -87,9 +87,12 @@ docker run --rm \
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
     mc stat "local/$MINIO_BUCKET" >/dev/null
     mc mirror --overwrite --preserve "local/$MINIO_BUCKET" /backup/objects
-    find /backup/objects -type f | wc -l > /backup/object-count.txt
   '
 
+# Count objects on the host: the minimal Silo image intentionally does not
+# include GNU find/coreutils, while the deploy host provides them.
+OBJECT_COUNT="$(find "$WORKDIR/objects" -type f | wc -l | tr -d '[:space:]')"
+printf '%s\n' "$OBJECT_COUNT" > "$WORKDIR/object-count.txt"
 printf 'bucket=%s\ncreated_at=%s\n' "$MINIO_BUCKET" "$(date -u +%FT%TZ)" > "$WORKDIR/manifest.txt"
 rm -f "$WORKDIR/.incomplete"
 
