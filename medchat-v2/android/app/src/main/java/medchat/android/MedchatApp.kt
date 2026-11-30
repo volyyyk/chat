@@ -295,10 +295,21 @@ fun MedchatApp() {
                     chat.patientUserId?.let { participants.add(it) }
                     participants.add(uid)
                     val ids = participants.distinct()
-                    val chatE2E = ids.isNotEmpty() && ids.all { byUser[it] != null }
+                    val missingIds = ids.filter { byUser[it] == null }
+                    ApiLog.record(
+                        "E2E send check chat=" + chat.chatId.takeLast(6) +
+                            " participants=" + ids.size +
+                            " keyOwners=" + byUser.keys.size +
+                            " missing=" + missingIds.size +
+                            " participantIds=" + ids.joinToString(",") { maskDiagnosticId(it) } +
+                            " keyUserIds=" + byUser.keys.joinToString(",") { maskDiagnosticId(it) })
+                    val chatE2E = ids.isNotEmpty() && missingIds.isEmpty()
                     if (!chatE2E) {
+                        ApiLog.record("E2E send BLOCKED chat=" + chat.chatId.takeLast(6) +
+                            " missingUserIds=" + missingIds.joinToString(",") { maskDiagnosticId(it) })
                         busy = false
-                        status = "У собеседника нет ключа шифрования, сообщение не отправлено"
+                        status = "Сообщение не отправлено: нет ключа у " + missingIds.size +
+                            " участника(ов). Откройте этот чат под аккаунтом второй стороны на другом устройстве."
                         return@Thread
                     }
                     var outgoing = text
@@ -317,13 +328,20 @@ fun MedchatApp() {
                         null
                     }
                     if (envelope == null) {
+                        ApiLog.record("E2E envelope BUILD FAILED chat=" + chat.chatId.takeLast(6) +
+                            " recipients=" + recipients.size + " participants=" + ids.size)
                         busy = false
-                        status = "У собеседника нет ключа шифрования, сообщение не отправлено"
+                        status = "Не удалось сформировать зашифрованное сообщение. Подробности — в логах."
                         return@Thread
                     }
+                    ApiLog.record("E2E envelope ready chat=" + chat.chatId.takeLast(6) +
+                        " recipients=" + recipients.size + "; sending ciphertext")
                     service.send(chat.chatId, "", envelope)
+                    ApiLog.record("E2E send SUCCESS chat=" + chat.chatId.takeLast(6))
                     loadMessages(chat)
                 } catch (e: ApiError) {
+                    ApiLog.record("chat send API FAILED chat=" + chat.chatId.takeLast(6) +
+                        " HTTP " + e.status + ": " + (e.message ?: "unknown"))
                     busy = false
                     status = if (e.status == 402) {
                         "Лимит бесплатных сообщений исчерпан — тариф подключает оператор"
@@ -331,6 +349,8 @@ fun MedchatApp() {
                         e.message ?: "ошибка отправки"
                     }
                 } catch (e: Exception) {
+                    ApiLog.record("chat send FAILED chat=" + chat.chatId.takeLast(6) +
+                        ": " + (e.message ?: "unknown"))
                     busy = false
                     status = e.message ?: "ошибка отправки"
                 }
@@ -421,12 +441,18 @@ fun MedchatApp() {
                         userId = user.id
                         val pair = CryptoService(user.id).getOrCreateKeyPair()
                         if (pair != null) {
+                            ApiLog.record("E2E local key ready; keyId=" + pair.keyId.takeLast(8) +
+                                "; public key bytes=" + android.util.Base64.decode(pair.publicKeyB64, android.util.Base64.DEFAULT).size)
                             try {
                                 service.registerKey(pair.keyId, pair.publicKeyB64)
+                                ApiLog.record("E2E POST /api/keys -> registered for current account")
                             } catch (e: Exception) {
-                                // без ключа в реестре отправка будет отклонена (fail-closed)
-                                ApiLog.record("POST /api/keys -> не критично: " + (e.message ?: "?"))
+                                ApiLog.record("E2E POST /api/keys -> FAILED: " + (e.message ?: "unknown"))
+                                status = "Ключ шифрования этого устройства не зарегистрирован: " + (e.message ?: "ошибка сервера")
                             }
+                        } else {
+                            ApiLog.record("E2E local key generation FAILED: CryptoService returned null")
+                            status = "Не удалось создать локальный ключ шифрования"
                         }
                         loaderComplete = true
                     } catch (e: Exception) {
@@ -735,6 +761,7 @@ private fun ChatScreen(
             }
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        LogsButton()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -834,3 +861,8 @@ private fun LogsDialog(onClose: () -> Unit) {
             }
         })
 }
+
+// Короткая маска идентификатора для диагностического журнала:
+// позволяет сопоставить участников и ключи, не копируя полные ID.
+private fun maskDiagnosticId(value: String): String =
+    if (value.length <= 6) value else "…" + value.takeLast(6)
