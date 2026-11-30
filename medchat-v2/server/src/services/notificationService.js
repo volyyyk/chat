@@ -141,8 +141,10 @@ class NotificationService {
           body: truncatedContent,
           type: 'message',
           data: { chatId, messageId, senderId, content },
-          status: 'sent',
-          sentAt: new Date(),
+          // This row is already available in the recipient's in-app inbox.
+          // It is not evidence that an external push provider delivered anything.
+          status: 'delivered',
+          deliveredAt: new Date(),
         });
         notifications.push(notification);
       }
