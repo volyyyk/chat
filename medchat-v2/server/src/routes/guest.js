@@ -54,12 +54,12 @@ router.get('/invites/:token', GuestController.preview);
  *               lastName:
  *                 type: string
  *     responses:
- *       200:
- *         description: Гостевая сессия создана (или повторный вход того же гостя)
+ *       201:
+ *         description: Создана новая гостевая сессия и чат
  *       403:
  *         description: Нет согласия на обработку ПД
  *       410:
- *         description: Приглашение истекло, отозвано или врач недоступен
+ *         description: Приглашение истекло, отозвано, уже использовано или врач недоступен
  */
 router.post('/join', GuestController.join);
 
