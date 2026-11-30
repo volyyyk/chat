@@ -128,6 +128,7 @@ object SecureStore {
             .all.isNotEmpty()
     }
 
+    @Synchronized
     private fun masterKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
