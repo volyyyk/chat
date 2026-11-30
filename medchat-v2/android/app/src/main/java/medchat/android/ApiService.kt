@@ -307,22 +307,27 @@ class ApiService private constructor(val baseUrl: String) {
     fun chatKeys(chatId: String): List<ChatKey> {
         val rows = request("/api/chats/" + chatId + "/keys")
             .optJSONArray("data") ?: JSONArray()
-        return (0 until rows.length()).mapNotNull { index ->
+        val usable = (0 until rows.length()).mapNotNull { index ->
             val row = rows.getJSONObject(index)
             val userId = anyId(row.opt("userId")) ?: return@mapNotNull null
             val keyId = row.optString("keyId")
             val publicKey = row.optString("publicKey")
-            if (keyId.isEmpty() || publicKey.isEmpty()) {
+            val algorithm = row.optString("algorithm").ifEmpty { "x25519-box" }
+            // Этот Android-клиент формирует x25519-box envelope. Olm identity
+            // keys нельзя подставлять в него даже если они тоже Curve25519.
+            if (keyId.isEmpty() || publicKey.isEmpty() || algorithm != "x25519-box") {
                 null
             } else {
                 ChatKey(
                     userId = userId,
                     keyId = keyId,
                     publicKey = publicKey,
-                    algorithm = row.optString("algorithm").ifEmpty { "x25519-box" },
+                    algorithm = algorithm,
                     deviceName = row.optString("deviceName"))
             }
         }
+        ApiLog.record("E2E x25519-box keys loaded chat=" + chatId.takeLast(6) + " usable=" + usable.size + " total=" + rows.length())
+        return usable
     }
 
     fun registerKey(keyId: String, publicKey: String) {
