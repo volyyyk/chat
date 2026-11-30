@@ -507,7 +507,9 @@ const styles = StyleSheet.create({
   },
   
   scrollContent: {
+    flexGrow: 1,
     padding: spacing[4],
+    paddingBottom: spacing[6],
   },
   
   content: {
@@ -521,7 +523,10 @@ const styles = StyleSheet.create({
   },
   
   backButton: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: spacing[2],
   },
   
@@ -553,6 +558,7 @@ const styles = StyleSheet.create({
   },
   
   inputContainer: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
@@ -567,7 +573,8 @@ const styles = StyleSheet.create({
   
   input: {
     flex: 1,
-    height: spacing[10],
+    minHeight: 48,
+    paddingVertical: spacing[2],
     color: colors.text.primary,
   },
   
@@ -596,7 +603,10 @@ const styles = StyleSheet.create({
   },
   
   passwordToggle: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   errorText: {
@@ -617,7 +627,9 @@ const styles = StyleSheet.create({
   },
   
   option: {
-    paddingVertical: spacing[1.5],
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: spacing[2],
     paddingHorizontal: spacing[2],
     borderWidth: 1,
     borderColor: colors.border.primary,
