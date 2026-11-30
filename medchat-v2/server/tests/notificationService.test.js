@@ -58,7 +58,8 @@ describe('NotificationService provider delivery contracts', () => {
     expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
       userId: 'patient-1',
       type: 'message',
-      status: 'sent',
+      status: 'delivered',
+      deliveredAt: expect.any(Date),
     }));
   });
 });
