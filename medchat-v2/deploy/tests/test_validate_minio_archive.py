@@ -4,11 +4,16 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
-import sys
+import importlib.util
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from validate_minio_archive import validate_archive
+DEPLOY_DIR = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "validate_minio_archive",
+    DEPLOY_DIR / "validate-minio-archive.py",
+)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+validate_archive = MODULE.validate_archive
 
 
 class ValidateMinioArchiveTests(unittest.TestCase):
