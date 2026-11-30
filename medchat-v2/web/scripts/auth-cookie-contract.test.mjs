@@ -13,7 +13,7 @@ test('browser API uses credentialed cookie transport and never persists JWTs', (
   assert.match(api, /credentials:\s*'include'/);
   assert.match(api, /X-Requested-With:\s*'MedChat-Web'/);
   assert.match(api, /api\/auth\/refresh/);
-  assert.match(api, /navigator\\.locks\\?\\.request/);
+  assert.match(api, /navigator\.locks\?\.request/);
   assert.match(api, /getDownloadUrl:\s*\(path\)\s*=>\s*API_URL\s*\+\s*path/);
   assert.doesNotMatch(api, /localStorage\.setItem\(['"](?:authToken|refreshToken)/);
   assert.doesNotMatch(api, /\?token=/);
