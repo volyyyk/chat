@@ -160,7 +160,9 @@ fun MedchatApp() {
 
         fun resetToLogin() {
             SecureStore.delete(KEY_TOKEN)
-            api = null
+            // Сохраняем подключение к серверу, чтобы после 401 можно было
+            // сразу выбрать роль и войти повторно без переподключения.
+            api?.token = null
             userId = null
             openChat = null
             selectedChatId = null
@@ -502,7 +504,7 @@ fun MedchatApp() {
                 onLogout = {
                     SecureStore.delete(KEY_TOKEN)
                     SecureStore.delete(KEY_USER_ID)
-                    api = null
+                    api?.token = null
                     userId = null
                     openChat = null
                     selectedChatId = null
