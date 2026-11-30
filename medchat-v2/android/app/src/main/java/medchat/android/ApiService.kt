@@ -7,6 +7,8 @@
 //   GET  /api/chats/:id/messages?limit=50 → { data: [Message] } (хронология)
 //   POST /api/chats/:id/messages → 201 Message / 402 PAYMENT_REQUIRED
 //   GET  /api/chats/:id/keys → { data: [ChatKey] } (активные ключи)
+//   GET  /api/chats/:id/participants → [ { userId, user } ]
+//   POST /api/chats/invites → { inviteUrl, qrImage, expiresAt, doctor }
 //   POST /api/keys { keyId, publicKey, algorithm, deviceName } (upsert)
 // accessToken живёт 30 минут; refreshToken сознательно НЕ хранится:
 // при протухании access пользователь входит заново. 401 от любой
@@ -25,7 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private fun safeLogPath(path: String): String =
-    path.substringBefore('?').replace(Regex("(/api/chats/)[^/]+"), "$1…")
+    path.substringBefore('?').replace(Regex("(/api/chats/)(?!invites(?:/|$))[^/]+"), "$1…")
 
 class ApiError(val status: Int, message: String) : Exception(message)
 
