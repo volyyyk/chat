@@ -3,7 +3,7 @@
 ## Base URL
 ```
 Production: https://api.medchat.ru/v1
-Development: http://localhost:3000/api
+Development: http://localhost:5000/api
 ```
 
 ## Authentication

@@ -15,9 +15,10 @@ docker compose up -d
 ```
 
 После старта:
-- API: http://localhost:3000
-- Swagger: http://localhost:3000/api-docs
-- WebSocket: ws://localhost:3000
+- API: http://localhost:5000
+- Swagger: http://localhost:5000/api-docs
+- WebSocket: ws://localhost:5001
+- Web-клиент (dev/preview): http://localhost:3000
 
 ## 3. Переменные окружения (server)
 

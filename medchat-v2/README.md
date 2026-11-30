@@ -27,7 +27,7 @@ cd ../server
 cp .env.example .env                        # 2. настройте .env
 npm ci                                     # 3. зависимости из lockfile
 npm run seed:test                           # 4. тестовые клиники/врачи/пациенты
-npm run dev                                 # 5. сервер: http://localhost:3000
+npm run dev                                 # 5. сервер: http://localhost:5000, web: http://localhost:3000
 ```
 
 Подробная пошаговая инструкция: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Фактическая матрица клиентов и ограничений: [docs/CLIENT_STATUS.md](docs/CLIENT_STATUS.md). Для Windows/Android — [FIRST_TEST_RUN.md](docs/FIRST_TEST_RUN.md); VPS в РФ и установка Docker — [dock/TEST_HOSTING_RU.md](docs/dock/TEST_HOSTING_RU.md).

@@ -124,7 +124,7 @@ medchat-v2/
 │   ├── integration/auth.test.js
 │   └── security/      — jwtSecurity, registerSecurity, paymentsSecurity, transactionsIdor
 ├── mobile/src/
-│   ├── config/config.js        — API_URL http://localhost:3000 (БЕЗ /api/v1)
+│   ├── config/config.js        — API_URL http://localhost:5000 (БЕЗ /api/v1)
 │   ├── context/ (3)            — AuthContext (pass-through), ThemeContext,
 │ │                            NotificationContext (ChatContext УДАЛЁН, см. п. 8.5)
 │   ├── hooks/ (4)              — useChat (server-first чат + интеграция E2E), useAuth, ...

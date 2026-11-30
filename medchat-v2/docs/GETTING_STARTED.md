@@ -57,7 +57,7 @@ npm run seed:test   # создаст клинику TESTCLINIC, админист
 npm run dev
 ```
 
-Проверка: `curl http://localhost:3000/health` → `{"status":"ok",...}`
+Проверка: `curl http://localhost:5000/health` → `{"status":"ok",...}`
 
 ## Шаг 3. Тестовые клиенты: врач на ПК, пациент на телефоне
 

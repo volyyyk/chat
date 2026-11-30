@@ -45,7 +45,7 @@ const RUN_DIR = path.join(LAUNCHER_DIR, '.run');
 const PID_FILE = path.join(RUN_DIR, 'pids.json');
 const LOG_DIR = path.join(RUN_DIR, 'logs');
 
-const SERVER_URL = 'http://localhost:3000';
+const SERVER_URL = 'http://localhost:5000';
 const WEB_PORT = 3002;
 
 const IS_WIN = process.platform === 'win32';

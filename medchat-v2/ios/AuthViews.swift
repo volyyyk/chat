@@ -16,7 +16,7 @@ struct ConnectView: View {
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-            TextField("http://localhost:3000", text: $urlText)
+            TextField("http://localhost:5000", text: $urlText)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .onSubmit { Task { await submit() } }

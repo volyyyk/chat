@@ -47,7 +47,7 @@
    - создать bridging header (SWIFT_OBJC_BRIDGING_HEADER) со строкой
      #import "MedchatCoreFFI.h" — C-символы FFI должны быть видны Swift.
 3. Info.plist: для тестов против локального сервера разрешить
-   NSAppTransportSecurity → NSAllowsLocalNetworking (http://localhost:3000).
+   NSAppTransportSecurity → NSAllowsLocalNetworking (http://localhost:5000).
 4. Запустить сервер: npm run seed:test, затем npm start (порт 3000).
    Тест-аккаунты: patient1@medchat.test / Test1234! (также doctor@,
    admin@, patient2@medchat.test).

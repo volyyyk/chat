@@ -889,7 +889,7 @@ fun MedchatApp() {
 
 @Composable
 private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) -> Unit) {
-    var url by remember { mutableStateOf(SecureStore.get(KEY_SERVER) ?: if (BuildConfig.DEBUG) "http://10.0.2.2:3000" else "") }
+    var url by remember { mutableStateOf(SecureStore.get(KEY_SERVER) ?: if (BuildConfig.DEBUG) "http://10.0.2.2:5000" else "") }
     var hint by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     Box(
@@ -951,7 +951,7 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
             }
             Text(
                 if (BuildConfig.DEBUG) {
-                    "Для локального тестирования: http://127.0.0.1:8080. На эмуляторе хост обычно доступен как http://10.0.2.2:3000."
+                    "Для локального тестирования: http://127.0.0.1:8080. На эмуляторе хост обычно доступен как http://10.0.2.2:5000."
                 } else {
                     "Соединение с production-сервером должно использовать HTTPS."
                 },

@@ -1,7 +1,7 @@
-// Двухсторонний e2e в Edge: врач + гость через реальный сервер (localhost:3000) и собранный web (127.0.0.1:3002).
+// Двухсторонний e2e в Edge: врач + гость через реальный сервер (по умолчанию localhost:5000) и собранный web (127.0.0.1:3002).
 // Запуск: node olm-e2e-browser.cjs; puppeteer-core берётся из C:/Users/volyy/webtest. Алгоритм (olm-v1 или x25519-box) зависит от сборки (REACT_APP_OLM=1).
 const p=require('puppeteer-core');
-const API='http://localhost:3000', WEB='http://localhost:3002';
+const API=process.env.API_URL||'http://localhost:5000', WEB=process.env.WEB_URL||'http://localhost:3002';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const j=async(path,opt={})=>{const r=await fetch(API+path,{...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}});return r.json()};
 (async()=>{
@@ -12,7 +12,7 @@ const j=async(path,opt={})=>{const r=await fetch(API+path,{...opt,headers:{'Cont
  const b=await p.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:'new'});
  const errs=[];
  const mk=async(name)=>{const ctx=await b.createBrowserContext();const pg=await ctx.newPage();
-  pg.on('response',async r=>{if(r.status()>=400&&r.url().includes(':3000/api')){let t='';try{t=(await r.text()).slice(0,260)}catch(e){}errs.push(name+' HTTP '+r.status()+' '+r.request().method()+' '+r.url().replace('http://localhost:3000','')+' '+t)}});
+  pg.on('response',async r=>{if(r.status()>=400&&r.url().includes(API+'/api')||r.status()>=400&&r.url().includes(':5000/api')){let t='';try{t=(await r.text()).slice(0,260)}catch(e){}errs.push(name+' HTTP '+r.status()+' '+r.request().method()+' '+r.url().replace(API,'')+' '+t)}});
   pg.on('pageerror',e=>errs.push(name+': '+e.message.slice(0,200)));
   pg.on('console',m=>{if(m.type()==='error')errs.push(name+' console: '+m.text().slice(0,200))});
   return pg};

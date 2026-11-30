@@ -78,7 +78,7 @@
 3. gradle :app:assembleDebug (Gradle 8.9+, JDK 17; локально удобно
    сгенерировать wrapper: gradle wrapper → ./gradlew assembleDebug).
 4. Тест: сервер npm run seed:test + npm start; эмулятор видит хост как
-   10.0.2.2 (адрес http://10.0.2.2:3000); тест-аккаунты
+   10.0.2.2 (адрес http://10.0.2.2:5000); тест-аккаунты
    patient1@medchat.test / Test1234! (seed:test).
 
 ## Честные ограничения

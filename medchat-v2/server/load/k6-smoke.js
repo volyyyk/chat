@@ -19,7 +19,7 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:3000';
+const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000';
 const EMAIL = __ENV.LOGIN_EMAIL || 'patient1@medchat.test';
 const PASSWORD = __ENV.LOGIN_PASSWORD || 'Test1234!';
 
