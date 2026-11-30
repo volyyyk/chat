@@ -137,12 +137,18 @@ private data class UiMessage(
 @Composable
 fun MedchatApp() {
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF176B5B),
+        primary = Color(0xFF2563EB),
         onPrimary = Color.White,
-        secondary = Color(0xFF5C8D82),
-        background = Color(0xFFF4F7F6),
+        primaryContainer = Color(0xFFEFF4FF),
+        onPrimaryContainer = Color(0xFF1D4ED8),
+        secondary = Color(0xFF0F766E),
+        background = Color(0xFFF6F8FB),
+        onBackground = Color(0xFF101828),
         surface = Color.White,
-        onSurface = Color(0xFF1C2925),
+        onSurface = Color(0xFF101828),
+        surfaceVariant = Color(0xFFF2F4F7),
+        onSurfaceVariant = Color(0xFF475467),
+        outline = Color(0xFFE4E7EC),
         error = Color(0xFFB42318))) {
         val appContext = LocalContext.current
         var screen by remember { mutableStateOf("connect") }
@@ -462,18 +468,25 @@ fun MedchatApp() {
                 }.start()
             }
             "mode" -> ModeSelectionScreen(
+                status = status,
                 onDoctor = { selectedRole = "doctor"; status = null; screen = "login" },
                 onPatient = { selectedRole = "patient"; status = null; screen = "login" },
                 onOpenInvite = { link ->
                     val uri = runCatching { Uri.parse(link.trim()) }.getOrNull()
-                    if (uri != null && uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank()) {
+                    val inviteToken = uri?.getQueryParameter("token").orEmpty()
+                    val validInvite = uri != null &&
+                        uri.scheme in listOf("http", "https") &&
+                        !uri.host.isNullOrBlank() &&
+                        uri.path?.trimEnd('/')?.endsWith("/connect") == true &&
+                        inviteToken.matches(Regex("^[0-9a-fA-F]{64}$"))
+                    if (validInvite) {
                         runCatching {
                             appContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
                         }.onFailure {
                             status = "Не удалось открыть ссылку приглашения."
                         }
                     } else {
-                        status = "Вставьте полную ссылку-приглашение от врача (https://…)."
+                        status = "Нужна полная ссылка MedChat вида https://сайт/connect?token=…"
                     }
                 })
             "login" -> LoginScreen(
@@ -703,6 +716,7 @@ private fun dhcpIp(gw: Int): String =
 
 @Composable
 private fun ModeSelectionScreen(
+    status: String?,
     onDoctor: () -> Unit,
     onPatient: () -> Unit,
     onOpenInvite: (String) -> Unit) {
@@ -742,6 +756,7 @@ private fun ModeSelectionScreen(
                     modifier = Modifier.fillMaxWidth()) {
                     Text("Открыть приглашение")
                 }
+                status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Text(
                     "QR-код можно отсканировать камерой телефона — ссылка откроется в браузере.",
                     style = MaterialTheme.typography.bodySmall,
@@ -828,7 +843,7 @@ private fun ChatsScreen(
         status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         LogsButton()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(chats, key = { it.chatId }) { chat ->
                 Card(
