@@ -2,8 +2,11 @@
  * Chat with a patient: real-time via Socket.IO, convenience time note.
  * E2E-конверты x25519-box (этап 7): шифрование и расшифровка на устройстве
  * (tweetnacl, services/e2eCrypto.js), fail-closed при неполном
- * покрытии ключами — plaintext не отправляется, пользователю показывается ошибка. Ratchet/mc:2-payload — честные
- * плашки (веб ratchet-сессию не держит, как RN-мобилка).
+ * покрытии ключами — plaintext не отправляется, пользователю показывается ошибка.
+ * Double Ratchet: в чате один-на-один на x25519-box (тумблер у поля ввода)
+ * сообщение уходит как ratchet-wire внутри конверта {t:"r1",k,w} и
+ * расшифровывается здесь же (services/ratchetChat.js) — совместимо с
+ * desktop/iOS/Android; при сбое ratchet уходит обычным E2E с честной плашкой.
  * Длинные чаты: обратная курсор-пагинация (?limit=50&before=<ISO createdAt>
  * самого старого загруженного; сервер отдаёт хронологию, total в pagination —
  * под выборкой курсора) + окно рендера RENDER_CAP: в DOM не больше окна
@@ -13,7 +16,7 @@
  * вниз. Автоскролл на новое сообщение — только если пользователь был у
  * нижнего края.
  */
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { io } from "socket.io-client";
 import { WS_URL } from "../config";
@@ -25,8 +28,17 @@ import {
   decryptEnvelope,
   getEnvelope,
   parseFileMessageContent,
-  isRatchetPayload,
 } from "../services/e2eCrypto";
+import {
+  ratchetEnabled,
+  setRatchetEnabled,
+} from "../services/ratchetService";
+import {
+  ratchetPeerFor,
+  parseRatchetPayload,
+  encryptRatchetPayload,
+  decryptRatchetPayload,
+} from "../services/ratchetChat";
 import {
   configureOlm,
   createIndexedDbStore,
@@ -82,9 +94,10 @@ function planEncryption(chatData, myUserId, keys, participantIdsOverride) {
 }
 
 // Отображаемый текст: E2E-конверт расшифровывается на устройстве;
-// ratchet/mc:2 — честные плашки; ошибка расшифровки — честная плашка.
+// ratchet — расшифровка своей сессией; mc:2 — честные плашки; ошибка
+// расшифровки — честная плашка.
 // keys: ключи чата (для olm-v1 нужен identity key отправителя).
-async function decorateMessage(m, myUserId, keys) {
+async function decorateMessage(m, myUserId, keys, chatId) {
   const env = getEnvelope(m);
   if (!env) {
     return { ...m, displayText: m.content || "", e2e: false };
@@ -111,9 +124,28 @@ async function decorateMessage(m, myUserId, keys) {
     plain = null;
   }
   let displayText = "🔒 Зашифрованное сообщение";
+  let ratchet = false;
   if (plain !== null && typeof plain === "string" && plain !== "") {
-    if (isRatchetPayload(plain)) {
-      displayText = "🔒 Double Ratchet-сообщение: расшифровка доступна в desktop, iOS или Android-клиенте";
+    const ratchetPayload = parseRatchetPayload(plain);
+    if (ratchetPayload) {
+      ratchet = true;
+      if (String(m.senderId) === String(myUserId)) {
+        displayText = "🔒 Double Ratchet: сообщение отправлено с этого устройства";
+      } else {
+        const senderKey = (keys || []).find(
+          (k) => String(k.userId) === String(m.senderId) && k.keyId === ratchetPayload.k
+        );
+        try {
+          displayText = await decryptRatchetPayload({
+            chatId,
+            myUserId,
+            payload: ratchetPayload,
+            sender: { userId: String(m.senderId), publicKey: senderKey && senderKey.publicKey },
+          });
+        } catch (ratchetError) {
+          displayText = "🔒 Double Ratchet: это сообщение не расшифровалось на этом устройстве";
+        }
+      }
     } else {
       const file = parseFileMessageContent(plain);
       if (file) {
@@ -123,7 +155,7 @@ async function decorateMessage(m, myUserId, keys) {
       }
     }
   }
-  return { ...m, displayText, e2e: true };
+  return { ...m, displayText, e2e: true, ratchet };
 }
 
 const ChatPage = () => {
@@ -137,6 +169,8 @@ const ChatPage = () => {
   const [sending, setSending] = useState(false);
   const [chatKeys, setChatKeys] = useState([]);
   const [chatE2e, setChatE2e] = useState(false);
+  const [ratchetOn, setRatchetOnState] = useState(() => ratchetEnabled(chatId));
+  const [ratchetNotice, setRatchetNotice] = useState("");
   const [participantError, setParticipantError] = useState("");
   const [keyRegistrationError, setKeyRegistrationError] = useState("");
   const [keyFetchError, setKeyFetchError] = useState("");
@@ -215,6 +249,20 @@ const ChatPage = () => {
   const anchorRef = useRef(null);
   const scrollBottomRef = useRef(true);
   const keysRef = useRef([]);
+
+  // Тумблер Double Ratchet: доступен только в чате один-на-один на x25519-box,
+  // когда у обоих есть зарегистрированные ключи.
+  const ratchetPeer = useMemo(() => {
+    if (!user || !user.id || !chat || !chatKeys.length) return null;
+    const ids = participantIdsRef.current;
+    if (!ids || ids.length !== 2) return null;
+    return ratchetPeerFor(planEncryption(chat, user.id, chatKeys, ids), user.id);
+  }, [user, chat, chatKeys]);
+
+  useEffect(() => {
+    setRatchetOnState(ratchetEnabled(chatId));
+    setRatchetNotice("");
+  }, [chatId]);
 
   // Полный состав участников берём с серверного endpoint, который учитывает
   // и владельцев doctor/patient-профилей в старых чатах без ChatParticipant.
@@ -308,7 +356,7 @@ const ChatPage = () => {
       if (user && user.id) {
         // Olm-сессия двигается по порядку: расшифровываем последовательно.
         const decorated = [];
-        for (const m of list) decorated.push(await decorateMessage(m, user.id, keys));
+        for (const m of list) decorated.push(await decorateMessage(m, user.id, keys, chatId));
         list = decorated;
       }
       setMessages(list);
@@ -334,7 +382,7 @@ const ChatPage = () => {
       let older = msgs.data || [];
       if (older.length && user && user.id) {
         const decorated = [];
-        for (const m of older) decorated.push(await decorateMessage(m, user.id, keysRef.current));
+        for (const m of older) decorated.push(await decorateMessage(m, user.id, keysRef.current, chatId));
         older = decorated;
       }
       if (older.length) {
@@ -401,7 +449,7 @@ const ChatPage = () => {
       ) {
         await refreshKeys();
       }
-      const m = user && user.id ? await decorateMessage(message, user.id, keysRef.current) : message;
+      const m = user && user.id ? await decorateMessage(message, user.id, keysRef.current, chatId) : message;
       // Автоскролл только если пользователь у нижнего края окна.
       const el = containerRef.current;
       if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
@@ -452,8 +500,8 @@ const ChatPage = () => {
     e.preventDefault();
     if (!text.trim()) return;
     setSending(true);
+    let usedRatchet = false;
     try {
-      recordDiagnostic("send_attempt");
       // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
       let envelope = null;
       if (user && user.id && chat) {
@@ -477,8 +525,28 @@ const ChatPage = () => {
           setError("У " + missingParticipants.length + " участника(ов) нет активного ключа шифрования. Попросите собеседника открыть приглашение в приложении.");
           return;
         }
+        // Double Ratchet: только чат один-на-один на x25519-box и только при
+        // включённом тумблере. Сбой ratchet не блокирует сообщение — оно
+        // уходит обычным E2E-конвертом с честным уведомлением.
+        let outgoingText = text.trim();
+        const ratchetPeer = ratchetOn && plan.complete ? ratchetPeerFor(plan, user.id) : null;
+        if (ratchetPeer) {
+          try {
+            outgoingText = await encryptRatchetPayload({
+              chatId,
+              myUserId: user.id,
+              peer: ratchetPeer,
+              text: outgoingText,
+            });
+            usedRatchet = true;
+            recordDiagnostic("ratchet_encrypted", { remoteKeyId: ratchetPeer.remoteKeyId });
+          } catch (ratchetError) {
+            recordDiagnostic("ratchet_send_failed", { reason: ratchetError.message || "unknown" });
+            setRatchetNotice("Double Ratchet недоступен: " + (ratchetError.message || "ошибка сессии") + ". Сообщение отправлено обычным E2E.");
+          }
+        }
         if (plan.complete && plan.alg === "olm-v1") {
-          envelope = await encryptOlm(text.trim(), {
+          envelope = await encryptOlm(outgoingText, {
             chatId,
             myUserId: user.id,
             participants: plan.participants.map((uid) => ({
@@ -492,7 +560,7 @@ const ChatPage = () => {
             userId: uid,
             publicKey: plan.latest[uid].publicKey,
           }));
-          envelope = encryptForRecipients(text.trim(), recipients);
+          envelope = encryptForRecipients(outgoingText, recipients);
         }
       }
       if (!envelope) {
@@ -503,7 +571,11 @@ const ChatPage = () => {
       const body = { content: "", type: "text", envelope };
       const data = await api.post("/api/chats/" + chatId + "/messages", body);
       const raw = data.data || data;
-      const message = user && user.id ? await decorateMessage(raw, user.id, keysRef.current) : raw;
+      const message = user && user.id ? await decorateMessage(raw, user.id, keysRef.current, chatId) : raw;
+      if (usedRatchet) {
+        message.displayText = text.trim();
+        message.ratchet = true;
+      }
       scrollBottomRef.current = true;
       setMessages((prev) => (prev.some((x) => x.id === message.id) ? prev : [...prev, message]));
       setText("");
@@ -664,6 +736,28 @@ const ChatPage = () => {
                   : participantError
                     ? "Не удалось определить участников чата — отправка заблокирована"
                     : "У одного из участников нет активного ключа — отправка заблокирована"}
+          </div>
+        )}
+
+        {ratchetPeer && (
+          <label className="convenience-note" style={{ alignSelf: "center", margin: "4px 18px", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={ratchetOn}
+              onChange={(e) => {
+                setRatchetOnState(e.target.checked);
+                setRatchetEnabled(chatId, e.target.checked);
+                setRatchetNotice("");
+              }}
+              style={{ marginRight: 8, verticalAlign: "middle" }}
+            />
+            Double Ratchet для новых сообщений (совместимо с desktop, iOS и Android)
+          </label>
+        )}
+
+        {ratchetNotice && (
+          <div className="convenience-note" style={{ alignSelf: "center", margin: "4px 18px", color: "#8a5a00" }}>
+            {ratchetNotice}
           </div>
         )}
 
