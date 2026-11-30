@@ -1,0 +1,135 @@
+'use strict';
+
+const corsConfig = require('../config/corsConfig');
+
+const ACCESS_COOKIE = 'medchat_access';
+const REFRESH_COOKIE = 'medchat_refresh';
+const WEB_TRANSPORT_HEADER = 'X-Requested-With';
+const WEB_TRANSPORT_VALUE = 'MedChat-Web';
+const AUTH_COOKIE_PATH = '/api';
+const REFRESH_COOKIE_PATH = '/api/auth';
+
+function parseCookieHeader(header = '') {
+  const cookies = {};
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator <= 0) continue;
+    const name = part.slice(0, separator).trim();
+    const rawValue = part.slice(separator + 1).trim();
+    try {
+      cookies[name] = decodeURIComponent(rawValue);
+    } catch (error) {
+      // Ignore malformed cookie values; JWT verification will fail closed.
+    }
+  }
+  return cookies;
+}
+
+function isWebCookieTransport(req) {
+  const value = typeof req.get === 'function'
+    ? req.get(WEB_TRANSPORT_HEADER)
+    : req.headers?.['x-requested-with'];
+  return value === WEB_TRANSPORT_VALUE;
+}
+
+function isTrustedOrigin(origin) {
+  if (!origin || origin === 'null') return false;
+  const configured = corsConfig.configuredOrigins();
+  const allowed = configured || (
+    process.env.NODE_ENV === 'production' ? [] : corsConfig.DEV_LOCALHOST_ORIGINS
+  );
+  return allowed.includes(origin);
+}
+
+function isTrustedWebRequest(req) {
+  const origin = typeof req.get === 'function' ? req.get('Origin') : req.headers?.origin;
+  if (origin) return isTrustedOrigin(origin);
+  const fetchSite = typeof req.get === 'function'
+    ? req.get('Sec-Fetch-Site')
+    : req.headers?.['sec-fetch-site'];
+  return fetchSite === 'same-origin' || fetchSite === 'same-site';
+}
+
+function cookieBaseOptions(path) {
+  const secure = process.env.AUTH_COOKIE_SECURE === 'true'
+    || (process.env.AUTH_COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production');
+  const sameSite = String(process.env.AUTH_COOKIE_SAME_SITE || 'lax').toLowerCase();
+  if (!['strict', 'lax', 'none'].includes(sameSite)) {
+    throw new Error('AUTH_COOKIE_SAME_SITE must be strict, lax, or none');
+  }
+  if (sameSite === 'none' && !secure) {
+    throw new Error('AUTH_COOKIE_SAME_SITE=none requires AUTH_COOKIE_SECURE=true');
+  }
+  const options = {
+    httpOnly: true,
+    secure,
+    sameSite,
+    path,
+  };
+  if (process.env.AUTH_COOKIE_DOMAIN) options.domain = process.env.AUTH_COOKIE_DOMAIN;
+  return options;
+}
+
+function refreshCookieOptions() {
+  const options = cookieBaseOptions(REFRESH_COOKIE_PATH);
+  const configuredMaxAge = Number(process.env.AUTH_REFRESH_COOKIE_MAX_AGE_MS);
+  options.maxAge = Number.isFinite(configuredMaxAge) && configuredMaxAge > 0
+    ? configuredMaxAge
+    : 30 * 24 * 60 * 60 * 1000;
+  return options;
+}
+
+function setAuthCookies(res, { accessToken, refreshToken }) {
+  const accessOptions = cookieBaseOptions(AUTH_COOKIE_PATH);
+  const refreshOptions = refreshCookieOptions();
+  if (accessToken) res.cookie(ACCESS_COOKIE, accessToken, accessOptions);
+  if (refreshToken) res.cookie(REFRESH_COOKIE, refreshToken, refreshOptions);
+}
+
+function clearAuthCookies(res) {
+  res.clearCookie(ACCESS_COOKIE, cookieBaseOptions(AUTH_COOKIE_PATH));
+  res.clearCookie(REFRESH_COOKIE, cookieBaseOptions(REFRESH_COOKIE_PATH));
+}
+
+function getAccessToken(req) {
+  return parseCookieHeader(req.headers?.cookie)[ACCESS_COOKIE] || null;
+}
+
+function getRefreshToken(req) {
+  return parseCookieHeader(req.headers?.cookie)[REFRESH_COOKIE] || null;
+}
+
+function sendAuthResult(req, res, result, status = 200) {
+  if (!isWebCookieTransport(req)) return res.status(status).json(result);
+  setAuthCookies(res, result);
+  const { accessToken, refreshToken, ...safeBody } = result;
+  return res.status(status).json(safeBody);
+}
+
+function csrfGuard(req, res, next) {
+  if (!isWebCookieTransport(req)) return next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (!isTrustedWebRequest(req)) {
+    return res.status(403).json({
+      error: 'Forbidden',
+      message: 'Untrusted origin for cookie-authenticated request',
+    });
+  }
+  return next();
+}
+
+module.exports = {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  WEB_TRANSPORT_HEADER,
+  WEB_TRANSPORT_VALUE,
+  isWebCookieTransport,
+  isTrustedOrigin,
+  isTrustedWebRequest,
+  getAccessToken,
+  getRefreshToken,
+  setAuthCookies,
+  clearAuthCookies,
+  sendAuthResult,
+  csrfGuard,
+};
