@@ -1196,6 +1196,32 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  server-mock-compile:
+    name: ServerMock Kotlin compile only (без APK)
+    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: medchat-v2/server-mock-android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+
+      # Проверяем Kotlin/Compose/HTTP mock server, но не собираем APK.
+      - name: Compile ServerMock Kotlin sources only
+        run: gradle :app:compileDebugKotlin --no-daemon
+
   server-mock-apk:
     name: Server mock APK (тестовый сервер для телефонов)
     # Do not build either APK while feature-branch UI work is in progress.
