@@ -79,6 +79,13 @@ object SecureStore {
         }
     }
 
+    // Distinguishes a missing entry from ciphertext that exists but cannot be decrypted.
+    fun hasEntry(key: String, service: String = APP_SERVICE): Boolean {
+        val context = appContext ?: return false
+        return context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
+            .contains(key)
+    }
+
     fun get(key: String, service: String = APP_SERVICE): String? {
         val context = appContext ?: return null
         val raw = context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
@@ -110,11 +117,23 @@ object SecureStore {
 
     // Мастер-ключ: существует только в AndroidKeyStore; при первом
     // обращении генерируется (256-bit AES, GCM, без паддинга).
+    private fun contextHasEntries(service: String): Boolean {
+        val context = appContext ?: return false
+        return context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
+            .all.isNotEmpty()
+    }
+
     private fun masterKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
         (keyStore.getEntry(MASTER_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let {
             return it.secretKey
+        }
+        // Keystore keys are not restored from backup. Never mint a replacement
+        // while encrypted preferences survive: that would orphan all identities.
+        val persistedServices = listOf(APP_SERVICE, E2E_SERVICE, RATCHET_SERVICE, "medchat.olm")
+        check(persistedServices.none { service -> contextHasEntries(service) }) {
+            "secure storage: Android Keystore master key is missing while encrypted data remains"
         }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(

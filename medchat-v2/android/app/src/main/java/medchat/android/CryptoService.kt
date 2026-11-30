@@ -46,8 +46,13 @@ class CryptoService(private val userId: String) {
     // desktop-* у desktop: уникален в реестре (userId, keyId).
     fun getOrCreateKeyPair(): E2EKeyPair? {
         val storageKey = "e2e." + userId
-        SecureStore.get(storageKey, SecureStore.E2E_SERVICE)?.let { raw ->
-            decodeRecord(raw)?.let { return it }
+        val stored = SecureStore.get(storageKey, SecureStore.E2E_SERVICE)
+        if (stored != null) {
+            return decodeRecord(stored)
+                ?: throw IllegalStateException("e2e: сохранённый ключ устройства повреждён; генерация новой identity остановлена")
+        }
+        check(!SecureStore.hasEntry(storageKey, SecureStore.E2E_SERVICE)) {
+            "e2e: ключ устройства существует, но не может быть прочитан; генерация новой identity остановлена"
         }
         val generated = generateKeypair()
         val keyId = "android-" + UUID.randomUUID().toString()
@@ -148,7 +153,10 @@ class CryptoService(private val userId: String) {
                 if (keyId.isEmpty() || publicKey.isEmpty() || secretKey.isEmpty()) {
                     null
                 } else {
-                    E2EKeyPair(keyId, publicKey, secretKey)
+                    val publicBytes = decode(publicKey) ?: return null
+                    val secretBytes = decode(secretKey) ?: return null
+                    if (publicBytes.size != 32 || secretBytes.size != 32) null
+                    else E2EKeyPair(keyId, publicKey, secretKey)
                 }
             } catch (e: Exception) {
                 null

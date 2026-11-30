@@ -39,6 +39,9 @@ class OlmService {
     private fun pickleKey(): ByteArray {
         pickleKeyCache?.let { return it }
         val stored = SecureStore.get(PICKLE_KEY_ENTRY, OLM_SERVICE)
+        check(stored != null || !SecureStore.hasEntry(PICKLE_KEY_ENTRY, OLM_SERVICE)) {
+            "olm: ключ pickle сохранён, но не может быть прочитан"
+        }
         val key = if (stored != null) {
             val decoded = try {
                 Base64.decode(stored, Base64.NO_WRAP)
@@ -49,8 +52,8 @@ class OlmService {
             decoded
         } else {
             check(
-                SecureStore.get(ACCOUNT_ENTRY, OLM_SERVICE) == null &&
-                    SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE) != "1"
+                !SecureStore.hasEntry(ACCOUNT_ENTRY, OLM_SERVICE) &&
+                    !SecureStore.hasEntry(ACCOUNT_READY_ENTRY, OLM_SERVICE)
             ) { "olm: ключ pickle отсутствует; восстановление аккаунта остановлено" }
             ByteArray(PICKLE_KEY_BYTES).also { fresh ->
                 random.nextBytes(fresh)
@@ -90,6 +93,13 @@ class OlmService {
     fun ensureAccount(): MedOlmAccount {
         account?.let { return it }
         val stored = SecureStore.get(ACCOUNT_ENTRY, OLM_SERVICE)
+        check(stored != null || !SecureStore.hasEntry(ACCOUNT_ENTRY, OLM_SERVICE)) {
+            "olm: сохранённый аккаунт существует, но не может быть прочитан"
+        }
+        val ready = SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE)
+        check(ready != null || !SecureStore.hasEntry(ACCOUNT_READY_ENTRY, OLM_SERVICE)) {
+            "olm: маркер аккаунта существует, но не может быть прочитан"
+        }
         val acc = if (stored != null) {
             try {
                 MedOlmAccount.fromPickle(stored, pickleKey())
@@ -103,7 +113,7 @@ class OlmService {
             MedOlmAccount().also { persistAccount(it) }
         }
         // Also migrates older installations to the explicit ready marker.
-        if (stored != null && SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE) != "1") {
+        if (stored != null && ready != "1") {
             persistAccount(acc)
         }
         account = acc
@@ -121,6 +131,9 @@ class OlmService {
                 "olm: повреждён keyId устройства"
             }
             return existing
+        }
+        check(!SecureStore.hasEntry(KEY_ID_ENTRY, OLM_SERVICE)) {
+            "olm: keyId существует, но не может быть прочитан"
         }
         val raw = ByteArray(12)
         random.nextBytes(raw)
@@ -160,7 +173,13 @@ class OlmService {
     private fun loadSession(userId: String, peerKeyId: String): MedOlmSession? {
         val entry = sessionEntry(userId, peerKeyId)
         sessions[entry]?.let { return it }
-        val pickle = SecureStore.get(entry, OLM_SERVICE) ?: return null
+        val pickle = SecureStore.get(entry, OLM_SERVICE)
+        if (pickle == null) {
+            check(!SecureStore.hasEntry(entry, OLM_SERVICE)) {
+                "olm: сохранённая сессия существует, но не может быть прочитана"
+            }
+            return null
+        }
         val session = try {
             MedOlmSession.fromPickle(pickle, pickleKey())
         } catch (e: Exception) {

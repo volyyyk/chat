@@ -28,47 +28,64 @@ class RatchetService {
     private fun account(chatId: String, remoteKeyId: String): String =
         "ratchet." + chatId + "." + remoteKeyId
 
+    @Synchronized
     fun load(chatId: String, remoteKeyId: String): MedRatchetState? {
         val key = account(chatId, remoteKeyId)
         cache[key]?.let { return it }
-        val b64 = SecureStore.get(key, SecureStore.RATCHET_SERVICE) ?: return null
+        val b64 = SecureStore.get(key, SecureStore.RATCHET_SERVICE)
+        if (b64 == null) {
+            check(!SecureStore.hasEntry(key, SecureStore.RATCHET_SERVICE)) {
+                "ratchet: сохранённая сессия существует, но не может быть прочитана"
+            }
+            return null
+        }
         val blob = try {
             Base64.decode(b64, Base64.NO_WRAP)
         } catch (e: IllegalArgumentException) {
-            return null
+            throw IllegalStateException("ratchet: повреждён формат сохранённой сессии", e)
         }
         val state = try {
             MedRatchetState.restore(blob)
-        } catch (e: MedCryptoException) {
-            null
-        } ?: return null
+        } catch (e: Exception) {
+            throw IllegalStateException("ratchet: не удалось восстановить сохранённую сессию", e)
+        }
         cache[key] = state
         return state
     }
 
+    @Synchronized
     fun persist(chatId: String, remoteKeyId: String, state: MedRatchetState) {
+        val key = account(chatId, remoteKeyId)
         val blob = try {
             state.save()
-        } catch (e: MedCryptoException) {
-            return
+        } catch (e: Exception) {
+            cache.remove(key)
+            throw IllegalStateException("ratchet: не удалось сериализовать состояние", e)
         }
-        val key = account(chatId, remoteKeyId)
-        cache[key] = state
-        SecureStore.set(
+        val saved = SecureStore.set(
             Base64.encodeToString(blob, Base64.NO_WRAP),
             key,
             SecureStore.RATCHET_SERVICE)
+        if (!saved) {
+            cache.remove(key)
+            throw IllegalStateException("ratchet: не удалось сохранить состояние в secure storage")
+        }
+        cache[key] = state
     }
 
+    @Synchronized
     fun remove(chatId: String, remoteKeyId: String) {
         val key = account(chatId, remoteKeyId)
         cache.remove(key)
-        SecureStore.delete(key, SecureStore.RATCHET_SERVICE)
+        check(SecureStore.delete(key, SecureStore.RATCHET_SERVICE)) {
+            "ratchet: не удалось удалить сохранённую сессию"
+        }
     }
 
     // Сессия с собеседником: существующая из Keystore или ленивая
     // инициализация (роль по keyId; ss одинаковый у обеих сторон).
     @Throws(MedCryptoException::class, IllegalArgumentException::class)
+    @Synchronized
     fun ensureSession(chatId: String, myPair: E2EKeyPair, remoteKey: ChatKey): MedRatchetState {
         load(chatId, remoteKey.keyId)?.let { return it }
         val mySecret = decode(myPair.secretKeyB64)
@@ -89,6 +106,7 @@ class RatchetService {
 
     // Исходящее: шифруем текущим состоянием, персистим, отдаём wire.
     @Throws(MedCryptoException::class)
+    @Synchronized
     fun encrypt(chatId: String, remoteKeyId: String, plaintext: ByteArray, state: MedRatchetState): ByteArray {
         val wire = ratchetMessageToWire(state.encrypt(plaintext))
         persist(chatId, remoteKeyId, state)
@@ -97,6 +115,7 @@ class RatchetService {
 
     // Входящее: расшифровка wire текущим состоянием, персистим после успеха.
     @Throws(MedCryptoException::class)
+    @Synchronized
     fun decrypt(chatId: String, remoteKeyId: String, wire: ByteArray, state: MedRatchetState): ByteArray {
         val plain = state.decryptWire(wire)
         persist(chatId, remoteKeyId, state)
