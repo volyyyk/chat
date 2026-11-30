@@ -31,8 +31,12 @@ MINIO_BUCKET="$(read_env MINIO_BUCKET)"
 MINIO_BUCKET="${MINIO_BUCKET:-medchat-files}"
 MC_IMAGE="$(read_backup_env MINIO_MC_IMAGE)"
 MC_IMAGE="${MC_IMAGE:-minio/mc:RELEASE.2025-08-13T08-35-41Z}"
-: "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .env.prod}"
-: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .env.prod}"
+: "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .backup.env}"
+: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .backup.env}"
+if [[ "$MINIO_BACKUP_PASSPHRASE" == CHANGE_ME* || "${#MINIO_BACKUP_PASSPHRASE}" -lt 32 || "$MINIO_BACKUP_HMAC_KEY" == CHANGE_ME* || "${#MINIO_BACKUP_HMAC_KEY}" -lt 32 ]]; then
+  echo "Replace both backup key placeholders with independent secrets of at least 32 characters" >&2
+  exit 1
+fi
 export MINIO_BACKUP_PASSPHRASE
 
 HMAC_FILE="${SNAPSHOT}.hmac"
