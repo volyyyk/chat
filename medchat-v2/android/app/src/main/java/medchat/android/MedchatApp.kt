@@ -483,8 +483,28 @@ fun MedchatApp() {
                 service.setSession(token, savedRefreshToken?.takeIf { it.isNotBlank() })
                 service.onUnauthorized = { resetToLogin() }
                 api = service
-                userId = savedUserId
-                screen = "chats"
+                // A restored login is not ready for chat until this device's
+                // existing E2E identity is present on the server again.
+                busy = true
+                status = "Проверяем защищённый ключ устройства…"
+                Thread {
+                    try {
+                        val pair = CryptoService(savedUserId).getOrCreateKeyPair()
+                            ?: throw IllegalStateException("Не удалось безопасно восстановить ключ устройства.")
+                        service.registerKey(pair.keyId, pair.publicKeyB64)
+                        userId = savedUserId
+                        status = null
+                        screen = "chats"
+                    } catch (e: Exception) {
+                        api = null
+                        service.clearSession()
+                        status = "Не удалось восстановить защищённый доступ к чатам: " +
+                            (e.message ?: "ошибка регистрации ключа")
+                        screen = "connect"
+                    } finally {
+                        busy = false
+                    }
+                }.start()
             }
         }
 
