@@ -6,19 +6,19 @@ const MAX_ENTRIES = 250;
 let queue = Promise.resolve();
 
 const redactText = (value) => String(value)
-  .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [redacted]')
-  .replace(/(access[_-]?token|refresh[_-]?token|token|password|secret|authorization)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[redacted]')
-  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email]')
-  .replace(/\\b[0-9a-f]{32,}\\b/gi, '[id]')
+  .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+  .replace(/(access[_-]?token|refresh[_-]?token|token|password|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
+  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+  .replace(/\b[0-9a-f]{32,}\b/gi, '[id]')
   .replace(/[A-Za-z0-9+/]{48,}={0,2}/g, '[base64]')
   .slice(0, 180);
 
 const safePath = (value) => String(value || '')
   .split('?')[0]
-  .replace(/(\\/api\\/guest\\/invites\\/)[^/]+/gi, '$1:token')
-  .replace(/(\\/api\\/chats\\/)[^/]+/gi, '$1:id')
-  .replace(/\\/([0-9a-f]{8}-[0-9a-f-]{20,})/gi, '/:id')
-  .replace(/\\/\\d+(?=\\/|$)/g, '/:id');
+  .replace(/(\/api\/guest\/invites\/)[^/]+/gi, '$1:token')
+  .replace(/(\/api\/chats\/)[^/]+/gi, '$1:id')
+  .replace(/\/([0-9a-f]{8}-[0-9a-f-]{20,})/gi, '/:id')
+  .replace(/\/\d+(?=\/|$)/g, '/:id');
 
 const safeDetails = (details = {}) => {
   const allowed = ['method', 'path', 'status', 'durationMs', 'phase', 'reason',
