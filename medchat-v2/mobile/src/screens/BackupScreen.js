@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: spacing[4], paddingTop: spacing[4], paddingBottom: spacing[2],
   },
-  backButton: { padding: spacing[1], marginRight: spacing[2] },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing[2] },
   headerTitle: { color: colors.text.primary },
   workingRow: { alignItems: 'center', paddingVertical: spacing[1] },
   listContent: { paddingHorizontal: spacing[4], paddingBottom: spacing[8] },
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing[3],
   },
   actionButton: { alignItems: 'center' },
-  rowButtons: { flexDirection: 'row', gap: spacing[2] },
+  rowButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
   halfButton: { flex: 1, alignItems: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   switchLabel: { color: colors.text.primary, flex: 1, marginRight: spacing[2] },
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   backupInfo: { flex: 1 },
   backupName: { color: colors.text.primary },
   backupMeta: { color: colors.text.tertiary, marginTop: spacing[0.5] },
-  backupAction: { padding: spacing[1], marginLeft: spacing[1] },
+  backupAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: spacing[1] },
   emptyText: { marginTop: spacing[2], color: colors.text.tertiary },
 });
 
