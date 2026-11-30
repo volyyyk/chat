@@ -37,8 +37,9 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const registerDoctor = useCallback(async (registerData) => {
-    // The server exposes one validated registration endpoint; role is explicit.
-    return api.post('/api/auth/register', { ...registerData, role: 'doctor' });
+    // Strip UI-only confirmation before passing the body through Joi validation.
+    const { confirmPassword, ...payload } = registerData;
+    return api.post('/api/auth/register', { ...payload, role: 'doctor' });
   }, []);
 
   const logout = useCallback(async () => {
