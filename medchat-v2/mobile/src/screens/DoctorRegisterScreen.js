@@ -19,7 +19,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [specialties, setSpecialties] = useState([]);
-  const [specialties, setSpecialties] = useState([]);
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
 
   const { 
@@ -199,6 +198,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   />
                 </TouchableOpacity>
               </View>
+              <Text style={[textStyles.caption, styles.infoText]}>Минимум 8 символов: заглавная и строчная буквы, цифра и спецсимвол.</Text>
               {touched.password && errors.password && (
                 <Text style={[textStyles.caption, styles.errorText]}>{errors.password}</Text>
               )}
@@ -353,7 +353,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   styles.selectContainer,
                   touched.specialtyId && errors.specialtyId && styles.inputError,
                 ]}
-                onPress={() => setSelectedSpecialty('')}
               >
                 <MaterialIcons
                   name="work"
