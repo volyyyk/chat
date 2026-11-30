@@ -68,7 +68,7 @@ const RegisterPage = () => {
         </div>
 
         <label htmlFor="reg-clinicCode">Код клиники</label>
-        <input id="reg-clinicCode" name="clinicCode" autoComplete="organization" value={form.clinicCode} onChange={set('clinicCode')} placeholder="8-символьный код клиники" minLength={8} maxLength={8} pattern="[A-Za-z0-9]{8}" required />
+        <input id="reg-clinicCode" name="clinicCode" autoComplete="organization" value={form.clinicCode} onChange={set('clinicCode')} placeholder="Код клиники (4–20 символов)" minLength={4} maxLength={20} pattern="[A-Za-z0-9]{4,20}" required />
 
         <label htmlFor="reg-email">Email</label>
         <input id="reg-email" name="email" type="email" autoComplete="username" value={form.email} onChange={set('email')} required />
