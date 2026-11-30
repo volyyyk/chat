@@ -528,7 +528,11 @@ fun MedchatApp() {
                                     ". Вернитесь назад и выберите соответствующий тип входа.")
                         }
                         SecureStore.set(service.token ?: "", KEY_TOKEN)
-                        service.refreshToken?.let { SecureStore.set(it, KEY_REFRESH_TOKEN) }
+                        if (service.refreshToken.isNullOrBlank()) {
+                            SecureStore.delete(KEY_REFRESH_TOKEN)
+                        } else {
+                            SecureStore.set(service.refreshToken!!, KEY_REFRESH_TOKEN)
+                        }
                         SecureStore.set(user.id, KEY_USER_ID)
                         SecureStore.set(email, KEY_EMAIL)
                         service.onUnauthorized = { resetToLogin() }
