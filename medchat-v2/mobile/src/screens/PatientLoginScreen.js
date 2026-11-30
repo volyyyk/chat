@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
   title: { color: colors.text.primary, fontSize: 27, fontWeight: '700', letterSpacing: -0.6 },
   subtitle: { marginTop: 5, color: colors.text.secondary, fontSize: 13, textAlign: 'center' },
   card: { padding: 20, backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary, gap: 10 },
-  label: { marginTop: 4, color: colors.text.secondary, fontSize: 13, fontWeight: '650' },
+  label: { marginTop: 4, color: colors.text.secondary, fontSize: 13, fontWeight: '600' },
   input: { minHeight: 49, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border.primary, borderRadius: 13, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15 },
   passwordRow: { position: 'relative', justifyContent: 'center' },
   passwordInput: { paddingRight: 48 },
