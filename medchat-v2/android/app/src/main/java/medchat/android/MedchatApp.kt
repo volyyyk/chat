@@ -138,6 +138,7 @@ fun MedchatApp() {
         onSurface = Color(0xFF1C2925),
         error = Color(0xFFB42318))) {
         var screen by remember { mutableStateOf("connect") }
+        var selectedRole by remember { mutableStateOf("doctor") }
         var api by remember { mutableStateOf<ApiService?>(null) }
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf<String?>(null) }
@@ -165,7 +166,8 @@ fun MedchatApp() {
             selectedChatId = null
             messages.clear()
             busy = false
-            screen = "login"
+            screen = "mode"
+            status = "Сессия завершена. Выберите тип входа."
         }
 
         fun loadChats() {
@@ -398,7 +400,7 @@ fun MedchatApp() {
                 loaderActive = true
                 loaderNext = {
                     loaderActive = false
-                    screen = "login"
+                    screen = "mode"
                 }
                 busy = true
                 status = null
@@ -419,8 +421,16 @@ fun MedchatApp() {
                     busy = false
                 }.start()
             }
-            "login" -> LoginScreen(busy, status) { email, password ->
+            "mode" -> ModeSelectionScreen(
+                onDoctor = { selectedRole = "doctor"; status = null; screen = "login" },
+                onPatient = { selectedRole = "patient"; status = null; screen = "login" })
+            "login" -> LoginScreen(
+                busy = busy,
+                status = status,
+                role = selectedRole,
+                onBack = { screen = "mode" }) { email, password ->
                 val service = api ?: return@LoginScreen
+                val expectedRole = selectedRole
                 loaderRun++
                 loaderComplete = false
                 loaderFailed = false
@@ -434,6 +444,13 @@ fun MedchatApp() {
                 Thread {
                     try {
                         val user = service.login(email, password)
+                        if (user.role != expectedRole) {
+                            service.token = null
+                            throw IllegalStateException(
+                                "Этот аккаунт зарегистрирован как " +
+                                    (if (user.role == "doctor") "врач" else "пациент") +
+                                    ". Вернитесь назад и выберите соответствующий тип входа.")
+                        }
                         SecureStore.set(service.token ?: "", KEY_TOKEN)
                         SecureStore.set(user.id, KEY_USER_ID)
                         SecureStore.set(email, KEY_EMAIL)
@@ -478,7 +495,8 @@ fun MedchatApp() {
                     openChat = null
                     selectedChatId = null
                     messages.clear()
-                    screen = "login"
+                    screen = "mode"
+                    status = null
                 },
                 onChangeServer = {
                     SecureStore.delete(KEY_TOKEN)
@@ -616,36 +634,77 @@ private fun dhcpIp(gw: Int): String =
         ((gw shr 16) and 0xFF) + "." + ((gw shr 24) and 0xFF)
 
 @Composable
-private fun LoginScreen(busy: Boolean, status: String?, onLogin: (String, String) -> Unit) {
+private fun ModeSelectionScreen(onDoctor: () -> Unit, onPatient: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Как вы хотите войти?", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Выберите роль аккаунта. Вход пациента по гостевой QR-ссылке пока доступен в веб-версии.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.secondary)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onDoctor, modifier = Modifier.fillMaxWidth()) {
+                    Text("Я врач · Войти в аккаунт")
+                }
+                OutlinedButton(onClick = onPatient, modifier = Modifier.fillMaxWidth()) {
+                    Text("Я пациент · Войти в аккаунт")
+                }
+            }
+        }
+        LogsButton()
+    }
+}
+
+@Composable
+private fun LoginScreen(
+    busy: Boolean,
+    status: String?,
+    role: String,
+    onBack: () -> Unit,
+    onLogin: (String, String) -> Unit) {
     var email by remember { mutableStateOf(SecureStore.get(KEY_EMAIL) ?: "") }
     var password by remember { mutableStateOf("") }
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Вход", style = MaterialTheme.typography.headlineMedium)
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email") },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Пароль") },
-            enabled = !busy,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { onLogin(email, password) },
-                enabled = !busy && email.isNotEmpty() && password.isNotEmpty()) {
-                Text(if (busy) "Вход..." else "Войти")
-            }
-            if (busy) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OutlinedButton(onClick = onBack, enabled = !busy) { Text("← Назад к выбору роли") }
+        Text("Вход для " + if (role == "doctor") "врача" else "пациента",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email") },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Пароль") },
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth())
+                Button(
+                    onClick = { onLogin(email, password) },
+                    enabled = !busy && email.isNotEmpty() && password.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (busy) "Вход..." else "Войти")
+                }
             }
         }
+        if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
         status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         LogsButton()
     }
