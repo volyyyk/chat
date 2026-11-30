@@ -46,6 +46,10 @@
    OTK должно завершаться ошибкой, а не созданием второй сессии.
 6. Аккаунт pickle, session pickle и ключ шифрования pickle не логировать,
    не отправлять на сервер и не сохранять в обычных preferences/AsyncStorage.
+   Android REST-клиент сериализует refresh-token rotation для параллельных
+   запросов: второй 401 использует уже обновлённый access token, а запросы
+   предыдущего login/logout generation не могут повторно авторизоваться под
+   новой учётной записью. Logout очищает связанные credentials одним commit.
    Android Olm state сохраняется fail-closed: повреждённый/пропавший pickle key
    или account/session pickle не приводит к автоматической генерации новой
    identity. Если мастер-ключ Android Keystore отсутствует, а зашифрованные

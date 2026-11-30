@@ -202,8 +202,8 @@ fun MedchatApp() {
         val ratchet = remember { RatchetService() }
 
         fun resetToLogin() {
-            val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN))
             api?.clearSession()
+            val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN))
             // Сохраняем подключение к серверу, чтобы после 401 можно было
             // сразу выбрать роль и войти повторно без переподключения.
             userId = null
@@ -624,8 +624,8 @@ fun MedchatApp() {
                 server = api?.baseUrl ?: SecureStore.get(KEY_SERVER).orEmpty(),
                 onBack = { screen = "chats" },
                 onLogout = {
-                    val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
                     api?.clearSession()
+                    val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
                     userId = null
                     openChat = null
                     selectedChatId = null
@@ -645,9 +645,8 @@ fun MedchatApp() {
                     status = if (credentialsCleared) null else "Не удалось полностью удалить сохранённую сессию с устройства."
                 },
                 onReset = {
-                    val allCleared = SecureStore.deleteAll(setOf(KEY_SERVER, KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_EMAIL, KEY_USER_ID))
                     api?.clearSession()
-                    api = null
+                    val allCleared = SecureStore.deleteAll(setOf(KEY_SERVER, KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_EMAIL, KEY_USER_ID))
                     api = null
                     userId = null
                     openChat = null

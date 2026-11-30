@@ -20,7 +20,8 @@
   (HttpURLConnection + org.json): /health, /api/auth/login,
   /api/auth/me, /api/chats, /api/chats/:id/messages, /api/chats/:id/keys,
   POST /api/keys. Access и refresh tokens сохраняются в SecureStore
-  одним AES-GCM commit; refresh выполняется один раз при 401.
+  одним AES-GCM commit; параллельные 401 сериализуют refresh, logout
+  атомарно очищает связанные credentials, а редиректы HTTP не принимаются.
 - .../SecureStore.kt — секреты в Android Keystore (AES-256-GCM под
   мастер-ключом AndroidKeyStore; medchat.app / medchat.e2e /
   medchat.ratchet). Если шифротекст есть, но его нельзя прочитать, состояние
