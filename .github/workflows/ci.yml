@@ -21,6 +21,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ops-config-checks:
+    name: Deployment scripts, CSP and nginx config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Validate shell scripts
+        run: |
+          bash -n medchat-v2/deploy/backup.sh
+          bash -n medchat-v2/deploy/backup-minio.sh
+          bash -n medchat-v2/deploy/restore-postgres.sh
+          bash -n medchat-v2/deploy/restore-minio.sh
+      - name: Check web security policy invariants
+        run: |
+          grep -F "script-src 'self';" medchat-v2/deploy/nginx/medchat.conf
+          ! grep -E "script-src[^;]*unsafe-(inline|eval)" medchat-v2/deploy/nginx/medchat.conf
+          grep -F '.backup.env' medchat-v2/.gitignore
+          grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
+      - name: Validate production nginx syntax
+        run: |
+          sed 's/server server:3000;/server 127.0.0.1:3000;/' medchat-v2/deploy/nginx/medchat.conf > /tmp/medchat-nginx.conf
+          docker run --rm -v /tmp/medchat-nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.27-alpine nginx -t
+
   refresh-node-lockfiles:
     name: Regenerate and commit web/mobile npm lockfiles
     if: github.event_name == 'pull_request'
