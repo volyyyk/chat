@@ -177,7 +177,7 @@ fun MedchatApp() {
                     uri.path?.trimEnd('/')?.endsWith("/connect") == true &&
                     token.matches(Regex("^[0-9a-fA-F]{64}$"))
                 if (valid) {
-                    runCatching { appContext.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    runCatching { appContext.startActivity(Intent(Intent.ACTION_VIEW, uri!!)) }
                         .onFailure { status = "Не удалось открыть ссылку приглашения." }
                 } else {
                     status = "QR-код не содержит корректную ссылку MedChat. Используйте приглашение /connect?token=…"
@@ -514,7 +514,7 @@ fun MedchatApp() {
                         inviteToken.matches(Regex("^[0-9a-fA-F]{64}$"))
                     if (validInvite) {
                         runCatching {
-                            appContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            appContext.startActivity(Intent(Intent.ACTION_VIEW, uri!!))
                         }.onFailure {
                             status = "Не удалось открыть ссылку приглашения."
                         }
