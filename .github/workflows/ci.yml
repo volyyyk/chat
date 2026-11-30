@@ -20,6 +20,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  refresh-node-lockfiles:
+    name: Regenerate web/mobile npm lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Regenerate web lockfile
+        working-directory: medchat-v2/web
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Regenerate mobile lockfile
+        working-directory: medchat-v2/mobile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Upload regenerated lockfiles
+        uses: actions/upload-artifact@v7
+        with:
+          name: regenerated-node-lockfiles
+          path: |
+            medchat-v2/web/package-lock.json
+            medchat-v2/mobile/package-lock.json
+          if-no-files-found: error
+          retention-days: 2
+
   dev-compose-smoke:
     name: Local Docker Compose smoke (server + web)
     runs-on: ubuntu-latest
@@ -225,8 +251,8 @@ jobs:
 
       # Web lockfile присутствует, но требует обновления транзитивного yaml;
       # пока используем npm install до фиксации согласованного lockfile.
-      - name: Install dependencies (web lockfile reconciliation)
-        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       # react-scripts при CI=true роняет сборку на любых ворнингах —
       # для джобы это не хотим (CI=false), бандл обязан собраться.
@@ -492,11 +518,7 @@ jobs:
           path: medchat-v2/core/olm-wasm/pkg-node
 
       - name: Install Web test dependencies
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund || {
-            echo "::warning::Web lockfile is out of sync with the resolved dependency graph; reconciling with npm install."
-            npm install --ignore-scripts --no-audit --no-fund
-          }
+        run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/web
 
       - name: Web Olm tests (lost claim response + missing device marker)
@@ -504,11 +526,7 @@ jobs:
         working-directory: medchat-v2/web
 
       - name: Install Mobile test dependencies
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund || {
-            echo "::warning::Mobile lockfile is out of sync with the resolved dependency graph; reconciling with npm install."
-            npm install --ignore-scripts --no-audit --no-fund
-          }
+        run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/mobile
 
       - name: Mobile Olm tests (lost claim response + partial secure storage)
@@ -1091,10 +1109,7 @@ jobs:
           retention-days: 7
   android-build:
     name: Android Gradle build (Compose UI, этап 4 ч.3)
-    # APK artifacts are built only for main and release tags. Feature branches
-    # still run android-smoke (Kotlin type-check + UniFFI checks) without
-    # producing an APK while UI work is in progress.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    # Build debug APK on pull requests so Compose/UI integration is gated before merge.
     needs: [uniffi-bindings, android-smoke]
     runs-on: ubuntu-latest
     defaults:
@@ -1271,8 +1286,7 @@ jobs:
 
   server-mock-apk:
     name: Server mock APK (тестовый сервер для телефонов)
-    # Do not build either APK while feature-branch UI work is in progress.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    # Build the test-server APK on pull requests as part of mobile verification.
     runs-on: ubuntu-latest
     defaults:
       run:
