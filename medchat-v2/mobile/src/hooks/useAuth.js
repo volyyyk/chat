@@ -46,6 +46,7 @@ export const useAuth = () => {
     updateProfile: context.updateProfile,
     changePassword: context.changePassword,
     refreshToken: context.refreshToken,
+    applySession: context.applySession,
     clearError: context.clearError,
 
     // Clinic / doctor verification are handled by the server during
