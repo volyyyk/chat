@@ -11,6 +11,12 @@ jest.mock('../../src/models', () => ({
   Doctor: { findByPk: jest.fn() },
   Patient: { findByPk: jest.fn() },
   User: { findAll: jest.fn() },
+  Message: { findAndCountAll: jest.fn(), update: jest.fn() },
+  Sequelize: {
+    Op: { lt: 'lt', gt: 'gt', ne: 'ne', notContains: 'notContains' },
+    fn: jest.fn(),
+    col: jest.fn(),
+  },
 }));
 
 jest.mock('../../src/utils/chatAccess', () => ({
@@ -48,6 +54,8 @@ app.use((req, res, next) => {
 });
 app.get('/api/chats/:id/participants', (req, res, next) =>
   ChatController.getParticipants(req, res, next));
+app.get('/api/chats/:id/messages', (req, res, next) =>
+  ChatController.getMessages(req, res, next));
 app.use((error, req, res, next) => {
   res.status(error.status || 500).json({ message: error.message });
 });
@@ -115,5 +123,28 @@ describe('GET /api/chats/:id/participants', () => {
     expect(response.status).toBe(403);
     expect(models.ChatParticipant.findAll).not.toHaveBeenCalled();
     expect(models.User.findAll).not.toHaveBeenCalled();
+  });
+
+  test('does not read messages from another user chat (cross-chat isolation)', async () => {
+    currentUser = { id: 'guest-B', role: 'patient' };
+    canAccessChat.mockResolvedValue(false);
+
+    const response = await request(app).get('/api/chats/chat-owned-by-A/messages');
+
+    expect(response.status).toBe(403);
+    expect(models.Message.findAndCountAll).not.toHaveBeenCalled();
+    expect(models.Message.update).not.toHaveBeenCalled();
+  });
+
+  test('message query is scoped to the requested chat ID', async () => {
+    models.Message.findAndCountAll.mockResolvedValue({ rows: [], count: 0 });
+    models.Message.update.mockResolvedValue([0]);
+
+    const response = await request(app).get('/api/chats/chat-legacy/messages');
+
+    expect(response.status).toBe(200);
+    expect(models.Message.findAndCountAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: { chatId: 'chat-legacy' },
+    }));
   });
 });
