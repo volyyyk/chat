@@ -36,11 +36,16 @@ def validate_archive(path: str) -> None:
             if not (member.isdir() or member.isfile()):
                 raise ValueError(f"unsupported archive entry type: {raw_name!r}")
 
-            for index in range(1, len(parts)):
-                parent = "/".join(parts[:index])
-                if kinds.get(parent) == "file":
-                    raise ValueError(f"file used as directory: {parent!r}")
             kinds[name] = "dir" if member.isdir() else "file"
+
+    # Check after reading all headers so entry order cannot bypass the
+    # file-as-parent guard (a malicious archive may list children first).
+    for name in kinds:
+        parts = name.split("/")
+        for index in range(1, len(parts)):
+            parent = "/".join(parts[:index])
+            if kinds.get(parent) == "file":
+                raise ValueError(f"file used as directory: {parent!r}")
 
 
 if __name__ == "__main__":
