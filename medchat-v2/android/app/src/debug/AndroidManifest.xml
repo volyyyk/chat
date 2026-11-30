@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Local emulator/LAN test server only. Release uses platform default: HTTPS required. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
