@@ -70,11 +70,8 @@ const GuestConnectPage = () => {
     }
   };
 
-  const cardStyle = { maxWidth: 480, margin: '60px auto', padding: 24 };
-  const inputStyle = { width: '100%', padding: '10px 12px', marginBottom: 12, boxSizing: 'border-box' };
-
   return (
-    <div className="card" style={cardStyle}>
+    <main className="card guest-connect-card">
       <button
         type="button"
         className="btn btn-secondary"
@@ -117,27 +114,28 @@ const GuestConnectPage = () => {
             Имя и фамилию указывать не обязательно.
           </p>
 
+          <label className="guest-field-label" htmlFor="guest-first-name">Имя (необязательно)</label>
           <input
-            style={inputStyle}
-            placeholder="Имя (необязательно)"
+            id="guest-first-name"
+            placeholder="Ваше имя"
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             maxLength={100}
           />
+          <label className="guest-field-label" htmlFor="guest-last-name">Фамилия (необязательно)</label>
           <input
-            style={inputStyle}
-            placeholder="Фамилия (необязательно)"
+            id="guest-last-name"
+            placeholder="Ваша фамилия"
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
             maxLength={100}
           />
 
-          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 16, fontSize: 14 }}>
+          <label className="guest-consent">
             <input
               type="checkbox"
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
-              style={{ marginTop: 3 }}
             />
             <span>
               Я даю согласие на обработку персональных данных и ознакомлен(а)
@@ -149,13 +147,12 @@ const GuestConnectPage = () => {
             type="submit"
             className="btn btn-primary"
             disabled={!consent || submitting}
-            style={{ width: '100%', padding: '12px 16px' }}
           >
             {submitting ? 'Входим...' : 'Войти в чат с врачом'}
           </button>
         </form>
       )}
-    </div>
+    </main>
   );
 };
 
