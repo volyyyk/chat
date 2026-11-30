@@ -49,7 +49,7 @@
   в корне medchat-v2/android/ — стабы-перенаправления (файлы переехали
   в app/src/main/java/medchat/android/).
 
-## Как CI проверяет (джобы android-smoke и android-build)
+## Как CI проверяет (джобы android-smoke и Android Compose compile-only)
 
 - android-smoke: обвязка + MedchatCoreSmoke.kt исполняются в JVM через
   JNA против host-cdylib; сервисы компилируются kotlinc против
