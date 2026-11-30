@@ -3,10 +3,10 @@
 process.env.NODE_ENV = 'test';
 
 const mockMakeBucket = jest.fn().mockResolvedValue(undefined);
-const mockBucketExists = jest.fn().mockResolvedValue(true);
+const mockBucketExists = jest.fn().mockResolvedValue(false);
 
 jest.mock('minio', () => ({
-  Client: jest.fn(() => ({ mockBucketExists, mockMakeBucket })),
+  Client: jest.fn(() => ({ bucketExists: mockBucketExists, makeBucket: mockMakeBucket })),
 }));
 
 describe('MinIO private bucket configuration', () => {
@@ -15,6 +15,7 @@ describe('MinIO private bucket configuration', () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(mockBucketExists).toHaveBeenCalledWith(expect.any(String));
+    expect(mockMakeBucket).toHaveBeenCalledWith(expect.any(String));
     expect(config.getFileUrl).toBeUndefined();
     expect(config.minioClient).toBeDefined();
   });
