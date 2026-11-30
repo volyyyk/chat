@@ -8,6 +8,10 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+if [ ! -f .env.prod ]; then
+  echo "Missing deploy/.env.prod" >&2
+  exit 1
+fi
 
 # Значения — из .env.prod (того же, с которым работает docker compose)
 DB_USER=medchat
@@ -26,6 +30,10 @@ OUT="backups/medchat-${STAMP}.sql.gz"
 docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
   pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$OUT"
 
+# MinIO snapshot is encrypted and HMAC-authenticated; failure makes the
+# combined backup fail visibly rather than silently omitting medical files.
+bash ./backup-minio.sh "$STAMP"
+
 # Ротация: копии старше 14 дней
 find backups -name 'medchat-*.sql.gz' -mtime +14 -delete
-echo "$(date '+%F %T') бэкап: $OUT"
+echo "$(date '+%F %T') PostgreSQL + MinIO backup completed: $OUT"
