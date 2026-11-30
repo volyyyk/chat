@@ -16,7 +16,7 @@ read_backup_env() {
   grep -E "^${1}=" .backup.env | tail -1 | cut -d= -f2-
 }
 
-STAMP="${1:-$(date +%F-%H%M)}"
+STAMP="${1:-$(date +%F-%H%M%S)}"
 WORKDIR="backups/.minio-${STAMP}.work"
 ARCHIVE="backups/minio-${STAMP}.tar.gz"
 ENCRYPTED="${ARCHIVE}.enc"
@@ -85,7 +85,7 @@ docker run --rm \
   "$MC_IMAGE" -ec '
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
     mc stat "local/$MINIO_BUCKET" >/dev/null
-    mc mirror --overwrite "local/$MINIO_BUCKET" /backup/objects
+    mc mirror --overwrite --preserve "local/$MINIO_BUCKET" /backup/objects
     find /backup/objects -type f | wc -l > /backup/object-count.txt
   '
 
