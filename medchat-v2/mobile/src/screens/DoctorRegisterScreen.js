@@ -93,15 +93,21 @@ const DoctorRegisterScreen = ({ navigation }) => {
 
   // Verify clinic code when it changes
   useEffect(() => {
+    let active = true;
     const debounceTimer = setTimeout(async () => {
       if (values.clinicCode && values.clinicCode.length >= 4) {
-        const result = await verifyClinicCode(values.clinicCode);
-        setIsClinicCodeValid(result.success);
-        if (result.success && result.clinic) {
-          setClinicName(result.clinic.name);
-          // Load specialties for this clinic
-          // In real app, this would be an API call
-        } else {
+        try {
+          const result = await verifyClinicCode(values.clinicCode);
+          if (!active) return;
+          setIsClinicCodeValid(result.success);
+          if (result.success && result.clinic) {
+            setClinicName(result.clinic.name);
+          } else {
+            setClinicName('');
+          }
+        } catch (error) {
+          if (!active) return;
+          setIsClinicCodeValid(false);
           setClinicName('');
         }
       } else {
@@ -110,7 +116,10 @@ const DoctorRegisterScreen = ({ navigation }) => {
       }
     }, 500);
 
-    return () => clearTimeout(debounceTimer);
+    return () => {
+      active = false;
+      clearTimeout(debounceTimer);
+    };
   }, [values.clinicCode, verifyClinicCode]);
 
   // Mock specialties (in real app, these would come from API)
