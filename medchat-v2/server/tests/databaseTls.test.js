@@ -27,7 +27,7 @@ describe('production PostgreSQL TLS configuration', () => {
     };
     const { Sequelize } = require('sequelize');
     require('../src/config/database');
-    return Sequelize.mock.calls[0][2].dialectOptions.ssl;
+    return Sequelize.mock.calls[0][3].dialectOptions.ssl;
   }
 
   test('requires TLS and verifies the certificate by default', () => {
