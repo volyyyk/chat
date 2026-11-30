@@ -243,7 +243,7 @@ fun MedchatApp() {
                     ApiLog.record("UI: opened server-issued patient invitation")
                 } catch (e: Exception) {
                     status = e.message ?: "Не удалось создать приглашение"
-                    ApiLog.record("POST /api/chats/invites FAILED: " + (e.message ?: "unknown"))
+                    ApiLog.record("POST /api/chats/invites FAILED")
                 }
                 busy = false
             }.start()
@@ -491,7 +491,7 @@ fun MedchatApp() {
                         api = service
                         loaderComplete = true
                     } catch (e: Exception) {
-                        ApiLog.record("connect: " + (e.message ?: "ошибка сети"))
+                        ApiLog.record("connect failed; see on-screen error")
                         loaderFailed = true
                         status = "Сервер недоступен: " + (e.message ?: "ошибка сети") +
                             ". Сервер на этом же телефоне? Введите http://127.0.0.1:8080. " +
@@ -578,7 +578,7 @@ fun MedchatApp() {
                                 service.registerKey(pair.keyId, pair.publicKeyB64)
                                 ApiLog.record("E2E POST /api/keys -> registered for current account")
                             } catch (e: Exception) {
-                                ApiLog.record("E2E POST /api/keys -> FAILED: " + (e.message ?: "unknown"))
+                                ApiLog.record("E2E POST /api/keys -> FAILED")
                                 status = "Ключ шифрования этого устройства не зарегистрирован: " + (e.message ?: "ошибка сервера")
                             }
                         } else {
@@ -587,7 +587,7 @@ fun MedchatApp() {
                         }
                         loaderComplete = true
                     } catch (e: Exception) {
-                        ApiLog.record("login: " + (e.message ?: "ошибка входа"))
+                        ApiLog.record("login failed; see on-screen error")
                         loaderFailed = true
                         status = e.message ?: "ошибка входа"
                     }

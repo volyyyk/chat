@@ -186,12 +186,13 @@ class ApiService private constructor(val baseUrl: String) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + status + " ok (" + (System.currentTimeMillis() - startedAt) + " ms)")
             return json
         } catch (e: ApiError) {
-            ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + ": " + (e.message ?: "?") + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
+            // Server error bodies may echo user-controlled or clinical data; keep logs metadata-only.
+            ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
             if (authorized && e.status == 401 && !retried) {
                 val refreshed = try {
                     refreshSession()
                 } catch (refreshError: ApiError) {
-                    ApiLog.record("AUTH refresh temporarily failed: " + (refreshError.message ?: "unknown"))
+                    ApiLog.record("AUTH refresh temporarily failed; see on-screen error")
                     throw refreshError
                 }
                 if (refreshed) {
