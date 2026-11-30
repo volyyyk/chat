@@ -29,7 +29,11 @@ function log(tag, chunk) {
 }
 
 function run(tag, cmd, args, opts = {}) {
-  const child = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Node is not always on PATH (a desktop app launches us with its own node.exe),
+  // so every child gets our own directory first — npm shims call a bare `node`.
+  const env = { ...process.env, ...opts.env };
+  env.PATH = path.dirname(process.execPath) + path.delimiter + (env.PATH || env.Path || '');
+  const child = spawn(cmd, args, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (d) => log(tag, d));
   child.stderr.on('data', (d) => log(tag, d));
   // Without this a Windows ENOENT (for example a bare `npx`) kills the whole

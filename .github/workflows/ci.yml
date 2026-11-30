@@ -1303,7 +1303,7 @@ jobs:
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.1.0'
 
       # unsigned debug-APK: гейтит Gradle-проект, Compose UI, JNA@aar и
       # компиляцию app-источников вместе с UniFFI-обвязкой.
@@ -1384,7 +1384,7 @@ jobs:
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.1.0'
 
       # Компилирует Kotlin/Compose и запускает JVM unit tests, но не вызывает
       # assembleDebug и не создаёт APK-артефакт.
@@ -1422,7 +1422,7 @@ jobs:
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.1.0'
 
       # Проверяем Kotlin/Compose/HTTP mock server и JVM-тесты изоляции чатов,
       # не собирая APK и не требуя эмулятор.
@@ -1449,7 +1449,7 @@ jobs:
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.1.0'
 
       # Ретраи как в android-build: Maven Central редиректит большие
       # артефакты на GitHub CDN, который транзиентно отдаёт 504.

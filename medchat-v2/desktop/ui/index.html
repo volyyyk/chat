@@ -6,6 +6,7 @@
 <title>MedChat Desktop</title>
 <style>
   :root {
+    color-scheme: light;
     --bg: #f3f5f9;
     --panel: #ffffff;
     --ink: #16213a;
@@ -15,6 +16,21 @@
     --line: #e2e6ee;
     --ok: #12805c;
     --err: #b42318;
+  }
+  /* Тёмная схема десктопа: те же роли токенов, что в web и Android. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0b0b0f;
+      --panel: #15151b;
+      --ink: #f5f5f7;
+      --muted: #9a9aa4;
+      --accent: #4c9bff;
+      --accent-ink: #06121f;
+      --line: #2e2e38;
+      --ok: #4cd07d;
+      --err: #ff7666;
+    }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }

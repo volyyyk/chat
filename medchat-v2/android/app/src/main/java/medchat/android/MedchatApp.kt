@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -155,7 +156,22 @@ private fun formatChatTime(iso: String): String = try {
 
 @Composable
 fun MedchatApp() {
-    MaterialTheme(colorScheme = lightColorScheme(
+    val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+    val colorScheme = if (darkTheme) androidx.compose.material3.darkColorScheme(
+        primary = Color(0xFF4C9BFF),
+        onPrimary = Color(0xFF06121F),
+        primaryContainer = Color(0xFF152A44),
+        onPrimaryContainer = Color(0xFFBFD9FF),
+        secondary = Color(0xFF9A9AA4),
+        background = Color(0xFF0B0B0F),
+        onBackground = Color(0xFFF5F5F7),
+        surface = Color(0xFF15151B),
+        onSurface = Color(0xFFF5F5F7),
+        surfaceVariant = Color(0xFF2E2E38),
+        onSurfaceVariant = Color(0xFFC3C3CC),
+        outline = Color(0xFF3A3A46),
+        error = Color(0xFFFF7666)
+    ) else lightColorScheme(
         // Quiet iOS-inspired palette: neutral canvas, system blue, soft separators.
         primary = Color(0xFF007AFF),
         onPrimary = Color.White,
@@ -169,7 +185,8 @@ fun MedchatApp() {
         surfaceVariant = Color(0xFFE5E5EA),
         onSurfaceVariant = Color(0xFF636366),
         outline = Color(0xFFD1D1D6),
-        error = Color(0xFFFF3B30)),
+        error = Color(0xFFFF3B30))
+    MaterialTheme(colorScheme = colorScheme,
         shapes = androidx.compose.material3.Shapes(
             small = RoundedCornerShape(10.dp),
             medium = RoundedCornerShape(16.dp),
@@ -201,6 +218,30 @@ fun MedchatApp() {
             }
         }
         var userId by remember { mutableStateOf<String?>(null) }
+        // QR из фотографии: пациент без камеры выбирает скачанный файл приглашения.
+        val pickQrPhotoLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.GetContent()) { picked ->
+            if (picked != null) {
+                busy = true
+                status = null
+                val ctx = appContext
+                Thread {
+                    val raw = runCatching { QrPhotoDecode.decode(ctx, picked) }.getOrNull()
+                    val token = raw?.let(::parseGuestInviteToken)
+                    busy = false
+                    if (token != null) {
+                        guestInviteToken = token
+                        screen = "guest-join"
+                        status = null
+                    } else {
+                        status = if (raw.isNullOrBlank())
+                            "На фото не найден QR-код приглашения. Выберите исходное фото."
+                        else
+                            "QR-код не содержит корректную ссылку MedChat. Используйте приглашение /connect?token=…"
+                    }
+                }.start()
+            }
+        }
         var chats by remember { mutableStateOf(listOf<ChatSummary>()) }
         var invite by remember { mutableStateOf<ChatInvite?>(null) }
         var openChat by remember { mutableStateOf<ChatSummary?>(null) }
@@ -621,6 +662,9 @@ fun MedchatApp() {
                         setOrientationLocked(false)
                     }
                     scanInviteLauncher.launch(options)
+                },
+                onPickInvitePhoto = {
+                    pickQrPhotoLauncher.launch("image/*")
                 })
             "guest-join" -> GuestJoinScreen(
                 api = api,
@@ -973,7 +1017,8 @@ private fun ModeSelectionScreen(
     onDoctor: () -> Unit,
     onPatient: () -> Unit,
     onOpenInvite: (String) -> Unit,
-    onScanInvite: () -> Unit) {
+    onScanInvite: () -> Unit,
+    onPickInvitePhoto: () -> Unit) {
     var inviteUrl by remember { mutableStateOf("") }
     Box(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -1002,6 +1047,9 @@ private fun ModeSelectionScreen(
                     Text("Или подключитесь по приглашению", style = MaterialTheme.typography.titleSmall)
                     OutlinedButton(onClick = onScanInvite, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                         Text("Сканировать QR-код")
+                    }
+                    OutlinedButton(onClick = onPickInvitePhoto, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Выбрать фото с QR-кодом")
                     }
                     OutlinedTextField(
                         value = inviteUrl,

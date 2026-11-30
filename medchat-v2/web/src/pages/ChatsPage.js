@@ -45,6 +45,23 @@ const ChatsPage = () => {
   };
 
 
+  // Скачать QR-картинкой: пациент без камеры открывает файл на телефоне и
+  // выбирает его в приложении (галерея) — токен разбирается офлайн.
+  const downloadInvite = (inv) => {
+    const qrImage = typeof inv?.qrImage === 'string' ? inv.qrImage : '';
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qrImage)) {
+      setInviteError('Не удалось подготовить безопасное изображение QR-кода. Создайте приглашение заново.');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = qrImage;
+    link.download = 'medchat-invite-' + (typeof inv?.token === 'string' ? inv.token.slice(0, 8) : Date.now()) + '.png';
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
   // Распечатать QR-приглашение. Данные API вставляются только через
   // textContent/DOM properties: document.write с именем врача или URL
   // создавал XSS в отдельном окне печати.
@@ -152,8 +169,9 @@ const ChatsPage = () => {
         <div className="card" style={{ marginBottom: 16 }}>
           <h3 style={{ marginTop: 0 }}>Приглашение создано</h3>
           <p className="muted" style={{ fontSize: 14 }}>
-            Покажите этот QR-код пациенту: он сканирует его камерой, даёт согласие
-            на обработку персональных данных и сразу попадает в чат с вами, без регистрации.
+            Покажите QR-код пациенту или скачайте картинку и отправьте её в мессенджер:
+            пациент откроет фото в приложении MedChat (галерея вместо камеры), даст согласие
+            на обработку персональных данных и сразу попадёт в чат с вами, без регистрации.
           </p>
           <img src={invite.qrImage} alt="QR-код приглашения" width={220} height={220} style={{ display: 'block' }} />
           <p style={{ wordBreak: 'break-all', fontSize: 13 }}>{invite.inviteUrl}</p>
@@ -161,6 +179,7 @@ const ChatsPage = () => {
             Действует до: {new Date(invite.expiresAt).toLocaleString('ru-RU')}
           </p>
           <button className="btn btn-secondary" onClick={() => printInvite(invite)}>Распечатать QR</button>{' '}
+          <button className="btn btn-secondary" onClick={() => downloadInvite(invite)}>Скачать QR-файл</button>{' '}
           <button className="btn" onClick={() => setInvite(null)}>Закрыть</button>
         </div>
       )}
