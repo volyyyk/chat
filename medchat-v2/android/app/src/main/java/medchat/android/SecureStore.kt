@@ -57,6 +57,28 @@ object SecureStore {
         }
     }
 
+    // Записывает несколько значений одним SharedPreferences commit.
+    // Нужно для атомарного сохранения OTK consumption + inbound session.
+    fun setAll(values: Map<String, String>, service: String = APP_SERVICE): Boolean {
+        val context = appContext ?: return false
+        if (values.isEmpty()) return true
+        return try {
+            val key = masterKey()
+            val editor = context.getSharedPreferences(
+                "medchat." + service, Context.MODE_PRIVATE
+            ).edit()
+            values.forEach { (entry, value) ->
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                val blob = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+                editor.putString(entry, Base64.encodeToString(blob, Base64.NO_WRAP))
+            }
+            editor.commit()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     fun get(key: String, service: String = APP_SERVICE): String? {
         val context = appContext ?: return null
         val raw = context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
