@@ -70,8 +70,8 @@ jobs:
           ! grep -E "script-src[^;]*unsafe-(inline|eval)" medchat-v2/deploy/nginx/medchat.conf
           grep -F '.backup.env' medchat-v2/.gitignore
           grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
-          grep -F 'removeBucketPolicy' medchat-v2/server/src/config/minio.js
-          ! grep -E 'setBucketPolicy|Principal.*\\*|s3:GetObject' medchat-v2/server/src/config/minio.js
+          grep -F 'mc anonymous set none' medchat-v2/deploy/docker-compose.prod.yml
+          ! grep -E 'setBucketPolicy|removeBucketPolicy|Principal.*\\*|s3:GetObject' medchat-v2/server/src/config/minio.js
           ! grep -F 'getFileUrl' medchat-v2/server/src/controllers/fileController.js
       - name: Validate production nginx syntax
         run: |
