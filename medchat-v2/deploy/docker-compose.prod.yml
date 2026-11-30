@@ -59,11 +59,12 @@ services:
       minio:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-ec"]
-    command: |
-      mc alias set local http://minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
-      mc mb --ignore-existing "local/$MINIO_BUCKET"
-      mc anonymous set none "local/$MINIO_BUCKET"
-      mc anonymous get "local/$MINIO_BUCKET" >/dev/null
+    command:
+      - |
+        mc alias set local http://minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
+        mc mb --ignore-existing "local/$MINIO_BUCKET"
+        mc anonymous set none "local/$MINIO_BUCKET"
+        mc anonymous get "local/$MINIO_BUCKET" >/dev/null
     environment:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?заполните MINIO_ACCESS_KEY в .env.prod}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?заполните MINIO_SECRET_KEY в .env.prod}
