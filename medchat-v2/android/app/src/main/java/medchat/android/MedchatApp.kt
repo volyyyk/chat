@@ -634,8 +634,8 @@ fun MedchatApp() {
                     status = if (credentialsCleared) null else "Не удалось полностью удалить сохранённую сессию с устройства."
                 },
                 onChangeServer = {
-                    val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
                     api?.clearSession()
+                    val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
                     api = null
                     userId = null
                     openChat = null
