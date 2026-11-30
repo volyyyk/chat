@@ -1,7 +1,7 @@
 // Двухсторонний e2e в Edge: врач + гость через реальный сервер (localhost:3000) и собранный web (127.0.0.1:3002).
 // Запуск: node olm-e2e-browser.cjs; puppeteer-core берётся из C:/Users/volyy/webtest. Алгоритм (olm-v1 или x25519-box) зависит от сборки (REACT_APP_OLM=1).
 const p=require('puppeteer-core');
-const API='http://localhost:3000', WEB='http://127.0.0.1:3002';
+const API='http://localhost:3000', WEB='http://localhost:3002';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const j=async(path,opt={})=>{const r=await fetch(API+path,{...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}});return r.json()};
 (async()=>{
@@ -27,7 +27,15 @@ const j=async(path,opt={})=>{const r=await fetch(API+path,{...opt,headers:{'Cont
  await g.waitForSelector('textarea',{timeout:20000}); await wait(3000);
  const d=await mk('doctor');
  await d.goto(WEB+'/login',{waitUntil:'domcontentloaded'});
- await d.evaluate((l)=>{localStorage.setItem('authToken',l.accessToken);localStorage.setItem('refreshToken',l.refreshToken);localStorage.setItem('userData',JSON.stringify(l.user))},login);
+ await d.evaluate(async ({apiUrl,credentials})=>{
+  const response=await fetch(apiUrl+'/api/auth/login',{
+   method:'POST',
+   credentials:'include',
+   headers:{'Content-Type':'application/json','X-Requested-With':'MedChat-Web'},
+   body:JSON.stringify(credentials),
+  });
+  if(!response.ok) throw new Error('Cookie login failed: HTTP '+response.status);
+ },{apiUrl:API,credentials:{email:'doctor@medchat.test',password:'Test1234!'}});
  await d.goto(WEB+'/chats/'+chatId,{waitUntil:'networkidle2'});
  await d.waitForSelector('textarea',{timeout:20000}); await wait(3000);
  const send=async(pg,t)=>{await pg.click('textarea');await pg.type('textarea',t);await pg.evaluate(()=>document.querySelector('form button[type=submit], form .btn-primary').click());await wait(2500)};
