@@ -18,6 +18,7 @@ import uniffi.medchat_core.*
 import android.util.Base64
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class E2EKeyPair(
     val keyId: String,
@@ -46,25 +47,30 @@ class CryptoService(private val userId: String) {
     // desktop-* у desktop: уникален в реестре (userId, keyId).
     fun getOrCreateKeyPair(): E2EKeyPair? {
         val storageKey = "e2e." + userId
-        val stored = SecureStore.get(storageKey, SecureStore.E2E_SERVICE)
-        if (stored != null) {
-            return decodeRecord(stored)
-                ?: throw IllegalStateException("e2e: сохранённый ключ устройства повреждён; генерация новой identity остановлена")
+        // CryptoService is short-lived in UI/network callbacks. Lock by the
+        // persisted account key, not by this instance, to prevent two callers
+        // from generating and registering different identities concurrently.
+        return synchronized(identityLocks.computeIfAbsent(storageKey) { Any() }) {
+            val stored = SecureStore.get(storageKey, SecureStore.E2E_SERVICE)
+            if (stored != null) {
+                return@synchronized decodeRecord(stored)
+                    ?: throw IllegalStateException("e2e: сохранённый ключ устройства повреждён; генерация новой identity остановлена")
+            }
+            check(!SecureStore.hasEntry(storageKey, SecureStore.E2E_SERVICE)) {
+                "e2e: ключ устройства существует, но не может быть прочитан; генерация новой identity остановлена"
+            }
+            val generated = generateKeypair()
+            val keyId = "android-" + UUID.randomUUID().toString()
+            val pair = E2EKeyPair(
+                keyId = keyId,
+                publicKeyB64 = encode(generated.publicKey),
+                secretKeyB64 = encode(generated.secretKey))
+            val raw = encodeRecord(pair) ?: return@synchronized null
+            if (!SecureStore.set(raw, storageKey, SecureStore.E2E_SERVICE)) {
+                return@synchronized null
+            }
+            pair
         }
-        check(!SecureStore.hasEntry(storageKey, SecureStore.E2E_SERVICE)) {
-            "e2e: ключ устройства существует, но не может быть прочитан; генерация новой identity остановлена"
-        }
-        val generated = generateKeypair()
-        val keyId = "android-" + UUID.randomUUID().toString()
-        val pair = E2EKeyPair(
-            keyId = keyId,
-            publicKeyB64 = encode(generated.publicKey),
-            secretKeyB64 = encode(generated.secretKey))
-        val raw = encodeRecord(pair) ?: return null
-        if (!SecureStore.set(raw, storageKey, SecureStore.E2E_SERVICE)) {
-            return null
-        }
-        return pair
     }
 
     // Конверт для отправки: по одному боксу на участника; бокс отправителя
@@ -102,6 +108,8 @@ class CryptoService(private val userId: String) {
     }
 
     companion object {
+        private val identityLocks = ConcurrentHashMap<String, Any>()
+
         // Разбор metadata.e2e из сообщения сервера.
         fun envelopeFrom(raw: Any?): E2EEnvelope? {
             val row = raw as? JSONObject ?: return null
