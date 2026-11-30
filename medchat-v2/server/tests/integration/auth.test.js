@@ -217,6 +217,33 @@ describe('POST /api/auth/refresh cookie transport', () => {
     expect(tokenRecord.update).toHaveBeenCalledWith(expect.objectContaining({ isRevoked: true }));
   });
 
+  it('rejects refresh for an unapproved doctor and clears browser cookies', async () => {
+    const doctor = buildUser({ id: 'doctor-pending', role: 'doctor' });
+    const tokenRecord = {
+      token: 'pending-refresh-token',
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: doctor,
+      update: jest.fn().mockResolvedValue([1]),
+    };
+    models.RefreshToken.findOne.mockResolvedValue(tokenRecord);
+    models.Doctor.findOne.mockResolvedValue({ invitationStatus: 'pending' });
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .set('Cookie', 'medchat_refresh=pending-refresh-token')
+      .send({});
+
+    expect(res.status).toBe(401);
+    expect(models.Doctor.findOne).toHaveBeenCalledWith({ where: { userId: 'doctor-pending' } });
+    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([
+      expect.stringContaining('medchat_access='),
+      expect.stringContaining('medchat_refresh='),
+    ]));
+  });
+
   it('rejects cookie refresh without a trusted Origin', async () => {
     const res = await request(app)
       .post('/api/auth/refresh')
