@@ -58,3 +58,6 @@ medchat-v2/mobile/node_modules/
 # Production and offline backup secrets
 .env.prod
 .backup.env
+
+# Encrypted production backup artifacts (never commit)
+deploy/backups/
