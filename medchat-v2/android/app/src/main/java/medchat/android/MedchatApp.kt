@@ -59,9 +59,9 @@ import org.json.JSONObject
 // зеркало desktop-клиента (desktop/ui/index.html) и iOS (ChatView):
 //   connect → login → chats → chat.
 // Сеть — в фоновом потоке (Thread), состояние — Compose snapshot
-// (запись из фонового потока допустима). accessToken — 30 минут, refresh
-// сознательно не хранится: 401 → onUnauthorized → экран входа. Токен,
-// адрес сервера, email и userId — SecureStore (medchat.app, шифротекст
+// (запись из фонового потока допустима). Access/refresh tokens хранятся
+// в SecureStore и ротируются автоматически при 401. Адрес сервера, email
+// и userId — SecureStore (medchat.app, шифротекст
 // под мастер-ключом Android Keystore; в отличие от desktop-localStorage
 // — секрет не лежит в plaintext).
 // E2E: конверт x25519-box при полном покрытии ключами участников
@@ -80,6 +80,7 @@ import org.json.JSONObject
 
 private const val KEY_SERVER = "server"
 private const val KEY_TOKEN = "token"
+private const val KEY_REFRESH_TOKEN = "refreshToken"
 private const val KEY_EMAIL = "email"
 private const val KEY_USER_ID = "userId"
 
@@ -179,6 +180,8 @@ fun MedchatApp() {
 
         fun resetToLogin() {
             SecureStore.delete(KEY_TOKEN)
+            SecureStore.delete(KEY_REFRESH_TOKEN)
+            api?.refreshToken = null
             // Сохраняем подключение к серверу, чтобы после 401 можно было
             // сразу выбрать роль и войти повторно без переподключения.
             api?.token = null
@@ -423,10 +426,12 @@ fun MedchatApp() {
         LaunchedEffect(Unit) {
             val server = SecureStore.get(KEY_SERVER)
             val token = SecureStore.get(KEY_TOKEN)
+            val savedRefreshToken = SecureStore.get(KEY_REFRESH_TOKEN)
             val savedUserId = SecureStore.get(KEY_USER_ID)
             if (server != null && token != null && savedUserId != null) {
                 val service = ApiService.connect(server)
                 service.token = token
+                service.refreshToken = savedRefreshToken
                 service.onUnauthorized = { resetToLogin() }
                 api = service
                 userId = savedUserId
@@ -515,12 +520,15 @@ fun MedchatApp() {
                         val user = service.login(email, password)
                         if (user.role != expectedRole) {
                             service.token = null
+                            service.refreshToken = null
+                            SecureStore.delete(KEY_REFRESH_TOKEN)
                             throw IllegalStateException(
                                 "Этот аккаунт зарегистрирован как " +
                                     (if (user.role == "doctor") "врач" else "пациент") +
                                     ". Вернитесь назад и выберите соответствующий тип входа.")
                         }
                         SecureStore.set(service.token ?: "", KEY_TOKEN)
+                        service.refreshToken?.let { SecureStore.set(it, KEY_REFRESH_TOKEN) }
                         SecureStore.set(user.id, KEY_USER_ID)
                         SecureStore.set(email, KEY_EMAIL)
                         service.onUnauthorized = { resetToLogin() }
@@ -569,8 +577,10 @@ fun MedchatApp() {
                 onBack = { screen = "chats" },
                 onLogout = {
                     SecureStore.delete(KEY_TOKEN)
+                    SecureStore.delete(KEY_REFRESH_TOKEN)
                     SecureStore.delete(KEY_USER_ID)
                     api?.token = null
+                    api?.refreshToken = null
                     userId = null
                     openChat = null
                     selectedChatId = null
@@ -580,6 +590,7 @@ fun MedchatApp() {
                 },
                 onChangeServer = {
                     SecureStore.delete(KEY_TOKEN)
+                    SecureStore.delete(KEY_REFRESH_TOKEN)
                     SecureStore.delete(KEY_USER_ID)
                     api = null
                     userId = null
@@ -591,6 +602,7 @@ fun MedchatApp() {
                 onReset = {
                     SecureStore.delete(KEY_SERVER)
                     SecureStore.delete(KEY_TOKEN)
+                    SecureStore.delete(KEY_REFRESH_TOKEN)
                     SecureStore.delete(KEY_EMAIL)
                     SecureStore.delete(KEY_USER_ID)
                     api = null
