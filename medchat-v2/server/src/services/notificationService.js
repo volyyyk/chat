@@ -215,8 +215,8 @@ class NotificationService {
         body: `У вас запланирован прием у врача ${appointment.Doctor?.fullName || 'Unknown'}`,
         type: 'appointment',
         data: { appointmentId },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       const doctorNotification = await models.Notification.create({
@@ -225,8 +225,8 @@ class NotificationService {
         body: `У вас запланирован прием с пациентом ${appointment.Patient?.fullName || 'Unknown'}`,
         type: 'appointment',
         data: { appointmentId },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       return {
@@ -288,8 +288,8 @@ class NotificationService {
         body,
         type: 'payment',
         data: { transactionId, amount, currency, type },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       return {
@@ -341,8 +341,8 @@ class NotificationService {
         body,
         type: 'backup',
         data: { backupId, status },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       return {
