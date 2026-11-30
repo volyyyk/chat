@@ -77,6 +77,16 @@ test('mobile authentication tokens use SecureStore with legacy migration', () =>
   assert.doesNotMatch(service, /AsyncStorage\.(?:getItem|setItem)\('refreshToken'/);
 });
 
+test('native credentials fail closed when Keychain or Keystore is unavailable', () => {
+  const storage = read('src/services/secureStorage.js');
+  assert.match(storage, /import \{ Platform \} from 'react-native'/);
+  assert.match(storage, /const isWeb = Platform\.OS === 'web'/);
+  assert.match(storage, /requireNativeSecureStore/);
+  assert.match(storage, /Защищённое хранилище недоступно на этом устройстве/);
+  assert.match(storage, /if \(isWeb\) \{[\s\S]*?AsyncStorage\.getItem\(key\)/);
+  assert.doesNotMatch(storage, /return AsyncStorage\.getItem\(key\);\s*\n\};/);
+});
+
 test('web action controls meet minimum sizes and allow wrapped labels', () => {
   const css = read('../web/src/styles.css');
   assert.match(css, /\.btn-small \{ min-height: 44px/);
