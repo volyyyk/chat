@@ -10,7 +10,21 @@ const { validate } = require('../middleware/validation');
 const { authenticate } = require('../middleware/auth');
 const crypto = require('crypto');
 const logger = require('../utils/logger');
+const authCookie = require('../utils/authCookie');
 const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, refreshTokenSchema, phoneRequestSchema, phoneVerifySchema } = require('../validators/auth');
+
+function rejectUntrustedCookieRequest(req, res) {
+  if (authCookie.isWebCookieTransport(req) && !authCookie.isTrustedWebRequest(req)) {
+    res.status(403).json({
+      error: 'Forbidden',
+      message: 'Untrusted origin for cookie-authenticated request',
+    });
+    return true;
+  }
+  return false;
+}
+
+
 
 /**
  * @swagger
@@ -45,6 +59,7 @@ const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPass
  */
 router.post('/register', validate(registerSchema), async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const { email, password, phone, role, firstName, lastName, middleName, clinicCode, category } = req.body;
 
     // Check if clinic code is required for doctor registration
@@ -126,12 +141,12 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
       userAgent: req.get('User-Agent'),
     });
 
-    res.status(201).json({
+    authCookie.sendAuthResult(req, res, {
       user: AuthService.sanitizeUser(user),
       accessToken,
       refreshToken,
       expiresIn: process.env.JWT_EXPIRES_IN,
-    });
+    }, 201);
   } catch (error) {
     next(error);
   }
@@ -161,9 +176,10 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
  */
 router.post('/login', validate(loginSchema), async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const { email, password } = req.body;
     const result = await AuthService.login(email, password, req);
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     res.status(401).json({ error: error.message });
   }
@@ -193,9 +209,13 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
  */
 router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => {
   try {
-    const { refreshToken } = req.body;
+    if (rejectUntrustedCookieRequest(req, res)) return;
+    const refreshToken = authCookie.isWebCookieTransport(req)
+      ? authCookie.getRefreshToken(req)
+      : req.body.refreshToken;
+    if (!refreshToken) return res.status(401).json({ error: 'Invalid refresh token' });
     const result = await AuthService.refreshToken(refreshToken, req);
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     res.status(401).json({ error: error.message });
   }
@@ -223,9 +243,11 @@ router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => 
  */
 router.post('/logout', authenticate(), async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const userId = req.user.id;
     const token = req.headers.authorization?.split(' ')[1];
     const result = await AuthService.logout(userId, token);
+    if (authCookie.isWebCookieTransport(req)) authCookie.clearAuthCookies(res);
     res.json(result);
   } catch (error) {
     next(error);
