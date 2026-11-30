@@ -23,10 +23,10 @@
   medchat.e2e (пары ключей), medchat.ratchet (блобы Double Ratchet) —
   зеркало secure_store desktop-клиента;
 - CryptoService.swift — E2E-конверты x25519-box через ядро (wire-формат
-  байт-в-байт совместим с мобильным клиентом; POST /api/keys
+  байт-в-байт совместим с остальными клиентами; POST /api/keys
   { keyId, publicKey, algorithm, deviceName: ios }). E2E включается только
-  при полном покрытии участников ключами, иначе plaintext-fallback —
-  «чат никогда не ломается»;
+  при полном покрытии участников ключами; иначе отправка блокируется
+  (fail-closed, plaintext не отправляется);
 - RatchetService.swift — Double Ratchet, склейка с отправкой (этап 7):
   сессия на каждый ключ собеседника ratchet.<chatId>.<remoteKeyId> в
   Keychain (save/restore), ss = x25519Dh от identity-ключей UserKey,
