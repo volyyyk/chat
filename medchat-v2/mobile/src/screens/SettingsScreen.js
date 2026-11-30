@@ -370,6 +370,12 @@ const SettingsScreen = ({ navigation }) => {
               'Сообщить о проблеме или предложить идею',
               () => navigation.navigate('Feedback')
             )}
+            {renderSettingItem(
+              'bug-report',
+              'Диагностика',
+              'Скопировать журнал ошибок для разработчика',
+              () => navigation.navigate('Diagnostics')
+            )}
           </>
         ))}
 
