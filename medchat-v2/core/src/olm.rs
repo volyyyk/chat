@@ -166,7 +166,7 @@ mod tests {
 
         // Simulate app restart after publishing the bundle but before the
         // first inbound pre-key message arrives.
-        let restored_bob = OlmAccount::from_pickle(&bob.pickle(&key), &key).unwrap();
+        let mut restored_bob = OlmAccount::from_pickle(&bob.pickle(&key), &key).unwrap();
         let mut alice_session = alice
             .open_outbound(bundle.identity_key, bundle.one_time_keys[0])
             .unwrap();
