@@ -513,6 +513,7 @@ jobs:
 
       - name: Mobile Olm tests (lost claim response + partial secure storage)
         run: node --test src/services/olmCrypto.test.mjs
+        working-directory: medchat-v2/mobile
 
       - name: Mobile UI and registration contract tests
         run: npm run test:ui-contract
