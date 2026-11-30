@@ -27,12 +27,16 @@
 
 ## 2. Статика веб-клиента: deploy/web
 
-Веб-клиент (CRA) вшивает адрес API при сборке:
+Веб-клиент (CRA) по умолчанию использует same-origin API и Socket.IO — nginx уже проксирует `/api` и `/socket.io`:
 
     cd medchat-v2/web
-    REACT_APP_API_URL=http://your-domain
-    npm install && npm run build
+    npm ci
+    npm run build
     mkdir -p ../deploy/web && cp -r build/* ../deploy/web/
+
+Если API вынесен на отдельный origin, задайте HTTPS/WSS адреса именно в команде сборки:
+
+    REACT_APP_API_URL=https://api.medchat.example.com REACT_APP_WS_URL=wss://api.medchat.example.com npm run build
 
 Или возьмите готовый артефакт релиза MedChat-Web-static.zip (GitHub Releases) и распакуйте его в deploy/web/.
 
