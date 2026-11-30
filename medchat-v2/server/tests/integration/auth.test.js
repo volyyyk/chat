@@ -147,6 +147,16 @@ describe('POST /api/auth/login', () => {
     expect(String(res.body.error)).toContain('not verified');
   });
 
+  it('rejects doctors without an accepted approval profile', async () => {
+    models.User.findOne.mockResolvedValue(buildUser({ role: 'doctor' }));
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'patient1@medchat.test', password: PASSWORD });
+    expect(response.status).toBe(401);
+    expect(response.body.error).toContain('Doctor account not verified');
+    expect(models.RefreshToken.create).not.toHaveBeenCalled();
+  });
+
   it('blocks an inactive account', async () => {
     models.User.findOne.mockResolvedValue(buildUser({ status: 'banned' }));
 
