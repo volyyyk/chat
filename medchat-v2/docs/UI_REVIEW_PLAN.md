@@ -191,3 +191,12 @@ The web/mobile lockfile fallback remains a known reproducibility debt; passing C
 
 - Pull-request CI now builds and uploads both `medchat-android-debug-apk` and `medchat-server-mock-apk`; APK build jobs are no longer restricted to main/release tags.
 - APK artifacts are CI outputs only; no release signing or Play Store publishing is attempted.
+
+
+### Critical file-storage privacy correction
+
+- Removed the legacy MinIO public-read bucket policy. On startup the server creates the bucket if needed and removes any existing bucket policy; production startup fails closed if private-bucket enforcement fails.
+- Removed raw MinIO URL generation from the server configuration. File URL lookup now returns the authenticated `/api/files/:id/download` endpoint, which re-checks ownership/chat access on every request.
+- Updated native file downloads to send bearer tokens in Authorization headers rather than query strings.
+- Added regression tests for private bucket policy enforcement, protected file URL generation and denial for another user's file.
+- Existing public bucket policy is removed when the new server starts. Operators should still inspect MinIO bucket policy manually after deployment and rotate any object URLs previously shared outside the app.
