@@ -32,6 +32,10 @@ MINIO_BACKUP_HMAC_KEY="$(read_backup_env MINIO_BACKUP_HMAC_KEY)"
 : "${DB_NAME:?DB_NAME is not set in .env.prod}"
 : "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .backup.env}"
 : "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .backup.env}"
+if [[ "$MINIO_BACKUP_PASSPHRASE" == CHANGE_ME* || "${#MINIO_BACKUP_PASSPHRASE}" -lt 32 || "$MINIO_BACKUP_HMAC_KEY" == CHANGE_ME* || "${#MINIO_BACKUP_HMAC_KEY}" -lt 32 ]]; then
+  echo "Replace both backup key placeholders with independent secrets of at least 32 characters" >&2
+  exit 1
+fi
 export MINIO_BACKUP_PASSPHRASE
 
 HMAC_FILE="${SNAPSHOT}.hmac"
