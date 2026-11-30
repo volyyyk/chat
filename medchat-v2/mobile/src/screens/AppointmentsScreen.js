@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: spacing[4], paddingTop: spacing[4], paddingBottom: spacing[2],
   },
-  backButton: { padding: spacing[1], marginRight: spacing[2] },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing[2] },
   headerTitle: { color: colors.text.primary },
   listContent: { paddingHorizontal: spacing[4], paddingBottom: spacing[6] },
   item: {
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
   itemMeta: { color: colors.text.secondary, marginTop: spacing[0.5] },
   itemStatus: { color: colors.text.tertiary, marginTop: spacing[0.5] },
   itemActions: { flexDirection: 'row', alignItems: 'center' },
-  itemAction: { padding: spacing[1], marginLeft: spacing[2] },
+  itemAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: spacing[2] },
   errorText: { marginTop: spacing[2], color: colors.text.secondary, textAlign: 'center' },
   retryButton: { marginTop: spacing[4] },
   emptyText: { marginTop: spacing[2], color: colors.text.secondary },
