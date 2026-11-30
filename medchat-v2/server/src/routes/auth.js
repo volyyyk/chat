@@ -224,6 +224,14 @@ router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => 
     const result = await AuthService.refreshToken(refreshToken, req);
     authCookie.sendAuthResult(req, res, result);
   } catch (error) {
+    const authenticationFailures = new Set([
+      'Invalid refresh token',
+      'Refresh token has been revoked',
+      'Refresh token has expired',
+      'Account is inactive',
+      'Doctor account not verified. Please contact clinic administration.',
+    ]);
+    if (!authenticationFailures.has(error.message)) return next(error);
     if (authCookie.isWebCookieTransport(req)) authCookie.clearAuthCookies(res);
     res.status(401).json({ error: error.message });
   }
