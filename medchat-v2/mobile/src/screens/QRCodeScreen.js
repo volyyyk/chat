@@ -18,7 +18,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
-import { API_BASE_URL } from '../config/config';
+import config from '../config/config';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { logDiagnostic } from '../services/diagnosticsLogger';
@@ -39,7 +39,7 @@ const QRCodeScreen = ({ navigation }) => {
     setError('');
     setNotice('');
     try {
-      const response = await fetch(API_BASE_URL + '/api/chats/invites', {
+      const response = await fetch(config.API_BASE_URL + '/api/chats/invites', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
