@@ -72,9 +72,8 @@ const loginSchema = Joi.object({
 
 // Refresh token schema
 const refreshTokenSchema = Joi.object({
-  refreshToken: Joi.string().required().messages({
-    'any.required': 'Refresh token is required',
-  }),
+  // Native clients send the token in JSON; browser clients use an HttpOnly cookie.
+  refreshToken: Joi.string().optional(),
 });
 
 // Forgot password schema
