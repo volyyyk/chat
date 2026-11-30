@@ -63,10 +63,10 @@ const ModeSelectionScreen = ({ navigation }) => {
         {/* Footer */}
         <View style={styles.footer}>
           <Text style={[textStyles.caption, styles.footerText]}>
-            Защита данных гарантирована
+            Тестовая версия: используйте только синтетические данные.
           </Text>
           <Text style={[textStyles.caption, styles.footerText]}>
-            Соответствует 152-ФЗ и 323-ФЗ
+            Не используйте приложение для хранения реальных медицинских данных.
           </Text>
         </View>
       </View>
@@ -109,14 +109,14 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'center',
     padding: spacing[6],
-    borderRadius: spacing[4],
+    borderRadius: spacing[5],
     borderWidth: 1,
     borderColor: colors.border.primary,
     backgroundColor: colors.surface.primary,
     shadowColor: colors.shadow.color,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOpacity: 0.055,
+    shadowRadius: 14,
     elevation: 2,
   },
   
