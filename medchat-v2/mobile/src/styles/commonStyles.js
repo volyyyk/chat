@@ -561,10 +561,10 @@ const buttonStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: spacing[2],
-    paddingVertical: spacing[2],
-    paddingHorizontal: spacing[4],
-    minHeight: spacing[10],
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[5],
+    minHeight: spacing[12],
   },
   
   // Button variants
@@ -624,21 +624,21 @@ const buttonStyles = StyleSheet.create({
   
   // Button sizes
   buttonSmall: {
-    paddingVertical: spacing[1.5],
-    paddingHorizontal: spacing[3],
-    minHeight: spacing[8],
-  },
-  
-  buttonMedium: {
     paddingVertical: spacing[2],
-    paddingHorizontal: spacing[4],
+    paddingHorizontal: spacing[3],
     minHeight: spacing[10],
   },
   
-  buttonLarge: {
-    paddingVertical: spacing[2.5],
-    paddingHorizontal: spacing[6],
+  buttonMedium: {
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[5],
     minHeight: spacing[12],
+  },
+  
+  buttonLarge: {
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[6],
+    minHeight: spacing[14],
   },
   
   // Button states
