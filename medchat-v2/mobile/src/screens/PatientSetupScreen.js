@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -123,6 +124,7 @@ const PatientSetupScreen = ({ navigation }) => {
     if (!token || !preview || !consent || busy) return;
     setBusy(true);
     setError('');
+    let sessionApplied = false;
     try {
       const response = await fetch(config.API_BASE_URL + '/api/guest/join', {
         method: 'POST',
@@ -139,15 +141,28 @@ const PatientSetupScreen = ({ navigation }) => {
         throw new Error(data.message || data.error || 'Не удалось войти в чат');
       }
 
-      // Register the device key before switching into the authenticated UI.
-      // If registration fails, the same invitation can be retried for this guest.
-      await ensureRegisteredKey(data.token, data.user.id, 'expo-mobile-guest');
+      // The invite is one-time. Persist the guest session immediately so a
+      // temporary key-registration failure cannot strand the patient.
       await applySession(data.token, data.user, data.refreshToken);
-      logDiagnostic('guest_join_success', {
-        phase: 'guest-join',
-        userRole: data.user.role,
-        ownKeyPresent: true,
-      });
+      sessionApplied = true;
+      try {
+        await ensureRegisteredKey(data.token, data.user.id, 'expo-mobile-guest');
+        logDiagnostic('guest_join_success', {
+          phase: 'guest-join',
+          userRole: data.user.role,
+          ownKeyPresent: true,
+        });
+      } catch (keyError) {
+        logDiagnostic('guest_key_registration_failed', {
+          phase: 'guest-key-registration',
+          reason: keyError.message || 'unknown',
+          userRole: data.user.role,
+        });
+        Alert.alert(
+          'Аккаунт создан',
+          'Не удалось зарегистрировать ключ шифрования. Проверьте соединение; приложение повторит регистрацию при открытии чата.'
+        );
+      }
     } catch (err) {
       setError(err.message || 'Не удалось подключиться к врачу');
       logDiagnostic('guest_join_failed', {
@@ -155,7 +170,7 @@ const PatientSetupScreen = ({ navigation }) => {
         reason: err.message || 'unknown',
       });
     } finally {
-      setBusy(false);
+      if (!sessionApplied) setBusy(false);
     }
   };
 
