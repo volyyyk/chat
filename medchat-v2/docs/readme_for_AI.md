@@ -274,8 +274,9 @@ Smoke-тест: `npm run test:smoke` — поднимает сервер на :3
   создаёт guest user (email guest-<16hex>@guest.medchat.local, случайный пароль,
   role patient, consentGiven) + Patient (doctorId врача) + чат (зеркало
   ChatController.create: CHAT_<ts>_<rand>, keyPair, ChatParticipant.bulkCreate);
-  привязывает инвайт (guestUserId, usedAt, chatId); повторный скан того же QR тем же
-  гостем = повторный вход (новые JWT, без дублей), новый гость не пройдёт;
+  привязывает инвайт (guestUserId, usedAt, chatId) атомарно в транзакции с row lock.
+  Invite одноразовый: любой повторный POST /api/guest/join отклоняется, чтобы
+  обладатель скриншота использованного QR не мог получить JWT уже созданного гостя;
   ответ: token/refreshToken/user/patient/chat.
 - Роутер `src/routes/guest.js` смонтирован в index.js публично
   (`app.use('/api/guest', guestRoutes)`, БЕЗ authenticate); спам держит глобальный
