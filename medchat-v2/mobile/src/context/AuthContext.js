@@ -24,18 +24,33 @@ export const AuthProvider = ({ children }) => {
         const storedUser = await AsyncStorage.getItem('userData');
 
         if (storedToken && storedUser) {
-          setToken(storedToken);
-          setUser(JSON.parse(storedUser));
-          
-          // Verify token
-          const isValid = await authService.verifyToken(storedToken);
+          const storedProfile = JSON.parse(storedUser);
+          let activeToken = storedToken;
+
+          // Access tokens are short-lived. Try the stored refresh token before
+          // clearing a perfectly valid long-lived session on app restart.
+          const isValid = await authService.verifyToken(activeToken);
           if (!isValid) {
-            await logout();
+            const refreshed = await authService.refreshToken();
+            if (!refreshed.success || !refreshed.accessToken) {
+              throw new Error(refreshed.message || 'Сессия истекла');
+            }
+            activeToken = refreshed.accessToken;
+            await AsyncStorage.setItem('authToken', activeToken);
           }
+
+          setToken(activeToken);
+          setUser(storedProfile);
+          await chatService.initialize(activeToken, storedProfile);
+        } else if (storedToken || storedUser) {
+          await AsyncStorage.multiRemove(['authToken', 'refreshToken', 'userData', 'chatData']);
         }
       } catch (err) {
         console.error('Error loading user:', err);
-        await logout();
+        await chatService.disconnect();
+        await AsyncStorage.multiRemove(['authToken', 'refreshToken', 'userData', 'chatData']);
+        setUser(null);
+        setToken(null);
       } finally {
         setIsLoading(false);
       }
@@ -129,15 +144,15 @@ export const AuthProvider = ({ children }) => {
     try {
       await authService.logout(token);
       await chatService.disconnect();
-      await AsyncStorage.removeItem('authToken');
-      await AsyncStorage.removeItem('userData');
-      await AsyncStorage.removeItem('chatData');
-      
+    } catch (err) {
+      // A network error must not trap the user in a local session.
+      console.warn('Server logout failed; clearing local session:', err);
+    } finally {
+      await chatService.disconnect();
+      await AsyncStorage.multiRemove(['authToken', 'refreshToken', 'userData', 'chatData']);
       setUser(null);
       setToken(null);
       setError(null);
-    } catch (err) {
-      console.error('Error logging out:', err);
     }
   };
 
@@ -219,10 +234,15 @@ export const AuthProvider = ({ children }) => {
 
   // Применить внешне полученную сессию (например, перенос данных
   // с другого устройства): сохранить токены и переключить приложение.
-  const applySession = async (newToken, newUser) => {
+  const applySession = async (newToken, newUser, newRefreshToken = null) => {
     try {
       await AsyncStorage.setItem('authToken', newToken);
       await AsyncStorage.setItem('userData', JSON.stringify(newUser));
+      if (newRefreshToken) {
+        await AsyncStorage.setItem('refreshToken', newRefreshToken);
+      } else {
+        await AsyncStorage.removeItem('refreshToken');
+      }
       setToken(newToken);
       setUser(newUser);
       setError(null);
@@ -240,12 +260,16 @@ export const AuthProvider = ({ children }) => {
   // Refresh token
   const refreshToken = async () => {
     try {
-      const response = await authService.refreshToken(token);
-      
-      if (response.success) {
-        setToken(response.token);
-        await AsyncStorage.setItem('authToken', response.token);
-        return response.token;
+      // authService reads the rotating refresh token from secure app storage.
+      const response = await authService.refreshToken();
+
+      if (response.success && response.accessToken) {
+        setToken(response.accessToken);
+        await AsyncStorage.setItem('authToken', response.accessToken);
+        if (response.refreshToken) {
+          await AsyncStorage.setItem('refreshToken', response.refreshToken);
+        }
+        return response.accessToken;
       }
       
       return null;
