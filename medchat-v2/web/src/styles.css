@@ -186,6 +186,9 @@ input:focus, select:focus, textarea:focus {
 /* Guest QR invite */
 .guest-connect-card { width: min(100% - 32px, 520px); margin: 40px auto; padding: clamp(22px, 4vw, 34px); }
 .guest-connect-card input:not([type="checkbox"]) { width: 100%; margin: 6px 0 12px; }
+.guest-field-label { display: block; margin: 14px 0 4px; color: var(--text-secondary); font-size: 13px; font-weight: 650; }
+.guest-consent { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.guest-consent input[type="checkbox"] { flex: 0 0 auto; width: 17px; height: 17px; margin-top: 2px; accent-color: var(--primary); }
 .guest-connect-card button { min-height: 44px; }
 
 /* Small screens */
