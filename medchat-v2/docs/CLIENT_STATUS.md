@@ -1,8 +1,8 @@
 # Матрица клиентов и фактической готовности
 
-Обновлено: 2026-11-30. Документ описывает фактическое состояние `main`
-(ветка `fix/android-e2e-participant-keys` влита fast-forward, PR #50), а не
-обещания roadmap. Если функция
+Обновлено: 2026-11-30. Документ описывает фактическое состояние ветки
+`fix/mobile-ui-spacing-and-controls` (PR #51); не переносите этот статус на `main`,
+пока PR не принят. Если функция
 не отмечена как проверенная CI или реальным запуском, её нельзя считать
 готовой только потому, что исходный код существует.
 
@@ -79,8 +79,8 @@ HTTP-статусы, сетевые ошибки, стадия регистра�
 
 - CI проверяет серверные unit/integration-тесты, E2E smoke, web build,
   Rust core, Android Kotlin smoke/type-check и другие платформенные контракты.
-- На feature-ветках Android APK job пропускается; выполняются Android Compose compile-only и ServerMock Kotlin compile-only без сборки APK, а также Android smoke/type-check.
-- APK artifact job запускается только на `main` и релизных тегах.
+- Feature CI включает Android Compose compile/build и отдельный debug APK artifact job, а также ServerMock APK для тестового контура. Это unsigned debug/test артефакты, не релизные APK и не готовы к распространению.
+- Release signing, Play Console/TestFlight публикация и проверка на физическом устройстве остаются операторскими/ручными этапами.
 - Успешный CI не заменяет физический тест Android, проверку двух разных аккаунтов,
   независимый аудит криптографии и тест восстановления ключей.
 
