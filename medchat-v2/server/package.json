@@ -18,7 +18,8 @@
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "db:seed": "sequelize-cli db:seed:all",
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
-    "db:create": "sequelize-cli db:create"
+    "db:create": "sequelize-cli db:create",
+    "cleanup:files": "node scripts/cleanup-expired-files.js"
   },
   "dependencies": {
     "archiver": "^7.0.1",
