@@ -65,6 +65,10 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \\n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS: certbot / Let's Encrypt на хосте.
 Раскомментируйте TLS-блок в nginx/medchat.conf, смонтируйте ./certs, откройте 443 в docker-compose.prod.yml, перезапустите nginx. После этого обновите CORS_ORIGIN и REACT_APP_API_URL на https-домен и пересоберите статику (шаг 2).
 
+### Приватность файлов
+
+Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Не включайте public/download policy для медицинского bucket. Загрузка и скачивание идут через авторизованные API routes; endpoint URL не является прямой ссылкой MinIO.
+
 ## 5.1 Веб-сессии и CSRF
 
 Веб-клиент больше не сохраняет access/refresh JWT или профиль пользователя в `localStorage`. Сервер выдаёт два HttpOnly cookie: короткоживущий access (два узких cookie для `Path=/api` и `Path=/socket.io`) и refresh (`Path=/api/auth`); JavaScript не может прочитать их. После обновления пользователю потребуется один раз войти заново — старые значения из localStorage клиент очищает.
@@ -86,7 +90,7 @@ Backup keys хранятся отдельно от `.env.prod`, чтобы он�
     bash ./backup.sh
     # cron: 15 3 * * * cd /path/deploy && bash ./backup.sh >> backups/backup.log 2>&1
 
-Один запуск создаёт зашифрованный PostgreSQL dump `backups/medchat-<дата>.sql.gz.enc` и зашифрованный MinIO snapshot `backups/minio-<дата>.tar.gz.enc`. Для каждого ciphertext создаётся HMAC-SHA256 sidecar; restore-скрипты проверяют его до расшифровки. Используется AES-256-CBC с PBKDF2; HMAC-ключ независим от passphrase. MinIO objects выгружаются временным MinIO Client container с сохранением доступных метаданных. После успешного завершения plaintext-файлы удаляются. Ротация — 14 дней.
+Один запуск создаёт зашифрованный PostgreSQL dump `backups/medchat-<дата>.sql.gz.enc` и зашифрованный MinIO snapshot `backups/minio-<дата>.tar.gz.enc`. Для каждого ciphertext создаётся HMAC-SHA256 sidecar; restore-скрипты проверяют его до расшифровки. Используется AES-256-CBC с PBKDF2; HMAC-ключ независим от passphrase. MinIO objects выгружаются временным MinIO Client container с сохранением доступных метаданных. В production Compose отдельный одноразовый `minio-init` перед запуском API выполняет `mc anonymous set none`; это удаляет старую публичную политику на существующем bucket. API запускается только после успешного завершения init-сервиса. После успешного завершения plaintext-файлы удаляются. Ротация — 14 дней.
 
 PostgreSQL snapshot создаётся с `pg_dump --clean --if-exists`, поэтому restore удаляет и пересоздаёт объекты схемы. PostgreSQL restore перезаписывает данные БД и требует явного подтверждения:
 
