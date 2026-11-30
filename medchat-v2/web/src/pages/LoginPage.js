@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { setToken } from '../services/api';
+import { API_URL } from '../config';
 import LoaderBall from '../components/LoaderBall';
 
 const LoginPage = () => {
@@ -52,7 +53,7 @@ const LoginPage = () => {
       return;
     }
     try {
-      const response = await fetch((process.env.REACT_APP_API_URL || 'http://localhost:3000') + '/api/auth/forgot-password', {
+      const response = await fetch(API_URL + '/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -74,7 +75,7 @@ const LoginPage = () => {
 
   useEffect(() => {
     let cancelled = false;
-    fetch((process.env.REACT_APP_API_URL || 'http://localhost:3000') + '/api/auth/oauth/config')
+    fetch(API_URL + '/api/auth/oauth/config')
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg) => { if (!cancelled && cfg) setOauth(cfg); })
       .catch(() => {});
@@ -100,7 +101,7 @@ const LoginPage = () => {
       setError('');
       setIsLoading(true);
       try {
-        const base = process.env.REACT_APP_API_URL || 'http://localhost:3000';
+        const base = API_URL;
         const res = await fetch(base + '/api/auth/oauth/telegram', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -167,26 +168,35 @@ const LoginPage = () => {
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-warning">{notice}</div>}
 
-        <label>Код клиники</label>
+        <label htmlFor="clinicCode">Код клиники</label>
         <input
+          id="clinicCode"
+          name="clinicCode"
+          autoComplete="organization"
           value={clinicCode}
           onChange={(e) => setClinicCode(e.target.value)}
           placeholder="Например: CLN-8F2A1D"
           required
         />
 
-        <label>Email</label>
+        <label htmlFor="email">Email</label>
         <input
+          id="email"
+          name="email"
           type="email"
+          autoComplete="username"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="doctor@clinic.ru"
           required
         />
 
-        <label>Пароль</label>
+        <label htmlFor="password">Пароль</label>
         <input
+          id="password"
+          name="password"
           type="password"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="********"

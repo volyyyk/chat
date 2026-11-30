@@ -1,0 +1,11 @@
+{
+  "name": "medchat",
+  "private": true,
+  "description": "Dev/preview entry for the MedChat monorepo in medchat-v2/",
+  "scripts": {
+    "start": "node scripts/dev.js",
+    "build": "npm --prefix medchat-v2/web run build",
+    "test": "npm --prefix medchat-v2/server test",
+    "dev": "node scripts/dev.js"
+  }
+}

@@ -398,6 +398,24 @@ function isRatchetPayload(plain) {
   }
 }
 
+// Импорт ключа, полученного из резервной копии на другом устройстве:
+// секрет снова заворачивается ключом этого устройства и кладётся в IndexedDB.
+async function importKeyPair(userId, { keyId, publicKey, secretKey, createdAt }) {
+  if (!keyId || !publicKey || !secretKey) {
+    throw new Error("Некорректная резервная копия ключа");
+  }
+  const wrappingKey = await getOrCreateWrappingKey();
+  const wrapped = await wrapKey(wrappingKey, base64ToBytes(secretKey));
+  const record = {
+    keyId,
+    publicKey,
+    wrappedSecretKey: wrapped,
+    createdAt: createdAt || new Date().toISOString(),
+  };
+  await dbPut(storageKey(userId), record);
+  return { keyId, publicKey, secretKey, createdAt: record.createdAt };
+}
+
 // Удаление ключей (logout, смена аккаунта)
 async function removeLocalKeyPair(userId) {
   await dbDelete(storageKey(userId));
@@ -418,4 +436,5 @@ export {
   parseFileMessageContent,
   isRatchetPayload,
   removeLocalKeyPair,
+  importKeyPair,
 };

@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api, setToken } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { createKeyBackup, restoreKeyBackup } from '../services/keyBackup';
 
 const SettingsPage = () => {
   const [profile, setProfile] = useState({ firstName: '', lastName: '', middleName: '', specialty: '', qualification: '' });
@@ -20,6 +21,12 @@ const SettingsPage = () => {
   const [restorePassword, setRestorePassword] = useState('');
   const [backups, setBackups] = useState([]);
   const [isWorking, setIsWorking] = useState(false);
+
+  // Перенос ключа шифрования на другое устройство.
+  const [keyPhrase, setKeyPhrase] = useState('');
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyNotice, setKeyNotice] = useState('');
+  const [keyError, setKeyError] = useState('');
 
   // Гостевой аккаунт (вход по QR): возможность создать полноценный аккаунт.
   const { user } = useAuth();
@@ -237,6 +244,52 @@ const SettingsPage = () => {
     }
   };
 
+  // Перенос ключа шифрования: копия шифруется парольной фразой на клиенте,
+  // сервер получает только шифротекст.
+  const handleCreateKeyBackup = async () => {
+    setKeyError('');
+    setKeyNotice('');
+    if (!user || !user.id) {
+      setKeyError('Нужно войти в аккаунт');
+      return;
+    }
+    if (keyPhrase.length < 8) {
+      setKeyError('Парольная фраза — минимум 8 символов');
+      return;
+    }
+    setKeyBusy(true);
+    try {
+      await createKeyBackup(user.id, keyPhrase);
+      setKeyNotice('Ключ зашифрован и сохранён: его можно восстановить на другом устройстве этой же фразой');
+    } catch (err) {
+      setKeyError(err.message);
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
+  const handleRestoreKeyBackup = async () => {
+    setKeyError('');
+    setKeyNotice('');
+    if (!user || !user.id) {
+      setKeyError('Нужно войти в аккаунт');
+      return;
+    }
+    if (!keyPhrase) {
+      setKeyError('Введите парольную фразу от копии ключа');
+      return;
+    }
+    setKeyBusy(true);
+    try {
+      await restoreKeyBackup(user.id, keyPhrase);
+      setKeyNotice('Ключ восстановлен на этом устройстве: старая переписка снова читается');
+    } catch (err) {
+      setKeyError(err.message);
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
   return (
     <div>
       <h2>Настройки</h2>
@@ -250,10 +303,10 @@ const SettingsPage = () => {
             Вы вошли по QR-приглашению без регистрации. Создайте аккаунт, чтобы
             закрепить историю чатов за собой и входить с любого устройства.
           </p>
-          <label className="muted">Email</label>
-          <input className="search-input" type="email" required value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} />
-          <label className="muted">Пароль (минимум 8 символов)</label>
-          <input className="search-input" type="password" minLength="8" required value={guestPassword} onChange={(e) => setGuestPassword(e.target.value)} />
+          <label className="muted" htmlFor="guest-email">Email</label>
+          <input id="guest-email" name="guestEmail" className="search-input" type="email" autoComplete="username" required value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} />
+          <label className="muted" htmlFor="guest-password">Пароль (минимум 8 символов)</label>
+          <input id="guest-password" name="guestPassword" className="search-input" type="password" autoComplete="new-password" minLength="8" required value={guestPassword} onChange={(e) => setGuestPassword(e.target.value)} />
           <button className="btn btn-primary" type="submit" disabled={guestBusy} style={{ marginTop: 12 }}>
             {guestBusy ? 'Создаём...' : 'Создать аккаунт'}
           </button>
@@ -263,40 +316,40 @@ const SettingsPage = () => {
       <div className="grid">
         <form className="card" onSubmit={handleSaveProfile}>
           <h3>Профиль</h3>
-          <label className="muted">Фамилия</label>
-          <input className="search-input" value={profile.lastName} onChange={(e) => setProfile({ ...profile, lastName: e.target.value })} />
-          <label className="muted">Имя</label>
-          <input className="search-input" value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} />
-          <label className="muted">Отчество</label>
-          <input className="search-input" value={profile.middleName} onChange={(e) => setProfile({ ...profile, middleName: e.target.value })} />
-          <label className="muted">Квалификация</label>
-          <input className="search-input" value={profile.qualification} onChange={(e) => setProfile({ ...profile, qualification: e.target.value })} />
+          <label className="muted" htmlFor="profile-lastName">Фамилия</label>
+          <input id="profile-lastName" name="lastName" autoComplete="family-name" className="search-input" value={profile.lastName} onChange={(e) => setProfile({ ...profile, lastName: e.target.value })} />
+          <label className="muted" htmlFor="profile-firstName">Имя</label>
+          <input id="profile-firstName" name="firstName" autoComplete="given-name" className="search-input" value={profile.firstName} onChange={(e) => setProfile({ ...profile, firstName: e.target.value })} />
+          <label className="muted" htmlFor="profile-middleName">Отчество</label>
+          <input id="profile-middleName" name="middleName" autoComplete="additional-name" className="search-input" value={profile.middleName} onChange={(e) => setProfile({ ...profile, middleName: e.target.value })} />
+          <label className="muted" htmlFor="profile-qualification">Квалификация</label>
+          <input id="profile-qualification" name="qualification" className="search-input" value={profile.qualification} onChange={(e) => setProfile({ ...profile, qualification: e.target.value })} />
           <button className="btn btn-primary" type="submit" style={{ marginTop: 12 }}>Сохранить профиль</button>
         </form>
 
         <form className="card" onSubmit={handleSaveChatSettings}>
           <h3>Чаты и тарифы</h3>
-          <label className="muted">Часы работы</label>
-          <input className="search-input" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} />
-          <label className="muted">Удобное время для ответов (видят пациенты)</label>
-          <input className="search-input" value={convenienceTime} onChange={(e) => setConvenienceTime(e.target.value)} />
-          <label className="muted">Бесплатные сообщения, дней после приема</label>
-          <input className="search-input" type="number" min="0" value={freeDays} onChange={(e) => setFreeDays(e.target.value)} />
-          <label className="muted">Цена сообщения, ₽</label>
-          <input className="search-input" type="number" min="0" value={messagePrice} onChange={(e) => setMessagePrice(e.target.value)} />
-          <label className="muted">Комиссия клиники, %</label>
-          <input className="search-input" type="number" min="0" max="100" value={commission} onChange={(e) => setCommission(e.target.value)} />
+          <label className="muted" htmlFor="chat-workingHours">Часы работы</label>
+          <input id="chat-workingHours" name="workingHours" className="search-input" value={workingHours} onChange={(e) => setWorkingHours(e.target.value)} />
+          <label className="muted" htmlFor="chat-convenienceTime">Удобное время для ответов (видят пациенты)</label>
+          <input id="chat-convenienceTime" name="convenienceTime" className="search-input" value={convenienceTime} onChange={(e) => setConvenienceTime(e.target.value)} />
+          <label className="muted" htmlFor="chat-freeDays">Бесплатные сообщения, дней после приема</label>
+          <input id="chat-freeDays" name="freeDays" className="search-input" type="number" min="0" value={freeDays} onChange={(e) => setFreeDays(e.target.value)} />
+          <label className="muted" htmlFor="chat-messagePrice">Цена сообщения, ₽</label>
+          <input id="chat-messagePrice" name="messagePrice" className="search-input" type="number" min="0" value={messagePrice} onChange={(e) => setMessagePrice(e.target.value)} />
+          <label className="muted" htmlFor="chat-commission">Комиссия клиники, %</label>
+          <input id="chat-commission" name="commission" className="search-input" type="number" min="0" max="100" value={commission} onChange={(e) => setCommission(e.target.value)} />
           <button className="btn btn-primary" type="submit" style={{ marginTop: 12 }}>Сохранить</button>
         </form>
 
         <form className="card" onSubmit={handleSavePassword}>
           <h3>Безопасность</h3>
-          <label className="muted">Текущий пароль</label>
-          <input className="search-input" name="current" type="password" required />
-          <label className="muted">Новый пароль</label>
-          <input className="search-input" name="next" type="password" minLength="8" required />
-          <label className="muted">Подтвердите новый пароль</label>
-          <input className="search-input" name="confirm" type="password" minLength="8" required />
+          <label className="muted" htmlFor="pwd-current">Текущий пароль</label>
+          <input id="pwd-current" className="search-input" name="current" type="password" autoComplete="current-password" required />
+          <label className="muted" htmlFor="pwd-next">Новый пароль</label>
+          <input id="pwd-next" className="search-input" name="next" type="password" autoComplete="new-password" minLength="8" required />
+          <label className="muted" htmlFor="pwd-confirm">Подтвердите новый пароль</label>
+          <input id="pwd-confirm" className="search-input" name="confirm" type="password" autoComplete="new-password" minLength="8" required />
           <button className="btn btn-primary" type="submit" style={{ marginTop: 12 }}>Сменить пароль</button>
         </form>
       </div>
@@ -343,6 +396,34 @@ const SettingsPage = () => {
             {backups.length === 0 && <tr><td colSpan="4" className="muted">Копий нет</td></tr>}
           </tbody>
         </table>
+      </div>
+
+      <div className="card">
+        <h3>Ключ шифрования на новом устройстве</h3>
+        <p className="muted">
+          Переписка зашифрована ключом этого устройства. Чтобы читать старые чаты
+          после переустановки или на втором устройстве, зашифруйте ключ парольной
+          фразой и сохраните копию на сервере. Сервер видит только шифротекст:
+          без фразы копия бесполезна, восстановить забытую фразу нельзя.
+        </p>
+        {keyError && <div className="alert alert-error">{keyError}</div>}
+        {keyNotice && <div className="alert alert-success">{keyNotice}</div>}
+        <label className="muted">Парольная фраза (минимум 8 символов)</label>
+        <input
+          className="search-input"
+          type="password"
+          value={keyPhrase}
+          onChange={(e) => setKeyPhrase(e.target.value)}
+          placeholder="Одна и та же фраза для копии и восстановления"
+        />
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn btn-primary" onClick={handleCreateKeyBackup} disabled={keyBusy}>
+            Сохранить копию ключа
+          </button>
+          <button className="btn btn-secondary" onClick={handleRestoreKeyBackup} disabled={keyBusy}>
+            Восстановить ключ здесь
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -58,29 +58,29 @@ const RegisterPage = () => {
           Если доступа нет, обратитесь к руководству клиники.
         </div>
 
-        <label>Код клиники</label>
-        <input value={form.clinicCode} onChange={set('clinicCode')} placeholder="CLN-8F2A1D" required />
+        <label htmlFor="reg-clinicCode">Код клиники</label>
+        <input id="reg-clinicCode" name="clinicCode" autoComplete="organization" value={form.clinicCode} onChange={set('clinicCode')} placeholder="CLN-8F2A1D" required />
 
-        <label>Email</label>
-        <input type="email" value={form.email} onChange={set('email')} required />
+        <label htmlFor="reg-email">Email</label>
+        <input id="reg-email" name="email" type="email" autoComplete="username" value={form.email} onChange={set('email')} required />
 
-        <label>Пароль</label>
-        <input type="password" value={form.password} onChange={set('password')} required />
+        <label htmlFor="reg-password">Пароль</label>
+        <input id="reg-password" name="password" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} required />
 
-        <label>Подтвердите пароль</label>
-        <input type="password" value={form.confirmPassword} onChange={set('confirmPassword')} required />
+        <label htmlFor="reg-confirmPassword">Подтвердите пароль</label>
+        <input id="reg-confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" value={form.confirmPassword} onChange={set('confirmPassword')} required />
 
-        <label>Фамилия</label>
-        <input value={form.lastName} onChange={set('lastName')} required />
+        <label htmlFor="reg-lastName">Фамилия</label>
+        <input id="reg-lastName" name="lastName" autoComplete="family-name" value={form.lastName} onChange={set('lastName')} required />
 
-        <label>Имя</label>
-        <input value={form.firstName} onChange={set('firstName')} required />
+        <label htmlFor="reg-firstName">Имя</label>
+        <input id="reg-firstName" name="firstName" autoComplete="given-name" value={form.firstName} onChange={set('firstName')} required />
 
-        <label>Отчество</label>
-        <input value={form.middleName} onChange={set('middleName')} />
+        <label htmlFor="reg-middleName">Отчество</label>
+        <input id="reg-middleName" name="middleName" autoComplete="additional-name" value={form.middleName} onChange={set('middleName')} />
 
-        <label>Специальность</label>
-        <select value={form.specialty} onChange={set('specialty')}>
+        <label htmlFor="reg-specialty">Специальность</label>
+        <select id="reg-specialty" name="specialty" value={form.specialty} onChange={set('specialty')}>
           {SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
 

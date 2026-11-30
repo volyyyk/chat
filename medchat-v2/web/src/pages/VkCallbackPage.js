@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { setToken } from '../services/api';
+import { API_URL } from '../config';
 
 const VkCallbackPage = () => {
   const [searchParams] = useSearchParams();
@@ -19,7 +20,7 @@ const VkCallbackPage = () => {
       return;
     }
     sessionStorage.removeItem('vk.code_verifier');
-    const base = process.env.REACT_APP_API_URL || 'http://localhost:3000';
+    const base = API_URL;
     fetch(base + '/api/auth/oauth/vk', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

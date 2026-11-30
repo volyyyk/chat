@@ -83,6 +83,9 @@
 [матрицу клиентов](medchat-v2/docs/CLIENT_STATUS.md), чтобы не путать reference-клиент и основной Android-клиент. Список бюджетных VPS в РФ и инструкция установки Docker: [TEST_HOSTING_RU.md](medchat-v2/docs/dock/TEST_HOSTING_RU.md).
 
 ```bash
+# Вариант 0 — API + веб-клиент одной командой (из корня репозитория):
+npm start             # API на :5000, веб-клиент на :3000, /api проксируется на API
+
 # Вариант 1 — запуск «по кнопке»:
 cd medchat-v2/launcher && node launch.js     # меню: clinic / doctor / patient / all
 

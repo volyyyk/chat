@@ -1,15 +1,15 @@
 :root {
   color-scheme: light;
-  --primary: #007AFF;
+  --primary: #0062CC;
   --primary-hover: #0051D5;
   --primary-light: #E5F0FF;
-  --secondary: #8E8E93;
-  --warning: #FF9F0A;
-  --error: #FF3B30;
-  --success: #34C759;
+  --secondary: #6C6C70;
+  --warning: #8A4B00;
+  --error: #C4160B;
+  --success: #0B6B2D;
   --text: #1C1C1E;
   --text-secondary: #636366;
-  --text-muted: #8E8E93;
+  --text-muted: #6C6C70;
   --bg: #F2F2F7;
   --surface: #FFFFFF;
   --surface-soft: #F7F7FA;
