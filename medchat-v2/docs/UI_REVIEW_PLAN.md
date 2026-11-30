@@ -91,3 +91,36 @@ P0/P1 по коду считаются реализованными после �
 Первый прогон CI для PR #51 выявил инфраструктурный блокер в job `olm-client-tests`: `npm ci --ignore-scripts` в `medchat-v2/web` завершился с `EUSAGE`, потому что lockfile не содержал транзитивную версию `yaml@2.9.1`, требуемую разрешённым деревом зависимостей. Из-за этого web/mobile Olm и UI-contract тесты не стартовали. В workflow добавлен контролируемый fallback: сначала выполняется чистая установка из lockfile, при несовместимости — `npm install` с пересборкой локального дерева; после установки job продолжает тесты. Это временная мера для разблокировки CI; после успешного прогона следует зафиксировать согласованный lockfile, если причина воспроизводится.
 
 Успешные этапы предыдущего запуска: web production build, server Docker image, N-API smoke, ServerMock Kotlin compile, Android Compose compile и JVM unit tests. APK job был пропущен намеренно. Общий workflow завершился failure из-за указанного шага установки зависимостей.
+
+
+## Дополнительный автономный аудит открытых задач репозитория
+
+Проверены открытые задачи #41, #42 и #43.
+
+### Задача #42 — воспроизводимость Node installs и lint
+
+- В текущей ветке уже есть `medchat-v2/server/package-lock.json`; сверка корневых dependencies/devDependencies с `server/package.json` показала полное совпадение.
+- Docker production install переведён на `npm ci --omit=dev`.
+- Server CI install для unit/integration, k6 и E2E smoke переведён на `npm ci`; Node reference benchmark также использует lockfile.
+- Server lint переведён из non-blocking в blocking gate. Предыдущий завершённый CI run показал lint success, но новый blocking gate ещё должен пройти.
+- В web lockfile обнаружено расхождение: разрешённому дереву требуется `yaml@2.9.1`, а lockfile содержит только `yaml@1.10.3`. До фиксации обновлённого lockfile web jobs используют контролируемый `npm install` fallback. Это остаётся незакрытым пунктом воспроизводимости.
+
+### Задача #43 — изоляция чатов в Android ServerMock
+
+- Вынесено per-chat хранилище сообщений `ChatScopedMessageStore`; MockServer использует его вместо прямого доступа к общей map.
+- Добавлены JVM-тесты: сообщение, записанное в chat-demo-1, отсутствует в chat-demo-2; замена истории одного чата не затрагивает другой; конкурентные записи остаются в пределах своего chatId.
+- В тестовый payload включены кириллица, emoji и уникальный маркер для проверки сохранения UTF-8 строки без изменения.
+- CI ServerMock job теперь запускает `testDebugUnitTest` и не собирает APK.
+- Это покрывает инвариант хранилища mock-сервера, но не заменяет HTTP/device-тест быстрого переключения чатов на физическом Android-устройстве. Такой тест и лог запроса ещё нужны.
+
+### Задача #41 — production readiness
+
+Автономно можно продолжать кодовый threat-model review, проверку fail-closed, TLS/cleartext конфигурации, access control, retention jobs и backup scripts. Нельзя самостоятельно закрыть независимый криптоаудит, пентест, юридическое заключение, проверку реального восстановления PostgreSQL/MinIO и настройку внешних SMS/push/payments без инфраструктуры и владельца сервиса. До получения доказательств этих пунктов реальные медицинские данные использовать нельзя.
+
+### Следующие шаги
+
+1. Дождаться нового CI после правок workflow и ServerMock tests.
+2. Зафиксировать web lockfile в согласованном виде, чтобы убрать временный install fallback.
+3. Проверить TLS manifest/configuration, retention cleanup и backup/restore scripts по исходникам и добавить автоматические проверки там, где это возможно.
+4. Проверить chat-switch race в Compose state flow и API request ownership.
+5. Оставить внешние проверки и device validation как явные release blockers, не выдавая их за выполненные.
