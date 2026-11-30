@@ -370,8 +370,24 @@ const ChatPage = () => {
       // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
       let envelope = null;
       if (user && user.id && chat) {
+        const freshParticipants = await refreshParticipants();
         const freshKeys = await refreshKeys();
-        const plan = planEncryption(chat, user.id, freshKeys);
+        if (!freshKeys) {
+          setError("Не удалось загрузить реестр ключей. Проверьте соединение и повторите отправку.");
+          return;
+        }
+        const plan = planEncryption(chat, user.id, freshKeys, freshParticipants);
+        if (!plan.latest[String(user.id)]) {
+          setError("Ключ шифрования этого устройства не зарегистрирован. Проверьте соединение и повторите загрузку чата.");
+          return;
+        }
+        const missingParticipants = plan.participants.filter((participantId) =>
+          !plan.latest[String(participantId)] || !plan.latest[String(participantId)].publicKey
+        );
+        if (missingParticipants.length) {
+          setError("У " + missingParticipants.length + " участника(ов) нет активного ключа шифрования. Попросите собеседника открыть приглашение в приложении.");
+          return;
+        }
         if (plan.complete && plan.alg === "olm-v1") {
           envelope = await encryptOlm(text.trim(), {
             chatId,
@@ -391,7 +407,7 @@ const ChatPage = () => {
         }
       }
       if (!envelope) {
-        setError("У собеседника нет ключа шифрования, сообщение не отправлено");
+        setError("Не удалось сформировать E2E-конверт. Сообщение не отправлено.");
         return;
       }
       const body = { content: "", type: "text", envelope };
