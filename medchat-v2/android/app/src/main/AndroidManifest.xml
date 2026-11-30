@@ -13,7 +13,7 @@
         android:roundIcon="@drawable/ic_medchat_launcher"
         android:allowBackup="false"
         android:label="MedChat"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"

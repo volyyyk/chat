@@ -453,7 +453,13 @@ fun MedchatApp() {
             val savedRefreshToken = SecureStore.get(KEY_REFRESH_TOKEN)
             val savedUserId = SecureStore.get(KEY_USER_ID)
             if (server != null && token != null && savedUserId != null) {
-                val service = ApiService.connect(server)
+                val service = try {
+                    ApiService.connect(server)
+                } catch (e: IllegalArgumentException) {
+                    status = e.message ?: "Сохранённый адрес сервера некорректен. Подключитесь заново."
+                    screen = "connect"
+                    return@LaunchedEffect
+                }
                 service.token = token
                 service.refreshToken = savedRefreshToken?.takeIf { it.isNotBlank() }
                 service.onUnauthorized = { resetToLogin() }
@@ -472,7 +478,12 @@ fun MedchatApp() {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (screen) {
             "connect" -> ConnectScreen(busy, status) { url ->
-                val normalized = ApiService.normalize(url)
+                val normalized = try {
+                    ApiService.normalize(url)
+                } catch (e: IllegalArgumentException) {
+                    status = e.message ?: "Некорректный адрес сервера."
+                    return@ConnectScreen
+                }
                 loaderRun++
                 loaderComplete = false
                 loaderFailed = false
@@ -560,14 +571,14 @@ fun MedchatApp() {
                                     (if (user.role == "doctor") "врач" else "пациент") +
                                     ". Вернитесь назад и выберите соответствующий тип входа.")
                         }
-                        SecureStore.set(service.token ?: "", KEY_TOKEN)
-                        if (service.refreshToken.isNullOrBlank()) {
-                            SecureStore.delete(KEY_REFRESH_TOKEN)
-                        } else {
-                            SecureStore.set(service.refreshToken!!, KEY_REFRESH_TOKEN)
+                        check(SecureStore.setAll(mapOf(
+                            KEY_TOKEN to (service.token ?: ""),
+                            KEY_REFRESH_TOKEN to service.refreshToken.orEmpty(),
+                            KEY_USER_ID to user.id,
+                            KEY_EMAIL to email
+                        ))) {
+                            "Не удалось безопасно сохранить сессию. Проверьте хранилище устройства и повторите вход."
                         }
-                        SecureStore.set(user.id, KEY_USER_ID)
-                        SecureStore.set(email, KEY_EMAIL)
                         service.onUnauthorized = { resetToLogin() }
                         userId = user.id
                         val pair = CryptoService(user.id).getOrCreateKeyPair()
