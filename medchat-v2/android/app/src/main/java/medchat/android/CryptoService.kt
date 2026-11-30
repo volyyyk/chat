@@ -110,6 +110,11 @@ class CryptoService(private val userId: String) {
     companion object {
         private val identityLocks = ConcurrentHashMap<String, Any>()
 
+        // X25519 оперирует ключами фиксированной длины: скаляр и точка — по 32 байта.
+        private const val X25519_KEY_BYTES = 32
+
+        private fun isX25519Key(bytes: ByteArray): Boolean = bytes.size == X25519_KEY_BYTES
+
         // Разбор metadata.e2e из сообщения сервера.
         fun envelopeFrom(raw: Any?): E2EEnvelope? {
             val row = raw as? JSONObject ?: return null
@@ -164,11 +169,12 @@ class CryptoService(private val userId: String) {
                     val publicBytes = decode(publicKey) ?: return null
                     val secretBytes = decode(secretKey) ?: return null
                     val validKeyId = Regex("^android-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$").matches(keyId)
-                    val basepoint = ByteArray(32).also { it[0] = 9 }
-                    val derivedPublic = if (secretBytes.size == 32) x25519Dh(secretBytes, basepoint) else ByteArray(0)
-                    if (!validKeyId || publicBytes.size != 32 || secretBytes.size != 32 ||
-                        !derivedPublic.contentEquals(publicBytes)) null
-                    else E2EKeyPair(keyId, publicKey, secretKey)
+                    // X25519: и приватный, и публичный ключ — ровно X25519_KEY_BYTES байт.
+                    if (!validKeyId || !isX25519Key(publicBytes) || !isX25519Key(secretBytes)) return null
+                    val basepoint = ByteArray(X25519_KEY_BYTES).also { it[0] = 9 }
+                    val derivedPublic = x25519Dh(secretBytes, basepoint)
+                    if (!derivedPublic.contentEquals(publicBytes)) return null
+                    E2EKeyPair(keyId, publicKey, secretKey)
                 }
             } catch (e: Exception) {
                 null
