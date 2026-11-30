@@ -1,39 +1,57 @@
 #!/usr/bin/env bash
-# MedChat: бэкап PostgreSQL (прод-контур). Запускать из папки deploy/.
-#
-# Регулярный запуск (ротация — 14 дней):
-#   chmod +x backup.sh
-#   crontab -e
-#   15 3 * * * cd /path/to/medchat-v2/deploy && ./backup.sh >> backups/backup.log 2>&1
+# Combined encrypted backup: PostgreSQL logical dump + MinIO object snapshot.
+# Run from deploy/; backup keys are isolated in .backup.env (never passed to app).
 set -euo pipefail
 
 cd "$(dirname "$0")"
-if [ ! -f .env.prod ]; then
-  echo "Missing deploy/.env.prod" >&2
+if [ ! -f .env.prod ] || [ ! -f .backup.env ]; then
+  echo "Missing deploy/.env.prod or deploy/.backup.env" >&2
   exit 1
 fi
 
-# Значения — из .env.prod (того же, с которым работает docker compose)
-DB_USER=medchat
-DB_NAME=medchat_v2
-if [ -f .env.prod ]; then
-  DB_USER="$(grep -E '^DB_USER=' .env.prod | tail -1 | cut -d= -f2-)"
-  DB_NAME="$(grep -E '^DB_NAME=' .env.prod | tail -1 | cut -d= -f2-)"
-fi
-: "${DB_USER:?DB_USER не задан}"
-: "${DB_NAME:?DB_NAME не задан}"
+read_env() {
+  grep -E "^${1}=" .env.prod | tail -1 | cut -d= -f2-
+}
+read_backup_env() {
+  grep -E "^${1}=" .backup.env | tail -1 | cut -d= -f2-
+}
+
+DB_USER="$(read_env DB_USER)"
+DB_NAME="$(read_env DB_NAME)"
+MINIO_BACKUP_PASSPHRASE="$(read_backup_env MINIO_BACKUP_PASSPHRASE)"
+MINIO_BACKUP_HMAC_KEY="$(read_backup_env MINIO_BACKUP_HMAC_KEY)"
+: "${DB_USER:?DB_USER is not set in .env.prod}"
+: "${DB_NAME:?DB_NAME is not set in .env.prod}"
+: "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .backup.env}"
+: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .backup.env}"
+export MINIO_BACKUP_PASSPHRASE
 
 mkdir -p backups
 STAMP="$(date +%F-%H%M)"
-OUT="backups/medchat-${STAMP}.sql.gz"
+TMP="backups/.medchat-${STAMP}.sql.gz"
+OUT="backups/medchat-${STAMP}.sql.gz.enc"
+cleanup() {
+  rm -f -- "$TMP"
+}
+trap cleanup EXIT
 
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
-  pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$OUT"
+COMPOSE=(docker compose --env-file .env.prod -f docker-compose.prod.yml)
+"${COMPOSE[@]}" exec -T postgres pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$TMP"
 
-# MinIO snapshot is encrypted and HMAC-authenticated; failure makes the
-# combined backup fail visibly rather than silently omitting medical files.
+# Encrypt the database dump and authenticate the ciphertext with a separate HMAC key.
+openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+  -pass env:MINIO_BACKUP_PASSPHRASE -in "$TMP" -out "$OUT"
+openssl dgst -sha256 -hmac "$MINIO_BACKUP_HMAC_KEY" "$OUT" \
+  | awk '{print $2}' > "${OUT}.hmac"
+rm -f -- "$TMP"
+
+# MinIO backup uses the same isolated keys and timestamp. A failure is fatal;
+# the PostgreSQL snapshot remains encrypted and can be retried independently.
 bash ./backup-minio.sh "$STAMP"
 
-# Ротация: копии старше 14 дней
-find backups -name 'medchat-*.sql.gz' -mtime +14 -delete
-echo "$(date '+%F %T') PostgreSQL + MinIO backup completed: $OUT"
+# Retain 14 days of encrypted database snapshots and HMAC sidecars.
+find backups -maxdepth 1 -type f -name 'medchat-*.sql.gz.enc' -mtime +14 -delete
+find backups -maxdepth 1 -type f -name 'medchat-*.sql.gz.enc.hmac' -mtime +14 -delete
+
+trap - EXIT
+echo "$(date '+%F %T') encrypted PostgreSQL + MinIO backup completed: $OUT"
