@@ -85,6 +85,12 @@ jobs:
           docker compose --env-file medchat-v2/deploy/.env.prod -f medchat-v2/deploy/docker-compose.prod.yml config --quiet
           rm medchat-v2/deploy/.env.prod
 
+      - name: Validate deployment shell scripts and backup archive safety
+        working-directory: medchat-v2/deploy
+        run: |
+          bash -n backup.sh backup-minio.sh restore-postgres.sh restore-minio.sh
+          python3 -m unittest discover -s tests -v
+
   refresh-node-lockfiles:
     name: Regenerate and commit web/mobile npm lockfiles
     if: github.event_name == 'pull_request'
