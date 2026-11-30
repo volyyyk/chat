@@ -15,11 +15,9 @@ import { textStyles, buttonStyles } from '../styles/commonStyles';
 import { validationSchemas } from '../hooks/useForm';
 
 const DoctorRegisterScreen = ({ navigation }) => {
-  const { register, isLoading, error, clearError, verifyClinicCode } = useAuth();
+  const { registerDoctor, isLoading, error, clearError } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isClinicCodeValid, setIsClinicCodeValid] = useState(null);
-  const [clinicName, setClinicName] = useState('');
   const [specialties, setSpecialties] = useState([]);
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
 
@@ -32,7 +30,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
     handleBlur, 
     handleSubmit,
     setFieldValue,
-    resetForm,
   } = useForm(
     {
       email: '',
@@ -55,11 +52,11 @@ const DoctorRegisterScreen = ({ navigation }) => {
         lastName: values.lastName,
         middleName: values.middleName,
         clinicCode: values.clinicCode,
-        specialtyId: selectedSpecialty,
+        category: selectedSpecialty,
         phone: values.phone,
       };
 
-      const result = await register(data);
+      const result = await registerDoctor(data);
 
       if (result.success) {
         // Registration successful
@@ -91,36 +88,15 @@ const DoctorRegisterScreen = ({ navigation }) => {
     }
   }, [error, clearError]);
 
-  // Verify clinic code when it changes
-  useEffect(() => {
-    const debounceTimer = setTimeout(async () => {
-      if (values.clinicCode && values.clinicCode.length >= 4) {
-        const result = await verifyClinicCode(values.clinicCode);
-        setIsClinicCodeValid(result.success);
-        if (result.success && result.clinic) {
-          setClinicName(result.clinic.name);
-          // Load specialties for this clinic
-          // In real app, this would be an API call
-        } else {
-          setClinicName('');
-        }
-      } else {
-        setIsClinicCodeValid(null);
-        setClinicName('');
-      }
-    }, 500);
-
-    return () => clearTimeout(debounceTimer);
-  }, [values.clinicCode, verifyClinicCode]);
-
+  // Clinic-code validation is authoritative on the registration endpoint.
   // Mock specialties (in real app, these would come from API)
   useEffect(() => {
     setSpecialties([
-      { id: '1', name: 'Терапевт' },
-      { id: '2', name: 'Хирург' },
-      { id: '3', name: 'Кардиолог' },
-      { id: '4', name: 'Невролог' },
-      { id: '5', name: 'Педиатр' },
+      { id: 'therapist', name: 'Терапевт' },
+      { id: 'surgeon', name: 'Хирург' },
+      { id: 'cardiologist', name: 'Кардиолог' },
+      { id: 'neurologist', name: 'Невролог' },
+      { id: 'pediatrician', name: 'Педиатр' },
     ]);
   }, []);
 
@@ -221,6 +197,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   />
                 </TouchableOpacity>
               </View>
+              <Text style={[textStyles.caption, styles.infoText]}>Минимум 8 символов: заглавная и строчная буквы, цифра и спецсимвол.</Text>
               {touched.password && errors.password && (
                 <Text style={[textStyles.caption, styles.errorText]}>{errors.password}</Text>
               )}
@@ -340,8 +317,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
               <View style={[
                 styles.inputContainer,
                 touched.clinicCode && errors.clinicCode && styles.inputError,
-                isClinicCodeValid === true && styles.inputSuccess,
-                isClinicCodeValid === false && styles.inputError,
               ]}>
                 <MaterialIcons
                   name="business"
@@ -357,33 +332,15 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   onBlur={() => handleBlur('clinicCode')}
                   autoCapitalize="characters"
                   autoCorrect={false}
-                  maxLength={8}
+                  maxLength={20}
                 />
-                {isClinicCodeValid === true && (
-                  <MaterialIcons
-                    name="check-circle"
-                    size={20}
-                    color={colors.success[500]}
-                    style={styles.inputSuccessIcon}
-                  />
-                )}
-                {isClinicCodeValid === false && (
-                  <MaterialIcons
-                    name="error"
-                    size={20}
-                    color={colors.error[500]}
-                    style={styles.inputErrorIcon}
-                  />
-                )}
+
+
               </View>
               {touched.clinicCode && errors.clinicCode && (
                 <Text style={[textStyles.caption, styles.errorText]}>{errors.clinicCode}</Text>
               )}
-              {clinicName ? (
-                <Text style={[textStyles.caption, styles.successText]}>
-                  Клиника: {clinicName}
-                </Text>
-              ) : null}
+              <Text style={[textStyles.caption, styles.infoText]}>Код клиники проверится при отправке формы.</Text>
             </View>
 
             {/* Specialty */}
@@ -395,7 +352,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   styles.selectContainer,
                   touched.specialtyId && errors.specialtyId && styles.inputError,
                 ]}
-                onPress={() => setSelectedSpecialty('')}
               >
                 <MaterialIcons
                   name="work"
@@ -467,7 +423,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
             <TouchableOpacity
               style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
               onPress={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoading}
             >
               {isSubmitting ? (
                 <ActivityIndicator size="small" color={colors.text.primaryInverse} />
@@ -507,7 +463,9 @@ const styles = StyleSheet.create({
   },
   
   scrollContent: {
+    flexGrow: 1,
     padding: spacing[4],
+    paddingBottom: spacing[6],
   },
   
   content: {
@@ -521,7 +479,10 @@ const styles = StyleSheet.create({
   },
   
   backButton: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: spacing[2],
   },
   
@@ -544,15 +505,16 @@ const styles = StyleSheet.create({
   },
   
   field: {
-    marginBottom: spacing[3],
+    marginBottom: spacing[4],
   },
   
   label: {
-    marginBottom: spacing[1],
+    marginBottom: spacing[2],
     color: colors.text.primary,
   },
   
   inputContainer: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
@@ -567,7 +529,8 @@ const styles = StyleSheet.create({
   
   input: {
     flex: 1,
-    height: spacing[10],
+    minHeight: 48,
+    paddingVertical: spacing[2],
     color: colors.text.primary,
   },
   
@@ -596,7 +559,10 @@ const styles = StyleSheet.create({
   },
   
   passwordToggle: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   errorText: {
@@ -617,7 +583,9 @@ const styles = StyleSheet.create({
   },
   
   option: {
-    paddingVertical: spacing[1.5],
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: spacing[2],
     paddingHorizontal: spacing[2],
     borderWidth: 1,
     borderColor: colors.border.primary,
@@ -638,14 +606,19 @@ const styles = StyleSheet.create({
   },
   
   submitButton: {
-    marginBottom: spacing[3],
+    marginTop: spacing[2],
+    marginBottom: spacing[4],
   },
   
   loginContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexWrap: 'wrap',
     marginTop: spacing[2],
+    paddingTop: spacing[3],
+    borderTopWidth: 1,
+    borderTopColor: colors.border.primary,
   },
   
   loginText: {
@@ -653,7 +626,8 @@ const styles = StyleSheet.create({
   },
   
   loginLink: {
-    marginLeft: spacing[1],
+    marginLeft: spacing[2],
+    paddingVertical: spacing[1],
     color: colors.primary[600],
   },
   
@@ -665,8 +639,9 @@ const styles = StyleSheet.create({
   },
   
   infoText: {
-    marginLeft: spacing[1],
+    marginTop: spacing[1],
     color: colors.text.tertiary,
+    lineHeight: 18,
   },
 });
 

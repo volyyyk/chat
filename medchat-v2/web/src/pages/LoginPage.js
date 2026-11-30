@@ -4,7 +4,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { setToken } from '../services/api';
 import { API_URL } from '../config';
 import LoaderBall from '../components/LoaderBall';
 
@@ -83,14 +82,11 @@ const LoginPage = () => {
   }, []);
 
   const finishOauth = (data) => {
-    const token = data.accessToken || data.token;
-    if (!token || !data.user) {
-      setError('Провайдер не вернул сессию');
+    if (!data.user) {
+      setError('Провайдер не вернул профиль сессии');
       return;
     }
-    setToken(token);
-    localStorage.setItem('userData', JSON.stringify(data.user));
-    // Полная перезагрузка: AuthContext читает localStorage при монтировании.
+    // The API has already set HttpOnly access/refresh cookies.
     window.location.href = '/';
   };
 
@@ -104,7 +100,8 @@ const LoginPage = () => {
         const base = API_URL;
         const res = await fetch(base + '/api/auth/oauth/telegram', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MedChat-Web' },
+          credentials: 'include',
           body: JSON.stringify(tgUser),
         });
         const data = await res.json().catch(() => ({}));

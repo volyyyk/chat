@@ -27,6 +27,7 @@ const logger = require('./utils/logger');
 // Список доменов — из CORS_ORIGINS (или legacy CORS_ORIGIN); в production
 // без списка кросс-доменные запросы запрещены, wildcard '*' не используется.
 const corsConfig = require('./config/corsConfig');
+const authCookie = require('./utils/authCookie');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -99,7 +100,13 @@ const io = new Server(httpServer, {
 
 // Socket.IO middleware for authentication
 io.use((socket, next) => {
-  const token = socket.handshake.auth.token || socket.handshake.headers.authorization?.split(' ')[1];
+  const socketOrigin = socket.handshake.headers.origin;
+  const cookieToken = authCookie.isTrustedOrigin(socketOrigin)
+    ? authCookie.getAccessToken({ headers: socket.handshake.headers })
+    : null;
+  const token = socket.handshake.auth.token
+    || socket.handshake.headers.authorization?.split(' ')[1]
+    || cookieToken;
   if (token) {
     // Verify JWT token
     const authService = require('./services/authService');
@@ -228,6 +235,9 @@ app.use(compression());
 // requests; development falls back to localhost ports of the stack.
 // See src/config/corsConfig.js.
 app.use(cors(corsConfig.httpCorsOptions(logger)));
+
+// Cookie-authenticated browser mutations require an allowlisted Origin.
+app.use('/api', authCookie.csrfGuard);
 
 // Rate limiting (global + stricter limiter for auth endpoints)
 app.use(rateLimiter);

@@ -147,6 +147,16 @@ describe('POST /api/auth/login', () => {
     expect(String(res.body.error)).toContain('not verified');
   });
 
+  it('rejects doctors without an accepted approval profile', async () => {
+    models.User.findOne.mockResolvedValue(buildUser({ role: 'doctor' }));
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'patient1@medchat.test', password: PASSWORD });
+    expect(response.status).toBe(401);
+    expect(response.body.error).toContain('Doctor account not verified');
+    expect(models.RefreshToken.create).not.toHaveBeenCalled();
+  });
+
   it('blocks an inactive account', async () => {
     models.User.findOne.mockResolvedValue(buildUser({ status: 'banned' }));
 
@@ -155,6 +165,105 @@ describe('POST /api/auth/login', () => {
       .send({ email: 'patient1@medchat.test', password: PASSWORD });
 
     expect(res.status).toBe(401);
+  });
+  it('issues HttpOnly browser cookies without returning JWTs to JavaScript', async () => {
+    models.User.findOne.mockResolvedValue(buildUser());
+
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .send({ email: 'patient1@medchat.test', password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(res.body.accessToken).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(res.body.user.email).toBe('patient1@medchat.test');
+    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([
+      expect.stringContaining('medchat_access='),
+      expect.stringContaining('medchat_refresh='),
+    ]));
+    expect(res.headers['set-cookie'].every((cookie) => /HttpOnly/i.test(cookie))).toBe(true);
+  });
+
+  it('rejects cookie-authenticated login from an untrusted origin', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'https://attacker.example')
+      .send({ email: 'patient1@medchat.test', password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(models.User.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/auth/refresh cookie transport', () => {
+  it('rotates the HttpOnly refresh cookie and returns the sanitized user', async () => {
+    const tokenRecord = {
+      token: 'old-refresh-token',
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: buildUser(),
+      update: jest.fn().mockResolvedValue([1]),
+    };
+    models.RefreshToken.findOne.mockResolvedValue(tokenRecord);
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .set('Cookie', 'medchat_refresh=old-refresh-token')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe('patient1@medchat.test');
+    expect(res.body.accessToken).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([
+      expect.stringContaining('medchat_access='),
+      expect.stringContaining('medchat_refresh='),
+    ]));
+    expect(tokenRecord.update).toHaveBeenCalledWith(expect.objectContaining({ isRevoked: true }));
+  });
+
+  it('rejects refresh for an unapproved doctor and clears browser cookies', async () => {
+    const doctor = buildUser({ id: 'doctor-pending', role: 'doctor' });
+    const tokenRecord = {
+      token: 'pending-refresh-token',
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: doctor,
+      update: jest.fn().mockResolvedValue([1]),
+    };
+    models.RefreshToken.findOne.mockResolvedValue(tokenRecord);
+    models.Doctor.findOne.mockResolvedValue({ invitationStatus: 'pending' });
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .set('Cookie', 'medchat_refresh=pending-refresh-token')
+      .send({});
+
+    expect(res.status).toBe(401);
+    expect(models.Doctor.findOne).toHaveBeenCalledWith({ where: { userId: 'doctor-pending' } });
+    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([
+      expect.stringContaining('medchat_access='),
+      expect.stringContaining('medchat_refresh='),
+    ]));
+  });
+
+  it('rejects cookie refresh without a trusted Origin', async () => {
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'https://attacker.example')
+      .set('Cookie', 'medchat_refresh=old-refresh-token')
+      .send({});
+
+    expect(res.status).toBe(403);
+    expect(models.RefreshToken.findOne).not.toHaveBeenCalled();
   });
 });
 
@@ -174,6 +283,33 @@ describe('POST /api/auth/register', () => {
     expect(models.Patient.create).toHaveBeenCalled();
     // E2E keys are generated during registration
     expect(models.User.create.mock.calls[0][0].passwordHash).not.toBe('NewPass1234!');
+  });
+
+  it('registers a doctor with a supported specialty category (201)', async () => {
+    models.User.create.mockResolvedValue(buildUser({
+      id: 'u-doctor-new',
+      email: 'doctor-new@medchat.test',
+      role: 'doctor',
+    }));
+    models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'ABCD1234' });
+
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-new@medchat.test',
+      password: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Анна',
+      lastName: 'Врачова',
+      clinicCode: 'ABCD1234',
+      category: 'cardiologist',
+    });
+
+    expect(res.status).toBe(201);
+    expect(models.Doctor.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'u-doctor-new',
+      clinicId: 'c-1',
+      invitationStatus: 'pending',
+      category: 'cardiologist',
+    }));
   });
 
   it('rejects a doctor registration without a clinic code (400)', async () => {

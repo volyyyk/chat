@@ -77,7 +77,15 @@ class AuthService {
   static async findRefreshToken(token) {
     return models.RefreshToken.findOne({
       where: { token },
-      include: [{ model: models.User, as: 'user' }],
+      include: [{
+        model: models.User,
+        as: 'user',
+        include: [
+          { model: models.Doctor, as: 'doctorProfile' },
+          { model: models.Patient, as: 'patientProfile' },
+          { model: models.Clinic, as: 'clinic' },
+        ],
+      }],
     });
   }
 
@@ -218,7 +226,7 @@ class AuthService {
     }
 
     // Check if doctor needs verification
-    if (user.role === 'doctor' && user.doctorProfile && user.doctorProfile.invitationStatus !== 'accepted') {
+    if (user.role === 'doctor' && (!user.doctorProfile || user.doctorProfile.invitationStatus !== 'accepted')) {
       throw new Error('Doctor account not verified. Please contact clinic administration.');
     }
 
@@ -294,6 +302,14 @@ class AuthService {
       throw new Error('Account is inactive');
     }
 
+    // A pending doctor must not regain a usable session through refresh.
+    if (user.role === 'doctor') {
+      const doctor = await models.Doctor.findOne({ where: { userId: user.id } });
+      if (!doctor || doctor.invitationStatus !== 'accepted') {
+        throw new Error('Doctor account not verified. Please contact clinic administration.');
+      }
+    }
+
     // Generate new tokens
     const tokenPayload = {
       id: user.id,
@@ -314,6 +330,7 @@ class AuthService {
     await this.revokeRefreshToken(refreshToken, 'token_refreshed', user.id);
 
     return {
+      user: this.sanitizeUser(user),
       accessToken: newAccessToken,
       refreshToken: newRefreshToken,
       expiresIn: JWT_EXPIRES_IN,
@@ -522,6 +539,13 @@ class AuthService {
 
     if (user.status !== 'active') {
       throw new Error('Account is inactive. Please contact support.');
+    }
+
+    if (user.role === 'doctor') {
+      const doctor = await models.Doctor.findOne({ where: { userId: user.id } });
+      if (!doctor || doctor.invitationStatus !== 'accepted') {
+        throw new Error('Doctor account not verified. Please contact clinic administration.');
+      }
     }
 
     if (!identity) {

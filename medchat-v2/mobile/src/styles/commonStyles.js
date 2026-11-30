@@ -561,14 +561,21 @@ const buttonStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: spacing[2],
-    paddingVertical: spacing[2],
-    paddingHorizontal: spacing[4],
-    minHeight: spacing[10],
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[5],
+    minHeight: spacing[12],
   },
   
   // Button variants
   buttonPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    minHeight: spacing[12],
     backgroundColor: colors.primary[600],
   },
   
@@ -576,9 +583,19 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primaryInverse,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.5,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   
   buttonSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    minHeight: spacing[12],
     backgroundColor: colors.surface.secondary,
     borderWidth: 1,
     borderColor: colors.border.primary,
@@ -588,9 +605,19 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primary,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.5,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   
   buttonOutline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    minHeight: spacing[12],
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: colors.primary[600],
@@ -600,9 +627,19 @@ const buttonStyles = StyleSheet.create({
     color: colors.primary[600],
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.5,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   
   buttonGhost: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    minHeight: spacing[12],
     backgroundColor: 'transparent',
   },
   
@@ -610,9 +647,19 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primary,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.5,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   
   buttonDanger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing[3],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    minHeight: spacing[12],
     backgroundColor: colors.error[500],
   },
   
@@ -620,25 +667,28 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primaryInverse,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.5,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   
   // Button sizes
   buttonSmall: {
-    paddingVertical: spacing[1.5],
+    paddingVertical: spacing[2],
     paddingHorizontal: spacing[3],
-    minHeight: spacing[8],
+    minHeight: spacing[11],
   },
   
   buttonMedium: {
-    paddingVertical: spacing[2],
-    paddingHorizontal: spacing[4],
-    minHeight: spacing[10],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[5],
+    minHeight: spacing[12],
   },
   
   buttonLarge: {
-    paddingVertical: spacing[2.5],
+    paddingVertical: spacing[3],
     paddingHorizontal: spacing[6],
-    minHeight: spacing[12],
+    minHeight: spacing[14],
   },
   
   // Button states
@@ -662,7 +712,7 @@ const inputStyles = StyleSheet.create({
     borderRadius: spacing[2],
     paddingVertical: spacing[2],
     paddingHorizontal: spacing[3],
-    minHeight: spacing[10],
+    minHeight: spacing[12],
   },
   
   inputText: {
@@ -707,13 +757,13 @@ const inputStyles = StyleSheet.create({
   inputSmall: {
     paddingVertical: spacing[1.5],
     paddingHorizontal: spacing[2],
-    minHeight: spacing[8],
+    minHeight: spacing[11],
   },
   
   inputMedium: {
     paddingVertical: spacing[2],
     paddingHorizontal: spacing[3],
-    minHeight: spacing[10],
+    minHeight: spacing[12],
   },
   
   inputLarge: {
@@ -954,7 +1004,10 @@ const chatStyles = StyleSheet.create({
   },
   
   emojiButton: {
-    padding: spacing[2],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: spacing[2],
   },
   

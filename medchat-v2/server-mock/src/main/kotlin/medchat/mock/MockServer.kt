@@ -22,7 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD("0.0.0.0", port) {
 
-    private val messages = ConcurrentHashMap<String, CopyOnWriteArrayList<JSONObject>>()
+    private val messages = ChatScopedMessageStore<JSONObject>()
     private val freeUntil = ConcurrentHashMap<String, Long>()
     private val userKeys = ConcurrentHashMap<String, CopyOnWriteArrayList<JSONObject>>()
 

@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
+const authCookie = require('../utils/authCookie');
 const CryptoService = require('../services/cryptoService');
 
 const TOKEN_RE = /^[a-f0-9]{64}$/;
@@ -213,13 +214,14 @@ class GuestController {
         userAgent: req.get('User-Agent'),
       });
 
-      res.status(201).json({
+      authCookie.sendAuthResult(req, res, {
         token: accessToken,
+        accessToken,
         refreshToken,
         user: sanitizeUser(created.user),
         patient: { id: created.patient.id },
         chat: created.chat,
-      });
+      }, 201);
     } catch (error) {
       next(error);
     }
@@ -274,7 +276,12 @@ class GuestController {
         userAgent: req.get('User-Agent'),
       });
 
-      res.json({ token: accessToken, refreshToken, user: sanitizeUser(user) });
+      authCookie.sendAuthResult(req, res, {
+        token: accessToken,
+        accessToken,
+        refreshToken,
+        user: sanitizeUser(user),
+      });
     } catch (error) {
       next(error);
     }
@@ -385,8 +392,9 @@ class GuestController {
         userAgent: req.get('User-Agent'),
       });
 
-      res.json({
+      authCookie.sendAuthResult(req, res, {
         token: accessToken,
+        accessToken,
         refreshToken,
         user: sanitizeUser(user),
         payload,

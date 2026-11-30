@@ -1,69 +1,79 @@
 /**
- * API client with JWT token handling
+ * Browser API client. Access and refresh credentials are HttpOnly cookies;
+ * only transient UI state is kept in JavaScript memory.
  */
 import { API_URL } from '../config';
 
-let accessToken = localStorage.getItem('authToken') || null;
+let accessToken = null;
 
 export const setToken = (token) => {
-  accessToken = token;
-  if (token) {
-    localStorage.setItem('authToken', token);
-  } else {
-    localStorage.removeItem('authToken');
-  }
+  accessToken = token || null;
+  // Remove credentials written by older builds; never persist new JWTs in JS storage.
+  localStorage.removeItem('authToken');
 };
 
 export const getToken = () => accessToken;
 
-let refreshToken = localStorage.getItem('refreshToken') || null;
-
-export const setRefreshToken = (token) => {
-  refreshToken = token || null;
-  if (token) {
-    localStorage.setItem('refreshToken', token);
-  } else {
-    localStorage.removeItem('refreshToken');
-  }
+// Kept for old callers during migration. Refresh tokens are never readable by JS.
+export const setRefreshToken = () => {
+  localStorage.removeItem('refreshToken');
 };
 
-// Access tokens live ~15 min. On 401 try one refresh (rotating refresh token)
-// and retry; concurrent requests share a single refresh call.
+// A 401 triggers one cookie-backed refresh; concurrent requests share one rotation.
 let refreshing = null;
 async function tryRefresh() {
-  if (!refreshToken) return false;
   if (!refreshing) {
-    refreshing = (async () => {
+    const performRefresh = async () => {
       try {
         const res = await fetch(API_URL + '/api/auth/refresh', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken }),
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'MedChat-Web',
+          },
+          credentials: 'include',
+          body: '{}',
         });
-        if (!res.ok) return false;
-        const data = await res.json();
-        if (!data.accessToken) return false;
-        setToken(data.accessToken);
-        if (data.refreshToken) setRefreshToken(data.refreshToken);
-        return true;
+        if (res.status === 401 || res.status === 403) return false;
+        return res.ok ? true : null;
       } catch (e) {
-        return false;
-      } finally {
-        refreshing = null;
+        return null;
       }
-    })();
+    };
+
+    // Serialize rotating refresh-cookie requests across tabs where Web Locks
+    // are available; the per-tab promise below handles concurrent requests.
+    const withCrossTabLock = () => {
+      if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+        return navigator.locks.request('medchat-auth-refresh', performRefresh);
+      }
+      return performRefresh();
+    };
+
+    refreshing = withCrossTabLock().finally(() => {
+      refreshing = null;
+    });
   }
   return refreshing;
 }
 
-async function request(path, { method = 'GET', body, formData, auth = true, _retried = false } = {}) {
-  const headers = {};
-  if (auth && accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+async function request(path, {
+  method = 'GET',
+  body,
+  formData,
+  auth = true,
+  _retried = false,
+} = {}) {
+  const headers = {
+    'X-Requested-With': 'MedChat-Web',
+  };
+  if (auth && accessToken) headers.Authorization = 'Bearer ' + accessToken;
   if (body && !formData) headers['Content-Type'] = 'application/json';
 
   const response = await fetch(API_URL + path, {
     method,
     headers,
+    credentials: 'include',
     body: formData || (body ? JSON.stringify(body) : undefined),
   });
 
@@ -74,8 +84,15 @@ async function request(path, { method = 'GET', body, formData, auth = true, _ret
     data = null;
   }
 
-  if (response.status === 401 && auth && !_retried && (await tryRefresh())) {
-    return request(path, { method, body, formData, auth, _retried: true });
+  if (response.status === 401 && auth && !_retried) {
+    const refreshResult = await tryRefresh();
+    if (refreshResult === true) {
+      return request(path, { method, body, formData, auth, _retried: true });
+    }
+    if (refreshResult === false) {
+      accessToken = null;
+      window.dispatchEvent(new Event('medchat:session-expired'));
+    }
   }
 
   if (!response.ok) {
@@ -93,5 +110,6 @@ export const api = {
   put: (path, body, opts) => request(path, { ...opts, method: 'PUT', body }),
   delete: (path, body, opts) => request(path, { ...opts, method: 'DELETE', body }),
   upload: (path, formData) => request(path, { method: 'POST', formData, auth: true }),
-  getDownloadUrl: (path) => API_URL + path + '?token=' + encodeURIComponent(accessToken || ''),
+  // Browser cookies are sent automatically for same-site downloads; never put JWTs in URLs.
+  getDownloadUrl: (path) => API_URL + path,
 };

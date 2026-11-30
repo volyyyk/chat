@@ -88,6 +88,17 @@ describe('sendMessage with olm-v1 envelope', () => {
     expect(models.Message.create).not.toHaveBeenCalled();
   });
 
+  test('E2E envelope must include ciphertext for every chat participant', async () => {
+    const { next } = await run({
+      type: 'text',
+      envelope: olmEnvelope({ boxes: { u1: 'QUJD+/==' }, types: { u1: 1 } }),
+    });
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.code).toBe('E2E_ENVELOPE_INCOMPLETE');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
   test('invalid olm-v1 envelope (types mismatch) is rejected and not stored', async () => {
     const { next } = await run({
       type: 'text',

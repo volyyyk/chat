@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   title: { color: colors.text.primary, marginTop: spacing[2], textAlign: 'center' },
   card: { padding: spacing[4] },
   paragraph: { color: colors.text.secondary, marginBottom: spacing[3], lineHeight: 20 },
-  docLink: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing[2] },
+  docLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingVertical: spacing[2], marginBottom: spacing[2] },
   docLinkText: { marginLeft: spacing[2] },
   label: { color: colors.text.secondary, marginBottom: spacing[2] },
   input: {
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
     color: colors.text.primary, backgroundColor: colors.surface.primary,
     marginBottom: spacing[4],
   },
-  checkboxRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing[4] },
+  checkboxRow: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start', paddingVertical: spacing[2], marginBottom: spacing[4] },
   checkboxText: { marginLeft: spacing[2], flex: 1, color: colors.text.primary },
   acceptButton: { alignItems: 'center' },
   acceptButtonDisabled: { opacity: 0.5 },

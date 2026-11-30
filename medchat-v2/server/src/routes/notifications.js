@@ -39,7 +39,7 @@ router.post('/send-test', asyncRoute(async (req, res) => {
   const result = await NotificationService.sendPushNotification(
     [req.user.id], 'MedChat', 'Тестовое уведомление', { test: true }
   );
-  res.json(result);
+  res.status(result.configured === false ? 503 : (result.success ? 200 : 500)).json(result);
 }));
 
 // PUT /api/notifications/:id/read

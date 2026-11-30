@@ -161,7 +161,10 @@ const styles = StyleSheet.create({
   },
   
   downloadButton: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   messageFooter: {

@@ -36,7 +36,7 @@ const BalanceScreen = ({ navigation }) => {
             <Text style={textStyles.h2}>{balance.available} {balance.currency}</Text>
             <Text style={textStyles.bodySmall}>В резерве: {balance.reserved} {balance.currency}</Text>
           </View>
-          <TouchableOpacity onPress={() => navigation.navigate('Transactions')}>
+          <TouchableOpacity onPress={() => navigation.navigate('Transactions')} style={styles.transactionsButton}>
             <Text style={textStyles.link}>История транзакций</Text>
           </TouchableOpacity>
         </View>
@@ -50,6 +50,7 @@ const styles = StyleSheet.create({
   center: { marginTop: spacing[6], textAlign: 'center' },
   content: { padding: spacing[4] },
   card: { padding: spacing[4], marginBottom: spacing[4] },
+  transactionsButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing[2] },
 });
 
 export default BalanceScreen;

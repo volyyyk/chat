@@ -7,14 +7,14 @@
 - docker-compose.prod.yml — postgres / redis / minio / server / nginx, healthcheck-и, named-тома
 - nginx/medchat.conf — SPA-статика, /api/ и /socket.io/ (websocket upgrade), /health, закомментированный TLS-блок
 - .env.prod.example — все переменные окружения плейсхолдерами (копировать в .env.prod)
-- backup.sh — pg_dump | gzip с ротацией копий (14 дней)
+- backup.sh — PostgreSQL dump + encrypted MinIO snapshot, ротация 14 дней
 - ../server/Dockerfile — образ сервера (node:22-alpine, HEALTHCHECK /health)
 
 ## Требования
 
-- Linux-хост с Docker Engine >= 24 и compose-плагином v2
+- Linux-хост с Docker Engine >= 24, compose-плагином v2, Python 3 и OpenSSL
 - репозиторий medchat-v2 на хосте
-- домен (для TLS; без TLS контур работает на http)
+- домен и HTTPS-терминация (nginx TLS, внешний reverse proxy или load balancer); production web-auth не работает по plain HTTP, поскольку session cookies всегда Secure
 
 ## 1. Секреты: .env.prod
 
@@ -27,12 +27,16 @@
 
 ## 2. Статика веб-клиента: deploy/web
 
-Веб-клиент (CRA) вшивает адрес API при сборке:
+Веб-клиент (CRA) по умолчанию использует same-origin API и Socket.IO — nginx уже проксирует `/api` и `/socket.io`:
 
     cd medchat-v2/web
-    REACT_APP_API_URL=http://your-domain
-    npm install && npm run build
+    npm ci
+    npm run build
     mkdir -p ../deploy/web && cp -r build/* ../deploy/web/
+
+Если API вынесен на отдельный origin, задайте HTTPS/WSS адреса именно в команде сборки:
+
+    REACT_APP_API_URL=https://api.medchat.example.com REACT_APP_WS_URL=wss://api.medchat.example.com npm run build
 
 Или возьмите готовый артефакт релиза MedChat-Web-static.zip (GitHub Releases) и распакуйте его в deploy/web/.
 
@@ -42,11 +46,10 @@
     docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 
 Порядок: сначала поднимаются postgres/redis/minio (healthcheck-и), затем server, затем nginx.
-Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json.
+Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json. Бакет создаётся сервисом `minio-init` автоматически; вручную создавать его не требуется.
 Миграция `0002-olm-otk-claim-idempotency` добавляет receipt-поля и unique index для
 retry-safe Olm OTK claim. Примените миграции до обновления сервера, который требует
 `claimId` в запросах `/olm-claim`.
-Бакет medchat-files (MINIO_BUCKET) при необходимости создайте вручную: docker compose --env-file .env.prod -f docker-compose.prod.yml exec minio mc mb /data/medchat-files.
 
 ## 4. Проверка
 
@@ -54,20 +57,76 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
-Откройте http://your-domain: страница входа веб-клиента должна грузиться, логин — идти через /api/.
+После настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
 
 ## 5. TLS (оператор)
 
-Внутри контура TLS нет (DB_SSL=false). Внешний TLS: certbot / Let's Encrypt на хосте.
-Раскомментируйте TLS-блок в nginx/medchat.conf, смонтируйте ./certs, откройте 443 в docker-compose.prod.yml, перезапустите nginx. После этого обновите CORS_ORIGIN и REACT_APP_API_URL на https-домен и пересоберите статику (шаг 2).
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \\n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. После настройки обновите `CORS_ORIGINS` и `REACT_APP_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
 
-## 6. Бэкапы
+### Приватность файлов
 
-    chmod +x backup.sh
-    ./backup.sh                       # разовый: backups/medchat-<дата>.sql.gz
-    # cron: 15 3 * * * cd /path/deploy && ./backup.sh >> backups/backup.log 2>&1
+Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Не включайте public/download policy для медицинского bucket. Загрузка и скачивание идут через авторизованные API routes; endpoint URL не является прямой ссылкой MinIO.
 
-Ротация — 14 дней. Восстановление: gunzip < backups/medchat-<дата>.sql.gz | docker compose exec -T postgres psql -U medchat medchat_v2.
+## 5.1 Веб-сессии и CSRF
+
+Веб-клиент больше не сохраняет access/refresh JWT или профиль пользователя в `localStorage`. Сервер выдаёт два HttpOnly cookie: короткоживущий access (два узких cookie для `Path=/api` и `Path=/socket.io`) и refresh (`Path=/api/auth`); JavaScript не может прочитать их. После обновления пользователю потребуется один раз войти заново — старые значения из localStorage клиент очищает.
+
+Для production оставьте `AUTH_COOKIE_SECURE=true` и `AUTH_COOKIE_SAME_SITE=lax`. Если фронтенд и API действительно находятся на разных сайтах (не просто разных поддоменах), используйте `AUTH_COOKIE_SAME_SITE=none` вместе с `AUTH_COOKIE_SECURE=true`; это требует HTTPS. `AUTH_COOKIE_DOMAIN` обычно оставляют пустым, чтобы cookie были host-only. `CORS_ORIGINS`/`CORS_ORIGIN` должен содержать точный origin веб-клиента. Cookie-authenticated unsafe requests дополнительно проверяют Origin; native clients продолжают использовать bearer-токены в JSON-контракте.
+
+## 6. Бэкапы PostgreSQL + MinIO
+
+Backup keys хранятся отдельно от `.env.prod`, чтобы они не попадали в environment контейнера приложения:
+
+    cp .backup.env.example .backup.env
+    chmod 600 .backup.env
+    openssl rand -hex 32   # MINIO_BACKUP_PASSPHRASE
+    openssl rand -hex 32   # MINIO_BACKUP_HMAC_KEY
+    # Вставьте два независимых значения в .backup.env и сохраните offline-копию.
+
+Запуск:
+
+    bash ./backup.sh
+    # cron: 15 3 * * * cd /path/deploy && bash ./backup.sh >> backups/backup.log 2>&1
+
+Один запуск создаёт зашифрованный PostgreSQL dump `backups/medchat-<дата>.sql.gz.enc` и зашифрованный MinIO snapshot `backups/minio-<дата>.tar.gz.enc`. Для каждого ciphertext создаётся HMAC-SHA256 sidecar; restore-скрипты проверяют его до расшифровки. Используется AES-256-CBC с PBKDF2; HMAC-ключ независим от passphrase. MinIO objects выгружаются временным MinIO Client container с сохранением доступных метаданных. В production Compose отдельный одноразовый `minio-init` перед запуском API выполняет `mc anonymous set none`; это удаляет старую публичную политику на существующем bucket. API запускается только после успешного завершения init-сервиса. После успешного завершения plaintext-файлы удаляются. Ротация — 14 дней.
+
+PostgreSQL snapshot создаётся с `pg_dump --clean --if-exists`, поэтому restore удаляет и пересоздаёт объекты схемы. PostgreSQL restore перезаписывает данные БД и требует явного подтверждения:
+
+    CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дата>.sql.gz.enc
+
+MinIO restore также требует подтверждения и удаляет объекты, отсутствующие в snapshot:
+
+    CONFIRM_MINIO_RESTORE=YES bash ./restore-minio.sh backups/minio-<дата>.tar.gz.enc
+
+Оба скрипта сначала проверяют HMAC, затем расшифровывают архив и только после этого восстанавливают данные. Храните `.backup.env` и резервную копию обоих ключей отдельно от backup-хранилища; без них восстановление невозможно. Проведите тест восстановления PostgreSQL и MinIO на staging до эксплуатации с реальными данными.
+
+### Очистка истёкших файлов
+
+В API-процессе нет встроенного периодического таймера очистки: это намеренно не запускается в каждом экземпляре сервера, чтобы избежать конкурирующих cleanup loops при масштабировании. Для однонодового production-контура настройте cron на хосте:
+
+    # ежедневно в 04:20 UTC (время хоста)
+    20 4 * * * cd /path/medchat-v2/deploy && docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run cleanup:files >> /path/medchat-v2/deploy/backups/file-cleanup.log 2>&1
+
+Команда удаляет просроченный объект из MinIO и только после успешного удаления помечает запись файла удалённой в PostgreSQL. При ошибках возвращает ненулевой exit code; мониторьте cron exit status и лог. Перед включением на существующих данных сначала выполните проверку на staging с синтетическими файлами.
+
+### Автоматическое расписание через systemd (рекомендуется для Linux-хоста)
+
+В репозитории есть unit-файлы в `deploy/systemd/`:
+- ежедневный зашифрованный backup PostgreSQL + MinIO в 03:15;
+- проверка свежести и парности backup-набора в 04:00;
+- очистка истёкших файлов через API в 04:20.
+
+Перед установкой создайте системного пользователя `medchat`, добавьте его в группу `docker`, выдайте ему доступ на чтение `.env.prod` и `.backup.env`, а также запись в `deploy/backups/`. Проверьте, что Docker socket доступен этой группе. Unit-файлы по умолчанию используют каталог `/opt/medchat/medchat-v2/deploy`; если проект расположен иначе, замените этот путь в `WorkingDirectory` и `ReadWritePaths` до установки.
+
+```bash
+cd /opt/medchat/medchat-v2/deploy
+sudo cp systemd/medchat-*.service systemd/medchat-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now medchat-backup.timer medchat-backup-check.timer medchat-cleanup.timer
+systemctl list-timers 'medchat-*'
+```
+
+Логи доступны через `journalctl -u medchat-backup.service`, `journalctl -u medchat-backup-check.service` и `journalctl -u medchat-cleanup.service`. Freshness-check проверяет наличие PostgreSQL/MinIO пары, HMAC sidecar-файлов и возраст последнего набора (не старше 36 часов); он не расшифровывает backup и не заменяет staging restore drill. Ошибка oneshot-сервиса видна в systemd/journal и должна быть подключена к внешнему мониторингу хоста.
 
 ## 7. Обновление
 

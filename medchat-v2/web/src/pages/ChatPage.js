@@ -387,7 +387,7 @@ const ChatPage = () => {
       loadChat();
     }
 
-    const socket = io(WS_URL, { auth: { token: getToken() } });
+    const socket = io(WS_URL, { auth: { token: getToken() }, withCredentials: true });
     socketRef.current = socket;
     socket.emit("joinChat", chatId);
     socket.on("newMessage", async (message) => {

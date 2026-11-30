@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 # CI runs repository code, including code from pull requests. Keep its token
 # read-only; diagnostics are uploaded as short-lived workflow artifacts.
@@ -20,6 +21,126 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ops-config-checks:
+    name: Deployment scripts, CSP and nginx config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Validate shell scripts
+        run: |
+          bash -n medchat-v2/deploy/backup.sh
+          bash -n medchat-v2/deploy/backup-minio.sh
+          bash -n medchat-v2/deploy/restore-postgres.sh
+          bash -n medchat-v2/deploy/restore-minio.sh
+      - name: Smoke-test backup encryption and HMAC primitives
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          export MINIO_BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
+          export MINIO_BACKUP_HMAC_KEY="$(openssl rand -hex 32)"
+          printf 'medchat backup integrity smoke\\n' > "$tmp/plain"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass env:MINIO_BACKUP_PASSPHRASE -in "$tmp/plain" -out "$tmp/cipher"
+          python3 - "$tmp/cipher" > "$tmp/hmac" <<'PY'
+          import hashlib, hmac, os, sys
+          digest = hmac.new(os.environ["MINIO_BACKUP_HMAC_KEY"].encode(), digestmod=hashlib.sha256)
+          with open(sys.argv[1], "rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          print(digest.hexdigest())
+          PY
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:MINIO_BACKUP_PASSPHRASE -in "$tmp/cipher" -out "$tmp/restored"
+          cmp "$tmp/plain" "$tmp/restored"
+          printf 'tamper' >> "$tmp/cipher"
+          actual="$(python3 - "$tmp/cipher" <<'PY'
+          import hashlib, hmac, os, sys
+          digest = hmac.new(os.environ["MINIO_BACKUP_HMAC_KEY"].encode(), digestmod=hashlib.sha256)
+          with open(sys.argv[1], "rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          print(digest.hexdigest())
+          PY
+          )"
+          test "$actual" != "$(cat "$tmp/hmac")"
+      - name: Check web security policy invariants
+        run: |
+          grep -F "script-src 'self' https://telegram.org;" medchat-v2/deploy/nginx/medchat.conf
+          grep -F 'Strict-Transport-Security' medchat-v2/deploy/nginx/medchat.conf
+          ! grep -E "script-src[^;]*unsafe-(inline|eval)" medchat-v2/deploy/nginx/medchat.conf
+          grep -F '.backup.env' medchat-v2/.gitignore
+          grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
+          grep -F 'command: ["anonymous", "set", "none"' medchat-v2/deploy/docker-compose.prod.yml
+          ! grep -E 'setBucketPolicy|removeBucketPolicy|Principal.*\\*|s3:GetObject' medchat-v2/server/src/config/minio.js
+          ! grep -F 'getFileUrl' medchat-v2/server/src/controllers/fileController.js
+          ! grep -F 'getFileUrl' medchat-v2/server/src/config/minio.js
+      - name: Validate production nginx syntax
+        run: |
+          sed 's/server server:3000;/server 127.0.0.1:3000;/' medchat-v2/deploy/nginx/medchat.conf > /tmp/medchat-nginx.conf
+          docker run --rm -v /tmp/medchat-nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.27-alpine nginx -t
+
+      - name: Validate production Compose graph
+        run: |
+          cp medchat-v2/deploy/.env.prod.example medchat-v2/deploy/.env.prod
+          docker compose --env-file medchat-v2/deploy/.env.prod -f medchat-v2/deploy/docker-compose.prod.yml config --quiet
+          rm medchat-v2/deploy/.env.prod
+
+      - name: Validate deployment shell scripts and backup archive safety
+        working-directory: medchat-v2/deploy
+        run: |
+          bash -n backup.sh backup-minio.sh restore-postgres.sh restore-minio.sh tests/backup-restore-smoke.sh
+          python3 -m unittest discover -s tests -v
+
+      - name: Run isolated PostgreSQL + MinIO backup/restore round-trip
+        working-directory: medchat-v2/deploy
+        env:
+          CI_BACKUP_RESTORE_SMOKE: YES
+        run: bash tests/backup-restore-smoke.sh
+
+  refresh-node-lockfiles:
+    name: Regenerate and commit web/mobile npm lockfiles
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: write
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Regenerate web lockfile
+        working-directory: medchat-v2/web
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify web lockfile with clean install
+        working-directory: medchat-v2/web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Regenerate mobile lockfile
+        working-directory: medchat-v2/mobile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify mobile lockfile with clean install
+        working-directory: medchat-v2/mobile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Commit lockfile updates and queue clean CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet -- medchat-v2/web/package-lock.json medchat-v2/mobile/package-lock.json; then
+            echo "Lockfiles are already synchronized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add medchat-v2/web/package-lock.json medchat-v2/mobile/package-lock.json
+          git commit -m "build: synchronize web and mobile npm lockfiles"
+          git push origin "HEAD:${BRANCH_NAME}"
+          gh workflow run ci.yml --ref "${BRANCH_NAME}"
+
   dev-compose-smoke:
     name: Local Docker Compose smoke (server + web)
     runs-on: ubuntu-latest
@@ -81,7 +202,7 @@ jobs:
 
       - name: Install dependencies (with error diagnosis)
         run: |
-          if npm install > /tmp/npm-install.log 2>&1; then
+          if npm ci --ignore-scripts --no-audit --no-fund > /tmp/npm-install.log 2>&1; then
             echo "npm install OK"
           else
             echo "=== npm install FAILED, last 30 lines ==="
@@ -92,9 +213,8 @@ jobs:
             exit 1
           fi
 
-      - name: Lint (non-blocking)
+      - name: Lint (blocking)
         run: npm run lint
-        continue-on-error: true
 
       - name: Run unit and integration tests
         run: |
@@ -171,8 +291,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Wait for Postgres
         run: |
@@ -224,10 +344,10 @@ jobs:
         with:
           node-version: '22'
 
-      # lock-файла в web/ нет (замороженный состав deps) — npm install;
-      # обновления web-мобилки управляются вручную.
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      # Pull-request job above regenerates and validates web/mobile lockfiles;
+      # this build must use the committed lockfile without mutating it.
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       # react-scripts при CI=true роняет сборку на любых ворнингах —
       # для джобы это не хотим (CI=false), бандл обязан собраться.
@@ -333,7 +453,7 @@ jobs:
       - name: Run Node reference benchmarks
         working-directory: medchat-v2/server
         run: |
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           { echo "=== node reference ${GITHUB_RUN_ID} $(date -u) ==="; npm run bench:core; } 2>&1 | tee -a ../../ci-bench.log
 
       # Лог бенчмарков публикуется ВСЕГДА (не только при падении): числа
@@ -493,19 +613,35 @@ jobs:
           path: medchat-v2/core/olm-wasm/pkg-node
 
       - name: Install Web test dependencies
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/web
 
       - name: Web Olm tests (lost claim response + missing device marker)
         run: node --test src/services/olmCrypto.test.mjs
         working-directory: medchat-v2/web
 
+      - name: Web HttpOnly cookie auth contract tests
+        run: node --test scripts/auth-cookie-contract.test.mjs
+        working-directory: medchat-v2/web
+
+      - name: Web E2E key storage fail-closed contract tests
+        run: node --test scripts/e2e-key-storage-contract.test.mjs
+        working-directory: medchat-v2/web
+
       - name: Install Mobile test dependencies
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/mobile
 
       - name: Mobile Olm tests (lost claim response + partial secure storage)
         run: node --test src/services/olmCrypto.test.mjs
+        working-directory: medchat-v2/mobile
+
+      - name: Mobile authenticated file download contract tests
+        run: node --test src/services/fileAuthContract.test.mjs
+        working-directory: medchat-v2/mobile
+
+      - name: Mobile UI and registration contract tests
+        run: npm run test:ui-contract
         working-directory: medchat-v2/mobile
 
   fuzz-smoke:
@@ -1080,10 +1216,7 @@ jobs:
           retention-days: 7
   android-build:
     name: Android Gradle build (Compose UI, этап 4 ч.3)
-    # APK artifacts are built only for main and release tags. Feature branches
-    # still run android-smoke (Kotlin type-check + UniFFI checks) without
-    # producing an APK while UI work is in progress.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    # Build debug APK on pull requests so Compose/UI integration is gated before merge.
     needs: [uniffi-bindings, android-smoke]
     runs-on: ubuntu-latest
     defaults:
@@ -1253,14 +1386,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # Проверяем Kotlin/Compose/HTTP mock server, но не собираем APK.
-      - name: Compile ServerMock Kotlin sources only
-        run: gradle :app:compileDebugKotlin --no-daemon
+      # Проверяем Kotlin/Compose/HTTP mock server и JVM-тесты изоляции чатов,
+      # не собирая APK и не требуя эмулятор.
+      - name: Compile ServerMock and run JVM contract tests (no APK)
+        run: gradle :app:testDebugUnitTest --no-daemon
 
   server-mock-apk:
     name: Server mock APK (тестовый сервер для телефонов)
-    # Do not build either APK while feature-branch UI work is in progress.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    # Build the test-server APK on pull requests as part of mobile verification.
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -1550,8 +1683,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Wait for Postgres
         run: |

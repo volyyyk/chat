@@ -13,6 +13,7 @@
     "eject": "expo eject",
     "lint": "eslint .",
     "test": "jest",
+    "test:ui-contract": "node --test src/styles/ui-contract.test.mjs",
     "test:watch": "jest --watch"
   },
   "dependencies": {

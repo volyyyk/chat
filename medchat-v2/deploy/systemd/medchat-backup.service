@@ -1,0 +1,20 @@
+[Unit]
+Description=Create encrypted MedChat PostgreSQL and MinIO backups
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=medchat
+Group=docker
+WorkingDirectory=/opt/medchat/medchat-v2/deploy
+UMask=0077
+RuntimeDirectory=medchat
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/flock -n /run/medchat/backup.lock /bin/bash ./backup.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/medchat/medchat-v2/deploy/backups /run/medchat

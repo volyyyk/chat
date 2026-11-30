@@ -8,7 +8,7 @@
  */
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { api, setToken, setRefreshToken } from '../services/api';
+import { api } from '../services/api';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
 
 const GuestConnectPage = () => {
@@ -76,9 +76,7 @@ const GuestConnectPage = () => {
         },
         { auth: false }
       );
-      setToken(data.token);
-      setRefreshToken(data.refreshToken);
-      localStorage.setItem('userData', JSON.stringify(data.user));
+      // The API has already issued the HttpOnly session cookies.
       // Сессия сохраняется сразу: invite одноразовый. Если сеть помешает
       // регистрации ключа, ChatPage повторит её и покажет понятную ошибку,
       // но пациент не потеряет уже созданный гостевой аккаунт.
@@ -87,8 +85,7 @@ const GuestConnectPage = () => {
       } catch (keyError) {
         console.warn('Guest E2E key registration pending:', keyError.message);
       }
-      // Полная перезагрузка обязательна: AuthContext читает localStorage
-      // только при монтировании, иначе Protected перенаправит на /login.
+      // Reload so AuthContext restores the new HttpOnly session cookie.
       window.location.href = '/chats/' + data.chat.id;
     } catch (err) {
       setError(err.message);

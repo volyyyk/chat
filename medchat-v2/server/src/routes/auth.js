@@ -10,7 +10,21 @@ const { validate } = require('../middleware/validation');
 const { authenticate } = require('../middleware/auth');
 const crypto = require('crypto');
 const logger = require('../utils/logger');
+const authCookie = require('../utils/authCookie');
 const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, refreshTokenSchema, phoneRequestSchema, phoneVerifySchema } = require('../validators/auth');
+
+function rejectUntrustedCookieRequest(req, res) {
+  if (authCookie.isWebCookieTransport(req) && !authCookie.isTrustedWebRequest(req)) {
+    res.status(403).json({
+      error: 'Forbidden',
+      message: 'Untrusted origin for cookie-authenticated request',
+    });
+    return true;
+  }
+  return false;
+}
+
+
 
 /**
  * @swagger
@@ -45,7 +59,8 @@ const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPass
  */
 router.post('/register', validate(registerSchema), async (req, res, next) => {
   try {
-    const { email, password, phone, role, firstName, lastName, middleName, clinicCode } = req.body;
+    if (rejectUntrustedCookieRequest(req, res)) return;
+    const { email, password, phone, role, firstName, lastName, middleName, clinicCode, category } = req.body;
 
     // Check if clinic code is required for doctor registration
     if (role === 'doctor' && !clinicCode) {
@@ -99,6 +114,7 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
         userId: user.id,
         clinicId: clinicCode ? (await models.Clinic.findOne({ where: { code: clinicCode } })).id : null,
         invitationStatus: 'pending',
+        category: category || null,
       });
     }
 
@@ -125,12 +141,19 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
       userAgent: req.get('User-Agent'),
     });
 
-    res.status(201).json({
+    // Doctor registration creates a pending profile. Do not issue a browser
+    // session until clinic approval; native legacy response remains unchanged.
+    if (authCookie.isWebCookieTransport(req) && role === 'doctor') {
+      await AuthService.revokeRefreshToken(refreshToken, 'pending_doctor_registration', user.id);
+      return res.status(201).json({ user: AuthService.sanitizeUser(user) });
+    }
+
+    authCookie.sendAuthResult(req, res, {
       user: AuthService.sanitizeUser(user),
       accessToken,
       refreshToken,
       expiresIn: process.env.JWT_EXPIRES_IN,
-    });
+    }, 201);
   } catch (error) {
     next(error);
   }
@@ -160,9 +183,10 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
  */
 router.post('/login', validate(loginSchema), async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const { email, password } = req.body;
     const result = await AuthService.login(email, password, req);
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     res.status(401).json({ error: error.message });
   }
@@ -192,10 +216,23 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
  */
 router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => {
   try {
-    const { refreshToken } = req.body;
+    if (rejectUntrustedCookieRequest(req, res)) return;
+    const refreshToken = authCookie.isWebCookieTransport(req)
+      ? authCookie.getRefreshToken(req)
+      : req.body.refreshToken;
+    if (!refreshToken) return res.status(401).json({ error: 'Invalid refresh token' });
     const result = await AuthService.refreshToken(refreshToken, req);
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
+    const authenticationFailures = new Set([
+      'Invalid refresh token',
+      'Refresh token has been revoked',
+      'Refresh token has expired',
+      'Account is inactive',
+      'Doctor account not verified. Please contact clinic administration.',
+    ]);
+    if (!authenticationFailures.has(error.message)) return next(error);
+    if (authCookie.isWebCookieTransport(req)) authCookie.clearAuthCookies(res);
     res.status(401).json({ error: error.message });
   }
 });
@@ -222,9 +259,11 @@ router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => 
  */
 router.post('/logout', authenticate(), async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const userId = req.user.id;
     const token = req.headers.authorization?.split(' ')[1];
     const result = await AuthService.logout(userId, token);
+    if (authCookie.isWebCookieTransport(req)) authCookie.clearAuthCookies(res);
     res.json(result);
   } catch (error) {
     next(error);
@@ -646,6 +685,7 @@ router.get('/oauth/config', (req, res) => {
  */
 router.post('/oauth/telegram', async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     if (!botToken) {
       return res.status(501).json({ error: 'Telegram auth is not configured' });
@@ -663,7 +703,7 @@ router.post('/oauth/telegram', async (req, res, next) => {
       lastName: data.last_name || null,
       req,
     });
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     next(error);
   }
@@ -687,6 +727,7 @@ router.post('/oauth/telegram', async (req, res, next) => {
  */
 router.post('/oauth/vk', async (req, res, next) => {
   try {
+    if (rejectUntrustedCookieRequest(req, res)) return;
     const clientId = process.env.VK_CLIENT_ID;
     if (!clientId) {
       return res.status(501).json({ error: 'VK ID auth is not configured' });
@@ -741,7 +782,7 @@ router.post('/oauth/vk', async (req, res, next) => {
       lastName: vkUser.last_name || null,
       req,
     });
-    res.json(result);
+    authCookie.sendAuthResult(req, res, result);
   } catch (error) {
     next(error);
   }

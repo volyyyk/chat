@@ -1,0 +1,128 @@
+'use strict';
+
+jest.mock('../src/models', () => ({
+  Chat: { findOne: jest.fn() },
+  User: { findOne: jest.fn() },
+  Notification: { create: jest.fn() },
+  Appointment: { findOne: jest.fn() },
+  Doctor: {},
+  Patient: {},
+  Clinic: {},
+}));
+
+const models = require('../src/models');
+const NotificationService = require('../src/services/notificationService');
+
+describe('NotificationService provider delivery contracts', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('does not claim push notifications were sent without a provider', async () => {
+    const result = await NotificationService.sendPushNotification(['user-1'], 'title', 'private body');
+    expect(result).toEqual(expect.objectContaining({
+      success: false,
+      configured: false,
+      sentCount: 0,
+      recipientCount: 1,
+    }));
+    expect(models.Notification.create).not.toHaveBeenCalled();
+  });
+
+  test('does not claim email or SMS delivery without providers', async () => {
+    const email = await NotificationService.sendEmail(['user-1'], 'subject', '<p>body</p>');
+    const sms = await NotificationService.sendSMS(['+10000000000'], 'message');
+
+    expect(email).toEqual(expect.objectContaining({ success: false, configured: false, sentCount: 0 }));
+    expect(sms).toEqual(expect.objectContaining({ success: false, configured: false, sentCount: 0 }));
+    expect(models.Notification.create).not.toHaveBeenCalled();
+  });
+
+  test('persists one in-app message notification while reporting push as unavailable', async () => {
+    models.Chat.findOne.mockResolvedValue({
+      doctor: { id: 'doctor-1' },
+      patient: { id: 'patient-1' },
+    });
+    models.User.findOne.mockResolvedValue({
+      id: 'doctor-1',
+      firstName: 'Test',
+      lastName: 'Doctor',
+    });
+    models.Notification.create.mockResolvedValue({ id: 'notification-1' });
+
+    const result = await NotificationService.sendMessageNotification(
+      'chat-1',
+      'message-1',
+      'doctor-1',
+      ''
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.inAppCount).toBe(1);
+    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(models.Notification.create).toHaveBeenCalledTimes(1);
+    expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'patient-1',
+      type: 'message',
+      status: 'delivered',
+      deliveredAt: expect.any(Date),
+    }));
+  });
+});
+
+
+describe('in-app notification delivery status', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.Notification.create.mockImplementation(async (record) => ({ id: 'inbox-1', ...record }));
+  });
+
+  test('payment notifications are marked delivered to the in-app inbox, not externally sent', async () => {
+    const result = await NotificationService.sendPaymentNotification(
+      'user-1', 'transaction-1', 12, 'EUR', 'deposit'
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'delivered',
+      deliveredAt: expect.any(Date),
+    }));
+    expect(models.Notification.create.mock.calls[0][0]).not.toHaveProperty('sentAt');
+  });
+
+  test('backup notifications are marked delivered to the in-app inbox', async () => {
+    const result = await NotificationService.sendBackupNotification('user-1', 'backup-1', 'completed');
+
+    expect(result.success).toBe(true);
+    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'delivered',
+      deliveredAt: expect.any(Date),
+    }));
+    expect(models.Notification.create.mock.calls[0][0]).not.toHaveProperty('sentAt');
+  });
+
+  test('appointment reminders are marked delivered in-app while push remains unavailable', async () => {
+    models.Appointment.findOne.mockResolvedValue({
+      patientId: 'patient-1',
+      doctorId: 'doctor-1',
+      startTime: new Date('2026-12-01T10:00:00Z'),
+      Doctor: { fullName: 'Doctor Example' },
+      Patient: { fullName: 'Patient Example' },
+    });
+
+    const result = await NotificationService.sendAppointmentReminder('appointment-1');
+
+    expect(result.success).toBe(true);
+    expect(result.sentCount).toBe(0);
+    expect(result.patientResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(result.doctorResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(models.Notification.create).toHaveBeenCalledTimes(2);
+    for (const [record] of models.Notification.create.mock.calls) {
+      expect(record).toEqual(expect.objectContaining({
+        status: 'delivered',
+        deliveredAt: expect.any(Date),
+      }));
+      expect(record).not.toHaveProperty('sentAt');
+    }
+  });
+});

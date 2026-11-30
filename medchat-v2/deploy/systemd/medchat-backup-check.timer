@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily MedChat backup freshness monitoring
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=2m
+Unit=medchat-backup-check.service
+
+[Install]
+WantedBy=timers.target

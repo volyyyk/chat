@@ -14,6 +14,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -191,6 +192,8 @@ fun MedchatApp() {
         var invite by remember { mutableStateOf<ChatInvite?>(null) }
         var openChat by remember { mutableStateOf<ChatSummary?>(null) }
         var selectedChatId by remember { mutableStateOf<String?>(null) }
+        // Ignore responses from an earlier visit to the same chat after A -> B -> A.
+        var chatSelectionEpoch by remember { mutableStateOf(0) }
         var ratchetOn by remember { mutableStateOf(false) }
         var ratchetNote by remember { mutableStateOf<String?>(null) }
         var olderRemaining by remember { mutableStateOf(0) }
@@ -213,6 +216,7 @@ fun MedchatApp() {
             chats = emptyList()
             invite = null
             openChat = null
+            chatSelectionEpoch++
             selectedChatId = null
             messages.clear()
             ratchetOn = false
@@ -262,6 +266,7 @@ fun MedchatApp() {
 
         fun loadMessages(chat: ChatSummary, before: String? = null) {
             if (selectedChatId != chat.id) return
+            val requestEpoch = chatSelectionEpoch
             val service = api ?: return
             val uid = userId ?: return
             busy = true
@@ -297,7 +302,7 @@ fun MedchatApp() {
                         }
                         parsed.add(UiMessage(row.senderId == uid, text, row.createdAt, isRatchet))
                     }
-                    if (selectedChatId == chat.id) {
+                    if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch) {
                         olderRemaining = Math.max(0, page.total - page.rows.size)
                         if (before == null) {
                             messages.clear()
@@ -309,9 +314,9 @@ fun MedchatApp() {
                         }
                     }
                 } catch (e: Exception) {
-                    if (selectedChatId == chat.id) status = e.message ?: "ошибка сети"
+                    if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch) status = e.message ?: "ошибка сети"
                 }
-                if (selectedChatId == chat.id) {
+                if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch) {
                     busy = false
                     loadingOlder = false
                 }
@@ -327,10 +332,16 @@ fun MedchatApp() {
             chatId: String,
             uid: String,
             byUser: Map<String, ChatKey>,
-            text: String): String? {
+            text: String,
+            expectedEpoch: Int): String? {
+            fun updateRatchetNote(message: String) {
+                if (selectedChatId == chatId && chatSelectionEpoch == expectedEpoch) {
+                    ratchetNote = message
+                }
+            }
             val pair = CryptoService(uid).getOrCreateKeyPair()
             if (pair == null) {
-                ratchetNote = "Ratchet: нет ключа устройства — отправлено обычным E2E-конвертом"
+                updateRatchetNote("Ratchet: нет ключа устройства — отправлено обычным E2E-конвертом")
                 return null
             }
             val peers = byUser.values.filter { it.userId != uid }
@@ -352,7 +363,7 @@ fun MedchatApp() {
                     .put("w", Base64.encodeToString(wire, Base64.NO_WRAP))
                     .toString()
             } catch (e: Exception) {
-                ratchetNote = "Ratchet не удалось использовать — отправлено стандартное E2E-сообщение"
+                updateRatchetNote("Ratchet не удалось использовать — отправлено стандартное E2E-сообщение")
                 null
             }
         }
@@ -360,6 +371,15 @@ fun MedchatApp() {
         fun sendText(chat: ChatSummary, text: String) {
             val service = api ?: return
             val uid = userId ?: return
+            val requestEpoch = chatSelectionEpoch
+            val useRatchet = ratchetOn
+            fun isCurrentSend() = selectedChatId == chat.id && chatSelectionEpoch == requestEpoch
+            fun finishSendWithError(message: String) {
+                if (isCurrentSend()) {
+                    busy = false
+                    status = message
+                }
+            }
             if (text.isEmpty()) {
                 return
             }
@@ -380,14 +400,12 @@ fun MedchatApp() {
                     if (ids.size < 2) {
                         ApiLog.record("E2E invalid participants chat=" + chat.id.takeLast(6) +
                             " count=" + ids.size + "; currentUser=" + maskDiagnosticId(uid))
-                        busy = false
-                        status = "Сервер вернул неполный состав участников чата. Обновите чат или проверьте его данные."
+                        finishSendWithError("Сервер вернул неполный состав участников чата. Обновите чат или проверьте его данные.")
                         return@Thread
                     }
                     if (!ids.contains(uid)) {
                         ApiLog.record("E2E current user is not a participant chat=" + chat.id.takeLast(6))
-                        busy = false
-                        status = "Ваш аккаунт не найден среди участников этого чата."
+                        finishSendWithError("Ваш аккаунт не найден среди участников этого чата.")
                         return@Thread
                     }
                     val missingIds = ids.filter { byUser[it] == null }
@@ -402,14 +420,13 @@ fun MedchatApp() {
                     if (!chatE2E) {
                         ApiLog.record("E2E send BLOCKED chat=" + chat.id.takeLast(6) +
                             " missingUserIds=" + missingIds.joinToString(",") { maskDiagnosticId(it) })
-                        busy = false
-                        status = "Сообщение не отправлено: нет ключа у " + missingIds.size +
-                            " участника(ов). Откройте этот чат под аккаунтом второй стороны на другом устройстве."
+                        finishSendWithError("Сообщение не отправлено: нет ключа у " + missingIds.size +
+                            " участника(ов). Откройте этот чат под аккаунтом второй стороны на другом устройстве.")
                         return@Thread
                     }
                     var outgoing = text
-                    if (ratchetOn) {
-                        val payload = ratchetPayload(chat.id, uid, byUser, text)
+                    if (useRatchet) {
+                        val payload = ratchetPayload(chat.id, uid, byUser, text, requestEpoch)
                         if (payload != null) {
                             outgoing = payload
                         }
@@ -425,36 +442,34 @@ fun MedchatApp() {
                     if (envelope == null) {
                         ApiLog.record("E2E envelope BUILD FAILED chat=" + chat.id.takeLast(6) +
                             " recipients=" + recipients.size + " participants=" + ids.size)
-                        busy = false
-                        status = "Не удалось сформировать зашифрованное сообщение. Подробности — в логах."
+                        finishSendWithError("Не удалось сформировать зашифрованное сообщение. Подробности — в логах.")
                         return@Thread
                     }
                     ApiLog.record("E2E envelope ready chat=" + chat.id.takeLast(6) +
                         " recipients=" + recipients.size + "; sending ciphertext")
                     service.send(chat.id, "", envelope)
                     ApiLog.record("E2E send SUCCESS chat=" + chat.id.takeLast(6))
-                    loadMessages(chat)
+                    if (isCurrentSend()) loadMessages(chat)
                 } catch (e: ApiError) {
                     // Server error text may echo patient/clinical input; log status only.
                     ApiLog.record("chat send API FAILED chat=" + chat.id.takeLast(6) +
                         " HTTP " + e.status)
-                    busy = false
-                    status = if (e.status == 402) {
+                    finishSendWithError(if (e.status == 402) {
                         "Лимит бесплатных сообщений исчерпан — тариф подключает оператор"
                     } else {
                         e.message ?: "ошибка отправки"
-                    }
+                    })
                 } catch (e: Exception) {
                     // Exception messages are untrusted and may contain user data.
                     ApiLog.record("chat send FAILED chat=" + chat.id.takeLast(6) +
                         " exception=" + e.javaClass.simpleName)
-                    busy = false
-                    status = e.message ?: "ошибка отправки"
+                    finishSendWithError(e.message ?: "ошибка отправки")
                 }
             }.start()
         }
 
         fun openChatById(c: ChatSummary) {
+            chatSelectionEpoch++
             selectedChatId = c.id
             messages.clear()
             olderRemaining = 0
@@ -656,6 +671,7 @@ fun MedchatApp() {
                         chats = emptyList()
                         invite = null
                         openChat = null
+                        chatSelectionEpoch++
                         selectedChatId = null
                         messages.clear()
                         ratchetOn = false
@@ -694,6 +710,7 @@ fun MedchatApp() {
                     chats = emptyList()
                     invite = null
                     openChat = null
+                    chatSelectionEpoch++
                     selectedChatId = null
                     messages.clear()
                     ratchetOn = false
@@ -711,6 +728,7 @@ fun MedchatApp() {
                     chats = emptyList()
                     invite = null
                     openChat = null
+                    chatSelectionEpoch++
                     selectedChatId = null
                     messages.clear()
                     ratchetOn = false
@@ -728,6 +746,7 @@ fun MedchatApp() {
                     chats = emptyList()
                     invite = null
                     openChat = null
+                    chatSelectionEpoch++
                     selectedChatId = null
                     messages.clear()
                     ratchetOn = false
@@ -771,6 +790,7 @@ fun MedchatApp() {
                         },
                         onSend = { text -> sendText(chat, text) },
                         onBack = {
+                            chatSelectionEpoch++
                             selectedChatId = null
                             openChat = null
                             messages.clear()
@@ -828,7 +848,7 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
                         modifier = Modifier.fillMaxWidth())
                     if (BuildConfig.DEBUG) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy) {
+                            OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy, modifier = Modifier.weight(1f)) {
                                 Text("Этот телефон")
                             }
                             OutlinedButton(
@@ -842,7 +862,8 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
                                         hint = null
                                     }
                                 },
-                                enabled = !busy) {
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)) {
                                 Text("Шлюз Wi-Fi")
                             }
                         }
@@ -1027,17 +1048,19 @@ private fun ChatsScreen(
         }
     }
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Чаты", style = MaterialTheme.typography.headlineSmall)
-                Text(chats.size.toString() + " диалогов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showInvite) {
-                    OutlinedButton(onClick = onInvite, enabled = !busy) { Text("Пригласить") }
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Чаты", style = MaterialTheme.typography.headlineSmall)
+                    Text(chats.size.toString() + " диалогов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
-                TextButton(onClick = onSettings) { Text("Настройки") }
                 LogsButton()
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showInvite) {
+                    OutlinedButton(onClick = onInvite, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Пригласить") }
+                }
+                TextButton(onClick = onSettings, modifier = Modifier.weight(1f)) { Text("Настройки") }
             }
         }
         if (busy) {
@@ -1213,7 +1236,7 @@ private fun InviteScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onBack) { Text("Назад") }
-            Text("Приглашение пациента", style = MaterialTheme.typography.headlineSmall)
+            Text("Приглашение пациента", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
         }
         if (busy && invite == null) {
             CircularProgressIndicator()
@@ -1232,7 +1255,7 @@ private fun InviteScreen(
                     Image(
                         bitmap = qrBitmap,
                         contentDescription = "QR-приглашение MedChat",
-                        modifier = Modifier.size(260.dp))
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 260.dp).aspectRatio(1f))
                     Text(
                         invite?.doctorName?.takeIf { it.isNotBlank() } ?: "Приглашение в MedChat",
                         style = MaterialTheme.typography.titleMedium)
@@ -1242,21 +1265,21 @@ private fun InviteScreen(
                         color = MaterialTheme.colorScheme.secondary)
                 }
             }
-            Text(invite?.inviteUrl.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text(invite?.inviteUrl.orEmpty().chunked(32).joinToString("\u200B"), modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             Text("Действует до: " + formatInviteExpiry(invite?.expiresAt.orEmpty()), style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("MedChat invite", invite?.inviteUrl.orEmpty()))
                     actionMessage = "Ссылка скопирована"
-                }) { Text("Скопировать ссылку") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Скопировать ссылку") }
                 Button(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, "Приглашение в чат MedChat:\n" + invite?.inviteUrl.orEmpty())
                     }
                     context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
-                }) { Text("Поделиться") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться") }
             }
             OutlinedButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (busy) "Создаём…" else "Обновить QR-код")
@@ -1315,7 +1338,7 @@ private fun ChatScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack) { Text("‹  Назад") }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
             LogsButton()

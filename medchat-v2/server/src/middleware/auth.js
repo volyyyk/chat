@@ -6,6 +6,7 @@
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = process.env;
 const models = require('../models');
+const authCookie = require('../utils/authCookie');
 
 // Safe logger: never leave requests hanging if winston is not loadable
 let logger;
@@ -26,17 +27,23 @@ try {
 function authenticate() {
   return async (req, res, next) => {
     try {
-      // Get token from header
+      // Prefer explicit bearer auth for native/API clients. Browser sessions
+      // use short-lived HttpOnly cookies and the app-wide CSRF guard.
       const authHeader = req.headers.authorization;
+      const bearerToken = authHeader && authHeader.startsWith('Bearer ')
+        ? authHeader.split(' ')[1]
+        : null;
+      const cookieToken = authCookie.isWebCookieTransport(req)
+        ? authCookie.getAccessToken(req)
+        : null;
+      const token = bearerToken || cookieToken;
 
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      if (!token) {
         return res.status(401).json({
           error: 'Unauthorized',
           message: 'Authentication token is required',
         });
       }
-
-      const token = authHeader.split(' ')[1];
 
       // Verify token
       // SECURITY: algorithm pinning - forged alg:none tokens are rejected
@@ -67,7 +74,7 @@ function authenticate() {
       }
 
       // Check if doctor is verified (if role is doctor)
-      if (user.role === 'doctor' && user.doctorProfile && user.doctorProfile.invitationStatus !== 'accepted') {
+      if (user.role === 'doctor' && (!user.doctorProfile || user.doctorProfile.invitationStatus !== 'accepted')) {
         return res.status(403).json({
           error: 'Forbidden',
           message: 'Doctor account not verified. Please contact clinic administration.',

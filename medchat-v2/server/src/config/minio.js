@@ -57,45 +57,21 @@ const minioClient = new Proxy(rawClient, {
   },
 });
 
-// Initialize bucket
+// Bucket creation is private by default. Production compose runs the
+// minio-init one-shot service before the API and applies "mc anonymous set none"
+// so legacy public-read policies are removed using the supported MinIO client.
 async function initializeBucket() {
-  try {
-    const bucketExists = await minioClient.bucketExists(bucketName);
-    if (!bucketExists) {
-      await minioClient.makeBucket(bucketName);
-      console.log(`✅ Created bucket: ${bucketName}`);
-    } else {
-      console.log(`✅ Bucket ${bucketName} already exists`);
-    }
-  } catch (err) {
-    console.error('❌ Error initializing MinIO bucket:', err);
+  const bucketExists = await minioClient.bucketExists(bucketName);
+  if (!bucketExists) {
+    await minioClient.makeBucket(bucketName);
+    console.log(`Created private bucket: ${bucketName}`);
   }
 }
 
-// Set bucket policy for public read (for patient files only)
-async function setBucketPolicy() {
-  try {
-    const policy = {
-      Version: '2012-10-17',
-      Statement: [
-        {
-          Effect: 'Allow',
-          Principal: '*',
-          Action: ['s3:GetObject'],
-          Resource: [`arn:aws:s3:::${bucketName}/*`],
-        },
-      ],
-    };
-    await minioClient.setBucketPolicy(bucketName, JSON.stringify(policy));
-    console.log(`✅ Bucket policy set for ${bucketName}`);
-  } catch (err) {
-    console.error('❌ Error setting bucket policy:', err);
-  }
-}
-
-// Initialize on startup
-// Sequential: the policy call fails with NoSuchBucket if it races bucket creation.
-initializeBucket().then(setBucketPolicy);
+initializeBucket().catch((error) => {
+  console.error('Failed to initialize private MinIO bucket:', error);
+  if (NODE_ENV === 'production') process.exit(1);
+});
 
 module.exports = {
   minioClient,
@@ -110,8 +86,5 @@ module.exports = {
     AUDIO: 'audio',
     VIDEO: 'video',
   },
-  // Get file URL
-  getFileUrl: (filename) => {
-    return `${NODE_ENV === 'production' ? 'https' : 'http'}://${MINIO_ENDPOINT || 'localhost'}:${MINIO_PORT || 9000}/${bucketName}/${filename}`;
-  },
+
 };

@@ -1071,7 +1071,10 @@ const styles = StyleSheet.create({
   },
 
   recordingCancelButton: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   recordingIndicator: {
@@ -1098,7 +1101,10 @@ const styles = StyleSheet.create({
   },
   
   downloadButton: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   messageFooter: {
@@ -1140,7 +1146,10 @@ const styles = StyleSheet.create({
   },
   
   headerAction: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   emojiPicker: {
@@ -1204,7 +1213,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: spacing[2],
     right: spacing[2],
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   doctorInfoModal: {

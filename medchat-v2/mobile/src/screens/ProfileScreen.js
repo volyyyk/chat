@@ -74,8 +74,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.border.primary, borderRadius: spacing[2],
     padding: spacing[3], marginTop: spacing[1], color: colors.text.primary,
   },
-  button: { alignItems: 'center', padding: spacing[3], marginTop: spacing[2] },
-  buttonText: { color: colors.text.primaryInverse, fontWeight: '600' },
+  button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing[4], paddingVertical: spacing[3], marginTop: spacing[2] },
+  buttonText: { color: colors.text.primaryInverse, fontWeight: '600', lineHeight: 22, textAlign: 'center', flexShrink: 1 },
 });
 
 export default ProfileScreen;

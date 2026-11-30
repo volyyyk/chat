@@ -1,10 +1,10 @@
 'use strict';
 
 jest.mock('../src/models', () => ({
-  File: { findAll: jest.fn() },
+  File: { findAll: jest.fn(), findOne: jest.fn(), count: jest.fn() },
 }));
 jest.mock('../src/config/minio', () => ({
-  minioClient: { removeObject: jest.fn() },
+  minioClient: { removeObject: jest.fn(), statObject: jest.fn() },
   bucketName: 'medchat-test',
 }));
 
@@ -17,6 +17,7 @@ describe('FileCleanupService.cleanupExpiredFiles', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     minioClient.removeObject.mockResolvedValue();
+    minioClient.statObject.mockResolvedValue({ size: 10 });
   });
 
   test('uses deleteAt and a 3-day fallback only for autoDelete legacy rows', async () => {
@@ -72,7 +73,155 @@ describe('FileCleanupService.cleanupExpiredFiles', () => {
     const result = await FileCleanupService.cleanupExpiredFiles();
 
     expect(expired.update).not.toHaveBeenCalled();
-    expect(result).toEqual(expect.objectContaining({ success: true, deletedCount: 0 }));
+    expect(result).toEqual(expect.objectContaining({ success: false, deletedCount: 0 }));
     expect(result.errors).toHaveLength(1);
+  });
+});
+
+
+describe('FileCleanupService manual file operations', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    minioClient.removeObject.mockResolvedValue();
+    minioClient.statObject.mockResolvedValue({ size: 10 });
+  });
+
+  test('denies a non-owner without evaluating an ambient request object', async () => {
+    models.File.findOne.mockResolvedValue({
+      id: 'file-1',
+      ownerId: 'owner-1',
+      storagePath: 'owner-1/file.pdf',
+      destroy: jest.fn(),
+    });
+
+    const result = await FileCleanupService.manualDeleteFile('file-1', 'other-user', 'requested');
+
+    expect(result).toEqual(expect.objectContaining({ success: false, message: 'Cannot delete this file' }));
+    expect(minioClient.removeObject).not.toHaveBeenCalled();
+  });
+
+  test('allows a system admin to delete another user file', async () => {
+    const destroy = jest.fn().mockResolvedValue();
+    models.File.findOne.mockResolvedValue({
+      id: 'file-2',
+      ownerId: 'owner-1',
+      storagePath: 'owner-1/file.pdf',
+      destroy,
+    });
+
+    const result = await FileCleanupService.manualDeleteFile(
+      'file-2',
+      'admin-1',
+      'admin request',
+      ['system_admin']
+    );
+
+    expect(result.success).toBe(true);
+    expect(minioClient.removeObject).toHaveBeenCalledWith('medchat-test', 'owner-1/file.pdf');
+    expect(destroy).toHaveBeenCalled();
+  });
+
+  test('denies restoring another user file unless caller is system admin', async () => {
+    const update = jest.fn();
+    models.File.findOne.mockResolvedValue({
+      id: 'file-3',
+      ownerId: 'owner-1',
+      storagePath: 'owner-1/file.pdf',
+      update,
+    });
+
+    const result = await FileCleanupService.restoreFile('file-3', 'other-user');
+
+    expect(result).toEqual(expect.objectContaining({ success: false, message: 'Cannot restore this file' }));
+    expect(minioClient.statObject).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test('does not restore a DB row when its MinIO object is missing', async () => {
+    const update = jest.fn();
+    models.File.findOne.mockResolvedValue({
+      id: 'file-4',
+      ownerId: 'owner-1',
+      storagePath: 'owner-1/missing.pdf',
+      update,
+    });
+    minioClient.statObject.mockRejectedValue(new Error('NoSuchKey'));
+
+    const result = await FileCleanupService.restoreFile('file-4', 'owner-1');
+
+    expect(result.success).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('FileCleanupService cleanup failure reporting', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    minioClient.removeObject.mockResolvedValue();
+  });
+
+  test('reports failure when doctor file cleanup cannot remove an object', async () => {
+    minioClient.removeObject.mockRejectedValue(new Error('storage unavailable'));
+    models.File.findAll.mockResolvedValue([{
+      id: 'doctor-file-1',
+      filename: 'report.pdf',
+      storagePath: 'doctor-1/report.pdf',
+      update: jest.fn(),
+    }]);
+
+    const result = await FileCleanupService.cleanupDoctorFiles('doctor-1', 3);
+
+    expect(result.success).toBe(false);
+    expect(result.deletedCount).toBe(0);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toEqual(expect.objectContaining({ fileId: 'doctor-file-1' }));
+  });
+
+  test('reports failure when temporary file cleanup cannot remove an object', async () => {
+    minioClient.removeObject.mockRejectedValue(new Error('storage unavailable'));
+    models.File.findAll.mockResolvedValue([{
+      id: 'temp-file-1',
+      filename: 'upload.tmp',
+      storagePath: 'user-1/temp/upload.tmp',
+      destroy: jest.fn(),
+    }]);
+
+    const result = await FileCleanupService.cleanupTempFiles();
+
+    expect(result.success).toBe(false);
+    expect(result.deletedCount).toBe(0);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toEqual(expect.objectContaining({ fileId: 'temp-file-1' }));
+  });
+});
+
+
+describe('FileCleanupService.getCleanupStatistics', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.File.count.mockResolvedValue(0);
+    models.File.findAll.mockResolvedValue([]);
+  });
+
+  test('uses deleteAt windows for custom retention and matches legacy cleanup fallback', async () => {
+    await FileCleanupService.getCleanupStatistics();
+
+    expect(models.File.count).toHaveBeenCalledTimes(4);
+    const [oneDay, twoDays, expired] = models.File.count.mock.calls.map(([query]) => query.where);
+
+    expect(oneDay.deleteAt[Op.gt]).toBeInstanceOf(Date);
+    expect(oneDay.deleteAt[Op.lte]).toBeInstanceOf(Date);
+    expect(twoDays.deleteAt[Op.gt]).toBe(oneDay.deleteAt[Op.lte]);
+    expect(twoDays.deleteAt[Op.lte].getTime()).toBeGreaterThan(twoDays.deleteAt[Op.gt].getTime());
+
+    const expiredAlternatives = expired[Op.or];
+    expect(expiredAlternatives).toHaveLength(2);
+    expect(expiredAlternatives[0].deleteAt[Op.lte]).toBeInstanceOf(Date);
+    expect(expiredAlternatives[1]).toEqual(expect.objectContaining({
+      autoDelete: true,
+      deleteAt: null,
+      createdAt: expect.objectContaining({ [Op.lte]: expect.any(Date) }),
+    }));
   });
 });

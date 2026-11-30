@@ -189,8 +189,11 @@ const styles = StyleSheet.create({
   },
   
   actionButton: {
-    padding: spacing[1],
-    borderRadius: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: spacing[2],
   },
   
   downloadButton: {

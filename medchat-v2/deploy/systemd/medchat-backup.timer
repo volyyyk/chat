@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily encrypted MedChat backup schedule
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=medchat-backup.service
+
+[Install]
+WantedBy=timers.target

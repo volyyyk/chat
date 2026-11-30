@@ -5,7 +5,6 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { setToken } from '../services/api';
 import { API_URL } from '../config';
 
 const VkCallbackPage = () => {
@@ -23,15 +22,15 @@ const VkCallbackPage = () => {
     const base = API_URL;
     fetch(base + '/api/auth/oauth/vk', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MedChat-Web' },
+      credentials: 'include',
       body: JSON.stringify({ code, codeVerifier: verifier }),
     })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Вход через VK ID не удался');
-        setToken(data.accessToken || data.token);
-        localStorage.setItem('userData', JSON.stringify(data.user));
-        // Полная перезагрузка: AuthContext читает localStorage при монтировании.
+        if (!data.user) throw new Error('VK ID did not return a MedChat session');
+        // The API has already set the HttpOnly session cookies.
         window.location.href = '/';
       })
       .catch((err) => setError(err.message));

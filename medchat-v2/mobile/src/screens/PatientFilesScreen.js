@@ -122,9 +122,9 @@ const PatientFilesScreen = ({ navigation, route }) => {
 
   const handleDownload = async (file) => {
     try {
-      const url = fileService.getDownloadUrl(token, file.id);
+      const url = fileService.getDownloadUrl(file.id);
       const target = FileSystem.cacheDirectory + (file.originalName || file.name || 'file');
-      const download = await FileSystem.downloadAsync(url, target);
+      const download = await FileSystem.downloadAsync(url, target, { headers: { Authorization: 'Bearer ' + token } });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(download.uri);
       } else {
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: spacing[4], paddingTop: spacing[4], paddingBottom: spacing[2],
   },
-  backButton: { padding: spacing[1], marginRight: spacing[2] },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing[2] },
   headerText: { flex: 1 },
   headerTitle: { color: colors.text.primary },
   headerSubtitle: { color: colors.text.tertiary },
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing[4], marginBottom: spacing[2],
   },
-  sortButton: { flexDirection: 'row', alignItems: 'center' },
+  sortButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing[2] },
   sortText: { marginLeft: spacing[1], color: colors.primary[600], fontSize: 13 },
   countText: { color: colors.text.tertiary },
   uploadingRow: {
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
   fileInfo: { flex: 1, marginLeft: spacing[3], marginRight: spacing[2] },
   fileName: { color: colors.text.primary },
   fileMeta: { color: colors.text.tertiary, marginTop: spacing[0.5] },
-  fileAction: { padding: spacing[1], marginLeft: spacing[1] },
+  fileAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: spacing[1] },
   uploadButton: {
     margin: spacing[4], alignItems: 'center',
   },

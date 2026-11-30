@@ -55,7 +55,7 @@ const validatePassword = (password) => {
  * @returns {boolean} - True if valid
  */
 const validateClinicCode = (code) => {
-  return code && code.length === config.CLINIC_CODE_LENGTH && /^[A-Z0-9]+$/i.test(code);
+  return code && code.length >= 4 && code.length <= 20 && /^[A-Z0-9]+$/i.test(code);
 };
 
 /**

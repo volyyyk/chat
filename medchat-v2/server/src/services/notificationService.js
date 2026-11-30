@@ -1,11 +1,10 @@
 /**
  * Notification Service
- * Handles all notification types (push, email, SMS)
- * Note: Email and SMS implementations are placeholders for future integration
+ * Creates in-app notifications. External push, email and SMS delivery are
+ * intentionally reported as unavailable until real providers are configured.
  */
 
 const models = require('../models');
-const CryptoService = require('./cryptoService');
 
 class NotificationService {
   /**
@@ -17,59 +16,15 @@ class NotificationService {
    * @param {Object} options - Notification options
    * @returns {Promise<Object>} - Notification result
    */
-  static async sendPushNotification(userIds, title, body, data = {}, options = {}) {
-    try {
-      const userIdArray = Array.isArray(userIds) ? userIds : [userIds];
-
-      // Get user devices
-      const devices = await models.Device.findAll({
-        where: { userId: userIdArray },
-      });
-
-      if (devices.length === 0) {
-        return {
-          success: false,
-          message: 'No devices found for users',
-          sentCount: 0,
-        };
-      }
-
-      // In production, this would send actual push notifications
-      // via Firebase Cloud Messaging (FCM) or Apple Push Notification Service (APNS)
-      console.log(`Sending push notification to ${devices.length} devices:`);
-      console.log(`Title: ${title}`);
-      console.log(`Body: ${body}`);
-      console.log(`Data: ${JSON.stringify(data)}`);
-
-      // Save notification to database
-      const notifications = [];
-      for (const userId of userIdArray) {
-        const notification = await models.Notification.create({
-          userId,
-          title,
-          body,
-          type: 'push',
-          data,
-          status: 'sent',
-          sentAt: new Date(),
-        });
-        notifications.push(notification);
-      }
-
-      return {
-        success: true,
-        message: `Push notification sent to ${devices.length} devices`,
-        sentCount: devices.length,
-        notifications,
-      };
-    } catch (error) {
-      console.error('Error sending push notification:', error);
-      return {
-        success: false,
-        error: error.message,
-        sentCount: 0,
-      };
-    }
+  static async sendPushNotification(userIds) {
+    const recipientCount = Array.isArray(userIds) ? userIds.length : (userIds ? 1 : 0);
+    return {
+      success: false,
+      configured: false,
+      message: 'Push provider is not configured; no push notification was sent',
+      sentCount: 0,
+      recipientCount,
+    };
   }
 
   /**
@@ -81,60 +36,15 @@ class NotificationService {
    * @param {Object} data - Additional data
    * @returns {Promise<Object>} - Notification result
    */
-  static async sendEmail(userIds, subject, html, text = '', data = {}) {
-    try {
-      const userIdArray = Array.isArray(userIds) ? userIds : [userIds];
-
-      // Get user emails
-      const users = await models.User.findAll({
-        where: { id: userIdArray },
-        attributes: ['id', 'email'],
-      });
-
-      const validEmails = users.filter(u => u.email).map(u => u.email);
-
-      if (validEmails.length === 0) {
-        return {
-          success: false,
-          message: 'No valid email addresses found for users',
-          sentCount: 0,
-        };
-      }
-
-      // In production, this would send actual emails via SendGrid, Mailgun, or similar
-      console.log(`Sending email to ${validEmails.length} addresses:`);
-      console.log(`Subject: ${subject}`);
-      console.log(`HTML: ${html.substring(0, 100)}...`);
-
-      // Save notification to database
-      const notifications = [];
-      for (const user of users) {
-        const notification = await models.Notification.create({
-          userId: user.id,
-          title: subject,
-          body: text || html.replace(/<[^>]*>/g, ''),
-          type: 'email',
-          data: { subject, html, text, ...data },
-          status: 'sent',
-          sentAt: new Date(),
-        });
-        notifications.push(notification);
-      }
-
-      return {
-        success: true,
-        message: `Email sent to ${validEmails.length} addresses`,
-        sentCount: validEmails.length,
-        notifications,
-      };
-    } catch (error) {
-      console.error('Error sending email:', error);
-      return {
-        success: false,
-        error: error.message,
-        sentCount: 0,
-      };
-    }
+  static async sendEmail(userIds) {
+    const recipientCount = Array.isArray(userIds) ? userIds.length : (userIds ? 1 : 0);
+    return {
+      success: false,
+      configured: false,
+      message: 'Email provider is not configured; no email was sent',
+      sentCount: 0,
+      recipientCount,
+    };
   }
 
   /**
@@ -144,51 +54,15 @@ class NotificationService {
    * @param {Object} data - Additional data
    * @returns {Promise<Object>} - Notification result
    */
-  static async sendSMS(phoneNumbers, message, data = {}) {
-    try {
-      const phoneArray = Array.isArray(phoneNumbers) ? phoneNumbers : [phoneNumbers];
-
-      // In production, this would send actual SMS via Twilio, SMS.ru, or similar
-      console.log(`Sending SMS to ${phoneArray.length} numbers:`);
-      console.log(`Message: ${message}`);
-
-      // Save notification to database (if we can identify the user)
-      const notifications = [];
-      for (const phone of phoneArray) {
-        // Try to find user by phone
-        const user = await models.User.findOne({
-          where: { phone },
-          attributes: ['id'],
-        });
-
-        if (user) {
-          const notification = await models.Notification.create({
-            userId: user.id,
-            title: 'SMS Notification',
-            body: message,
-            type: 'sms',
-            data: { phone, message, ...data },
-            status: 'sent',
-            sentAt: new Date(),
-          });
-          notifications.push(notification);
-        }
-      }
-
-      return {
-        success: true,
-        message: `SMS sent to ${phoneArray.length} numbers`,
-        sentCount: phoneArray.length,
-        notifications,
-      };
-    } catch (error) {
-      console.error('Error sending SMS:', error);
-      return {
-        success: false,
-        error: error.message,
-        sentCount: 0,
-      };
-    }
+  static async sendSMS(phoneNumbers) {
+    const recipientCount = Array.isArray(phoneNumbers) ? phoneNumbers.length : (phoneNumbers ? 1 : 0);
+    return {
+      success: false,
+      configured: false,
+      message: 'SMS provider is not configured; no SMS was sent',
+      sentCount: 0,
+      recipientCount,
+    };
   }
 
   /**
@@ -267,16 +141,19 @@ class NotificationService {
           body: truncatedContent,
           type: 'message',
           data: { chatId, messageId, senderId, content },
-          status: 'sent',
-          sentAt: new Date(),
+          // This row is already available in the recipient's in-app inbox.
+          // It is not evidence that an external push provider delivered anything.
+          status: 'delivered',
+          deliveredAt: new Date(),
         });
         notifications.push(notification);
       }
 
       return {
         success: true,
-        message: `Message notification sent to ${recipientIds.length} recipients`,
-        sentCount: recipientIds.length,
+        message: 'In-app notification created; external push delivery is not configured',
+        sentCount: 0,
+        inAppCount: recipientIds.length,
         notifications,
         pushResult,
       };
@@ -338,8 +215,8 @@ class NotificationService {
         body: `У вас запланирован прием у врача ${appointment.Doctor?.fullName || 'Unknown'}`,
         type: 'appointment',
         data: { appointmentId },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       const doctorNotification = await models.Notification.create({
@@ -348,14 +225,15 @@ class NotificationService {
         body: `У вас запланирован прием с пациентом ${appointment.Patient?.fullName || 'Unknown'}`,
         type: 'appointment',
         data: { appointmentId },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       return {
         success: true,
-        message: 'Appointment reminder sent',
-        sentCount: 2,
+        message: 'Appointment reminders created in the in-app inbox; external push delivery is not configured',
+        sentCount: 0,
+        inAppCount: 2,
         notifications: [patientNotification, doctorNotification],
         patientResult,
         doctorResult,
@@ -410,13 +288,13 @@ class NotificationService {
         body,
         type: 'payment',
         data: { transactionId, amount, currency, type },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       return {
         success: true,
-        message: 'Payment notification sent',
+        message: 'Payment notification created in the in-app inbox; external push delivery is not configured',
         notification,
         pushResult,
       };
@@ -463,13 +341,13 @@ class NotificationService {
         body,
         type: 'backup',
         data: { backupId, status },
-        status: 'sent',
-        sentAt: new Date(),
+        status: 'delivered',
+        deliveredAt: new Date(),
       });
 
       return {
         success: true,
-        message: 'Backup notification sent',
+        message: 'Backup notification created in the in-app inbox; external push delivery is not configured',
         notification,
         pushResult,
       };

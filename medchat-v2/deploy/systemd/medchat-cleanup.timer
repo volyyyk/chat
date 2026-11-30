@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily MedChat expired-file cleanup schedule
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=medchat-cleanup.service
+
+[Install]
+WantedBy=timers.target
