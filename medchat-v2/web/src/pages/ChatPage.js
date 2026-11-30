@@ -426,7 +426,7 @@ const ChatPage = () => {
   };
 
   return (
-    <div className="chat-layout" style={{ height: "calc(100vh - 120px)" }}>
+    <div className="chat-layout">
       <div className="chat-window">
         <div className="chat-header">
           <div className="row">
