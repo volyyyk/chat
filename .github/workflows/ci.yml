@@ -338,8 +338,8 @@ jobs:
         with:
           node-version: '22'
 
-      # Web lockfile присутствует, но требует обновления транзитивного yaml;
-      # пока используем npm install до фиксации согласованного lockfile.
+      # Pull-request job above regenerates and validates web/mobile lockfiles;
+      # this build must use the committed lockfile without mutating it.
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
