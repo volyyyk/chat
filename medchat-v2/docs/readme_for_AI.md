@@ -428,9 +428,9 @@ E2E-сообщений серверу недоступен (хранится т�
   (эндпоинт /api/files/:id/download аутентифицированный!), расшифровывает
   на устройстве и кладёт plaintext в кэш (file:// URI, кэш на сообщение);
   голосовые воспроизводятся из локального расшифрованного URI, документы
-  открываются через expo-sharing; legacy-файлы (без ключа) качаются
-  downloadAsync с Authorization. Fallback тот же, что у текста: нет ключей
-  у участника → plaintext-загрузка (доступность важнее).
+  открываются через expo-sharing; legacy-файлы из старых записей могут
+  скачиваться по авторизованному маршруту. Новые файлы отправляются только
+  после E2E-шифрования; без ключа загрузка блокируется (fail-closed).
 - **Fingerprint чата / safety number (347bc9d + ec1a0de, этап 7)**:
   e2eCryptoService.chatFingerprint(keys) — 60 десятичных цифр (12 групп по 5)
   из SHA-512 (nacl.hash) по отсортированным тройкам (userId, keyId, publicKey)
@@ -439,8 +439,8 @@ E2E-сообщений серверу недоступен (хранится т�
   verified-user в шапке ChatScreen показывает код: участники сверяют его
   лично или по телефону — несовпадение = в реестре чужой ключ (подмена/MITM).
   Любая ротация/новое устройство/деактивация меняет код; не-E2E чаты
-  (plaintext-fallback) кода не имеют. Best-effort: сбой загрузки ключей
-  не блокирует чат.
+  без полного набора ключей fingerprint не строится; сбой загрузки
+  ключей блокирует отправку и отображается как диагностическая ошибка.
 - **Rust-ядро** (medchat-v2/core, крейт medchat-core): те же примитивы на crypto_box 0.9
   (SalsaBox = X25519 + XSalsa20-Poly1305) — generate_keypair / seal_for_recipients /
   open_sealed, CoreError; бинарно совместимая раскладка боксов с tweetnacl —
@@ -972,9 +972,9 @@ base64 принимает паддинг и без). UI: после логина
 свежий ключ, реестр ASC); отправка POST /api/chats/:id/messages {content:"",
 envelope:{v:1, alg:"x25519-box", epk, nonce, boxes}} (content обязан быть пуст, бокс
 отправителя обязателен — сервер валидирует); приём — расшифровка metadata.e2e на
-устройстве (🔒 в мета). Честные ограничения: без Tauri (ui/index.html в браузере) или
-без полного покрытия ключами — plaintext-fallback, чат не ломается; файловые/голосовые
-конверты desktop не шифрует (текстовые боксы — UTF-8, не-UTF-8 — честная ошибка);
+устройстве (🔒 в мета). Честные ограничения: без Tauri (ui/index.html в браузере) криптографические команды недоступны,
+поэтому отправка блокируется; без полного покрытия ключами также fail-closed,
+plaintext не отправляется. Файловые/голосовые конверты desktop не шифрует (текстовые боксы — UTF-8, не-UTF-8 — честная ошибка);
 Double Ratchet в desktop не интегрирован. Wire-формат байт-в-байт совместим с
 мобильным клиентом (tweetnacl, вектор 1ce9516).
 **iOS: инструментальная цепочка биндингов в CI (этап 3, ч.1)**: джоба ios-smoke
@@ -1002,8 +1002,8 @@ kSecClassGenericPassword + AfterFirstUnlockThisDeviceOnly, три сервиса
 medchat.app (токен/сервер/email), medchat.e2e (пары ключей), medchat.ratchet
 (блобы Double Ratchet) — зеркало secure_store desktop; CryptoService — конверты
 x25519-box через ядро (generateKeypair/sealForRecipients/openSealed; keyId
-вида ios-<uuid>; POST /api/keys; E2E при полном покрытии участников, иначе
-plaintext-fallback — «чат никогда не ломается»); RatchetService — save/restore
+вида ios-<uuid>; POST /api/keys; E2E при полном покрытии участников, иначе отправка блокируется
+  без plaintext-fallback); RatchetService — save/restore
 MedRatchetState в Keychain (в кнопку отправки не вклеен: этап 7). Джоба
 ios-smoke дополнена шагом typecheck: исходники клиента компилируются вместе со
 сгенерированной обвязкой (один модуль, без import MedchatCore — тот же путь,
@@ -1360,7 +1360,8 @@ GPG, Android release-key) — оператор, паттерн честност�
     Этап 7 (desktop) сделан: E2E-конверты x25519-box — рабочий путь
     (e2e_get_or_create_key/e2e_seal/e2e_open в main.rs, ключ устройства в
     secure storage medchat.e2e; UI регистрирует ключ POST /api/keys, шифрует
-    и расшифровывает конверты, plaintext-fallback при неполном покрытии).
+    и расшифровывает конверты; при неполном покрытии отправка блокируется
+  (без plaintext-fallback).
     Raw X25519-DH для склейки Double Ratchet экспортирован из ядра во все
     три поверхности (x25519_dh / napi x25519Dh / UniFFI): shared secret из
     identity-ключей реестра UserKey, клампинг по RFC 7748; KAT-вектор §6.1
@@ -1476,7 +1477,10 @@ GPG, Android release-key) — оператор, паттерн честност�
 
 ### Проверенное состояние репозитория
 - Серверный runtime: Node.js 22 (минимум 22.13); Express 5; Multer 2.5; UUID 14; Jest 30 / Supertest 7. Переходы Node 22 (#35), Jest/Supertest (#30), Multer (#37), исправление retention (#36) и ядра 2.0.1 (#26) влиты.
-- Rust core, N-API, UniFFI, Android Kotlin smoke/Gradle debug APK, iOS Swift smoke/xcframework, Tauri desktop bundles и web build собираются в CI. Это CI-артефакты; iOS TestFlight/IPA и Android production APK не подписаны.
+- Rust core, N-API, UniFFI, Android Kotlin smoke/type-check, iOS Swift smoke/xcframework,
+  Tauri desktop bundles и web build проверяются в CI. Gradle debug APK собирается
+  только на main и релизных тегах; feature-ветки проходят Android smoke без APK.
+  iOS TestFlight/IPA и Android production APK не подписаны.
 - CI теперь должен работать с `contents: read`; диагностические логи загружаются Actions Artifacts на 7 дней, не коммитятся в main (#39).
 - PR #40 исправляет local Docker Compose, добавляет Dockerfile для web, ограничивает порты баз/кэша/S3 localhost'ом, заменяет удалённый MinIO image на закреплённый PGSTY SILO и добавляет docs/FIRST_TEST_RUN.md. До merge и зелёного нового Compose smoke job считать изменения незавершёнными.
 - Массовые Dependabot PR #23/#34 и rand_core PR #25 закрыты без merge. Не вливать их повторно целиком. Зависимости обновлять малыми PR с проверкой совместимости.
@@ -1485,7 +1489,9 @@ GPG, Android release-key) — оператор, паттерн честност�
 ### Ограничения безопасности, которые нельзя скрывать
 - Отправка fail-closed (закрыто): клиенты (mobile, web, Android, iOS, desktop) не отправляют plaintext при отсутствии ключа у участника, а показывают «У собеседника нет ключа шифрования, сообщение не отправлено» (для файлов и голосовых так же, mobile). Сервер: `E2E_REQUIRED` включён по умолчанию (выкл. только при `NODE_ENV=test` или явном `false`), plaintext text/audio/file/image/video отклоняется кодом `E2E_REQUIRED`. Гость по QR регистрирует свой ключ сразу после `/api/guest/join` (web, desktop); до этого врач не может ему писать. Старые plaintext-сообщения в истории читаются. Не проверено: сборка Android/iOS/desktop, E2E-отправка файлов на web/Android/iOS/desktop (в этих клиентах её нет).
 - Ratchet bootstrap сейчас описан как X3DH-lite без prekeys: общий секрет получается из долгосрочных identity keys UserKey. Не называть реализацию эквивалентом Signal/X3DH и не обещать полную forward secrecy до независимого криптографического аудита и проверки протокола.
-- Web хранит приватный E2E-ключ в localStorage — известный компромисс, неприемлемый без дополнительной оценки для чувствительных данных.
+- Web хранит зашифрованную запись приватного E2E-ключа в IndexedDB; wrapping key
+  также находится в IndexedDB. Это браузерный компромисс и требует отдельной
+  оценки, он не эквивалентен аппаратному Keychain/Keystore.
 - Android debug manifest разрешает cleartext HTTP для локальных тестов. Не выставлять такой клиент в публичный интернет; release-профиль должен использовать HTTPS и ограничить cleartext.
 - SMS-проверка — только серверная основа/devCode, реальный SMS/Госуслуги не подключены. Платежи — тестовый баланс; webhook handlers — заглушки. Подпись e-рецепта в приложении не означает квалифицированную/юридически значимую электронную подпись.
 - Внешний pentest/криптографический аудит, ФСТЭК-аттестация и юридическое подтверждение соответствия не проводились. LEGAL.md — технический checklist, не юридическое заключение.
@@ -1512,7 +1518,10 @@ GPG, Android release-key) — оператор, паттерн честност�
 - не хватало свайпа назад, настроек, сброса/смены сервера;
 - русский текст отображался вопросительными знаками;
 - владелец увидел отправленное сообщение в двух демо-чатах, хотя тестировал один чат на одном устройстве;
-- отсутствуют QR-приглашения и безопасный перенос данных.
+- QR-приглашения: серверный invite-flow реализован; в текущей ветке добавлен
+  экран создания QR для врача в Android Compose. Требуется физическая проверка
+  полного сценария. Безопасный перенос приватных ключей/истории между устройствами
+  пока не реализован.
 
 Исправления, подготовленные в ветке `fix/android-first-test-ux` (пока не считать merged до проверки CI и merge PR):
 - BallLoader: размер рассчитывается от меньшей стороны экрана (52–112 px вместо жёсткого максимума 52 px), стартовая/завершающая позиции приближены к центральной зоне, убрана искусственная задержка 5 секунд, сокращён тайминг движения;
