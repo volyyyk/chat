@@ -300,9 +300,9 @@ function randomKeyId() {
   return "web-" + bytesToBase64(raw).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
-// Регистрация публичного ключа устройства (upsert по (userId, keyId));
-// безопасно вызывать на каждом входе/монтировании чата. Best-effort:
-// ошибка регистрации НЕ ломает чат (plaintext-fallback на отправке).
+// Регистрация публичного ключа устройства (upsert по (userId, keyId)).
+// Если сервер отклоняет ключ, вызывающий код должен показать ошибку и
+// заблокировать отправку: plaintext-fallback запрещён.
 async function ensureRegisteredKey(userId) {
   const pair = await getOrCreateKeyPair(userId);
   await api.post("/api/keys", {
