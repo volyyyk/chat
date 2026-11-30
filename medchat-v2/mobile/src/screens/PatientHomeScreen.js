@@ -62,11 +62,6 @@ const PatientHomeScreen = ({ navigation }) => {
     navigation.navigate('Chat', { chatId: chat.id });
   }, [navigation]);
 
-  // Navigate to QR scanner
-  const handleScanQR = useCallback(() => {
-    navigation.navigate('PatientSetup');
-  }, [navigation]);
-
   // Navigate to settings
   const handleSettingsPress = useCallback(() => {
     navigation.navigate('Settings');
@@ -134,21 +129,11 @@ const PatientHomeScreen = ({ navigation }) => {
           Нет чатов
         </Text>
         <Text style={[textStyles.bodySmall, chatStyles.emptyStateSubtitle]}>
-          Отсканируйте QR-код врача или перейдите по ссылке
+          Попросите врача отправить вам новое приглашение или обратитесь в клинику, если чат должен быть доступен.
         </Text>
-
-        <TouchableOpacity
-          style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.emptyButton]}
-          onPress={handleScanQR}
-        >
-          <MaterialIcons name="qr-code-scanner" size={20} color={colors.text.primaryInverse} />
-          <Text style={[buttonStyles.buttonPrimaryText, styles.emptyButtonText]}>
-            Отсканировать QR-код
-          </Text>
-        </TouchableOpacity>
       </View>
     );
-  }, [isLoading, handleScanQR]);
+  }, [isLoading]);
 
   // Render recent chats
   const renderRecentChats = useCallback(() => {
@@ -196,16 +181,6 @@ const PatientHomeScreen = ({ navigation }) => {
         <View style={styles.quickActions}>
           <TouchableOpacity
             style={[cardStyles.cardBase, cardStyles.cardElevated, styles.quickAction]}
-            onPress={handleScanQR}
-          >
-            <View style={styles.quickActionIcon}>
-              <MaterialIcons name="qr-code-scanner" size={24} color={colors.primary[600]} />
-            </View>
-            <Text style={[textStyles.bodySmall, styles.quickActionText]}>QR-код</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[cardStyles.cardBase, cardStyles.cardElevated, styles.quickAction]}
             onPress={() => navigation.navigate('Appointments')}
           >
             <View style={styles.quickActionIcon}>
@@ -236,7 +211,7 @@ const PatientHomeScreen = ({ navigation }) => {
         </View>
       </View>
     );
-  }, [navigation, handleScanQR, handleSettingsPress]);
+  }, [navigation, handleSettingsPress]);
 
   if (isLoading) {
     return (
