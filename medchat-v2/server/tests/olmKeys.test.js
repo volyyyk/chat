@@ -49,6 +49,7 @@ describe('uploadOlmKeys', () => {
       update: jest.fn().mockImplementation(async (values) => Object.assign(key, values)),
     };
     models.UserKey.findOrCreate.mockResolvedValue([key, false]);
+    models.UserKey.findOne.mockResolvedValue(key);
     models.OlmOneTimeKey.count.mockResolvedValue(3);
     const next = jest.fn();
     const r = res();
@@ -77,6 +78,7 @@ describe('uploadOlmKeys', () => {
 
   test('refuses to overwrite a non-Olm key with the same keyId', async () => {
     models.UserKey.findOrCreate.mockResolvedValue([{ algorithm: 'x25519-box' }, false]);
+    models.UserKey.findOne.mockResolvedValue({ algorithm: 'x25519-box' });
     const next = jest.fn();
     await KeyController.uploadOlmKeys(
       { user: { id: 'u1' }, body: { keyId: 'device-001', identityKey: K(1), oneTimeKeys: [K(2)] } },
@@ -113,6 +115,11 @@ describe('claimOlmKey', () => {
     await KeyController.claimOlmKey(req(), r, jest.fn());
     expect(row.update).toHaveBeenCalledWith({ claimedAt: expect.any(Date) }, { transaction: mockTx });
     expect(r.json.mock.calls[0][0].data.oneTimeKey).toBe(K(9));
+    expect(models.UserKey.findOne).toHaveBeenCalledWith({
+      where: { userId: 'bob', keyId: 'device-bob1', algorithm: 'olm-v1', isActive: true },
+      transaction: mockTx,
+      lock: 'UPDATE',
+    });
     expect(models.OlmOneTimeKey.findOne.mock.calls[0][0].lock).toBe('UPDATE');
   });
 
