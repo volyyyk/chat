@@ -9,6 +9,9 @@ import android.net.wifi.WifiManager
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -160,6 +163,24 @@ fun MedchatApp() {
         val appContext = LocalContext.current
         var screen by remember { mutableStateOf("connect") }
         var selectedRole by remember { mutableStateOf("doctor") }
+        val scanInviteLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+            val scanned = result.contents
+            if (!scanned.isNullOrBlank()) {
+                val uri = runCatching { Uri.parse(scanned.trim()) }.getOrNull()
+                val token = uri?.getQueryParameter("token").orEmpty()
+                val valid = uri != null &&
+                    uri.scheme in listOf("http", "https") &&
+                    !uri.host.isNullOrBlank() &&
+                    uri.path?.trimEnd('/')?.endsWith("/connect") == true &&
+                    token.matches(Regex("^[0-9a-fA-F]{64}$"))
+                if (valid) {
+                    runCatching { appContext.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                        .onFailure { status = "Не удалось открыть ссылку приглашения." }
+                } else {
+                    status = "QR-код не содержит корректную ссылку MedChat. Используйте приглашение /connect?token=…"
+                }
+            }
+        }
         var api by remember { mutableStateOf<ApiService?>(null) }
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf<String?>(null) }
@@ -500,6 +521,15 @@ fun MedchatApp() {
                     } else {
                         status = "Нужна полная ссылка MedChat вида https://сайт/connect?token=…"
                     }
+                },
+                onScanInvite = {
+                    val options = ScanOptions().apply {
+                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        setPrompt("Наведите камеру на QR-код приглашения MedChat")
+                        setBeepEnabled(false)
+                        setOrientationLocked(false)
+                    }
+                    scanInviteLauncher.launch(options)
                 })
             "login" -> LoginScreen(
                 busy = busy,
@@ -755,7 +785,8 @@ private fun ModeSelectionScreen(
     status: String?,
     onDoctor: () -> Unit,
     onPatient: () -> Unit,
-    onOpenInvite: (String) -> Unit) {
+    onOpenInvite: (String) -> Unit,
+    onScanInvite: () -> Unit) {
     var inviteUrl by remember { mutableStateOf("") }
     Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -778,7 +809,10 @@ private fun ModeSelectionScreen(
                 OutlinedButton(onClick = onPatient, modifier = Modifier.fillMaxWidth()) {
                     Text("Я пациент · Войти в аккаунт")
                 }
-                Text("Ссылка из QR-кода или сообщения", style = MaterialTheme.typography.titleSmall)
+                Text("Войти по QR-коду или ссылке", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = onScanInvite, modifier = Modifier.fillMaxWidth()) {
+                    Text("Сканировать QR-код")
+                }
                 OutlinedTextField(
                     value = inviteUrl,
                     onValueChange = { inviteUrl = it },
@@ -794,7 +828,7 @@ private fun ModeSelectionScreen(
                 }
                 status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Text(
-                    "QR-код можно отсканировать камерой телефона — ссылка откроется в браузере.",
+                    "После сканирования откроется защищённая страница приглашения в браузере.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary)
             }
