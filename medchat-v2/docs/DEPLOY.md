@@ -43,6 +43,9 @@
 
 Порядок: сначала поднимаются postgres/redis/minio (healthcheck-и), затем server, затем nginx.
 Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json.
+Миграция `0002-olm-otk-claim-idempotency` добавляет receipt-поля и unique index для
+retry-safe Olm OTK claim. Примените миграции до обновления сервера, который требует
+`claimId` в запросах `/olm-claim`.
 Бакет medchat-files (MINIO_BUCKET) при необходимости создайте вручную: docker compose --env-file .env.prod -f docker-compose.prod.yml exec minio mc mb /data/medchat-files.
 
 ## 4. Проверка

@@ -473,6 +473,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  olm-client-tests:
+    name: Olm web/mobile client tests (claim retry + secure recovery)
+    needs: olm-wasm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download Node.js Olm WASM bindings
+        uses: actions/download-artifact@v7
+        with:
+          name: olm-wasm-pkg-node
+          path: medchat-v2/core/olm-wasm/pkg-node
+
+      - name: Install Web test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: medchat-v2/web
+
+      - name: Web Olm tests (lost claim response + missing device marker)
+        run: node --test src/services/olmCrypto.test.mjs
+        working-directory: medchat-v2/web
+
+      - name: Install Mobile test dependencies
+        run: npm ci --ignore-scripts
+        working-directory: medchat-v2/mobile
+
+      - name: Mobile Olm tests (lost claim response + partial secure storage)
+        run: node --test src/services/olmCrypto.test.mjs
+        working-directory: medchat-v2/mobile
+
   fuzz-smoke:
     name: Fuzz smoke (cargo-fuzz, nightly + ASan, ограниченные итерации)
     runs-on: ubuntu-latest
@@ -1317,6 +1352,11 @@ jobs:
         run: |
           set -o pipefail
           { cargo check --all-targets; } 2>&1 | tee -a ../../../ci-desktop.log
+
+      - name: Run Desktop Olm storage and ratchet unit tests
+        run: |
+          set -o pipefail
+          { cargo test --all-targets; } 2>&1 | tee -a ../../../ci-desktop.log
 
       - name: Upload CI diagnostic logs
         if: always()

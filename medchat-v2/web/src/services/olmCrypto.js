@@ -247,6 +247,7 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
   };
 
   const devKey = (u) => "olm.device." + u;
+  const devMarkerKey = (u) => "olm.device.marker." + u;
   const sessKey = (me, peer, peerKey) => "olm.session." + me + "." + peer + "." + peerKey;
   const msgKey = (me, messageId) => "olm.msg." + me + "." + messageId;
 
