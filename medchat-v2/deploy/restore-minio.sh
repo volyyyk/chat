@@ -3,6 +3,7 @@
 # explicit CONFIRM_MINIO_RESTORE=YES because objects absent from the snapshot
 # are removed from the destination bucket.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")"
 if [ ! -f .env.prod ] || [ ! -f .backup.env ]; then
