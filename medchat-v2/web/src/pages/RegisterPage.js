@@ -6,8 +6,17 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const SPECIALTIES = [
-  'Терапевт', 'Кардиолог', 'Невролог', 'Педиатр', 'Эндокринолог',
-  'Гинеколог', 'Уролог', 'Хирург', 'Офтальмолог', 'Дерматолог', 'Другое',
+  { value: 'therapist', label: 'Терапевт' },
+  { value: 'cardiologist', label: 'Кардиолог' },
+  { value: 'neurologist', label: 'Невролог' },
+  { value: 'pediatrician', label: 'Педиатр' },
+  { value: 'endocrinologist', label: 'Эндокринолог' },
+  { value: 'gynecologist', label: 'Гинеколог' },
+  { value: 'urologist', label: 'Уролог' },
+  { value: 'surgeon', label: 'Хирург' },
+  { value: 'ophthalmologist', label: 'Офтальмолог' },
+  { value: 'dermatologist', label: 'Дерматолог' },
+  { value: 'other', label: 'Другое' },
 ];
 
 const RegisterPage = () => {
@@ -15,7 +24,7 @@ const RegisterPage = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     clinicCode: '', email: '', password: '', confirmPassword: '',
-    firstName: '', lastName: '', middleName: '', specialty: SPECIALTIES[0],
+    firstName: '', lastName: '', middleName: '', category: SPECIALTIES[0].value,
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -59,7 +68,7 @@ const RegisterPage = () => {
         </div>
 
         <label htmlFor="reg-clinicCode">Код клиники</label>
-        <input id="reg-clinicCode" name="clinicCode" autoComplete="organization" value={form.clinicCode} onChange={set('clinicCode')} placeholder="CLN-8F2A1D" required />
+        <input id="reg-clinicCode" name="clinicCode" autoComplete="organization" value={form.clinicCode} onChange={set('clinicCode')} placeholder="8-символьный код клиники" minLength={8} maxLength={8} pattern="[A-Za-z0-9]{8}" required />
 
         <label htmlFor="reg-email">Email</label>
         <input id="reg-email" name="email" type="email" autoComplete="username" value={form.email} onChange={set('email')} required />
@@ -81,8 +90,8 @@ const RegisterPage = () => {
         <input id="reg-middleName" name="middleName" autoComplete="additional-name" value={form.middleName} onChange={set('middleName')} />
 
         <label htmlFor="reg-specialty">Специальность</label>
-        <select id="reg-specialty" name="specialty" value={form.specialty} onChange={set('specialty')}>
-          {SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
+        <select id="reg-specialty" name="category" value={form.category} onChange={set('category')}>
+          {SPECIALTIES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
 
         <button className="btn btn-primary" type="submit" disabled={isLoading}>
