@@ -81,7 +81,7 @@ jobs:
 
       - name: Install dependencies (with error diagnosis)
         run: |
-          if npm install > /tmp/npm-install.log 2>&1; then
+          if npm ci --ignore-scripts --no-audit --no-fund > /tmp/npm-install.log 2>&1; then
             echo "npm install OK"
           else
             echo "=== npm install FAILED, last 30 lines ==="
@@ -92,9 +92,8 @@ jobs:
             exit 1
           fi
 
-      - name: Lint (non-blocking)
+      - name: Lint (blocking)
         run: npm run lint
-        continue-on-error: true
 
       - name: Run unit and integration tests
         run: |
@@ -171,8 +170,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Wait for Postgres
         run: |
@@ -224,10 +223,10 @@ jobs:
         with:
           node-version: '22'
 
-      # lock-файла в web/ нет (замороженный состав deps) — npm install;
-      # обновления web-мобилки управляются вручную.
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      # Web lockfile присутствует, но требует обновления транзитивного yaml;
+      # пока используем npm install до фиксации согласованного lockfile.
+      - name: Install dependencies (web lockfile reconciliation)
+        run: npm install --ignore-scripts --no-audit --no-fund
 
       # react-scripts при CI=true роняет сборку на любых ворнингах —
       # для джобы это не хотим (CI=false), бандл обязан собраться.
@@ -333,7 +332,7 @@ jobs:
       - name: Run Node reference benchmarks
         working-directory: medchat-v2/server
         run: |
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           { echo "=== node reference ${GITHUB_RUN_ID} $(date -u) ==="; npm run bench:core; } 2>&1 | tee -a ../../ci-bench.log
 
       # Лог бенчмарков публикуется ВСЕГДА (не только при падении): числа
@@ -1562,8 +1561,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Wait for Postgres
         run: |
