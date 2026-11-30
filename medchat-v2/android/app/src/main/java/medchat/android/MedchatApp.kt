@@ -14,6 +14,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -828,7 +829,7 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
                         modifier = Modifier.fillMaxWidth())
                     if (BuildConfig.DEBUG) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy) {
+                            OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy, modifier = Modifier.weight(1f)) {
                                 Text("Этот телефон")
                             }
                             OutlinedButton(
@@ -842,7 +843,8 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
                                         hint = null
                                     }
                                 },
-                                enabled = !busy) {
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)) {
                                 Text("Шлюз Wi-Fi")
                             }
                         }
@@ -1027,17 +1029,19 @@ private fun ChatsScreen(
         }
     }
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Чаты", style = MaterialTheme.typography.headlineSmall)
-                Text(chats.size.toString() + " диалогов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showInvite) {
-                    OutlinedButton(onClick = onInvite, enabled = !busy) { Text("Пригласить") }
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Чаты", style = MaterialTheme.typography.headlineSmall)
+                    Text(chats.size.toString() + " диалогов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
-                TextButton(onClick = onSettings) { Text("Настройки") }
                 LogsButton()
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showInvite) {
+                    OutlinedButton(onClick = onInvite, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Пригласить") }
+                }
+                TextButton(onClick = onSettings, modifier = Modifier.weight(1f)) { Text("Настройки") }
             }
         }
         if (busy) {
@@ -1213,7 +1217,7 @@ private fun InviteScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onBack) { Text("Назад") }
-            Text("Приглашение пациента", style = MaterialTheme.typography.headlineSmall)
+            Text("Приглашение пациента", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
         }
         if (busy && invite == null) {
             CircularProgressIndicator()
@@ -1232,7 +1236,7 @@ private fun InviteScreen(
                     Image(
                         bitmap = qrBitmap,
                         contentDescription = "QR-приглашение MedChat",
-                        modifier = Modifier.size(260.dp))
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 260.dp).aspectRatio(1f))
                     Text(
                         invite?.doctorName?.takeIf { it.isNotBlank() } ?: "Приглашение в MedChat",
                         style = MaterialTheme.typography.titleMedium)
@@ -1242,21 +1246,21 @@ private fun InviteScreen(
                         color = MaterialTheme.colorScheme.secondary)
                 }
             }
-            Text(invite?.inviteUrl.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text(invite?.inviteUrl.orEmpty().chunked(32).joinToString("\u200B"), modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             Text("Действует до: " + formatInviteExpiry(invite?.expiresAt.orEmpty()), style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("MedChat invite", invite?.inviteUrl.orEmpty()))
                     actionMessage = "Ссылка скопирована"
-                }) { Text("Скопировать ссылку") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Скопировать ссылку") }
                 Button(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, "Приглашение в чат MedChat:\n" + invite?.inviteUrl.orEmpty())
                     }
                     context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
-                }) { Text("Поделиться") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться") }
             }
             OutlinedButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (busy) "Создаём…" else "Обновить QR-код")
@@ -1315,7 +1319,7 @@ private fun ChatScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack) { Text("‹  Назад") }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
             LogsButton()
