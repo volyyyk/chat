@@ -53,10 +53,12 @@ export const setSecret = async (key, value) => {
 
 export const removeSecret = async (key) => {
   const available = await isSecureStoreAvailable();
-  if (available) {
-    await SecureStore.deleteItemAsync(key);
+  try {
+    if (available) await SecureStore.deleteItemAsync(key);
+  } finally {
+    // Clear legacy plaintext even if the platform secure-store delete fails.
+    await AsyncStorage.removeItem(key);
   }
-  await AsyncStorage.removeItem(key);
 };
 
 export const removeSecrets = async (keys) => {
