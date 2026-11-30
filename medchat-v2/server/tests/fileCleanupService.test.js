@@ -153,3 +153,45 @@ describe('FileCleanupService manual file operations', () => {
     expect(update).not.toHaveBeenCalled();
   });
 });
+
+
+describe('FileCleanupService cleanup failure reporting', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    minioClient.removeObject.mockResolvedValue();
+  });
+
+  test('reports failure when doctor file cleanup cannot remove an object', async () => {
+    minioClient.removeObject.mockRejectedValue(new Error('storage unavailable'));
+    models.File.findAll.mockResolvedValue([{
+      id: 'doctor-file-1',
+      filename: 'report.pdf',
+      storagePath: 'doctor-1/report.pdf',
+      update: jest.fn(),
+    }]);
+
+    const result = await FileCleanupService.cleanupDoctorFiles('doctor-1', 3);
+
+    expect(result.success).toBe(false);
+    expect(result.deletedCount).toBe(0);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toEqual(expect.objectContaining({ fileId: 'doctor-file-1' }));
+  });
+
+  test('reports failure when temporary file cleanup cannot remove an object', async () => {
+    minioClient.removeObject.mockRejectedValue(new Error('storage unavailable'));
+    models.File.findAll.mockResolvedValue([{
+      id: 'temp-file-1',
+      filename: 'upload.tmp',
+      storagePath: 'user-1/temp/upload.tmp',
+      destroy: jest.fn(),
+    }]);
+
+    const result = await FileCleanupService.cleanupTempFiles();
+
+    expect(result.success).toBe(false);
+    expect(result.deletedCount).toBe(0);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toEqual(expect.objectContaining({ fileId: 'temp-file-1' }));
+  });
+});
