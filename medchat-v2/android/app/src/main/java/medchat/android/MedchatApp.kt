@@ -1,9 +1,12 @@
 package medchat.android
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -40,7 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
@@ -147,6 +152,7 @@ fun MedchatApp() {
         var status by remember { mutableStateOf<String?>(null) }
         var userId by remember { mutableStateOf<String?>(null) }
         var chats by remember { mutableStateOf(listOf<ChatSummary>()) }
+        var invite by remember { mutableStateOf<ChatInvite?>(null) }
         var openChat by remember { mutableStateOf<ChatSummary?>(null) }
         var selectedChatId by remember { mutableStateOf<String?>(null) }
         var ratchetOn by remember { mutableStateOf(false) }
@@ -184,6 +190,23 @@ fun MedchatApp() {
                     chats = service.chats()
                 } catch (e: Exception) {
                     status = e.message ?: "ошибка сети"
+                }
+                busy = false
+            }.start()
+        }
+
+        fun createInvite() {
+            val service = api ?: return
+            busy = true
+            status = null
+            Thread {
+                try {
+                    invite = service.createInvite()
+                    screen = "invite"
+                    ApiLog.record("UI: opened server-issued patient invitation")
+                } catch (e: Exception) {
+                    status = e.message ?: "Не удалось создать приглашение"
+                    ApiLog.record("POST /api/chats/invites FAILED: " + (e.message ?: "unknown"))
                 }
                 busy = false
             }.start()
@@ -509,9 +532,20 @@ fun MedchatApp() {
                     busy = false
                 }.start()
             }
-            "chats" -> ChatsScreen(chats, busy, status, onSettings = { screen = "settings" }, onOpen = { chat ->
-                openChatById(chat)
-            })
+            "chats" -> ChatsScreen(
+                chats,
+                busy,
+                status,
+                showInvite = selectedRole == "doctor",
+                onInvite = { createInvite() },
+                onSettings = { screen = "settings" },
+                onOpen = { chat -> openChatById(chat) })
+            "invite" -> InviteScreen(
+                invite = invite,
+                busy = busy,
+                status = status,
+                onBack = { screen = "chats"; status = null },
+                onRefresh = { createInvite() })
             "settings" -> SettingsScreen(
                 email = SecureStore.get(KEY_EMAIL).orEmpty(),
                 server = api?.baseUrl ?: SecureStore.get(KEY_SERVER).orEmpty(),
@@ -552,9 +586,14 @@ fun MedchatApp() {
             "chat" -> {
                 val chat = openChat
                 if (chat == null) {
-                    ChatsScreen(chats, busy, status, onSettings = { screen = "settings" }, onOpen = { c ->
-                        openChatById(c)
-                    })
+                    ChatsScreen(
+                        chats,
+                        busy,
+                        status,
+                        showInvite = selectedRole == "doctor",
+                        onInvite = { createInvite() },
+                        onSettings = { screen = "settings" },
+                        onOpen = { c -> openChatById(c) })
                 } else {
                     ChatScreen(
                         chat.title,
@@ -762,11 +801,26 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun ChatsScreen(chats: List<ChatSummary>, busy: Boolean, status: String?, onSettings: () -> Unit, onOpen: (ChatSummary) -> Unit) {
+private fun ChatsScreen(
+    chats: List<ChatSummary>,
+    busy: Boolean,
+    status: String?,
+    showInvite: Boolean,
+    onInvite: () -> Unit,
+    onSettings: () -> Unit,
+    onOpen: (ChatSummary) -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Чаты", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onSettings) { Text("⚙ Настройки") }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Чаты", style = MaterialTheme.typography.headlineSmall)
+                Text(chats.size.toString() + " диалогов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showInvite) {
+                    OutlinedButton(onClick = onInvite, enabled = !busy) { Text("Пригласить") }
+                }
+                TextButton(onClick = onSettings) { Text("Настройки") }
+            }
         }
         if (busy) {
             CircularProgressIndicator()
@@ -833,7 +887,90 @@ private fun SettingsScreen(
         OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
             Text("Сбросить подключение и локальный вход")
         }
-        Text("QR-приглашения и безопасный перенос истории пока не подключены в этой тестовой сборке. Кнопки-заглушки добавлять не стал: сначала нужны рабочие серверные сценарии и защита ключей.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        Text("Приглашение создаётся на сервере и открывает защищённый гостевой вход по ссылке.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+    }
+}
+
+@Composable
+private fun InviteScreen(
+    invite: ChatInvite?,
+    busy: Boolean,
+    status: String?,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit) {
+    val context = LocalContext.current
+    var actionMessage by remember { mutableStateOf<String?>(null) }
+    val qrBitmap = remember(invite?.qrImage) {
+        val encoded = invite?.qrImage?.substringAfter(',', invite.qrImage).orEmpty()
+        val bytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull()
+        if (bytes == null) null else runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onBack) { Text("Назад") }
+            Text("Приглашение пациента", style = MaterialTheme.typography.headlineSmall)
+        }
+        if (busy && invite == null) {
+            CircularProgressIndicator()
+            Text("Создаём безопасное приглашение…", color = MaterialTheme.colorScheme.secondary)
+        }
+        if (qrBitmap != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Покажите QR-код пациенту", style = MaterialTheme.typography.titleLarge)
+                    Image(
+                        bitmap = qrBitmap,
+                        contentDescription = "QR-приглашение MedChat",
+                        modifier = Modifier.size(260.dp))
+                    Text(
+                        invite?.doctorName?.takeIf { it.isNotBlank() } ?: "Приглашение в MedChat",
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Пациент откроет ссылку, ознакомится с условиями и подтвердит согласие. Регистрация не нужна.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            Text(invite?.inviteUrl.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text("Действует до: " + invite?.expiresAt.orEmpty(), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("MedChat invite", invite?.inviteUrl.orEmpty()))
+                    actionMessage = "Ссылка скопирована"
+                }) { Text("Скопировать ссылку") }
+                Button(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Приглашение в чат MedChat:\\n" + invite?.inviteUrl.orEmpty())
+                    }
+                    context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
+                }) { Text("Поделиться") }
+            }
+            OutlinedButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "Создаём…" else "Обновить QR-код")
+            }
+        } else if (!busy) {
+            Text("QR-код пока не создан. Проверьте подключение и попробуйте ещё раз.")
+            OutlinedButton(onClick = onRefresh) { Text("Повторить") }
+        }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        actionMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        LogsButton()
     }
 }
 
