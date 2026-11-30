@@ -854,34 +854,68 @@ private fun ChatScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (messages.isEmpty()) {
+                item {
+                    Text(
+                        "Пока нет сообщений. Напишите первое сообщение, когда ключи обеих сторон будут зарегистрированы.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp))
+                }
+            }
             items(messages) { message ->
-                Text(
-                    (if (message.mine) "Вы" else "Собеседник") +
-                        " · " + message.time +
-                        (if (message.isRatchet) " · ratchet" else "") +
-                        "\n" + message.text)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(0.88f),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (message.mine) Color(0xFFE5F4EE) else Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                (if (message.mine) "Вы" else "Собеседник") +
+                                    " · " + message.time +
+                                    (if (message.isRatchet) " · ratchet" else ""),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary)
+                            Text(
+                                message.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 label = { Text("Сообщение") },
                 enabled = !busy,
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.weight(1f))
             Button(
                 onClick = {
-                    onSend(input)
+                    val message = input.trim()
+                    if (message.isNotEmpty()) onSend(message)
                     input = ""
                 },
-                enabled = !busy && input.isNotEmpty()) {
-                Text("→")
+                enabled = !busy && input.isNotBlank(),
+                shape = RoundedCornerShape(16.dp)) {
+                Text(if (busy) "…" else "Отправить")
             }
         }
         Text(
-            "🔒 E2E при полном покрытии ключами + Double Ratchet (honest-fallback)",
-            style = MaterialTheme.typography.bodySmall)
+            "🔒 Сообщения всегда шифруются E2E. Double Ratchet — дополнительный режим.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary)
     }
 }
 
