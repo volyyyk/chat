@@ -58,7 +58,7 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ## 5. TLS (оператор)
 
-Внутри контура TLS нет (DB_SSL=false). Внешний TLS: certbot / Let's Encrypt на хосте.
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS: certbot / Let's Encrypt на хосте.
 Раскомментируйте TLS-блок в nginx/medchat.conf, смонтируйте ./certs, откройте 443 в docker-compose.prod.yml, перезапустите nginx. После этого обновите CORS_ORIGIN и REACT_APP_API_URL на https-домен и пересоберите статику (шаг 2).
 
 ## 6. Бэкапы
