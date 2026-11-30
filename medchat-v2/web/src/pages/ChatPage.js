@@ -362,6 +362,18 @@ const ChatPage = () => {
     }
   }, [messages]);
 
+  const retryKeyRegistration = async () => {
+    if (!user || !user.id) return;
+    setKeyRegistrationError("");
+    setError("");
+    try {
+      await ensureRegisteredKey(user.id);
+      await loadChat();
+    } catch (registrationError) {
+      setKeyRegistrationError(registrationError.message || "Не удалось зарегистрировать ключ этого устройства.");
+    }
+  };
+
   const handleSend = async (e) => {
     e.preventDefault();
     if (!text.trim()) return;
@@ -522,6 +534,16 @@ const ChatPage = () => {
         </div>
 
         {error && <div className="alert alert-error" style={{ margin: 12 }}>{error}</div>}
+        {keyRegistrationError && (
+          <div className="alert alert-error" style={{ margin: 12 }}>
+            Не удалось зарегистрировать ключ этого устройства: {keyRegistrationError}
+            <button className="btn btn-secondary btn-small" style={{ marginLeft: 10 }} onClick={retryKeyRegistration}>
+              Повторить
+            </button>
+          </div>
+        )}
+        {keyFetchError && <div className="alert alert-warning" style={{ margin: 12 }}>Не удалось обновить реестр ключей: {keyFetchError}</div>}
+        {participantError && <div className="alert alert-warning" style={{ margin: 12 }}>{participantError}</div>}
 
         {isDoctor && mergeOpen && (
           <div className="card" style={{ margin: 12 }}>
@@ -553,7 +575,13 @@ const ChatPage = () => {
           <div className="convenience-note" style={{ alignSelf: "center", margin: "10px 18px" }}>
             {chatE2e
               ? "🔒 E2E: сообщения этого чата шифруются на устройстве"
-              : "E2E недоступен: у собеседника нет ключа шифрования, отправка заблокирована"}
+              : keyRegistrationError
+                ? "Ключ этого устройства не зарегистрирован — отправка заблокирована"
+                : keyFetchError
+                  ? "Не удалось загрузить реестр ключей — отправка заблокирована"
+                  : participantError
+                    ? "Не удалось определить участников чата — отправка заблокирована"
+                    : "У одного из участников нет активного ключа — отправка заблокирована"}
           </div>
         )}
 
