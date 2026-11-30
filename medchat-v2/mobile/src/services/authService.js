@@ -10,7 +10,7 @@
  */
 
 import { API_BASE_URL } from '../config/config';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSecret, setSecret, removeSecret } from './secureStorage';
 
 const API_URL = `${API_BASE_URL}/api/auth`;
 
@@ -26,7 +26,7 @@ class AuthService {
   /**
    * Login user (email + password)
    */
-  static async login(emailOrUsername, password) {
+  static async login(emailOrUsername, password, rememberMe = true) {
     try {
       const email = String(emailOrUsername || '').trim();
 
@@ -50,10 +50,9 @@ class AuthService {
       const token = data.accessToken || data.token || null;
       const refreshToken = data.refreshToken || null;
 
-      // Persist refresh token for silent renewal
-      if (refreshToken) {
-        await AsyncStorage.setItem('refreshToken', refreshToken);
-      }
+      // Persist rotating refresh credentials only when the user opted in.
+      if (rememberMe && refreshToken) await setSecret('refreshToken', refreshToken);
+      if (!rememberMe) await removeSecret('refreshToken');
 
       return {
         success: true,
@@ -246,7 +245,7 @@ class AuthService {
    */
   static async refreshToken(refreshTokenArg) {
     try {
-      const refreshToken = refreshTokenArg || (await AsyncStorage.getItem('refreshToken'));
+      const refreshToken = refreshTokenArg || (await getSecret('refreshToken'));
 
       if (!refreshToken) {
         throw new Error('No refresh token available');
@@ -270,7 +269,7 @@ class AuthService {
       const newRefresh = data.refreshToken || refreshToken;
 
       if (newRefresh) {
-        await AsyncStorage.setItem('refreshToken', newRefresh);
+        await setSecret('refreshToken', newRefresh);
       }
 
       return {
