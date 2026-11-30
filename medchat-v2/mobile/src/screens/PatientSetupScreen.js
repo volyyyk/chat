@@ -91,9 +91,11 @@ const PatientSetupScreen = ({ navigation }) => {
         throw new Error(data.message || data.error || 'Не удалось проверить приглашение');
       }
       if (!data.valid) {
-        throw new Error(data.expired
-          ? 'Приглашение истекло или отозвано. Попросите врача создать новое.'
-          : 'Приглашение недействительно. Попросите врача показать QR-код заново.');
+        throw new Error(data.alreadyUsed
+          ? 'Это приглашение уже использовано. Попросите врача создать новое.'
+          : (data.expired
+            ? 'Приглашение истекло или отозвано. Попросите врача создать новое.'
+            : 'Приглашение недействительно. Попросите врача показать QR-код заново.'));
       }
       setToken(inviteToken);
       setPreview(data);
