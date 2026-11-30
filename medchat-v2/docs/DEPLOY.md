@@ -14,7 +14,7 @@
 
 - Linux-хост с Docker Engine >= 24, compose-плагином v2, Python 3 и OpenSSL
 - репозиторий medchat-v2 на хосте
-- домен (для TLS; без TLS контур работает на http)
+- домен и HTTPS-терминация (nginx TLS, внешний reverse proxy или load balancer); production web-auth не работает по plain HTTP, поскольку session cookies всегда Secure
 
 ## 1. Секреты: .env.prod
 
@@ -57,12 +57,11 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
-Откройте http://your-domain: страница входа веб-клиента должна грузиться, логин — идти через /api/.
+После настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
 
 ## 5. TLS (оператор)
 
-Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \\n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS: certbot / Let's Encrypt на хосте.
-Раскомментируйте TLS-блок в nginx/medchat.conf, смонтируйте ./certs, откройте 443 в docker-compose.prod.yml, перезапустите nginx. После этого обновите CORS_ORIGIN и REACT_APP_API_URL на https-домен и пересоберите статику (шаг 2).
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \\n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. После настройки обновите `CORS_ORIGINS` и `REACT_APP_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
 
 ### Приватность файлов
 
