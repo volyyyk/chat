@@ -544,11 +544,11 @@ const styles = StyleSheet.create({
   },
   
   field: {
-    marginBottom: spacing[3],
+    marginBottom: spacing[4],
   },
   
   label: {
-    marginBottom: spacing[1],
+    marginBottom: spacing[2],
     color: colors.text.primary,
   },
   
@@ -638,14 +638,19 @@ const styles = StyleSheet.create({
   },
   
   submitButton: {
-    marginBottom: spacing[3],
+    marginTop: spacing[2],
+    marginBottom: spacing[4],
   },
   
   loginContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexWrap: 'wrap',
     marginTop: spacing[2],
+    paddingTop: spacing[3],
+    borderTopWidth: 1,
+    borderTopColor: colors.border.primary,
   },
   
   loginText: {
@@ -653,7 +658,8 @@ const styles = StyleSheet.create({
   },
   
   loginLink: {
-    marginLeft: spacing[1],
+    marginLeft: spacing[2],
+    paddingVertical: spacing[1],
     color: colors.primary[600],
   },
   
