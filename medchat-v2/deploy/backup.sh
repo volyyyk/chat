@@ -24,14 +24,26 @@ MINIO_BACKUP_HMAC_KEY="$(read_backup_env MINIO_BACKUP_HMAC_KEY)"
 : "${DB_NAME:?DB_NAME is not set in .env.prod}"
 : "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .backup.env}"
 : "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .backup.env}"
+if [[ "$MINIO_BACKUP_PASSPHRASE" == CHANGE_ME* || "${#MINIO_BACKUP_PASSPHRASE}" -lt 32 ]]; then
+  echo "MINIO_BACKUP_PASSPHRASE must be a real secret of at least 32 characters" >&2
+  exit 1
+fi
+if [[ "$MINIO_BACKUP_HMAC_KEY" == CHANGE_ME* || "${#MINIO_BACKUP_HMAC_KEY}" -lt 32 ]]; then
+  echo "MINIO_BACKUP_HMAC_KEY must be a separate real secret of at least 32 characters" >&2
+  exit 1
+fi
 export MINIO_BACKUP_PASSPHRASE
 
 mkdir -p backups
 STAMP="$(date +%F-%H%M)"
 TMP="backups/.medchat-${STAMP}.sql.gz"
 OUT="backups/medchat-${STAMP}.sql.gz.enc"
+DB_SNAPSHOT_READY=0
 cleanup() {
   rm -f -- "$TMP"
+  if [ "$DB_SNAPSHOT_READY" -ne 1 ]; then
+    rm -f -- "$OUT" "${OUT}.hmac"
+  fi
 }
 trap cleanup EXIT
 
@@ -43,6 +55,7 @@ openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
   -pass env:MINIO_BACKUP_PASSPHRASE -in "$TMP" -out "$OUT"
 openssl dgst -sha256 -hmac "$MINIO_BACKUP_HMAC_KEY" "$OUT" \
   | awk '{print $2}' > "${OUT}.hmac"
+DB_SNAPSHOT_READY=1
 rm -f -- "$TMP"
 
 # MinIO backup uses the same isolated keys and timestamp. A failure is fatal;
