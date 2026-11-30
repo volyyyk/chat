@@ -757,13 +757,13 @@ const inputStyles = StyleSheet.create({
   inputSmall: {
     paddingVertical: spacing[1.5],
     paddingHorizontal: spacing[2],
-    minHeight: spacing[8],
+    minHeight: spacing[11],
   },
   
   inputMedium: {
     paddingVertical: spacing[2],
     paddingHorizontal: spacing[3],
-    minHeight: spacing[10],
+    minHeight: spacing[12],
   },
   
   inputLarge: {
