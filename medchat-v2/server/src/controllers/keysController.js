@@ -35,29 +35,48 @@ class KeyController {
         );
       }
 
-      // Upsert by (userId, keyId): re-registering the same device rotates the key
-      const [key, created] = await models.UserKey.findOrCreate({
-        where: { userId: req.user.id, keyId },
-        defaults: {
-          userId: req.user.id,
-          keyId,
-          publicKey,
-          algorithm,
-          deviceName: deviceName || null,
-          isActive: true,
-          lastSeenAt: new Date(),
-        },
-      });
-
-      if (!created) {
-        await key.update({
-          publicKey,
-          algorithm,
-          deviceName: deviceName || key.deviceName,
-          isActive: true,
-          lastSeenAt: new Date(),
+      // Keep protocol ownership stable for a device keyId. This lock order
+      // matches Olm upload/claim (device row first), preventing a concurrent
+      // x25519 registration from replacing an Olm identity or vice versa.
+      const result = await models.sequelize.transaction(async (transaction) => {
+        const [foundKey, created] = await models.UserKey.findOrCreate({
+          where: { userId: req.user.id, keyId },
+          defaults: {
+            userId: req.user.id,
+            keyId,
+            publicKey,
+            algorithm,
+            deviceName: deviceName || null,
+            isActive: true,
+            lastSeenAt: new Date(),
+          },
+          transaction,
         });
-      }
+
+        const key = created
+          ? foundKey
+          : await models.UserKey.findOne({
+              where: { userId: req.user.id, keyId },
+              transaction,
+              lock: transaction.LOCK.UPDATE,
+            });
+        if (!key) throw new AppError('Device key not found', 404, 'NOT_FOUND');
+        if (key.algorithm !== algorithm) {
+          throw new AppError('keyId is already registered for a different encryption protocol', 409, 'CONFLICT');
+        }
+
+        if (!created) {
+          await key.update({
+            publicKey,
+            algorithm,
+            deviceName: deviceName || key.deviceName,
+            isActive: true,
+            lastSeenAt: new Date(),
+          }, { transaction });
+        }
+        return { key, created };
+      });
+      const { key, created } = result;
 
       res.status(created ? 201 : 200).json({
         data: {
