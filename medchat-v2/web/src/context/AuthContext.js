@@ -1,8 +1,9 @@
 /**
- * Auth context for the web app
+ * Auth context for the web app.
+ * Session credentials are stored only in HttpOnly cookies managed by the API.
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api, setToken, setRefreshToken, getToken } from '../services/api';
+import { api, setToken, setRefreshToken } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -11,27 +12,35 @@ export const AuthProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      const storedUser = localStorage.getItem('userData');
-      const storedToken = localStorage.getItem('authToken');
-      if (storedUser && storedToken) setUser(JSON.parse(storedUser));
-    } catch (error) {
-      // Corrupt cached profile must not crash the login application.
-      localStorage.removeItem('userData');
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('refreshToken');
-    } finally {
-      setIsLoading(false);
-    }
+    let active = true;
+
+    // Remove credentials/profile persisted by older builds. The browser now
+    // restores sessions only by presenting its HttpOnly refresh cookie.
+    setToken(null);
+    setRefreshToken(null);
+    localStorage.removeItem('userData');
+
+    (async () => {
+      try {
+        const data = await api.post('/api/auth/refresh', {}, { auth: false });
+        if (active && data && data.user) setUser(data.user);
+      } catch (error) {
+        if (active) setUser(null);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = useCallback(async (loginData) => {
-    const data = await api.post('/api/auth/login', loginData);
-    const token = data.accessToken || data.token || (data.data && (data.data.accessToken || data.data.token));
+    const data = await api.post('/api/auth/login', loginData, { auth: false });
     const userData = data.user || (data.data && data.data.user);
-    setToken(token);
-    setRefreshToken(data.refreshToken || (data.data && data.data.refreshToken));
-    localStorage.setItem('userData', JSON.stringify(userData));
+    setToken(null);
+    setRefreshToken(null);
     setUser(userData);
     return userData;
   }, []);
@@ -40,16 +49,14 @@ export const AuthProvider = ({ children }) => {
     // Strip UI-only confirmation before passing the body through Joi validation.
     const payload = { ...registerData };
     delete payload.confirmPassword;
-    return api.post('/api/auth/register', { ...payload, role: 'doctor' });
+    return api.post('/api/auth/register', { ...payload, role: 'doctor' }, { auth: false });
   }, []);
 
   const logout = useCallback(async () => {
     try {
-      if (getToken()) {
-        await api.post('/api/auth/logout', {});
-      }
+      await api.post('/api/auth/logout', {});
     } catch (e) {
-      // Ignore logout errors
+      // Clear local UI state even if the network is unavailable.
     }
     setToken(null);
     setRefreshToken(null);
