@@ -73,7 +73,8 @@ export const AuthProvider = ({ children }) => {
       if (response.success) {
         if (expectedRole && response.user?.role !== expectedRole) {
           await authService.logout(response.token).catch(() => {});
-          await removeSecret('refreshToken');
+          await removeSecrets(['authToken', 'refreshToken']);
+          await AsyncStorage.multiRemove(['userData', 'chatData']);
           const actualRole = response.user?.role === 'doctor' ? 'врач' : 'пациент';
           throw new Error('Этот аккаунт зарегистрирован как ' + actualRole + '. Выберите соответствующий тип входа.');
         }
@@ -83,6 +84,9 @@ export const AuthProvider = ({ children }) => {
         if (rememberMe) {
           await setSecret('authToken', response.token);
           await AsyncStorage.setItem('userData', JSON.stringify(response.user));
+        } else {
+          await removeSecrets(['authToken', 'refreshToken']);
+          await AsyncStorage.multiRemove(['userData', 'chatData']);
         }
         
         // Initialize chat service
