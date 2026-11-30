@@ -952,7 +952,11 @@ jobs:
           # продвигает только типы из [lib] манифеста) — .a лежит в deps/
           # с hash-суффиксом; находим и кладём в путь, ожидаемый xcframework.
           echo "[ci-ios] locating device staticlib"
-          DEV_A=$(find target/aarch64-apple-ios/release -name "libmedchat_core*.a" | head -n 1 || true)
+          DEV_DIR=target/aarch64-apple-ios/release
+          test -d "$DEV_DIR" || { echo "[ci-ios] FAIL: нет каталога $DEV_DIR"; exit 1; }
+          # -print -quit вместо "| head -n 1": без пайпа нет SIGPIPE у find,
+          # поэтому ошибку find не нужно глушить через "|| true".
+          DEV_A=$(find "$DEV_DIR" -name "libmedchat_core*.a" -print -quit)
           if [ -z "$DEV_A" ]; then
             echo "[ci-ios] FAIL: libmedchat_core*.a not found (aarch64-apple-ios)"
             find target/aarch64-apple-ios -name "libmedchat_core*" -type f | head -n 20
@@ -961,7 +965,9 @@ jobs:
           echo "[ci-ios] device staticlib: $DEV_A"
           [ "$DEV_A" = "target/aarch64-apple-ios/release/libmedchat_core.a" ] || cp "$DEV_A" target/aarch64-apple-ios/release/libmedchat_core.a
           echo "[ci-ios] locating simulator staticlib"
-          SIM_A=$(find target/aarch64-apple-ios-sim/release -name "libmedchat_core*.a" | head -n 1 || true)
+          SIM_DIR=target/aarch64-apple-ios-sim/release
+          test -d "$SIM_DIR" || { echo "[ci-ios] FAIL: нет каталога $SIM_DIR"; exit 1; }
+          SIM_A=$(find "$SIM_DIR" -name "libmedchat_core*.a" -print -quit)
           if [ -z "$SIM_A" ]; then
             echo "[ci-ios] FAIL: libmedchat_core*.a not found (aarch64-apple-ios-sim)"
             find target/aarch64-apple-ios-sim -name "libmedchat_core*" -type f | head -n 20
