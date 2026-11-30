@@ -215,35 +215,37 @@ class FileCleanupService {
     try {
       const now = new Date();
 
-      // Files that will expire in 1 day
+      // Use the canonical per-file expiry timestamp so custom retention
+      // periods are reflected accurately in the dashboard.
+      const inOneDay = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const inTwoDays = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
+      const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+
       const expiringIn1Day = await models.File.count({
         where: {
-          autoDelete: true,
-          createdAt: {
-            [Op.gte]: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000),
-            [Op.lte]: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000),
-          },
+          deleteAt: { [Op.gt]: now, [Op.lte]: inOneDay },
           deleted: false,
         },
       });
 
-      // Files that will expire in 2 days
       const expiringIn2Days = await models.File.count({
         where: {
-          autoDelete: true,
-          createdAt: {
-            [Op.gte]: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000),
-            [Op.lte]: now,
-          },
+          deleteAt: { [Op.gt]: inOneDay, [Op.lte]: inTwoDays },
           deleted: false,
         },
       });
 
-      // Files that should be deleted now (older than 3 days)
+      // Include legacy rows that predate deleteAt, matching cleanupExpiredFiles.
       const shouldBeDeleted = await models.File.count({
         where: {
-          autoDelete: true,
-          createdAt: { [Op.lte]: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000) },
+          [Op.or]: [
+            { deleteAt: { [Op.lte]: now } },
+            {
+              autoDelete: true,
+              deleteAt: null,
+              createdAt: { [Op.lte]: threeDaysAgo },
+            },
+          ],
           deleted: false,
         },
       });
