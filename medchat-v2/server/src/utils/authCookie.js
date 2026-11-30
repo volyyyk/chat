@@ -101,8 +101,11 @@ function getRefreshToken(req) {
 
 function sendAuthResult(req, res, result, status = 200) {
   if (!isWebCookieTransport(req)) return res.status(status).json(result);
-  setAuthCookies(res, result);
-  const { accessToken, refreshToken, ...safeBody } = result;
+  setAuthCookies(res, {
+    accessToken: result.accessToken || result.token,
+    refreshToken: result.refreshToken,
+  });
+  const { accessToken, refreshToken, token, ...safeBody } = result;
   return res.status(status).json(safeBody);
 }
 
