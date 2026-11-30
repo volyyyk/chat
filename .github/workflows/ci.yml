@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 # CI runs repository code, including code from pull requests. Keep its token
 # read-only; diagnostics are uploaded as short-lived workflow artifacts.
@@ -21,11 +22,17 @@ concurrency:
 
 jobs:
   refresh-node-lockfiles:
-    name: Regenerate web/mobile npm lockfiles
+    name: Regenerate and commit web/mobile npm lockfiles
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: write
+      actions: write
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout PR branch
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
       - name: Setup Node.js 22
         uses: actions/setup-node@v7
         with:
@@ -33,18 +40,30 @@ jobs:
       - name: Regenerate web lockfile
         working-directory: medchat-v2/web
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify web lockfile with clean install
+        working-directory: medchat-v2/web
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Regenerate mobile lockfile
         working-directory: medchat-v2/mobile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Upload regenerated lockfiles
-        uses: actions/upload-artifact@v7
-        with:
-          name: regenerated-node-lockfiles
-          path: |
-            medchat-v2/web/package-lock.json
-            medchat-v2/mobile/package-lock.json
-          if-no-files-found: error
-          retention-days: 2
+      - name: Verify mobile lockfile with clean install
+        working-directory: medchat-v2/mobile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Commit lockfile updates and queue clean CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet -- medchat-v2/web/package-lock.json medchat-v2/mobile/package-lock.json; then
+            echo "Lockfiles are already synchronized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add medchat-v2/web/package-lock.json medchat-v2/mobile/package-lock.json
+          git commit -m "build: synchronize web and mobile npm lockfiles"
+          git push origin "HEAD:${BRANCH_NAME}"
+          gh workflow run ci.yml --ref "${BRANCH_NAME}"
 
   dev-compose-smoke:
     name: Local Docker Compose smoke (server + web)
