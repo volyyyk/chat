@@ -363,10 +363,11 @@ Smoke-тест: `npm run test:smoke` — поднимает сервер на :3
   для виджета/редиректа).
 - Доступность пациента: серверный гостевой flow — POST /api/chats/invites,
   GET /api/guest/invites/:token, POST /api/guest/join. Web /connect реализует
-  preview + consent + guest session. Нативный Android Compose открывает валидную
-  invite-ссылку в браузере; встроенного QR-сканера пока нет. Expo/RN сохранён как
-  reference: старый QR JSON не является серверным invite и не должен считаться
-  совместимым с текущим гостевым flow.
+  preview + consent + guest session. Android Compose открывает валидную invite-ссылку
+  в браузере; встроенного QR-сканера пока нет. Expo/RN в этой ветке также переведён
+  на серверный QR URL и публичные preview/join endpoints; сканер и ручная ссылка
+  доступны в гостевом onboarding, а QR врача создаётся сервером. RN остаётся
+  reference-клиентом и требует отдельного runtime-тестирования.
 
 ### E2E-контракт (сквозное шифрование сообщений и файлов, d11762c → ed9a661)
 **Модель доверия**: сервер — реестр публичных ключей и транспорт; plaintext содержимого
