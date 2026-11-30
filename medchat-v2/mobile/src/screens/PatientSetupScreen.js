@@ -19,7 +19,7 @@ import {
 import { BarCodeScanner } from 'expo-barcode-scanner';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
-import { API_BASE_URL } from '../config/config';
+import config from '../config/config';
 import { ensureRegisteredKey } from '../services/e2eCryptoService';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 import { colors } from '../styles/colors';
@@ -82,7 +82,7 @@ const PatientSetupScreen = ({ navigation }) => {
     setScanned(true);
     try {
       const response = await fetch(
-        API_BASE_URL + '/api/guest/invites/' + encodeURIComponent(inviteToken),
+        config.API_BASE_URL + '/api/guest/invites/' + encodeURIComponent(inviteToken),
         { headers: { Accept: 'application/json' } }
       );
       const data = await response.json().catch(() => ({}));
@@ -124,7 +124,7 @@ const PatientSetupScreen = ({ navigation }) => {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(API_BASE_URL + '/api/guest/join', {
+      const response = await fetch(config.API_BASE_URL + '/api/guest/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
