@@ -130,7 +130,7 @@ const DoctorLoginScreen = ({ navigation }) => {
           {/* Form */}
           <View style={styles.form}>
             <View style={styles.field}>
-              <Text style={[textStyles.label, styles.label]}>Email или телефон</Text>
+              <Text style={[textStyles.label, styles.label]}>Email</Text>
               <View style={[styles.inputContainer, touched.identifier && errors.identifier && styles.inputError]}>
                 <MaterialIcons
                   name="person"
@@ -140,7 +140,7 @@ const DoctorLoginScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
-                  placeholder="Введите email или телефон"
+                  placeholder="Введите email"
                   value={values.identifier}
                   onChangeText={(text) => handleChange('identifier', text)}
                   onBlur={() => handleBlur('identifier')}
