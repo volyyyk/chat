@@ -72,8 +72,9 @@ class FileService {
   /**
    * Get download URL for a file
    */
-  static getDownloadUrl(token, fileId) {
-    return API_BASE_URL + '/api/files/' + fileId + '/download?token=' + encodeURIComponent(token);
+  static getDownloadUrl(_token, fileId) {
+    // The caller must send Authorization in request headers; never put JWTs in URLs.
+    return API_BASE_URL + '/api/files/' + fileId + '/download';
   }
 
   /**
