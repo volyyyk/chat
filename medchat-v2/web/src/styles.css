@@ -302,15 +302,15 @@ input:focus, select:focus, textarea:focus {
   .chat-list { flex-basis: 290px; width: 290px; }
 }
 @media (max-width: 720px) {
-  .layout { display: block; }
-  .sidebar {
-    position: sticky; z-index: 20; top: 0; width: 100%; height: auto;
+  .layout { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+  .content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .sidebar { flex: 0 0 auto; position: sticky; z-index: 20; top: 0; width: 100%; height: auto;
     padding: 10px 12px 8px; border-right: 0; border-bottom: 1px solid var(--border);
     box-shadow: 0 2px 10px rgba(28,28,30,.04);
   }
   .sidebar-logo { padding: 3px 8px 10px; font-size: 18px; }
   .sidebar-logo::before { width: 25px; height: 25px; border-radius: 8px; }
-  .sidebar-nav { flex-direction: row; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+  .sidebar-nav { flex: 0 0 auto; flex-direction: row; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
   .sidebar-nav a { flex: 0 0 auto; min-height: 44px; padding: 10px 11px; font-size: 13px; }
   .sidebar-user { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 0; }
   .sidebar-user-name { margin: 0; font-size: 12px; }
@@ -325,9 +325,11 @@ input:focus, select:focus, textarea:focus {
   .file-toolbar { flex-wrap: wrap; }
   .file-toolbar > input { flex-basis: 100%; }
   .chats-toolbar .btn { width: 100%; margin-left: 0; }
-  .chat-layout { height: auto; min-height: 0; flex-direction: column; }
-  .chat-list { width: 100%; flex-basis: auto; max-height: 38vh; }
-  .chat-window { min-height: 62vh; }
+  .chat-layout { flex: 1; height: auto; min-height: 0; flex-direction: column; }
+  .chat-list { width: 100%; flex-basis: auto; max-height: 32vh; overflow-y: auto; }
+  .chat-window { flex: 1; height: auto; min-height: 0; display: flex; flex-direction: column; }
+  .chat-messages { min-height: 0; }
+  .chat-header .chat-avatar { flex: 0 0 44px; }
   .chat-header { align-items: flex-start; padding: 13px 14px; }
   .chat-header .row { gap: 8px; }
   .chat-messages { padding: 14px; }

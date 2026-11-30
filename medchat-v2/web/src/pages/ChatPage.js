@@ -29,6 +29,11 @@ const cleanName = (value) =>
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+
+const initialsOf = (name) => {
+  const parts = cleanName(name).split(/\s+/).filter(Boolean).slice(0, 2);
+  return parts.map((part) => part[0].toUpperCase()).join("") || "?";
+};
 import {
   ensureRegisteredKey,
   encryptForRecipients,
@@ -661,7 +666,8 @@ const ChatPage = () => {
       <div className="chat-window">
         <div className="chat-header">
           <div className="row">
-            <button className="btn btn-secondary btn-small" onClick={() => navigate("/chats")}>&larr;</button>
+            <button className="btn btn-secondary btn-small" aria-label="Назад к чатам" onClick={() => navigate("/chats")}>&larr;</button>
+            <div className="chat-avatar" aria-hidden="true">{initialsOf(patientName)}</div>
             <div>
               <div style={{ fontWeight: 600 }}>{patientName}</div>
               <div className="muted">{convenience ? "Отвечает: " + convenience : "Чат с пациентом"}</div>
