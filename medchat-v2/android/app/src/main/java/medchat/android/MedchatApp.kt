@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -138,21 +139,22 @@ private data class UiMessage(
 @Composable
 fun MedchatApp() {
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF2563EB),
+        // Quiet iOS-inspired palette: neutral canvas, system blue, soft separators.
+        primary = Color(0xFF007AFF),
         onPrimary = Color.White,
-        primaryContainer = Color(0xFFEFF4FF),
-        onPrimaryContainer = Color(0xFF1D4ED8),
-        secondary = Color(0xFF0F766E),
-        background = Color(0xFFF6F8FB),
-        onBackground = Color(0xFF101828),
+        primaryContainer = Color(0xFFE5F0FF),
+        onPrimaryContainer = Color(0xFF0051D5),
+        secondary = Color(0xFF8E8E93),
+        background = Color(0xFFF2F2F7),
+        onBackground = Color(0xFF1C1C1E),
         surface = Color.White,
-        onSurface = Color(0xFF101828),
-        surfaceVariant = Color(0xFFF2F4F7),
-        onSurfaceVariant = Color(0xFF475467),
-        outline = Color(0xFFE4E7EC),
-        error = Color(0xFFB42318)),
+        onSurface = Color(0xFF1C1C1E),
+        surfaceVariant = Color(0xFFE5E5EA),
+        onSurfaceVariant = Color(0xFF636366),
+        outline = Color(0xFFD1D1D6),
+        error = Color(0xFFFF3B30)),
         shapes = androidx.compose.material3.Shapes(
-            small = RoundedCornerShape(12.dp),
+            small = RoundedCornerShape(10.dp),
             medium = RoundedCornerShape(16.dp),
             large = RoundedCornerShape(22.dp))) {
         val appContext = LocalContext.current
@@ -680,53 +682,66 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
     var url by remember { mutableStateOf(SecureStore.get(KEY_SERVER) ?: "http://10.0.2.2:3000") }
     var hint by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("MedChat", style = MaterialTheme.typography.headlineMedium)
-        Text("Адрес сервера (для эмулятора: http://10.0.2.2:3000)")
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("Сервер") },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { url = "http://127.0.0.1:8080" }, enabled = !busy) {
-                Text("Этот телефон")
-            }
-            OutlinedButton(
-                onClick = {
-                    val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                    val gw = wm?.dhcpInfo?.gateway ?: 0
-                    if (gw == 0) {
-                        hint = "Wi-Fi не подключён: клиент должен быть в Wi-Fi точки доступа сервера, не в мобильном интернете"
-                    } else {
-                        url = "http://" + dhcpIp(gw) + ":8080"
-                        hint = null
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Подключение", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Укажите адрес тестового сервера. Если сервер запущен на этом же устройстве, выберите соответствующий вариант ниже.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("Адрес сервера") },
+                        enabled = !busy,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy) {
+                            Text("Этот телефон")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                                val gw = wm?.dhcpInfo?.gateway ?: 0
+                                if (gw == 0) {
+                                    hint = "Wi-Fi не подключён. Подключитесь к точке доступа устройства с сервером."
+                                } else {
+                                    url = "http://" + dhcpIp(gw) + ":8080"
+                                    hint = null
+                                }
+                            },
+                            enabled = !busy) {
+                            Text("Шлюз Wi-Fi")
+                        }
                     }
-                },
-                enabled = !busy) {
-                Text("Шлюз Wi-Fi")
+                    Button(onClick = { onConnect(url) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        if (busy) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                        } else Text("Подключиться")
+                    }
+                    hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
             }
+            Text(
+                "На этом телефоне: http://127.0.0.1:8080. Для другого устройства включите точку доступа на телефоне с сервером, подключитесь к ней и нажмите «Шлюз Wi-Fi».",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary)
+            LogsButton()
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onConnect(url) }, enabled = !busy) {
-                Text(if (busy) "Подключение..." else "Подключиться")
-            }
-            if (busy) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            }
-        }
-        hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text(
-            "Сервер на этом же телефоне: http://127.0.0.1:8080. Сервер на другом: " +
-                "включите на нём точку доступа, подключитесь к ней по Wi-Fi и нажмите «Шлюз Wi-Fi» " +
-                "(подставит адрес 192.168.x.x сервера). Адреса 10.x/100.x принадлежат мобильной " +
-                "сети оператора и с другого телефона не работают.",
-            style = MaterialTheme.typography.bodySmall)
-        status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LogsButton()
     }
 }
 
