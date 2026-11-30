@@ -54,3 +54,7 @@ data/
 medchat-v2/server/logs/
 medchat-v2/web/node_modules/
 medchat-v2/mobile/node_modules/
+
+# Production and offline backup secrets
+.env.prod
+.backup.env
