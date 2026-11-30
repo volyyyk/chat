@@ -46,11 +46,10 @@
     docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 
 Порядок: сначала поднимаются postgres/redis/minio (healthcheck-и), затем server, затем nginx.
-Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json.
+Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json. Бакет создаётся сервисом `minio-init` автоматически; вручную создавать его не требуется.
 Миграция `0002-olm-otk-claim-idempotency` добавляет receipt-поля и unique index для
 retry-safe Olm OTK claim. Примените миграции до обновления сервера, который требует
 `claimId` в запросах `/olm-claim`.
-Бакет medchat-files (MINIO_BUCKET) при необходимости создайте вручную: docker compose --env-file .env.prod -f docker-compose.prod.yml exec minio mc mb /data/medchat-files.
 
 ## 4. Проверка
 
@@ -110,6 +109,25 @@ MinIO restore также требует подтверждения и удаля
     20 4 * * * cd /path/medchat-v2/deploy && docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run cleanup:files >> /path/medchat-v2/deploy/backups/file-cleanup.log 2>&1
 
 Команда удаляет просроченный объект из MinIO и только после успешного удаления помечает запись файла удалённой в PostgreSQL. При ошибках возвращает ненулевой exit code; мониторьте cron exit status и лог. Перед включением на существующих данных сначала выполните проверку на staging с синтетическими файлами.
+
+### Автоматическое расписание через systemd (рекомендуется для Linux-хоста)
+
+В репозитории есть unit-файлы в `deploy/systemd/`:
+- ежедневный зашифрованный backup PostgreSQL + MinIO в 03:15;
+- проверка свежести и парности backup-набора в 04:00;
+- очистка истёкших файлов через API в 04:20.
+
+Перед установкой создайте системного пользователя `medchat`, добавьте его в группу `docker`, выдайте ему доступ на чтение `.env.prod` и `.backup.env`, а также запись в `deploy/backups/`. Проверьте, что Docker socket доступен этой группе. Unit-файлы по умолчанию используют каталог `/opt/medchat/medchat-v2/deploy`; если проект расположен иначе, замените этот путь в `WorkingDirectory` и `ReadWritePaths` до установки.
+
+```bash
+cd /opt/medchat/medchat-v2/deploy
+sudo cp systemd/medchat-*.service systemd/medchat-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now medchat-backup.timer medchat-backup-check.timer medchat-cleanup.timer
+systemctl list-timers 'medchat-*'
+```
+
+Логи доступны через `journalctl -u medchat-backup.service`, `journalctl -u medchat-backup-check.service` и `journalctl -u medchat-cleanup.service`. Freshness-check проверяет наличие PostgreSQL/MinIO пары, HMAC sidecar-файлов и возраст последнего набора (не старше 36 часов); он не расшифровывает backup и не заменяет staging restore drill. Ошибка oneshot-сервиса видна в systemd/journal и должна быть подключена к внешнему мониторингу хоста.
 
 ## 7. Обновление
 
