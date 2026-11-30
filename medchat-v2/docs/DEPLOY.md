@@ -67,13 +67,32 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 Для production оставьте `AUTH_COOKIE_SECURE=true` и `AUTH_COOKIE_SAME_SITE=lax`. Если фронтенд и API действительно находятся на разных сайтах (не просто разных поддоменах), используйте `AUTH_COOKIE_SAME_SITE=none` вместе с `AUTH_COOKIE_SECURE=true`; это требует HTTPS. `AUTH_COOKIE_DOMAIN` обычно оставляют пустым, чтобы cookie были host-only. `CORS_ORIGINS`/`CORS_ORIGIN` должен содержать точный origin веб-клиента. Cookie-authenticated unsafe requests дополнительно проверяют Origin; native clients продолжают использовать bearer-токены в JSON-контракте.
 
-## 6. Бэкапы
+## 6. Бэкапы PostgreSQL + MinIO
 
-    chmod +x backup.sh
-    ./backup.sh                       # разовый: backups/medchat-<дата>.sql.gz
-    # cron: 15 3 * * * cd /path/deploy && ./backup.sh >> backups/backup.log 2>&1
+Backup keys хранятся отдельно от `.env.prod`, чтобы они не попадали в environment контейнера приложения:
 
-Ротация — 14 дней. Восстановление: gunzip < backups/medchat-<дата>.sql.gz | docker compose exec -T postgres psql -U medchat medchat_v2.
+    cp .backup.env.example .backup.env
+    chmod 600 .backup.env
+    openssl rand -hex 32   # MINIO_BACKUP_PASSPHRASE
+    openssl rand -hex 32   # MINIO_BACKUP_HMAC_KEY
+    # Вставьте два независимых значения в .backup.env и сохраните offline-копию.
+
+Запуск:
+
+    bash ./backup.sh
+    # cron: 15 3 * * * cd /path/deploy && bash ./backup.sh >> backups/backup.log 2>&1
+
+Один запуск создаёт зашифрованный PostgreSQL dump `backups/medchat-<дата>.sql.gz.enc` и зашифрованный MinIO snapshot `backups/minio-<дата>.tar.gz.enc`. Для каждого ciphertext создаётся HMAC-SHA256 sidecar; restore-скрипты проверяют его до расшифровки. Используется AES-256-CBC с PBKDF2; HMAC-ключ независим от passphrase. MinIO objects выгружаются временным MinIO Client container. После успешного завершения plaintext-файлы удаляются. Ротация — 14 дней.
+
+PostgreSQL restore перезаписывает данные БД и требует явного подтверждения:
+
+    CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дата>.sql.gz.enc
+
+MinIO restore также требует подтверждения и удаляет объекты, отсутствующие в snapshot:
+
+    CONFIRM_MINIO_RESTORE=YES bash ./restore-minio.sh backups/minio-<дата>.tar.gz.enc
+
+Оба скрипта сначала проверяют HMAC, затем расшифровывают архив и только после этого восстанавливают данные. Храните `.backup.env` и резервную копию обоих ключей отдельно от backup-хранилища; без них восстановление невозможно. Проведите тест восстановления PostgreSQL и MinIO на staging до эксплуатации с реальными данными.
 
 ### Очистка истёкших файлов
 
@@ -83,8 +102,6 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
     20 4 * * * cd /path/medchat-v2/deploy && docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run cleanup:files >> /path/medchat-v2/deploy/backups/file-cleanup.log 2>&1
 
 Команда удаляет просроченный объект из MinIO и только после успешного удаления помечает запись файла удалённой в PostgreSQL. При ошибках возвращает ненулевой exit code; мониторьте cron exit status и лог. Перед включением на существующих данных сначала выполните проверку на staging с синтетическими файлами.
-
-**Ограничение:** текущий `backup.sh` сохраняет PostgreSQL, но не MinIO object data. Это не полноценная резервная копия медицинских файлов. До реального использования нужно настроить отдельное версионирование/репликацию или согласованный backup/restore MinIO и провести пробное восстановление обоих хранилищ.
 
 ## 7. Обновление
 
