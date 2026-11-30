@@ -11,7 +11,7 @@ jest.mock('../src/models', () => ({
   Doctor: { findByPk: jest.fn() },
   Patient: { findByPk: jest.fn() },
   UserKey: { findOrCreate: jest.fn(), findOne: jest.fn() },
-  OlmOneTimeKey: { bulkCreate: jest.fn(), count: jest.fn(), findOne: jest.fn() },
+  OlmOneTimeKey: { bulkCreate: jest.fn(), count: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
   sequelize: { transaction: jest.fn((fn) => fn(mockTx)) },
 }));
 jest.mock('../src/utils/chatAccess', () => ({
@@ -40,6 +40,39 @@ describe('uploadOlmKeys', () => {
     expect(next).not.toHaveBeenCalled();
     expect(models.OlmOneTimeKey.bulkCreate.mock.calls[0][0]).toHaveLength(2);
     expect(r.status).toHaveBeenCalledWith(201);
+  });
+
+  test('invalidates unclaimed OTKs when the Olm identity key rotates', async () => {
+    const key = {
+      algorithm: 'olm-v1',
+      publicKey: K(1),
+      update: jest.fn().mockImplementation(async (values) => Object.assign(key, values)),
+    };
+    models.UserKey.findOrCreate.mockResolvedValue([key, false]);
+    models.OlmOneTimeKey.count.mockResolvedValue(3);
+    const next = jest.fn();
+    const r = res();
+
+    await KeyController.uploadOlmKeys(
+      { user: { id: 'u1' }, body: { keyId: 'device-001', identityKey: K(4), oneTimeKeys: [K(5)] } },
+      r,
+      next
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(key.update).toHaveBeenCalledWith(
+      { publicKey: K(4), isActive: true, lastSeenAt: expect.any(Date) },
+      { transaction: mockTx }
+    );
+    expect(models.OlmOneTimeKey.destroy).toHaveBeenCalledWith({
+      where: { userId: 'u1', keyId: 'device-001', claimedAt: null },
+      transaction: mockTx,
+    });
+    expect(models.OlmOneTimeKey.bulkCreate).toHaveBeenCalledWith(
+      [{ userId: 'u1', keyId: 'device-001', publicKey: K(5) }],
+      { ignoreDuplicates: true, transaction: mockTx }
+    );
+    expect(r.status).toHaveBeenCalledWith(200);
   });
 
   test('refuses to overwrite a non-Olm key with the same keyId', async () => {
