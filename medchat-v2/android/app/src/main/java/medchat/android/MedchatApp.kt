@@ -1246,6 +1246,16 @@ private fun ChatScreen(
     onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var input by remember { mutableStateOf("") }
+    var pendingSend by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    LaunchedEffect(busy, messages.size) {
+        val pending = pendingSend
+        if (pending != null && !busy) {
+            val delivered = messages.size > pending.second &&
+                messages.any { it.mine && it.text == pending.first }
+            if (delivered) input = ""
+            pendingSend = null
+        }
+    }
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {
         var dragDistance = 0f
         detectHorizontalDragGestures(
@@ -1350,8 +1360,10 @@ private fun ChatScreen(
             Button(
                 onClick = {
                     val message = input.trim()
-                    if (message.isNotEmpty()) onSend(message)
-                    input = ""
+                    if (message.isNotEmpty() && !busy) {
+                        pendingSend = message to messages.size
+                        onSend(message)
+                    }
                 },
                 enabled = !busy && input.isNotBlank(),
                 shape = RoundedCornerShape(16.dp)) {
