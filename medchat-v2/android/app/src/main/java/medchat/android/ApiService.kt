@@ -173,7 +173,14 @@ class ApiService private constructor(val baseUrl: String) {
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             val json = if (text.isNotEmpty()) {
                 try {
-                    JSONObject(text)
+                    if (text.trimStart().startsWith("[")) {
+                        // Некоторые REST endpoints (например /participants) возвращают
+                        // массив верхнего уровня. Оборачиваем его, чтобы общий клиент
+                        // не терял список участников при разборе ответа.
+                        JSONObject().put("data", JSONArray(text))
+                    } else {
+                        JSONObject(text)
+                    }
                 } catch (e: Exception) {
                     JSONObject()
                 }
@@ -280,6 +287,21 @@ class ApiService private constructor(val baseUrl: String) {
         }
         ApiLog.record("POST message target chatId=" + chatId)
         request("/api/chats/" + chatId + "/messages", "POST", body)
+    }
+
+    // Источник истины для шифрования: серверный список участников чата.
+    // /participants возвращает массив верхнего уровня, который doRequest
+    // нормализует в { data: [...] }.
+    fun chatParticipants(chatId: String): List<String> {
+        val rows = request("/api/chats/" + chatId + "/participants")
+            .optJSONArray("data") ?: JSONArray()
+        val ids = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            anyId(row.opt("userId"))
+                ?: anyId((row.optJSONObject("user") ?: JSONObject()).opt("id"))
+        }.distinct()
+        ApiLog.record("E2E participants loaded chat=" + chatId.takeLast(6) + " count=" + ids.size)
+        return ids
     }
 
     fun chatKeys(chatId: String): List<ChatKey> {
