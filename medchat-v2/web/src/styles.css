@@ -190,6 +190,8 @@ input:focus, select:focus, textarea:focus {
 .guest-consent { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
 .guest-consent input[type="checkbox"] { flex: 0 0 auto; width: 17px; height: 17px; margin-top: 2px; accent-color: var(--primary); }
 .guest-connect-card button { min-height: 44px; }
+.guest-manual-entry { margin-top: 18px; padding: 16px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 14px; }
+.guest-manual-entry button { width: 100%; }
 
 /* Small screens */
 @media (max-width: 960px) {
