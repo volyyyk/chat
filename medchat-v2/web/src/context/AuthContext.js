@@ -38,7 +38,8 @@ export const AuthProvider = ({ children }) => {
 
   const registerDoctor = useCallback(async (registerData) => {
     // Strip UI-only confirmation before passing the body through Joi validation.
-    const { confirmPassword, ...payload } = registerData;
+    const payload = { ...registerData };
+    delete payload.confirmPassword;
     return api.post('/api/auth/register', { ...payload, role: 'doctor' });
   }, []);
 
