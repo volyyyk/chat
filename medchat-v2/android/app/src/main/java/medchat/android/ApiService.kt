@@ -89,6 +89,12 @@ data class ChatKey(
     val algorithm: String,
     val deviceName: String)
 
+data class ChatInvite(
+    val inviteUrl: String,
+    val qrImage: String,
+    val expiresAt: String,
+    val doctorName: String)
+
 class ApiService private constructor(val baseUrl: String) {
 
     var token: String? = null
@@ -227,6 +233,27 @@ class ApiService private constructor(val baseUrl: String) {
     }
 
     fun me(): UserProfile = parseUser(request("/api/auth/me"))
+
+    // Создать серверное QR-приглашение пациента. QR всегда содержит
+    // одноразовый серверный токен /connect?token=..., а не устаревший JSON
+    // с doctorId/clinicId.
+    fun createInvite(expiresInDays: Int = 7): ChatInvite {
+        val json = request(
+            "/api/chats/invites",
+            "POST",
+            JSONObject().put("expiresInDays", expiresInDays))
+        val doctor = json.optJSONObject("doctor") ?: JSONObject()
+        val invite = ChatInvite(
+            inviteUrl = json.optString("inviteUrl"),
+            qrImage = json.optString("qrImage"),
+            expiresAt = json.optString("expiresAt"),
+            doctorName = doctor.optString("fullName"))
+        if (invite.inviteUrl.isBlank() || invite.qrImage.isBlank()) {
+            throw ApiError(0, "Сервер не вернул QR-приглашение. Проверьте FRONTEND_URL и повторите.")
+        }
+        ApiLog.record("POST /api/chats/invites -> invitation created; expires=" + invite.expiresAt)
+        return invite
+    }
 
     fun chats(limit: Int = 50): List<ChatSummary> {
         val rows = request("/api/chats?limit=" + limit).optJSONArray("data") ?: JSONArray()
