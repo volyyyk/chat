@@ -3,7 +3,7 @@
 > Этап 4 ч.3: Gradle-проект + Compose UI. Сервисы каркаса живут в
 > app/src/main/java/medchat/android и typecheck'аются в CI (джоба
 > android-smoke, kotlinc против android.jar, без androidx); джоба
-> feature-ветки проходят Compose compile-only без APK; job assembleDebug
+> feature-ветки проходят Compose compile + JVM unit tests без APK; job assembleDebug
 > ограничена main/release. В этой рабочей ветке APK не собирается.
 > Release-подпись и Play Console
 > — оператор (паттерн честности DESKTOP_RELEASE.md: гейтится всё, что
@@ -58,8 +58,8 @@
   arm64-v8a / armeabi-v7a / x86_64, api 21) — артефакт
   medchat-core-android.
 - android-build (только main/tags): собирает unsigned debug-APK;
-  feature-ветки запускают Android Compose compile only, который
-  компилирует Kotlin/Compose sources, не вызывая assembleDebug.
+  feature-ветки запускают Android Compose compile + JVM unit tests, не
+  вызывая assembleDebug.
 - HTTP разрешён только в debug build type через manifest placeholder;
   default и release конфигурации явно выключают cleartext, поэтому
   production требует HTTPS (Android platform policy).

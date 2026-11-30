@@ -1180,10 +1180,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # Компилирует Kotlin/Compose и проверяет UI, но не вызывает assembleDebug
-      # и не создаёт APK-артефакт.
-      - name: Compile Compose Kotlin sources only
-        run: gradle :app:compileDebugKotlin --no-daemon
+      # Компилирует Kotlin/Compose и запускает JVM unit tests, но не вызывает
+      # assembleDebug и не создаёт APK-артефакт.
+      - name: Compile Compose Kotlin and run JVM unit tests (no APK)
+        run: gradle :app:testDebugUnitTest --no-daemon
 
       - name: Upload CI diagnostic logs
         if: always()
