@@ -222,9 +222,9 @@ The web/mobile lockfile fallback remains a known reproducibility debt; passing C
 
 ## Lockfile reproducibility — closed 2026-12-01
 
-- `medchat-v2/web`: `npm install --package-lock-only` removed the stale optional
-  `yaml@2.9.1` peer under `tailwindcss`; clean `npm ci --ignore-scripts` now
-  succeeds (verified locally, 1298 packages).
+- `medchat-v2/web`: lockfile regenerated with npm 10.9.9 (`node:22-slim`, как в CI)
+  because npm 11 had dropped the `yaml@2.9.1` entry CI requires. `npm ci
+  --ignore-scripts` is accepted by both npm 10 and npm 11 (1300 packages).
 - `medchat-v2/mobile`: lockfile was already consistent; clean
   `npm ci --ignore-scripts` succeeds (1756 packages).
 - CI no longer needs the temporary install fallback; the `refresh-node-lockfiles`

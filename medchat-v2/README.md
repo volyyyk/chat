@@ -74,6 +74,7 @@ GitHub Actions (`.github/workflows/ci.yml`) проверяет серверны�
 - [Безопасность](docs/SECURITY.md)
 - [Аудит безопасности v1 vs v2](docs/SECURITY_AUDIT.md)
 - [Соответствие законам РФ](docs/LEGAL.md) — 152-ФЗ, 323-ФЗ, ФСТЭК, ГОСТ
+- [Экономика и налоги](docs/ECONOMICS.md) — тарифы, доли, юнит-экономика, кому выгодно
 - [Оферта](docs/OFFER.md), [Политика конфиденциальности](docs/PRIVACY_POLICY.md), [Развертывание](docs/DEPLOYMENT.md)
 
 ## Важное примечание
