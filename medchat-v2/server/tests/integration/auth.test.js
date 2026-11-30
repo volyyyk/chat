@@ -176,6 +176,33 @@ describe('POST /api/auth/register', () => {
     expect(models.User.create.mock.calls[0][0].passwordHash).not.toBe('NewPass1234!');
   });
 
+  it('registers a doctor with a supported specialty category (201)', async () => {
+    models.User.create.mockResolvedValue(buildUser({
+      id: 'u-doctor-new',
+      email: 'doctor-new@medchat.test',
+      role: 'doctor',
+    }));
+    models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'ABCD1234' });
+
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-new@medchat.test',
+      password: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Анна',
+      lastName: 'Врачова',
+      clinicCode: 'ABCD1234',
+      category: 'cardiologist',
+    });
+
+    expect(res.status).toBe(201);
+    expect(models.Doctor.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'u-doctor-new',
+      clinicId: 'c-1',
+      invitationStatus: 'pending',
+      category: 'cardiologist',
+    }));
+  });
+
   it('rejects a doctor registration without a clinic code (400)', async () => {
     const res = await request(app).post('/api/auth/register').send({
       email: 'doctor2@medchat.test',
