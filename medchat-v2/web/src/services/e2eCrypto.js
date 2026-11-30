@@ -170,11 +170,11 @@ async function dbDelete(key) {
 
 // --- Web Crypto wrapping key ---
 
-async function getOrCreateWrappingKey() {
+async function getOrCreateWrappingKey({ mustExist = false } = {}) {
   if (!globalThis.crypto || !globalThis.crypto.subtle) {
     throw new Error("Шифрование недоступно: откройте MedChat по HTTPS (или на localhost) — браузер требует защищённый контекст для Web Crypto");
   }
-  // Try to get existing wrapping key from IndexedDB
+
   const stored = await dbGet(WRAPPING_KEY_NAME);
   if (stored) {
     try {
@@ -185,14 +185,22 @@ async function getOrCreateWrappingKey() {
         false,
         ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
       );
-    } catch (e) {
-      // Corrupted, will regenerate
+    } catch (error) {
+      // Never replace a damaged wrapper: encrypted identity records may still
+      // depend on it, and silently rotating it would strand their private keys.
+      throw new Error("Ключ защиты E2E-хранилища повреждён. Входящие ключи не будут пересозданы; требуется безопасное восстановление.");
     }
   }
-  // Generate new wrapping key
+
+  if (mustExist) {
+    throw new Error("Ключ защиты E2E-хранилища отсутствует. Новая identity не будет создана поверх старых зашифрованных данных.");
+  }
+
+  // A new wrapper is allowed only when creating a genuinely new identity or
+  // migrating a legacy plaintext record that is still available.
   const key = await crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
-    true, // extractable: true so we can store JWK
+    true,
     ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
   );
   const jwk = await crypto.subtle.exportKey("jwk", key);
@@ -225,36 +233,41 @@ async function unwrapKey(wrappingKey, wrapped) {
 // --- Key pair storage (encrypted in IndexedDB) ---
 
 async function getLocalKeyPair(userId) {
-  try {
-    // First check legacy localStorage for migration
-    const legacyRaw = localStorage.getItem(storageKey(userId));
-    if (legacyRaw) {
-      const parsed = JSON.parse(legacyRaw);
-      if (parsed && parsed.keyId && parsed.publicKey && parsed.secretKey) {
-        // Migrate to new encrypted storage
-        await migrateLegacyKey(userId, parsed);
-        localStorage.removeItem(storageKey(userId));
-        return parsed;
-      }
+  // First check legacy localStorage for migration. A malformed legacy record
+  // is an error, not permission to silently create a replacement identity.
+  const legacyRaw = localStorage.getItem(storageKey(userId));
+  if (legacyRaw) {
+    let parsed;
+    try {
+      parsed = JSON.parse(legacyRaw);
+    } catch (error) {
+      throw new Error("Старая запись E2E-ключа повреждена. Новая identity не будет создана автоматически.");
     }
-
-    // Try new encrypted storage
-    const stored = await dbGet(storageKey(userId));
-    if (!stored) return null;
-
-    const wrappingKey = await getOrCreateWrappingKey();
-    const secretKeyBytes = await unwrapKey(wrappingKey, stored.wrappedSecretKey);
-
-    return {
-      keyId: stored.keyId,
-      publicKey: stored.publicKey,
-      secretKey: bytesToBase64(secretKeyBytes),
-      createdAt: stored.createdAt,
-    };
-  } catch (e) {
-    console.error("Failed to get local keypair:", e);
-    return null;
+    if (!parsed || !parsed.keyId || !parsed.publicKey || !parsed.secretKey) {
+      throw new Error("Старая запись E2E-ключа неполная. Новая identity не будет создана автоматически.");
+    }
+    await migrateLegacyKey(userId, parsed);
+    localStorage.removeItem(storageKey(userId));
+    return parsed;
   }
+
+  const stored = await dbGet(storageKey(userId));
+  if (!stored) return null;
+
+  // Existing ciphertext requires its original wrapping key. Do not generate
+  // a new one if it is missing or damaged.
+  const wrappingKey = await getOrCreateWrappingKey({ mustExist: true });
+  const secretKeyBytes = await unwrapKey(wrappingKey, stored.wrappedSecretKey);
+  if (secretKeyBytes.length !== nacl.box.secretKeyLength) {
+    throw new Error("Сохранённый E2E-ключ имеет неверную длину. Новая identity не будет создана автоматически.");
+  }
+
+  return {
+    keyId: stored.keyId,
+    publicKey: stored.publicKey,
+    secretKey: bytesToBase64(secretKeyBytes),
+    createdAt: stored.createdAt,
+  };
 }
 
 async function migrateLegacyKey(userId, legacyRecord) {
