@@ -1076,29 +1076,60 @@ private fun SettingsScreen(
     onLogout: () -> Unit,
     onChangeServer: () -> Unit,
     onReset: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onBack) { Text("‹") }
-            Text("Настройки", style = MaterialTheme.typography.headlineSmall)
-        }
-        Text("Аккаунт", style = MaterialTheme.typography.titleMedium)
-        Text(email.ifEmpty { "Аккаунт не указан" }, style = MaterialTheme.typography.bodyMedium)
-        Text("Сервер", style = MaterialTheme.typography.titleMedium)
-        Text(server.ifEmpty { "Не выбран" }, style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth()) {
-            Text("Сменить сервер")
-        }
-        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
-            Text("Выйти из аккаунта")
-        }
-        OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
-            Text("Сбросить подключение и локальный вход")
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = onBack) { Text("‹  Назад") }
+                Text("Настройки", style = MaterialTheme.typography.headlineSmall)
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Аккаунт", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    Text(email.ifEmpty { "Аккаунт не указан" }, style = MaterialTheme.typography.titleMedium)
+                    Text("Данные входа хранятся локально в защищённом хранилище устройства.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Подключение", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    Text(server.ifEmpty { "Сервер не выбран" }, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Сменить сервер")
+                    }
+                }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Аккаунт и данные входа", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Выйти из аккаунта")
+                    }
+                    OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Сбросить подключение")
+                    }
+                    Text("Сброс удалит адрес сервера и локальную сессию, но не удаляет ключи шифрования переписки.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { LogsButton() }
         }
     }
 }
-
 @Composable
 private fun formatInviteExpiry(value: String): String {
     return runCatching {
