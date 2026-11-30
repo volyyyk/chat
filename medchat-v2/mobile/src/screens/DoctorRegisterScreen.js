@@ -15,11 +15,10 @@ import { textStyles, buttonStyles } from '../styles/commonStyles';
 import { validationSchemas } from '../hooks/useForm';
 
 const DoctorRegisterScreen = ({ navigation }) => {
-  const { register, isLoading, error, clearError, verifyClinicCode } = useAuth();
+  const { registerDoctor, isLoading, error, clearError } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isClinicCodeValid, setIsClinicCodeValid] = useState(null);
-  const [clinicName, setClinicName] = useState('');
+  const [specialties, setSpecialties] = useState([]);
   const [specialties, setSpecialties] = useState([]);
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
 
@@ -55,11 +54,11 @@ const DoctorRegisterScreen = ({ navigation }) => {
         lastName: values.lastName,
         middleName: values.middleName,
         clinicCode: values.clinicCode,
-        specialtyId: selectedSpecialty,
+        category: selectedSpecialty,
         phone: values.phone,
       };
 
-      const result = await register(data);
+      const result = await registerDoctor(data);
 
       if (result.success) {
         // Registration successful
@@ -91,45 +90,15 @@ const DoctorRegisterScreen = ({ navigation }) => {
     }
   }, [error, clearError]);
 
-  // Verify clinic code when it changes
-  useEffect(() => {
-    let active = true;
-    const debounceTimer = setTimeout(async () => {
-      if (values.clinicCode && values.clinicCode.length >= 4) {
-        try {
-          const result = await verifyClinicCode(values.clinicCode);
-          if (!active) return;
-          setIsClinicCodeValid(result.success);
-          if (result.success && result.clinic) {
-            setClinicName(result.clinic.name);
-          } else {
-            setClinicName('');
-          }
-        } catch (error) {
-          if (!active) return;
-          setIsClinicCodeValid(false);
-          setClinicName('');
-        }
-      } else {
-        setIsClinicCodeValid(null);
-        setClinicName('');
-      }
-    }, 500);
-
-    return () => {
-      active = false;
-      clearTimeout(debounceTimer);
-    };
-  }, [values.clinicCode, verifyClinicCode]);
-
+  // Clinic-code validation is authoritative on the registration endpoint.
   // Mock specialties (in real app, these would come from API)
   useEffect(() => {
     setSpecialties([
-      { id: '1', name: 'Терапевт' },
-      { id: '2', name: 'Хирург' },
-      { id: '3', name: 'Кардиолог' },
-      { id: '4', name: 'Невролог' },
-      { id: '5', name: 'Педиатр' },
+      { id: 'therapist', name: 'Терапевт' },
+      { id: 'surgeon', name: 'Хирург' },
+      { id: 'cardiologist', name: 'Кардиолог' },
+      { id: 'neurologist', name: 'Невролог' },
+      { id: 'pediatrician', name: 'Педиатр' },
     ]);
   }, []);
 
@@ -349,8 +318,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
               <View style={[
                 styles.inputContainer,
                 touched.clinicCode && errors.clinicCode && styles.inputError,
-                isClinicCodeValid === true && styles.inputSuccess,
-                isClinicCodeValid === false && styles.inputError,
               ]}>
                 <MaterialIcons
                   name="business"
@@ -368,31 +335,13 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   autoCorrect={false}
                   maxLength={8}
                 />
-                {isClinicCodeValid === true && (
-                  <MaterialIcons
-                    name="check-circle"
-                    size={20}
-                    color={colors.success[500]}
-                    style={styles.inputSuccessIcon}
-                  />
-                )}
-                {isClinicCodeValid === false && (
-                  <MaterialIcons
-                    name="error"
-                    size={20}
-                    color={colors.error[500]}
-                    style={styles.inputErrorIcon}
-                  />
-                )}
+
+
               </View>
               {touched.clinicCode && errors.clinicCode && (
                 <Text style={[textStyles.caption, styles.errorText]}>{errors.clinicCode}</Text>
               )}
-              {clinicName ? (
-                <Text style={[textStyles.caption, styles.successText]}>
-                  Клиника: {clinicName}
-                </Text>
-              ) : null}
+              <Text style={[textStyles.caption, styles.infoText]}>Код клиники проверится при отправке формы.</Text>
             </View>
 
             {/* Specialty */}
@@ -692,8 +641,9 @@ const styles = StyleSheet.create({
   },
   
   infoText: {
-    marginLeft: spacing[1],
+    marginTop: spacing[1],
     color: colors.text.tertiary,
+    lineHeight: 18,
   },
 });
 
