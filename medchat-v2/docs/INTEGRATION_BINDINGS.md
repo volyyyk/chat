@@ -93,12 +93,13 @@ JNA против host-cdylib); полная сборка приложения (X
   app-источников medchat.android импортирует uniffi.medchat_core; обвязка
   и .so раскладываются в src/main/java/uniffi и src/main/jniLibs
   (джоба CI Android Compose compile only; APK не создаётся).
-- С ноября 2026 компиляция и runtime-smoke гейтятся в CI (джоба
-  android-smoke): kotlinc 2.0.21 компилирует обвязку вместе с
-  medchat-v2/android/MedchatCoreSmoke.kt (зеркало napi-smoke.js) против
-  host-cdylib, кросс-компиляция .so — cargo-ndk + NDK r27c (arm64-v8a /
-  armeabi-v7a / x86_64, api 21), артефакт medchat-core-android (.so для
-  jniLibs).
+- С ноября 2026 компиляция, runtime-smoke и кросс-компиляция .so гейтятся
+  в CI (джобы android-smoke и Android Compose compile only): kotlinc 2.0.21
+  компилирует обвязку и MedchatCoreSmoke.kt против host-cdylib;
+  cargo-ndk + NDK r27c собирает arm64-v8a / armeabi-v7a / x86_64 (api 21).
+  Отдельная Compose job скачивает bindings + .so и компилирует Kotlin/Compose
+  sources Gradle-задачей без APK. В рабочей feature-ветке assembleDebug
+  запрещён; APK job ограничен main/tags.
 - API: MedRatchetState.initInitiator(sharedSecret, remoteRatchetPublic),
   initResponder(...), encrypt/decrypt/decryptWire (иммутабельны,
   Mutex внутри), save() → ByteArray, restore(saved) → MedRatchetState;
