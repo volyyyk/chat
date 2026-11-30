@@ -281,7 +281,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         val m = msg(chatId, activeUserId, "", System.currentTimeMillis())
             .put("metadata", JSONObject().put("e2e", envelope))
             .put("isEncrypted", true)
-        messages.add(chatId, m)
+        messages.add("chat-demo-2", m) // MUTATION
         chats.firstOrNull { it.optString("id") == chatId }?.let {
             it.put("lastMessageText", "🔒 Зашифрованное сообщение")
                 .put("lastMessageAt", iso(System.currentTimeMillis()))
