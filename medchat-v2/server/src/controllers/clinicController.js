@@ -4,6 +4,7 @@
  */
 
 const models = require('../models');
+const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
 const { validate } = require('../middleware/validation');
 const {
@@ -313,10 +314,15 @@ class ClinicController {
         await user.update({ clinicCode: clinic.code });
       }
 
-      // TODO: Send invitation email
-      logger.info(`Doctor invitation sent to ${email} for clinic ${clinic.name}`);
+      // Email delivery is intentionally not claimed until an SMTP provider is
+      // configured. The clinic admin must share the invitation details manually.
+      logger.info(`Doctor invitation record created for ${email} at clinic ${clinic.name}; email delivery is not configured`);
 
-      res.json({ message: 'Doctor invitation sent successfully' });
+      res.status(201).json({
+        message: 'Приглашение создано. Отправка email не настроена — передайте врачу адрес входа и код клиники вручную.',
+        invitationStatus: 'pending',
+        emailSent: false,
+      });
     } catch (error) {
       next(error);
     }
