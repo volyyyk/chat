@@ -78,7 +78,7 @@ HTTP-статусы, сетевые ошибки, стадия регистра�
 
 - CI проверяет серверные unit/integration-тесты, E2E smoke, web build,
   Rust core, Android Kotlin smoke/type-check и другие платформенные контракты.
-- На feature-ветках Gradle APK job пропускается; остаётся Android smoke/type-check.
+- На feature-ветках Android APK job пропускается; выполняются Android Compose compile-only и ServerMock Kotlin compile-only без сборки APK, а также Android smoke/type-check.
 - APK artifact job запускается только на `main` и релизных тегах.
 - Успешный CI не заменяет физический тест Android, проверку двух разных аккаунтов,
   независимый аудит криптографии и тест восстановления ключей.
