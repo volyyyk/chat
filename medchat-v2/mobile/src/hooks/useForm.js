@@ -376,8 +376,9 @@ export const validationSchemas = {
     identifier: {
       required: true,
       requiredMessage: 'Введите email или телефон',
-      type: 'email',
-      message: 'Неверный формат email',
+      validate: (value) => (validateEmail(value) || validatePhone(value))
+        ? true
+        : 'Введите корректный email или номер телефона',
     },
     password: {
       required: true,
