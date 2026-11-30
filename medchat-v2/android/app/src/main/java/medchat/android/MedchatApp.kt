@@ -788,52 +788,128 @@ private fun ModeSelectionScreen(
     onOpenInvite: (String) -> Unit,
     onScanInvite: () -> Unit) {
     var inviteUrl by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Как вы хотите войти?", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Врач входит по аккаунту. Пациент может войти по аккаунту или открыть приглашение от врача.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onDoctor, modifier = Modifier.fillMaxWidth()) {
-                    Text("Я врач · Войти в аккаунт")
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.Start) {
+            Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Здоровье начинается с диалога", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+            Text("Как вы хотите войти?", style = MaterialTheme.typography.headlineSmall)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Вход по аккаунту", style = MaterialTheme.typography.titleMedium)
+                    Button(onClick = onDoctor, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Продолжить как врач")
+                    }
+                    OutlinedButton(onClick = onPatient, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Продолжить как пациент")
+                    }
+                    Text("Или подключитесь по приглашению", style = MaterialTheme.typography.titleSmall)
+                    OutlinedButton(onClick = onScanInvite, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Сканировать QR-код")
+                    }
+                    OutlinedTextField(
+                        value = inviteUrl,
+                        onValueChange = { inviteUrl = it },
+                        label = { Text("Ссылка-приглашение") },
+                        placeholder = { Text("https://…/connect?token=…") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = { onOpenInvite(inviteUrl) },
+                        enabled = inviteUrl.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)) {
+                        Text("Открыть приглашение")
+                    }
+                    status?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        "QR откроет защищённую страницу приглашения в браузере. Там можно проверить врача и подтвердить согласие.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary)
                 }
-                OutlinedButton(onClick = onPatient, modifier = Modifier.fillMaxWidth()) {
-                    Text("Я пациент · Войти в аккаунт")
-                }
-                Text("Войти по QR-коду или ссылке", style = MaterialTheme.typography.titleSmall)
-                OutlinedButton(onClick = onScanInvite, modifier = Modifier.fillMaxWidth()) {
-                    Text("Сканировать QR-код")
-                }
-                OutlinedTextField(
-                    value = inviteUrl,
-                    onValueChange = { inviteUrl = it },
-                    label = { Text("Ссылка-приглашение") },
-                    placeholder = { Text("https://…/connect?token=…") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth())
-                OutlinedButton(
-                    onClick = { onOpenInvite(inviteUrl) },
-                    enabled = inviteUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()) {
-                    Text("Открыть приглашение")
-                }
-                status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                Text(
-                    "После сканирования откроется защищённая страница приглашения в браузере.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary)
             }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { LogsButton() }
         }
-        LogsButton()
+    }
+}
+
+@Composable
+private fun LoginScreen(
+    busy: Boolean,
+    status: String?,
+    role: String,
+    onBack: () -> Unit,
+    onLogin: (String, String) -> Unit) {
+    var email by remember { mutableStateOf(SecureStore.get(KEY_EMAIL) ?: "") }
+    var password by remember { mutableStateOf("") }
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            TextButton(onClick = onBack, enabled = !busy) { Text("‹  Назад") }
+            Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Вход для " + if (role == "doctor") "врача" else "пациента",
+                style = MaterialTheme.typography.headlineSmall)
+            Text("Продолжите, используя данные своего аккаунта.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email") },
+                        enabled = !busy,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Пароль") },
+                        enabled = !busy,
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = { onLogin(email.trim(), password) },
+                        enabled = !busy && email.isNotBlank() && password.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)) {
+                        if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                        else Text("Войти")
+                    }
+                }
+            }
+            status?.let {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F0))) {
+                    Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { LogsButton() }
+        }
     }
 }
 
