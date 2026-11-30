@@ -35,8 +35,9 @@
 - .../MainActivity.kt + MedchatApp.kt — Compose UI (зеркало desktop
   ui/index.html): connect → login → chats → chat; ключ E2E
   регистрируется при входе (POST /api/keys); отправка — конверт при
-  полном покрытии ключами участников (content пуст), honest-fallback
-  на plaintext; входящие расшифровываются лениво; Double Ratchet — тумблер
+  полном покрытии ключами участников (content пуст); при отсутствии ключа
+  отправка блокируется, plaintext fallback запрещён; входящие расшифровываются
+  лениво; Double Ratchet — тумблер
   per-chat, payload {"t":"r1","k","w"} поверх E2E-конверта, ленивая
   расшифровка входящих ratchet-payload, honest-fallback (зеркало
   desktop/iOS); токен/сервер/email — SecureStore.
