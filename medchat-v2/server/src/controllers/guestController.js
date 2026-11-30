@@ -69,9 +69,9 @@ class GuestController {
       const expired = !!invite.revokedAt || invite.expiresAt <= now;
 
       res.json({
-        valid: !expired && doctorActive,
+        valid: !expired && doctorActive && !invite.usedAt && !invite.guestUserId,
         expired,
-        alreadyUsed: !!invite.guestUserId,
+        alreadyUsed: !!(invite.usedAt || invite.guestUserId),
         doctor: {
           fullName: invite.doctor.user ? invite.doctor.user.fullName : 'Врач',
           clinic: invite.doctor.clinic ? { name: invite.doctor.clinic.name } : null,
@@ -99,49 +99,45 @@ class GuestController {
         throw new AppError('Требуется согласие на обработку персональных данных', 403, 'CONSENT_REQUIRED');
       }
 
-      const invite = await models.ChatInvite.findOne({
-        where: { token },
-        include: [{
-          model: models.Doctor,
-          as: 'doctor',
-          include: [{ model: models.User, as: 'user' }],
-        }],
-      });
-      if (!invite || !invite.doctor || !invite.doctor.user) {
-        throw new AppError('Приглашение не найдено', 404, 'NOT_FOUND');
-      }
-      if (invite.revokedAt) {
-        throw new AppError('Приглашение отозвано', 410, 'INVITE_REVOKED');
-      }
-      if (invite.expiresAt <= new Date()) {
-        throw new AppError('Срок действия приглашения истёк, попросите врача показать QR заново', 410, 'INVITE_EXPIRED');
-      }
-      if (invite.doctor.user.status !== 'active') {
-        throw new AppError('Врач временно недоступен', 410, 'DOCTOR_INACTIVE');
-      }
+      // Lock the invite row for the entire redemption transaction. A QR invite
+      // is a one-time bearer credential: never return an existing guest JWT to
+      // anyone who presents a screenshot of an already-used QR code.
+      const created = await models.sequelize.transaction(async (transaction) => {
+        const invite = await models.ChatInvite.findOne({
+          where: { token },
+          include: [{
+            model: models.Doctor,
+            as: 'doctor',
+            include: [
+              { model: models.User, as: 'user' },
+              { model: models.Clinic, as: 'clinic' },
+            ],
+          }],
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
 
-      let user;
-      let patient;
+        if (!invite || !invite.doctor || !invite.doctor.user) {
+          throw new AppError('Приглашение не найдено', 404, 'NOT_FOUND');
+        }
+        if (invite.revokedAt) {
+          throw new AppError('Приглашение отозвано', 410, 'INVITE_REVOKED');
+        }
+        if (invite.expiresAt <= new Date()) {
+          throw new AppError('Срок действия приглашения истёк, попросите врача показать QR заново', 410, 'INVITE_EXPIRED');
+        }
+        if (invite.doctor.user.status !== 'active') {
+          throw new AppError('Врач временно недоступен', 410, 'DOCTOR_INACTIVE');
+        }
+        if (invite.usedAt || invite.guestUserId) {
+          throw new AppError('Это приглашение уже использовано. Попросите врача создать новое.', 410, 'INVITE_USED');
+        }
 
-      if (invite.guestUserId) {
-        // Повторный вход уже созданного гостя по тому же QR.
-        user = await models.User.findByPk(invite.guestUserId);
-        if (!user || user.status !== 'active') {
-          throw new AppError('Гостевой аккаунт недоступен', 410, 'GUEST_INACTIVE');
-        }
-        patient = await models.Patient.findOne({ where: { userId: user.id } });
-        if (!patient) {
-          throw new AppError('Профиль пациента не найден', 500, 'INTERNAL_ERROR');
-        }
-      } else {
         const firstName = String((req.body && req.body.firstName) || '').trim().slice(0, 100) || 'Гость';
         const lastName = String((req.body && req.body.lastName) || '').trim().slice(0, 100) || null;
-
-        // Гостевой аккаунт: email-заглушка, случайный пароль (парольный вход
-        // невозможен, только токены из этого ответа), статус active сразу.
         const guestEmail = 'guest-' + crypto.randomBytes(8).toString('hex') + '@guest.medchat.local';
         const passwordHash = await AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
-        user = await models.User.create({
+        const user = await models.User.create({
           email: guestEmail,
           passwordHash,
           firstName,
@@ -153,24 +149,19 @@ class GuestController {
           consentGiven: true,
           consentDate: new Date(),
           consentVersion: '1.0',
-        });
+        }, { transaction });
 
-        patient = await models.Patient.create({
+        const patient = await models.Patient.create({
           userId: user.id,
           doctorId: invite.doctorId,
           clinicId: invite.doctor.clinicId || null,
           addedBy: 'system',
-        });
-      }
+          chatCreatedAt: new Date(),
+        }, { transaction });
 
-      // Чат: ищем существующий, иначе создаём (зеркало ChatController.create).
-      let chat = await models.Chat.findOne({
-        where: { doctorId: invite.doctorId, patientId: patient.id },
-      });
-      if (!chat) {
         const chatId = 'CHAT_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9).toUpperCase();
         const keyPair = CryptoService.generateX25519KeyPair();
-        chat = await models.Chat.create({
+        const chat = await models.Chat.create({
           chatId,
           doctorId: invite.doctorId,
           patientId: patient.id,
@@ -181,49 +172,52 @@ class GuestController {
           createdBy: 'doctor',
           encryptionKey: keyPair.publicKey,
           isEncrypted: true,
-        });
+        }, { transaction });
+
         await models.ChatParticipant.bulkCreate([
           { chatId: chat.id, userId: invite.doctor.userId, role: 'doctor' },
           { chatId: chat.id, userId: user.id, role: 'patient' },
-        ]);
-        await patient.update({ chatCreatedAt: new Date() });
-      }
+        ], { transaction });
 
-      // Привязываем инвайт к гостю: повторные сканы дают повторный вход,
-      // новый гость по использованному инвайту уже не войдёт.
-      if (!invite.guestUserId) {
-        await invite.update({ guestUserId: user.id, usedAt: new Date(), chatId: chat.id });
-      }
+        await invite.update({
+          guestUserId: user.id,
+          usedAt: new Date(),
+          chatId: chat.id,
+        }, { transaction });
+
+        const fullChat = await models.Chat.findByPk(chat.id, {
+          include: [
+            { model: models.Doctor, as: 'doctor', include: [{ model: models.User, as: 'user' }] },
+            { model: models.Patient, as: 'patient', include: [{ model: models.User, as: 'user' }] },
+            { model: models.Clinic, as: 'clinic' },
+          ],
+          transaction,
+        });
+
+        return { user, patient, chat: fullChat };
+      });
 
       const tokenPayload = {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        clinicId: user.clinicId || null,
-        patientId: patient.id,
+        id: created.user.id,
+        email: created.user.email,
+        role: created.user.role,
+        clinicId: created.user.clinicId || null,
+        patientId: created.patient.id,
       };
       const accessToken = AuthService.generateToken(tokenPayload);
       const refreshToken = await AuthService.generateRefreshToken({
-        id: user.id,
-        email: user.email,
+        id: created.user.id,
+        email: created.user.email,
         ipAddress: req.ip,
         userAgent: req.get('User-Agent'),
       });
 
-      const fullChat = await models.Chat.findByPk(chat.id, {
-        include: [
-          { model: models.Doctor, as: 'doctor', include: [{ model: models.User, as: 'user' }] },
-          { model: models.Patient, as: 'patient', include: [{ model: models.User, as: 'user' }] },
-          { model: models.Clinic, as: 'clinic' },
-        ],
-      });
-
-      res.status(200).json({
+      res.status(201).json({
         token: accessToken,
         refreshToken,
-        user: sanitizeUser(user),
-        patient: { id: patient.id },
-        chat: fullChat,
+        user: sanitizeUser(created.user),
+        patient: { id: created.patient.id },
+        chat: created.chat,
       });
     } catch (error) {
       next(error);
