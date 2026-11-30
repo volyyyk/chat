@@ -35,7 +35,7 @@ jobs:
           bash -n medchat-v2/deploy/restore-minio.sh
       - name: Check web security policy invariants
         run: |
-          grep -F "script-src 'self';" medchat-v2/deploy/nginx/medchat.conf
+          grep -F "script-src 'self' https://telegram.org;" medchat-v2/deploy/nginx/medchat.conf
           ! grep -E "script-src[^;]*unsafe-(inline|eval)" medchat-v2/deploy/nginx/medchat.conf
           grep -F '.backup.env' medchat-v2/.gitignore
           grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
@@ -565,6 +565,10 @@ jobs:
 
       - name: Web Olm tests (lost claim response + missing device marker)
         run: node --test src/services/olmCrypto.test.mjs
+        working-directory: medchat-v2/web
+
+      - name: Web HttpOnly cookie auth contract tests
+        run: node --test scripts/auth-cookie-contract.test.mjs
         working-directory: medchat-v2/web
 
       - name: Install Mobile test dependencies
