@@ -34,9 +34,10 @@ async function tryRefresh() {
           credentials: 'include',
           body: '{}',
         });
-        return res.ok;
+        if (res.status === 401) return false;
+        return res.ok ? true : null;
       } catch (e) {
-        return false;
+        return null;
       } finally {
         refreshing = null;
       }
@@ -72,8 +73,15 @@ async function request(path, {
     data = null;
   }
 
-  if (response.status === 401 && auth && !_retried && (await tryRefresh())) {
-    return request(path, { method, body, formData, auth, _retried: true });
+  if (response.status === 401 && auth && !_retried) {
+    const refreshResult = await tryRefresh();
+    if (refreshResult === true) {
+      return request(path, { method, body, formData, auth, _retried: true });
+    }
+    if (refreshResult === false) {
+      accessToken = null;
+      window.dispatchEvent(new Event('medchat:session-expired'));
+    }
   }
 
   if (!response.ok) {
