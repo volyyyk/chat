@@ -60,7 +60,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   // Login
-  const login = async (emailOrUsername, password, rememberMe = true) => {
+  const login = async (emailOrUsername, password, rememberMe = true, expectedRole = null) => {
     setIsLoading(true);
     setError(null);
 
@@ -68,6 +68,12 @@ export const AuthProvider = ({ children }) => {
       const response = await authService.login(emailOrUsername, password);
       
       if (response.success) {
+        if (expectedRole && response.user?.role !== expectedRole) {
+          await authService.logout(response.token).catch(() => {});
+          await AsyncStorage.removeItem('refreshToken');
+          const actualRole = response.user?.role === 'doctor' ? 'врач' : 'пациент';
+          throw new Error('Этот аккаунт зарегистрирован как ' + actualRole + '. Выберите соответствующий тип входа.');
+        }
         setUser(response.user);
         setToken(response.token);
         
