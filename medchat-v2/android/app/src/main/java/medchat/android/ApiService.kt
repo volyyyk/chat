@@ -116,6 +116,7 @@ data class ChatInvite(
 class ApiService private constructor(val baseUrl: String) {
 
     var token: String? = null
+    var refreshToken: String? = null
     var onUnauthorized: (() -> Unit)? = null
 
     companion object {
@@ -151,9 +152,15 @@ class ApiService private constructor(val baseUrl: String) {
         method: String = "GET",
         body: JSONObject? = null,
         authorized: Boolean = true
+    ): JSONObject = requestInternal(path, method, body, authorized, retried = false)
+
+    private fun requestInternal(
+        path: String,
+        method: String,
+        body: JSONObject?,
+        authorized: Boolean,
+        retried: Boolean
     ): JSONObject {
-        // Обёртка диагностики: пишем каждый запрос в ApiLog и переводим
-        // сетевые исключения в понятные сообщения (что именно не так).
         val startedAt = System.currentTimeMillis()
         try {
             val (status, json) = doRequest(path, method, body, authorized)
@@ -161,6 +168,15 @@ class ApiService private constructor(val baseUrl: String) {
             return json
         } catch (e: ApiError) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + ": " + (e.message ?: "?") + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
+            if (authorized && e.status == 401 && !retried && refreshSession()) {
+                ApiLog.record("AUTH refresh succeeded; retrying " + method + " " + safeLogPath(path))
+                return requestInternal(path, method, body, authorized, retried = true)
+            }
+            if (authorized && e.status == 401) {
+                token = null
+                refreshToken = null
+                onUnauthorized?.invoke()
+            }
             throw e
         } catch (e: java.net.SocketTimeoutException) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> таймаут после " + (System.currentTimeMillis() - startedAt) + " ms")
@@ -171,6 +187,33 @@ class ApiService private constructor(val baseUrl: String) {
         } catch (e: java.io.IOException) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> сеть: " + (e.message ?: "?"))
             throw ApiError(0, "сетевая ошибка: " + (e.message ?: "unknown"))
+        }
+    }
+
+    private fun refreshSession(): Boolean {
+        val currentRefreshToken = refreshToken ?: return false
+        return try {
+            val (_, json) = doRequest(
+                "/api/auth/refresh",
+                "POST",
+                JSONObject().put("refreshToken", currentRefreshToken),
+                authorized = false)
+            val newAccessToken = json.optString("accessToken")
+            val newRefreshToken = json.optString("refreshToken")
+            if (newAccessToken.isBlank()) {
+                ApiLog.record("POST /api/auth/refresh -> response has no accessToken")
+                false
+            } else {
+                token = newAccessToken
+                if (newRefreshToken.isNotBlank()) refreshToken = newRefreshToken
+                SecureStore.set(newAccessToken, "token")
+                refreshToken?.let { SecureStore.set(it, "refreshToken") }
+                ApiLog.record("POST /api/auth/refresh -> rotated session")
+                true
+            }
+        } catch (error: Exception) {
+            ApiLog.record("POST /api/auth/refresh -> failed: " + (error.message ?: "unknown"))
+            false
         }
     }
 
@@ -216,10 +259,6 @@ class ApiService private constructor(val baseUrl: String) {
                 JSONObject()
             }
             if (status !in 200..299) {
-                if (authorized && status == 401 && token != null) {
-                    token = null
-                    onUnauthorized?.invoke()
-                }
                 // Сервер присылает причину в "error" (иногда в "message"):
                 // без этого пользователь видит голое "HTTP 401" вместо причины.
                 val message = json.optString("error").ifEmpty { json.optString("message") }.ifEmpty { "HTTP " + status }
@@ -251,6 +290,7 @@ class ApiService private constructor(val baseUrl: String) {
             throw ApiError(0, "сервер не вернул accessToken")
         }
         token = accessToken
+        refreshToken = json.optString("refreshToken").takeIf { it.isNotBlank() }
         return parseUser(json.optJSONObject("user") ?: JSONObject())
     }
 
