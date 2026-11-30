@@ -38,13 +38,30 @@ if [[ "$MINIO_BACKUP_PASSPHRASE" == CHANGE_ME* || "${#MINIO_BACKUP_PASSPHRASE}" 
 fi
 export MINIO_BACKUP_PASSPHRASE
 
+hmac_sha256() {
+  MINIO_BACKUP_HMAC_KEY="$MINIO_BACKUP_HMAC_KEY" python3 - "$1" <<'PY'
+import hashlib
+import hmac
+import os
+import sys
+
+with open(sys.argv[1], "rb") as source:
+    digest = hmac.new(
+        os.environ["MINIO_BACKUP_HMAC_KEY"].encode("utf-8"),
+        source.read(),
+        hashlib.sha256,
+    )
+print(digest.hexdigest())
+PY
+}
+
 HMAC_FILE="${SNAPSHOT}.hmac"
 if [ ! -f "$HMAC_FILE" ]; then
   echo "Missing HMAC sidecar: $HMAC_FILE" >&2
   exit 1
 fi
 EXPECTED="$(tr -d '\r\n' < "$HMAC_FILE")"
-ACTUAL="$(openssl dgst -sha256 -hmac "$MINIO_BACKUP_HMAC_KEY" "$SNAPSHOT" | awk '{print $2}')"
+ACTUAL="$(hmac_sha256 "$SNAPSHOT")"
 if [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
   echo "Snapshot authentication failed; refusing to decrypt or restore." >&2
   exit 1
