@@ -21,7 +21,6 @@ import android.util.Base64
 // AndroidKeyStore), никогда shared_prefs-plaintext / файлы / сервер
 // (INTEGRATION_BINDINGS §1).
 class RatchetService {
-    private val cache = HashMap<String, MedRatchetState>()
 
     // Аккаунт сессии: отдельная сессия на каждый ключ собеседника —
     // смена устройства/ключа не ломает прежние состояния (зеркало desktop).
@@ -30,6 +29,7 @@ class RatchetService {
 
     @Synchronized
     fun load(chatId: String, remoteKeyId: String): MedRatchetState? {
+        synchronized(stateLock) {
         val key = account(chatId, remoteKeyId)
         cache[key]?.let { return it }
         val b64 = SecureStore.get(key, SecureStore.RATCHET_SERVICE)
@@ -49,12 +49,15 @@ class RatchetService {
         } catch (e: Exception) {
             throw IllegalStateException("ratchet: не удалось восстановить сохранённую сессию", e)
         }
-        cache[key] = state
+        cacheState(key, state)
         return state
+    
+        }
     }
 
     @Synchronized
     fun persist(chatId: String, remoteKeyId: String, state: MedRatchetState) {
+        synchronized(stateLock) {
         val key = account(chatId, remoteKeyId)
         val blob = try {
             state.save()
@@ -70,15 +73,20 @@ class RatchetService {
             cache.remove(key)
             throw IllegalStateException("ratchet: не удалось сохранить состояние в secure storage")
         }
-        cache[key] = state
+        cacheState(key, state)
+    
+        }
     }
 
     @Synchronized
     fun remove(chatId: String, remoteKeyId: String) {
+        synchronized(stateLock) {
         val key = account(chatId, remoteKeyId)
         cache.remove(key)
         check(SecureStore.delete(key, SecureStore.RATCHET_SERVICE)) {
             "ratchet: не удалось удалить сохранённую сессию"
+        }
+    
         }
     }
 
@@ -87,6 +95,7 @@ class RatchetService {
     @Throws(MedCryptoException::class, IllegalArgumentException::class)
     @Synchronized
     fun ensureSession(chatId: String, myPair: E2EKeyPair, remoteKey: ChatKey): MedRatchetState {
+        synchronized(stateLock) {
         load(chatId, remoteKey.keyId)?.let { return it }
         val mySecret = decode(myPair.secretKeyB64)
             ?: throw IllegalArgumentException("bad e2e secret key")
@@ -102,24 +111,32 @@ class RatchetService {
         }
         persist(chatId, remoteKey.keyId, state)
         return state
+    
+        }
     }
 
     // Исходящее: шифруем текущим состоянием, персистим, отдаём wire.
     @Throws(MedCryptoException::class)
     @Synchronized
     fun encrypt(chatId: String, remoteKeyId: String, plaintext: ByteArray, state: MedRatchetState): ByteArray {
+        synchronized(stateLock) {
         val wire = ratchetMessageToWire(state.encrypt(plaintext))
         persist(chatId, remoteKeyId, state)
         return wire
+    
+        }
     }
 
     // Входящее: расшифровка wire текущим состоянием, персистим после успеха.
     @Throws(MedCryptoException::class)
     @Synchronized
     fun decrypt(chatId: String, remoteKeyId: String, wire: ByteArray, state: MedRatchetState): ByteArray {
+        synchronized(stateLock) {
         val plain = state.decryptWire(wire)
         persist(chatId, remoteKeyId, state)
         return plain
+    
+        }
     }
 
     private fun decode(value: String): ByteArray? {
@@ -127,6 +144,23 @@ class RatchetService {
             Base64.decode(value, Base64.NO_WRAP)
         } catch (e: IllegalArgumentException) {
             null
+        }
+    }
+    companion object {
+        // RatchetService instances are created per UI path (outgoing state is
+        // remembered, incoming decrypt creates a fresh instance). A shared lock
+        // and cache are required so those instances cannot advance stale copies.
+        private val stateLock = Any()
+        private const val MAX_CACHED_SESSIONS = 64
+        private val cache = HashMap<String, MedRatchetState>()
+
+        private fun cacheState(key: String, state: MedRatchetState) {
+            if (!cache.containsKey(key) && cache.size >= MAX_CACHED_SESSIONS) {
+                // Every cached value was persisted before insertion. Eviction
+                // only drops memory; the next load restores the durable pickle.
+                cache.clear()
+            }
+            cache[key] = state
         }
     }
 }
