@@ -21,6 +21,7 @@ import ChatListScreen from '../screens/ChatListScreen';
 import ChatScreen from '../screens/ChatScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import DoctorLoginScreen from '../screens/DoctorLoginScreen';
+import PatientLoginScreen from '../screens/PatientLoginScreen';
 import DoctorRegisterScreen from '../screens/DoctorRegisterScreen';
 import DoctorHomeScreen from '../screens/DoctorHomeScreen';
 import PatientHomeScreen from '../screens/PatientHomeScreen';
@@ -147,6 +148,7 @@ function AuthStackNavigator() {
       <Stack.Screen name="Splash" component={SplashScreen} />
       <Stack.Screen name="ModeSelection" component={ModeSelectionScreen} />
       <Stack.Screen name="PatientSetup" component={PatientSetupScreen} />
+      <Stack.Screen name="PatientLogin" component={PatientLoginScreen} />
       <Stack.Screen name="DoctorLogin" component={DoctorLoginScreen} />
       <Stack.Screen name="DoctorRegister" component={DoctorRegisterScreen} />
       <Stack.Screen name="Consent" component={ConsentScreen} />
