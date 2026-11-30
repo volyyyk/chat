@@ -218,7 +218,7 @@ class AuthService {
     }
 
     // Check if doctor needs verification
-    if (user.role === 'doctor' && user.doctorProfile && user.doctorProfile.invitationStatus !== 'accepted') {
+    if (user.role === 'doctor' && (!user.doctorProfile || user.doctorProfile.invitationStatus !== 'accepted')) {
       throw new Error('Doctor account not verified. Please contact clinic administration.');
     }
 
