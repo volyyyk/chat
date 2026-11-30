@@ -7,7 +7,7 @@
 - docker-compose.prod.yml — postgres / redis / minio / server / nginx, healthcheck-и, named-тома
 - nginx/medchat.conf — SPA-статика, /api/ и /socket.io/ (websocket upgrade), /health, закомментированный TLS-блок
 - .env.prod.example — все переменные окружения плейсхолдерами (копировать в .env.prod)
-- backup.sh — pg_dump | gzip с ротацией копий (14 дней)
+- backup.sh — PostgreSQL dump + encrypted MinIO snapshot, ротация 14 дней
 - ../server/Dockerfile — образ сервера (node:22-alpine, HEALTHCHECK /health)
 
 ## Требования
@@ -60,6 +60,12 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \\n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS: certbot / Let's Encrypt на хосте.
 Раскомментируйте TLS-блок в nginx/medchat.conf, смонтируйте ./certs, откройте 443 в docker-compose.prod.yml, перезапустите nginx. После этого обновите CORS_ORIGIN и REACT_APP_API_URL на https-домен и пересоберите статику (шаг 2).
+
+## 5.1 Веб-сессии и CSRF
+
+Веб-клиент больше не сохраняет access/refresh JWT или профиль пользователя в `localStorage`. Сервер выдаёт два HttpOnly cookie: короткоживущий access (`Path=/api`) и refresh (`Path=/api/auth`); JavaScript не может прочитать их. После обновления пользователю потребуется один раз войти заново — старые значения из localStorage клиент очищает.
+
+Для production оставьте `AUTH_COOKIE_SECURE=true` и `AUTH_COOKIE_SAME_SITE=lax`. Если фронтенд и API действительно находятся на разных сайтах (не просто разных поддоменах), используйте `AUTH_COOKIE_SAME_SITE=none` вместе с `AUTH_COOKIE_SECURE=true`; это требует HTTPS. `AUTH_COOKIE_DOMAIN` обычно оставляют пустым, чтобы cookie были host-only. `CORS_ORIGINS`/`CORS_ORIGIN` должен содержать точный origin веб-клиента. Cookie-authenticated unsafe requests дополнительно проверяют Origin; native clients продолжают использовать bearer-токены в JSON-контракте.
 
 ## 6. Бэкапы
 
