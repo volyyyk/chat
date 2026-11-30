@@ -51,6 +51,24 @@ services:
       retries: 5
     # Консоль MinIO (:9001) наружу не проброшена — доступ только из контура.
 
+  # Remove any legacy anonymous/public bucket policy before the API starts.
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-minio/mc:RELEASE.2025-08-13T08-35-41Z}
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command: |
+      mc alias set local http://minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
+      mc mb --ignore-existing "local/$MINIO_BUCKET"
+      mc anonymous set none "local/$MINIO_BUCKET"
+      mc anonymous get "local/$MINIO_BUCKET" >/dev/null
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?заполните MINIO_ACCESS_KEY в .env.prod}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?заполните MINIO_SECRET_KEY в .env.prod}
+      MINIO_BUCKET: ${MINIO_BUCKET:-medchat-files}
+
   server:
     build:
       context: ../server
@@ -74,6 +92,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
       interval: 30s
