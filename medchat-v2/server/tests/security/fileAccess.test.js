@@ -17,7 +17,6 @@ jest.mock('../../src/config/minio', () => ({
   minioClient: { putObject: jest.fn(), getObject: jest.fn(), removeObject: jest.fn() },
   bucketName: 'test-bucket',
   FILE_TYPES: {},
-  getFileUrl: jest.fn(() => 'http://files.test/object'),
 }));
 
 jest.mock('../../src/models', () => ({
