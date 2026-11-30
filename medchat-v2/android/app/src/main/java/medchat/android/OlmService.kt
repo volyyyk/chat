@@ -21,6 +21,7 @@ class OlmService {
         const val OLM_SERVICE = "medchat.olm"
         private const val PICKLE_KEY_ENTRY = "pickle-key"
         private const val ACCOUNT_ENTRY = "account"
+        private const val ACCOUNT_READY_ENTRY = "account-ready"
         private const val KEY_ID_ENTRY = "key-id"
         private const val PICKLE_KEY_BYTES = 32
 
@@ -33,19 +34,31 @@ class OlmService {
     private var pickleKeyCache: ByteArray? = null
     private val sessions = HashMap<String, MedOlmSession>()
 
+    // Never replace a damaged/missing key when an account already exists:
+    // doing so would silently create a new identity and orphan its sessions.
     private fun pickleKey(): ByteArray {
         pickleKeyCache?.let { return it }
-        val existing = SecureStore.get(PICKLE_KEY_ENTRY, OLM_SERVICE)?.let {
-            try {
-                Base64.decode(it, Base64.NO_WRAP)
+        val stored = SecureStore.get(PICKLE_KEY_ENTRY, OLM_SERVICE)
+        val key = if (stored != null) {
+            val decoded = try {
+                Base64.decode(stored, Base64.NO_WRAP)
             } catch (e: IllegalArgumentException) {
-                null
+                throw IllegalStateException("olm: повреждён ключ pickle")
             }
-        }?.takeIf { it.size == PICKLE_KEY_BYTES }
-        val key = existing ?: ByteArray(PICKLE_KEY_BYTES).also { fresh ->
-            random.nextBytes(fresh)
-            check(SecureStore.set(Base64.encodeToString(fresh, Base64.NO_WRAP), PICKLE_KEY_ENTRY, OLM_SERVICE)) {
-                "olm: не удалось сохранить ключ pickle"
+            check(decoded.size == PICKLE_KEY_BYTES) { "olm: неверный размер ключа pickle" }
+            decoded
+        } else {
+            check(
+                SecureStore.get(ACCOUNT_ENTRY, OLM_SERVICE) == null &&
+                    SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE) != "1"
+            ) { "olm: ключ pickle отсутствует; восстановление аккаунта остановлено" }
+            ByteArray(PICKLE_KEY_BYTES).also { fresh ->
+                random.nextBytes(fresh)
+                check(SecureStore.set(
+                    Base64.encodeToString(fresh, Base64.NO_WRAP),
+                    PICKLE_KEY_ENTRY,
+                    OLM_SERVICE
+                )) { "olm: не удалось сохранить ключ pickle" }
             }
         }
         pickleKeyCache = key
@@ -53,31 +66,56 @@ class OlmService {
     }
 
     private fun persistAccount(acc: MedOlmAccount) {
-        check(SecureStore.set(acc.pickle(pickleKey()), ACCOUNT_ENTRY, OLM_SERVICE)) {
-            "olm: не удалось сохранить аккаунт"
+        val values = mapOf(
+            ACCOUNT_ENTRY to acc.pickle(pickleKey()),
+            ACCOUNT_READY_ENTRY to "1"
+        )
+        if (!SecureStore.setAll(values, OLM_SERVICE)) {
+            // acc may already have consumed an OTK or generated new OTKs.
+            // Drop the mutated instance so the next call reloads last commit.
+            account = null
+            throw IllegalStateException("olm: не удалось атомарно сохранить аккаунт")
         }
     }
 
-    // Загружает аккаунт из pickle либо создаёт новый (и сохраняет).
+    // Damaged state fails closed. It must never silently mint a replacement
+    // identity, which would make existing peer sessions undecryptable.
+    @Synchronized
     fun ensureAccount(): MedOlmAccount {
         account?.let { return it }
-        val loaded = SecureStore.get(ACCOUNT_ENTRY, OLM_SERVICE)?.let {
+        val stored = SecureStore.get(ACCOUNT_ENTRY, OLM_SERVICE)
+        val acc = if (stored != null) {
             try {
-                MedOlmAccount.fromPickle(it, pickleKey())
-            } catch (e: MedOlmException) {
-                null
+                MedOlmAccount.fromPickle(stored, pickleKey())
+            } catch (e: Exception) {
+                throw IllegalStateException("olm: не удалось восстановить аккаунт из secure storage", e)
             }
+        } else {
+            check(SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE) != "1") {
+                "olm: сохранённый аккаунт отсутствует; автоматическое создание запрещено"
+            }
+            MedOlmAccount().also { persistAccount(it) }
         }
-        val acc = loaded ?: MedOlmAccount().also { persistAccount(it) }
+        // Also migrates older installations to the explicit ready marker.
+        if (stored != null && SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE) != "1") {
+            persistAccount(acc)
+        }
         account = acc
         return acc
     }
 
+    @Synchronized
     fun identityKey(): ByteArray = ensureAccount().identityKey()
 
     // keyId устройства (реестр UserKey), стабильный между запусками.
+    @Synchronized
     fun keyId(): String {
-        SecureStore.get(KEY_ID_ENTRY, OLM_SERVICE)?.let { return it }
+        SecureStore.get(KEY_ID_ENTRY, OLM_SERVICE)?.let { existing ->
+            check(Regex("^olm-[0-9a-f]{24}$").matches(existing)) {
+                "olm: повреждён keyId устройства"
+            }
+            return existing
+        }
         val raw = ByteArray(12)
         random.nextBytes(raw)
         val id = "olm-" + raw.joinToString("") { "%02x".format(it) }
@@ -86,7 +124,9 @@ class OlmService {
     }
 
     // n одноразовых ключей (n*32 байта) для публикации на сервер.
+    @Synchronized
     fun publishOneTimeKeys(n: Int): ByteArray {
+        require(n in 1..100) { "olm: количество OTK должно быть от 1 до 100" }
         val acc = ensureAccount()
         val keys = acc.publishOneTimeKeys(n.toUInt())
         persistAccount(acc)
@@ -95,10 +135,14 @@ class OlmService {
 
     private fun persistSession(userId: String, peerKeyId: String, session: MedOlmSession) {
         val entry = sessionEntry(userId, peerKeyId)
-        sessions[entry] = session
-        check(SecureStore.set(session.pickle(pickleKey()), entry, OLM_SERVICE)) {
-            "olm: не удалось сохранить сессию"
+        val saved = SecureStore.set(session.pickle(pickleKey()), entry, OLM_SERVICE)
+        if (!saved) {
+            // session has been mutated by encrypt/decrypt; discard it and
+            // reload the last durable pickle on the next operation.
+            sessions.remove(entry)
+            throw IllegalStateException("olm: не удалось сохранить сессию")
         }
+        sessions[entry] = session
     }
 
     private fun loadSession(userId: String, peerKeyId: String): MedOlmSession? {
@@ -107,32 +151,37 @@ class OlmService {
         val pickle = SecureStore.get(entry, OLM_SERVICE) ?: return null
         val session = try {
             MedOlmSession.fromPickle(pickle, pickleKey())
-        } catch (e: MedOlmException) {
-            return null
+        } catch (e: Exception) {
+            throw IllegalStateException("olm: не удалось восстановить сессию из secure storage", e)
         }
         sessions[entry] = session
         return session
     }
 
     // Исходящая сессия: identity и OTK собеседника из olm-claim.
+    @Synchronized
     fun openOutbound(userId: String, peerKeyId: String, theirIdentity: ByteArray, theirOtk: ByteArray) {
         persistSession(userId, peerKeyId, ensureAccount().openOutbound(theirIdentity, theirOtk))
     }
 
+    @Synchronized
     fun hasSession(userId: String, peerKeyId: String): Boolean =
         loadSession(userId, peerKeyId) != null
 
     // Конверт olm-v1 для одного получателя; null, если сессии нет.
     // TODO: бокс «себе» (secretbox ключом истории устройства) не реализован.
+    @Synchronized
     fun encryptFor(userId: String, peerKeyId: String, plaintext: ByteArray): JSONObject? {
         val session = loadSession(userId, peerKeyId) ?: return null
+        val senderKeyId = keyId()
         val msg = session.encrypt(plaintext)
         persistSession(userId, peerKeyId, session)
-        return composeOlmEnvelope(userId, msg)
+        return composeOlmEnvelope(userId, senderKeyId, msg)
     }
 
-    // type 0 (pre-key): создаёт входящую сессию через acceptInbound, нужен
-    // identity-ключ отправителя (peerIdentity); type 1: существующая сессия.
+    // type 0 (pre-key): OTK consumption and session pickle are one durable
+    // commit. A crash can no longer persist one without the other.
+    @Synchronized
     fun decryptFrom(
         userId: String,
         peerKeyId: String,
@@ -140,12 +189,24 @@ class OlmService {
         bytes: ByteArray,
         peerIdentity: ByteArray? = null
     ): ByteArray {
+        require(type == 0 || type == 1) { "olm: неизвестный тип сообщения" }
         if (type == 0) {
             val identity = requireNotNull(peerIdentity) { "olm: для pre-key нужен identity отправителя" }
             val acc = ensureAccount()
             val inbound = acc.acceptInbound(identity, 0u, bytes)
-            persistAccount(acc) // одноразовый ключ израсходован
-            persistSession(userId, peerKeyId, inbound.session)
+            val entry = sessionEntry(userId, peerKeyId)
+            val values = mapOf(
+                ACCOUNT_ENTRY to acc.pickle(pickleKey()),
+                ACCOUNT_READY_ENTRY to "1",
+                entry to inbound.session.pickle(pickleKey())
+            )
+            if (!SecureStore.setAll(values, OLM_SERVICE)) {
+                account = null
+                sessions.remove(entry)
+                throw IllegalStateException("olm: не удалось атомарно сохранить входящую сессию и расход OTK")
+            }
+            account = acc
+            sessions[entry] = inbound.session
             return inbound.plaintext
         }
         val session = checkNotNull(loadSession(userId, peerKeyId)) { "olm: нет сессии" }
@@ -154,11 +215,11 @@ class OlmService {
         return plaintext
     }
 
-    private fun composeOlmEnvelope(userId: String, msg: MedOlmMessage): JSONObject =
+    private fun composeOlmEnvelope(userId: String, senderKeyId: String, msg: MedOlmMessage): JSONObject =
         JSONObject()
             .put("v", 1)
             .put("alg", "olm-v1")
-            .put("from", keyId())
+            .put("from", senderKeyId)
             .put("boxes", JSONObject().put(userId, Base64.encodeToString(msg.bytes, Base64.NO_WRAP)))
             .put("types", JSONObject().put(userId, msg.messageType.toInt()))
 }
