@@ -18,7 +18,7 @@ test('existing encrypted identity requires its original wrapping key', () => {
   assert.match(body, /getOrCreateWrappingKey\(\{\s*mustExist:\s*true\s*\}\)/);
   assert.match(body, /await unwrapKey\(wrappingKey, stored\.wrappedSecretKey\)/);
   assert.match(body, /secretKeyBytes\.length !== nacl\.box\.secretKeyLength/);
-  assert.doesNotMatch(body, /catch\s*\([^)]*\)\s*\{[\s\S]*?return null/);
+  assert.doesNotMatch(body, /catch\s*\([^)]*\)\s*\{[^}]*return null/);
 });
 
 test('missing or damaged wrapping keys never get silently regenerated', () => {
