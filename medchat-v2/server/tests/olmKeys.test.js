@@ -26,6 +26,56 @@ const { uploadOlmKeysSchema } = require('../src/validators/key');
 const K = (n) => Buffer.alloc(32, n).toString('base64');
 const res = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 
+describe('registerKey protocol isolation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('rejects changing an existing Olm device into x25519-box', async () => {
+    models.UserKey.findOrCreate.mockResolvedValue([{ algorithm: 'olm-v1' }, false]);
+    models.UserKey.findOne.mockResolvedValue({ algorithm: 'olm-v1' });
+    const next = jest.fn();
+
+    await KeyController.registerKey(
+      { user: { id: 'u1' }, body: { keyId: 'device-001', publicKey: K(1), algorithm: 'x25519-box' } },
+      res(),
+      next
+    );
+
+    expect(next.mock.calls[0][0].statusCode).toBe(409);
+    expect(models.UserKey.findOne).toHaveBeenCalledWith({
+      where: { userId: 'u1', keyId: 'device-001' },
+      transaction: mockTx,
+      lock: 'UPDATE',
+    });
+  });
+
+  test('rotates an existing x25519-box key under the device row lock', async () => {
+    const key = {
+      algorithm: 'x25519-box',
+      deviceName: 'Phone',
+      update: jest.fn(),
+    };
+    models.UserKey.findOrCreate.mockResolvedValue([key, false]);
+    models.UserKey.findOne.mockResolvedValue(key);
+    const r = res();
+    const next = jest.fn();
+
+    await KeyController.registerKey(
+      { user: { id: 'u1' }, body: { keyId: 'device-001', publicKey: K(2), algorithm: 'x25519-box' } },
+      r,
+      next
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(key.update).toHaveBeenCalledWith(
+      expect.objectContaining({ publicKey: K(2), algorithm: 'x25519-box', isActive: true }),
+      { transaction: mockTx }
+    );
+    expect(r.status).toHaveBeenCalledWith(200);
+  });
+});
+
 describe('uploadOlmKeys', () => {
   beforeEach(() => {
     jest.clearAllMocks();
