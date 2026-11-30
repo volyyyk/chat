@@ -28,6 +28,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
 
     // Один процесс mock-сервера обслуживает один тестовый аккаунт за раз.
     @Volatile private var activeUserId = "user-mock-patient"
+    @Volatile private var activeEmail = "patient@test.local"
 
     // Публичный тестовый Curve25519 key fixture (u-coordinate 9).
     // Он НЕ имеет соответствующего пользовательского приватного ключа и
@@ -129,7 +130,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         if (parts.size >= 3 && parts[0] == "api" && parts[1] == "auth") {
             return when {
                 method == Method.POST && (parts[2] == "login" || parts[2] == "register") -> authResponse(session)
-                method == Method.POST && parts[2] == "refresh" -> authResponse(session)
+                method == Method.POST && parts[2] == "refresh" -> authResponse(session, refresh = true)
                 method == Method.GET && parts[2] == "me" -> jsonOk(mockUser())
                 else -> notFound()
             }
@@ -182,7 +183,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
                     .put("message", "mock: expected keyId, publicKey and algorithm=x25519-box"))
             }
             val keys = userKeys.computeIfAbsent(activeUserId) { CopyOnWriteArrayList() }
-            keys.removeAll { it.optString("keyId") == keyId }
+            keys.removeAll { it.optString("keyId") == keyId || it.optString("deviceName") == "mock-peer-test-only" }
             keys.add(JSONObject()
                 .put("userId", activeUserId)
                 .put("keyId", keyId)
@@ -202,11 +203,13 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         }
     }
 
-    private fun authResponse(session: IHTTPSession): Response {
-        val login = body(session)
-        val email = login.optString("email", "patient@test.local")
-        activeUserId = if (email.contains("doctor", ignoreCase = true)) "doctor-mock" else "user-mock-patient"
-        val user = mockUser(activeUserId, email)
+    private fun authResponse(session: IHTTPSession, refresh: Boolean = false): Response {
+        if (!refresh) {
+            val login = body(session)
+            activeEmail = login.optString("email", "patient@test.local")
+            activeUserId = if (activeEmail.contains("doctor", ignoreCase = true)) "doctor-mock" else "user-mock-patient"
+        }
+        val user = mockUser(activeUserId, activeEmail)
         val inner = JSONObject()
             .put("user", user)
             .put("accessToken", "mock-access-token")
