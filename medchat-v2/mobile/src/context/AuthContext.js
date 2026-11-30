@@ -5,6 +5,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSecret, setSecret, removeSecret, removeSecrets } from '../services/secureStorage';
 import { authService } from '../services/authService';
 import { chatService } from '../services/chatService';
 
@@ -20,7 +21,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const loadUser = async () => {
       try {
-        const storedToken = await AsyncStorage.getItem('authToken');
+        const storedToken = await getSecret('authToken');
         const storedUser = await AsyncStorage.getItem('userData');
 
         if (storedToken && storedUser) {
@@ -36,19 +37,21 @@ export const AuthProvider = ({ children }) => {
               throw new Error(refreshed.message || 'Сессия истекла');
             }
             activeToken = refreshed.accessToken;
-            await AsyncStorage.setItem('authToken', activeToken);
+            await setSecret('authToken', activeToken);
           }
 
           setToken(activeToken);
           setUser(storedProfile);
           await chatService.initialize(activeToken, storedProfile);
         } else if (storedToken || storedUser) {
-          await AsyncStorage.multiRemove(['authToken', 'refreshToken', 'userData', 'chatData']);
+          await removeSecrets(['authToken', 'refreshToken']);
+          await AsyncStorage.multiRemove(['userData', 'chatData']);
         }
       } catch (err) {
         console.error('Error loading user:', err);
         await chatService.disconnect();
-        await AsyncStorage.multiRemove(['authToken', 'refreshToken', 'userData', 'chatData']);
+        await removeSecrets(['authToken', 'refreshToken']);
+        await AsyncStorage.multiRemove(['userData', 'chatData']);
         setUser(null);
         setToken(null);
       } finally {
@@ -65,12 +68,12 @@ export const AuthProvider = ({ children }) => {
     setError(null);
 
     try {
-      const response = await authService.login(emailOrUsername, password);
+      const response = await authService.login(emailOrUsername, password, rememberMe);
       
       if (response.success) {
         if (expectedRole && response.user?.role !== expectedRole) {
           await authService.logout(response.token).catch(() => {});
-          await AsyncStorage.removeItem('refreshToken');
+          await removeSecret('refreshToken');
           const actualRole = response.user?.role === 'doctor' ? 'врач' : 'пациент';
           throw new Error('Этот аккаунт зарегистрирован как ' + actualRole + '. Выберите соответствующий тип входа.');
         }
@@ -78,7 +81,7 @@ export const AuthProvider = ({ children }) => {
         setToken(response.token);
         
         if (rememberMe) {
-          await AsyncStorage.setItem('authToken', response.token);
+          await setSecret('authToken', response.token);
           await AsyncStorage.setItem('userData', JSON.stringify(response.user));
         }
         
@@ -155,7 +158,8 @@ export const AuthProvider = ({ children }) => {
       console.warn('Server logout failed; clearing local session:', err);
     } finally {
       await chatService.disconnect();
-      await AsyncStorage.multiRemove(['authToken', 'refreshToken', 'userData', 'chatData']);
+      await removeSecrets(['authToken', 'refreshToken']);
+      await AsyncStorage.multiRemove(['userData', 'chatData']);
       setUser(null);
       setToken(null);
       setError(null);
@@ -242,12 +246,12 @@ export const AuthProvider = ({ children }) => {
   // с другого устройства): сохранить токены и переключить приложение.
   const applySession = async (newToken, newUser, newRefreshToken = null) => {
     try {
-      await AsyncStorage.setItem('authToken', newToken);
+      await setSecret('authToken', newToken);
       await AsyncStorage.setItem('userData', JSON.stringify(newUser));
       if (newRefreshToken) {
-        await AsyncStorage.setItem('refreshToken', newRefreshToken);
+        await setSecret('refreshToken', newRefreshToken);
       } else {
-        await AsyncStorage.removeItem('refreshToken');
+        await removeSecret('refreshToken');
       }
       setToken(newToken);
       setUser(newUser);
@@ -271,9 +275,9 @@ export const AuthProvider = ({ children }) => {
 
       if (response.success && response.accessToken) {
         setToken(response.accessToken);
-        await AsyncStorage.setItem('authToken', response.accessToken);
+        await setSecret('authToken', response.accessToken);
         if (response.refreshToken) {
-          await AsyncStorage.setItem('refreshToken', response.refreshToken);
+          await setSecret('refreshToken', response.refreshToken);
         }
         return response.accessToken;
       }
