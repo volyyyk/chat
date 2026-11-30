@@ -2,11 +2,14 @@
  * Secret storage for authentication credentials.
  *
  * Native platforms use iOS Keychain / Android Keystore through Expo SecureStore.
- * AsyncStorage is retained only as a migration source and fallback when SecureStore
- * is unavailable (for example, unsupported web runtimes).
+ * AsyncStorage is used only by web runtimes where the native secure-store module
+ * is not available. Native sessions fail closed if protected storage is unavailable.
  */
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
+const isWeb = Platform.OS === 'web';
 
 const isSecureStoreAvailable = async () => {
   try {
@@ -16,24 +19,34 @@ const isSecureStoreAvailable = async () => {
   }
 };
 
-export const getSecret = async (key) => {
-  if (await isSecureStoreAvailable()) {
-    const secureValue = await SecureStore.getItemAsync(key);
-    if (secureValue !== null) {
-      // Remove any stale plaintext copy left by an earlier app version.
-      await AsyncStorage.removeItem(key);
-      return secureValue;
-    }
+const requireNativeSecureStore = async () => {
+  if (isWeb) return false;
+  if (!(await isSecureStoreAvailable())) {
+    throw new Error('Защищённое хранилище недоступно на этом устройстве. Повторите попытку позже.');
+  }
+  return true;
+};
 
-    const legacyValue = await AsyncStorage.getItem(key);
-    if (legacyValue !== null) {
-      await SecureStore.setItemAsync(key, legacyValue);
-      await AsyncStorage.removeItem(key);
-    }
-    return legacyValue;
+export const getSecret = async (key) => {
+  if (isWeb) {
+    return AsyncStorage.getItem(key);
   }
 
-  return AsyncStorage.getItem(key);
+  await requireNativeSecureStore();
+  const secureValue = await SecureStore.getItemAsync(key);
+  if (secureValue !== null) {
+    // Remove any stale plaintext copy left by an earlier app version.
+    await AsyncStorage.removeItem(key);
+    return secureValue;
+  }
+
+  // One-time migration from legacy AsyncStorage to Keychain / Keystore.
+  const legacyValue = await AsyncStorage.getItem(key);
+  if (legacyValue !== null) {
+    await SecureStore.setItemAsync(key, legacyValue);
+    await AsyncStorage.removeItem(key);
+  }
+  return legacyValue;
 };
 
 export const setSecret = async (key, value) => {
@@ -42,21 +55,24 @@ export const setSecret = async (key, value) => {
   }
 
   const normalizedValue = String(value);
-  if (await isSecureStoreAvailable()) {
-    await SecureStore.setItemAsync(key, normalizedValue);
-    await AsyncStorage.removeItem(key);
+  if (isWeb) {
+    await AsyncStorage.setItem(key, normalizedValue);
     return;
   }
 
-  await AsyncStorage.setItem(key, normalizedValue);
+  await requireNativeSecureStore();
+  await SecureStore.setItemAsync(key, normalizedValue);
+  await AsyncStorage.removeItem(key);
 };
 
 export const removeSecret = async (key) => {
-  const available = await isSecureStoreAvailable();
   try {
-    if (available) await SecureStore.deleteItemAsync(key);
+    if (isWeb) return;
+    if (await isSecureStoreAvailable()) {
+      await SecureStore.deleteItemAsync(key);
+    }
   } finally {
-    // Clear legacy plaintext even if the platform secure-store delete fails.
+    // Always clear any legacy plaintext copy, even if secure deletion fails.
     await AsyncStorage.removeItem(key);
   }
 };
