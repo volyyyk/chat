@@ -26,19 +26,19 @@ const GuestConnectPage = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setPreview(null);
+    setLoadError('');
+    setError('');
+    setConsent(false);
     const load = async () => {
       try {
         const data = await api.get('/api/guest/invites/' + encodeURIComponent(token), { auth: false });
         if (!cancelled) setPreview(data);
       } catch (err) {
-        if (!cancelled) setLoadError(err.message);
+        if (!cancelled) setLoadError(err.message || 'Не удалось загрузить приглашение');
       }
     };
-    if (token) {
-      load();
-    } else if (!cancelled) {
-      setLoadError('');
-    }
+    if (token) load();
     return () => { cancelled = true; };
   }, [token]);
 
@@ -96,17 +96,28 @@ const GuestConnectPage = () => {
     }
   };
 
+  const goBack = () => {
+    // React Router хранит индекс записи внутри history.state. history.length
+    // ненадёжен: при открытии QR из камеры там может быть только внешняя страница.
+    const index = window.history.state && window.history.state.idx;
+    if (Number.isInteger(index) && index > 0) {
+      navigate(-1);
+    } else {
+      navigate('/login', { replace: true });
+    }
+  };
+
   return (
-    <main className="card guest-connect-card">
-      <button
-        type="button"
-        className="btn btn-secondary"
-        onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/login'))}
-        style={{ marginBottom: 16 }}
-      >
-        ← Назад
-      </button>
-      <h2 style={{ marginTop: 0 }}>Приглашение в чат</h2>
+    <main className="card guest-connect-card" aria-labelledby="guest-connect-title">
+      <div className="guest-connect-topbar">
+        <button type="button" className="btn btn-ghost guest-back-button" onClick={goBack}>
+          <span aria-hidden="true">‹</span> Назад
+        </button>
+        <span className="guest-secure-label"><span aria-hidden="true">●</span> Защищённое приглашение</span>
+      </div>
+      <div className="guest-brand-mark" aria-hidden="true">M</div>
+      <h2 id="guest-connect-title">Приглашение в MedChat</h2>
+      <p className="guest-intro">Подключитесь к врачу через безопасный чат.</p>
 
       {loadError && <div className="alert alert-error">{loadError}</div>}
       {error && <div className="alert alert-error">{error}</div>}
