@@ -44,6 +44,9 @@ path-депом Rust→Rust без FFI, tauri-команды-пробы конв
 
 ---
 
+
+> **Актуальная сверенная матрица клиентов на 2026-11-30:** см. [CLIENT_STATUS.md](CLIENT_STATUS.md). Ниже сохранена техническая история; отдельные исторические пункты могут описывать уже исправленные состояния. Для текущего E2E-поведения нормативен [E2E_PROTOCOL.md](E2E_PROTOCOL.md): новые отправки fail-closed, plaintext-fallback отключён.
+
 ## 1. Что это за проект
 
 MedChat v2 — телемедицинская платформа «клиника — врачи — пациенты»:
@@ -69,10 +72,10 @@ MedChat v2 — телемедицинская платформа «клиник�
 | Часть | Технологии |
 |---|---|
 | server | Node 22+, Express, Sequelize + PostgreSQL, Redis (rate-limit), Socket.IO, MinIO, Joi, Jest + supertest |
-| mobile | React Native / Expo 48 (все роли, основной сценарий — пациент), tweetnacl (X25519 + box для E2E), expo-secure-store (Keychain/Keystore) |
-| web | React (порт 3002, клиника/админ); E2E x25519-box через tweetnacl (services/e2eCrypto.js): конверты байт-в-байт с мобильным/desktop, honest plaintext-fallback, приватный ключ в localStorage (в браузере нет secure storage — компромисс по прецеденту LEGAL.md §2); ratchet/mc:2 — честные плашки; длинные чаты: курсор-пагинация (before по createdAt) + окно рендера 300 с кнопкой «Показать более старые» |
+| mobile | React Native / Expo 48 (legacy/reference-клиент; не эталон новых функций), tweetnacl (X25519 + box для E2E), expo-secure-store (Keychain/Keystore) |
+| web | React (рабочее место врача + гостевой вход); E2E x25519-box через tweetnacl (services/e2eCrypto.js), fail-closed без plaintext-fallback; приватный ключ зашифрован в IndexedDB через Web Crypto AES-GCM (wrapping key также в IndexedDB — браузерный компромисс, не эквивалент Keychain/Keystore); ratchet/mc:2 — честные плашки; длинные чаты: курсор-пагинация и окно рендера 300 |
 | desktop | Tauri 2 (Rust + системный webview): рабочий клиент (этапы 5–7: подключение/логин/чаты/сообщения REST, E2E-конверты, Double Ratchet поверх конверта); ядро medchat-core напрямую path-депом (Rust→Rust, без FFI); secure storage keyring 3 (Credential Manager / libsecret); длинные чаты: окно рендера 300 + подгрузка старших страниц (курсор before) + батч-расшифровка окна конвертов ядром (e2e_open_batch) |
-| ios/android | каркасы нативных клиентов (этапы 3/4): SwiftUI-источники ios/ (экраны, ApiService, KeychainStore, CryptoService, RatchetService; runtime-smoke MedchatCoreSmoke.swift + typecheck — джоба ios-smoke); Kotlin-каркас android/ — MedchatCoreSmoke.kt (runtime-smoke через kotlinc + JNA) и каркас источников этапа 4 ч.2: ApiService, SecureStore (Android Keystore), CryptoService, RatchetService, README_ANDROID.md (.so для jniLibs — cargo-ndk, артефакт medchat-core-android; typecheck против android.jar — джоба android-smoke) |
+| ios/android | Нативные поверхности: SwiftUI/UniFFI в ios/ (CI smoke/type-check, физическое устройство не подтверждено); Kotlin/Jetpack Compose в android/ (ApiService, Android Keystore, CryptoService, RatchetService, Compose UI; android-smoke + Gradle build в CI; пользовательский тест на устройстве всё ещё нужен) |
 | core | Rust-ядро medchat-core (этап 2 ROADMAP_NATIVE): X25519 + NaCl box (SalsaBox, crypto_box 0.9), совместимо с мобильным клиентом; Double Ratchet (этап 7, прототип + skip-store): x25519-dalek 2 + HMAC-SHA256 + AES-256-GCM; napi-rs-биндинги для Node (754f677 → 2bb38f2, feature napi-bind e411a54); bcrypt_verify — проверка паролей против серверных bcrypt-хэшей, паритет с authService cost 12 (крейт bcrypt 0.15, 8776f7c); бенчмарки criterion (d2db23e, benches/crypto.rs); uniffi-биндинги Swift/Kotlin (feature uniffi-bind); serde-сериализация RatchetState (feature serde) + биндинги save/restore наружу (napi/UniFFI; персистентность сессий для клиентов) |
 | infra | docker-compose (postgres, redis, minio), GitHub Actions (ci.yml — 15 джоб; release.yml — GitHub Releases с ассетами всех платформ); deploy/ — прод-контур: docker-compose.prod.yml (postgres, redis, minio, server, nginx), nginx/medchat.conf, backup.sh, .env.prod.example, DEPLOY.md |
 
@@ -282,8 +285,9 @@ Smoke-тест: `npm run test:smoke` — поднимает сервер на :3
   перезагрузку на /chats/:id (AuthContext читает localStorage только при
   монтировании). У врача в ChatsPage кнопка «Пригласить пациента по QR»
   (POST /api/chats/invites) с показом QR-картинки.
-- E2E: гость входит без ключа устройства, поэтому сообщения врача идут в честном
-  plaintext-fallback; свой ключ гость регистрирует после входа через POST /api/keys.
+- E2E: гость должен зарегистрировать публичный ключ после /api/guest/join. Пока
+  ключ не зарегистрирован, отправка E2E-сообщений врачу блокируется; plaintext-fallback
+  не используется.
 - Merge (врач): `POST /api/chats/:id/merge` (chatController.merge): переносит Message и
   File из sourceChatId в целевой чат, суммирует счётчики (Sequelize.literal), берёт более
   свежее lastMessage*, закрывает источник (status=closed,
@@ -356,15 +360,12 @@ Smoke-тест: `npm run test:smoke` — поднимает сервер на :3
   LoginPage (виджет Telegram + VK ID с PKCE, страница /vk-callback), кнопки
   только включённых провайдеров; десктоп без OAuth (origin Tauri не подходит
   для виджета/редиректа).
-- Доступность пациента (клиенты, эта серия): мобильная кнопка QR в списке
-  чатов вела на несуществующий в PatientStack экран PatientSetup - теперь
-  AddChat (сканер с переключателем сценариев, работает и у гостя);
-  web ChatsPage для пациента/гостя - блок «Добавить врача» (ссылка-
-  приглашение или токен -> /connect?token=...); десктоп - карточка «Вход по
-  приглашению» на экране входа (превью врача + POST /api/guest/join,
-  согласие 152-ФЗ, вход в общий список чатов). Главное меню (список чатов)
-  доступен гостю на всех трёх клиентах; второй врач добавляется вторым
-  приглашением.
+- Доступность пациента: серверный гостевой flow — POST /api/chats/invites,
+  GET /api/guest/invites/:token, POST /api/guest/join. Web /connect реализует
+  preview + consent + guest session. Нативный Android Compose открывает валидную
+  invite-ссылку в браузере; встроенного QR-сканера пока нет. Expo/RN сохранён как
+  reference: старый QR JSON не является серверным invite и не должен считаться
+  совместимым с текущим гостевым flow.
 
 ### E2E-контракт (сквозное шифрование сообщений и файлов, d11762c → ed9a661)
 **Модель доверия**: сервер — реестр публичных ключей и транспорт; plaintext содержимого
@@ -396,22 +397,23 @@ E2E-сообщений серверу недоступен (хранится т�
   С a508fda дефолт модели Message.isEncrypted=false (легаси true был написан до E2E
   и ложно помечал plaintext-сообщения, включая сид и prescription); true ставится
   только контроллером при валидном конверте.
-- **Без envelope** — старый plaintext-путь (обратная совместимость; smoke-тесты не ломаются).
+- **Без envelope** — сервер отклоняет новую отправку при E2E_REQUIRED=true
+  (дефолт вне NODE_ENV=test). Исторические plaintext-сообщения остаются читаемыми.
 - **Мобильный клиент** (services/e2eCryptoService.js + hooks/useChat.js):
   - при монтировании useChat регистрирует свой публичный ключ (идемпотентно, best-effort);
-  - отправка: участник-проверки (мой id в ChatParticipant, у ВСЕХ участников есть ключи,
-    включая мой) → encryptForRecipients; иначе graceful fallback на plaintext —
-    **чат никогда не ломается**;
+  - отправка: проверка полного состава участников и активных совместимых ключей,
+    включая ключ отправителя → encryptForRecipients; при отсутствии ключа отправка
+    блокируется с понятной ошибкой, plaintext не отправляется;
   - входящие: расшифровка конвертов в REST-истории и Socket.IO newMessage;
     нерасшифровываемое → «🔒 Зашифрованное сообщение»;
   - чат-лист: пустой preview + наличие lastMessageId = зашифрованное сообщение (🔒);
   - MessageBubble рисует 🔒 на каждом сообщении с metadata.e2e.
 - **Web-клиент** (web/src/services/e2eCrypto.js + pages/ChatPage.js): та же
   модель E2E в браузере — keypair X25519 (tweetnacl), регистрация POST /api/keys
-  (keyId web-*), конверты байт-в-байт с мобильным клиентом (те же base64/UTF-8
-  helpers), отправка конвертом при полном покрытии ключами, honest
-  plaintext-fallback; приватный ключ — localStorage (в браузере нет secure
-  storage — честный компромисс, прецедент LEGAL.md §2 / expo web).
+  (keyId web-*), конверты байт-в-байт с x25519-box клиентами, fail-closed при
+  неполном покрытии ключами. Приватный ключ шифруется AES-GCM и хранится в IndexedDB;
+  wrapping key также хранится в IndexedDB, поэтому это компромисс браузера, а не
+  эквивалент аппаратного secure storage.
   Ratchet-payload {"t":"r1",...} и файловые mc:2 — честные плашки
   (веб ratchet-сессию не держит, как RN-мобилка).
 - **Файлы и голосовые внутри E2E (гибридное шифрование, 42e5a1d → ed9a661)**:
@@ -480,8 +482,8 @@ E2E-сообщений серверу недоступен (хранится т�
 - **Админы** (clinic_admin/system_admin) **не являются участниками E2E-переписки** и
   прочитать содержимое E2E-сообщений не могут — осознанное свойство end-to-end модели.
 - **Остаточные ограничения** (честно): файлы/голосовые шифруются только при
-  полном покрытии ключами (нет ключа у участника → plaintext-fallback,
-  LEGAL.md §2); метаданные (в т.ч. размер wire-файла) видимы серверу;
+  полном покрытии ключами; если ключа нет, отправка блокируется, plaintext-fallback
+  не используется; метаданные (в т.ч. размер wire-файла) видимы серверу;
   Double Ratchet интегрирован в нативные клиенты (desktop/iOS/Android —
   forward secrecy на ratchet-сессиях поверх конверта; RN — честная плашка,
   сессию не держит); спецификация протокола — docs/E2E_PROTOCOL.md (DoD этапа 7);
@@ -559,9 +561,9 @@ E2E-сообщений серверу недоступен (хранится т�
    спроектировано заново** (d11762c → 596c4a3): X25519 key exchange + серверный реестр
    публичных ключей (UserKey) + конверты x25519-box (раздел 5, «E2E-контракт»).
    Приватные ключи не покидают устройство; plaintext E2E-сообщений в БД отсутствует.
-   Честные остаточные ограничения: plaintext-fallback при отсутствии ключей у участника,
-   метаданные видимы серверу, файлы вне E2E-контура только в fallback-режиме (с 42e5a1d → ed9a661
-   шифруются гибридно, см. LEGAL.md §2). Приватные ключи
+   Честные остаточные ограничения: метаданные видимы серверу, browser key storage
+    уступает аппаратному secure storage; новые сообщения без совместимых ключей
+    не отправляются, plaintext-fallback отключён. Приватные ключи
    переведены из AsyncStorage в Keychain/Keystore (expo-secure-store, 3ab5cf6) с
    прозрачной миграцией; AsyncStorage — только fallback на платформах без secure storage.
 6. **AuthContext (mobile)** — тонкий pass-through на authService + стабы
