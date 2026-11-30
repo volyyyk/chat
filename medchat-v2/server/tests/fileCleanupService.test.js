@@ -1,7 +1,7 @@
 'use strict';
 
 jest.mock('../src/models', () => ({
-  File: { findAll: jest.fn(), findOne: jest.fn() },
+  File: { findAll: jest.fn(), findOne: jest.fn(), count: jest.fn() },
 }));
 jest.mock('../src/config/minio', () => ({
   minioClient: { removeObject: jest.fn(), statObject: jest.fn() },
@@ -193,5 +193,35 @@ describe('FileCleanupService cleanup failure reporting', () => {
     expect(result.deletedCount).toBe(0);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toEqual(expect.objectContaining({ fileId: 'temp-file-1' }));
+  });
+});
+
+
+describe('FileCleanupService.getCleanupStatistics', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.File.count.mockResolvedValue(0);
+    models.File.findAll.mockResolvedValue([]);
+  });
+
+  test('uses deleteAt windows for custom retention and matches legacy cleanup fallback', async () => {
+    await FileCleanupService.getCleanupStatistics();
+
+    expect(models.File.count).toHaveBeenCalledTimes(4);
+    const [oneDay, twoDays, expired] = models.File.count.mock.calls.map(([query]) => query.where);
+
+    expect(oneDay.deleteAt[Op.gt]).toBeInstanceOf(Date);
+    expect(oneDay.deleteAt[Op.lte]).toBeInstanceOf(Date);
+    expect(twoDays.deleteAt[Op.gt]).toBe(oneDay.deleteAt[Op.lte]);
+    expect(twoDays.deleteAt[Op.lte].getTime()).toBeGreaterThan(twoDays.deleteAt[Op.gt].getTime());
+
+    const expiredAlternatives = expired[Op.or];
+    expect(expiredAlternatives).toHaveLength(2);
+    expect(expiredAlternatives[0].deleteAt[Op.lte]).toBeInstanceOf(Date);
+    expect(expiredAlternatives[1]).toEqual(expect.objectContaining({
+      autoDelete: true,
+      deleteAt: null,
+      createdAt: expect.objectContaining({ [Op.lte]: expect.any(Date) }),
+    }));
   });
 });
