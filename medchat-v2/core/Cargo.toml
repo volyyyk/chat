@@ -56,7 +56,7 @@ crypto_box = "0.9"
 # AeadCore::generate_nonce — энтропию берём из OsRng crypto_box-линии,
 # новых источников случайности не добавляется (rand_core 0.6 уже в дереве
 # crypto_box, прямой деп лишь выводит трейт RngCore в скоуп ядра).
-rand_core = "0.6"
+rand_core = "0.10"
 # Double Ratchet (src/ratchet.rs): raw X25519 (DH-выход для KDF_RK),
 # HMAC-SHA256 (цепочки KDF_RK/KDF_CK), AES-256-GCM (AEAD на message keys).
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
@@ -93,7 +93,7 @@ napi-derive = { version = "3", optional = true }
 # (uniffi-macro, uniffi-meta) идут path-депами того же workspace —
 # обращений к отсутствующим индекс-записям не остаётся. Cargo.lock в
 # gitignore (библиотечный крейт) — правок лок-файла не требуется.
-uniffi = { git = "https://github.com/mozilla/uniffi-rs", tag = "v0.32.2", optional = true }
+uniffi = { git = "https://github.com/mozilla/uniffi-rs", tag = "v0.33.0", optional = true }
 # serde (feature serde, src/ratchet.rs): сериализация RatchetState для
 # персистентности Double Ratchet (этап 7). Честно: JSON не подходит —
 # ключи skip-store HashMap(([u8;32], u32)) нестроковые; формат персистентности
@@ -128,7 +128,7 @@ napi-build = "2"
 [dev-dependencies]
 criterion = "0.8"
 # Временный диагностический helper: выводит имя повреждённого UNIFFI_META symbol.
-uniffi_bindgen = { git = "https://github.com/mozilla/uniffi-rs", tag = "v0.32.2" }
+uniffi_bindgen = { git = "https://github.com/mozilla/uniffi-rs", tag = "v0.33.0" }
 camino = "1.0.8"
 # postcard 1.0 — сериализационные тесты RatchetState (feature serde):
 # бинарный формат с произвольными ключами HashMap (JSON нестроковые
