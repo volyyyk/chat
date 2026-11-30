@@ -39,8 +39,8 @@ class ValidateMinioArchiveTests(unittest.TestCase):
             (".", "dir"),
             ("./objects", "dir"),
             ("./objects/a.pdf", "file"),
-            ("./manifest.txt", "file", b"bucket=medchat-files\\n"),
-            ("./object-count.txt", "file", b"1\\n"),
+            ("./manifest.txt", "file", b"bucket=medchat-files"),
+            ("./object-count.txt", "file", b"1"),
         ])
         validate_archive(path)
 
