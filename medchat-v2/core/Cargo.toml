@@ -29,6 +29,10 @@ crate-type = ["cdylib", "rlib"]
 # проверяется в CI через `cargo check --tests` (type-check без линковки —
 # ловит ошибки типов вроде E0277). Обычная разработка и сборка .node-артефакта
 # (napi build) используют default: napi-bind включён.
+# Windows-gnu: napi 3 ищет libnode.dll (или LIBNODE_PATH) и падает в build.rs
+# без него — это ограничение самого napi, а не крейта; официальный дистрибутив
+# Node для Windows его не содержит. Собирать .node на Windows-gnu нельзя,
+# поддерживаемый путь — Linux (CI-джоба napi) или MSVC-тулчейн.
 default = ["napi-bind"]
 napi-bind = ["dep:napi", "dep:napi-derive"]
 # UniFFI-биндинги (src/uniffi_iface.rs) — Swift/Kotlin (этап 2). НЕ

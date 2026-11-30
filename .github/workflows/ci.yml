@@ -354,6 +354,12 @@ jobs:
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # Юнит-смоук JS-порта Double Ratchet (нужен только tweetnacl из web).
+      - name: Double Ratchet smoke (web-порт ядра)
+        run: |
+          set -o pipefail
+          { node scripts/ratchet-smoke.cjs; } 2>&1 | tee ../../ci-ratchet-smoke.log
+
       # react-scripts при CI=true роняет сборку на любых ворнингах —
       # для джобы это не хотим (CI=false), бандл обязан собраться.
       - name: Build (react-scripts)
@@ -517,6 +523,14 @@ jobs:
         run: |
           set -o pipefail
           { node napi-smoke.js && node napi-smoke-olm.js; } 2>&1 | tee -a ../../ci-napi.log
+
+      # Wire-совместимость браузерного Double Ratchet с ядром: JS-инициатор и
+      # JS-ответчик против собранного .node в обе стороны, skip-store, replay.
+      - name: Web ⇄ core ratchet wire compatibility
+        run: |
+          set -o pipefail
+          { npm ci --prefix ../web --ignore-scripts --no-audit --no-fund; } 2>&1 | tail -3
+          { cd ../web && node scripts/ratchet-core-compat.cjs ../core/medchat-core.linux-x64-gnu.node; } 2>&1 | tee -a ../../ci-napi.log
 
       - name: Upload .node artifact
         uses: actions/upload-artifact@v7

@@ -73,7 +73,7 @@ MedChat v2 — телемедицинская платформа «клиник�
 |---|---|
 | server | Node 22+, Express, Sequelize + PostgreSQL, Redis (rate-limit), Socket.IO, MinIO, Joi, Jest + supertest |
 | mobile | React Native / Expo 48 (legacy/reference-клиент; не эталон новых функций), tweetnacl (X25519 + box для E2E), expo-secure-store (Keychain/Keystore) |
-| web | React (рабочее место врача + гостевой вход); E2E x25519-box через tweetnacl (services/e2eCrypto.js), fail-closed без plaintext-fallback; приватный ключ зашифрован в IndexedDB через Web Crypto AES-GCM (wrapping key также в IndexedDB — браузерный компромисс, не эквивалент Keychain/Keystore); ratchet/mc:2 — честные плашки; длинные чаты: курсор-пагинация и окно рендера 300 |
+| web | React (рабочее место врача + гостевой вход); E2E x25519-box через tweetnacl (services/e2eCrypto.js), fail-closed без plaintext-fallback; Double Ratchet в чатах 1-на-1 (JS-порт ядра, wire сверен с Rust-ядром скриптом scripts/ratchet-core-compat.cjs); приватный ключ и состояние ratchet-сессий зашифрованы в IndexedDB через Web Crypto AES-GCM (wrapping key также в IndexedDB — браузерный компромисс, не эквивалент Keychain/Keystore); длинные чаты: курсор-пагинация и окно рендера 300 |
 | desktop | Tauri 2 (Rust + системный webview): рабочий клиент (этапы 5–7: подключение/логин/чаты/сообщения REST, E2E-конверты, Double Ratchet поверх конверта); ядро medchat-core напрямую path-депом (Rust→Rust, без FFI); secure storage keyring 3 (Credential Manager / libsecret); длинные чаты: окно рендера 300 + подгрузка старших страниц (курсор before) + батч-расшифровка окна конвертов ядром (e2e_open_batch) |
 | ios/android | Нативные поверхности: SwiftUI/UniFFI в ios/ (CI smoke/type-check, физическое устройство не подтверждено); Kotlin/Jetpack Compose в android/ (ApiService, Android Keystore, CryptoService, RatchetService, Compose UI; android-smoke + Compose compile-only в feature CI, APK build только на main/release; пользовательский тест на устройстве всё ещё нужен) |
 | core | Rust-ядро medchat-core (этап 2 ROADMAP_NATIVE): X25519 + NaCl box (SalsaBox, crypto_box 0.9), совместимо с мобильным клиентом; Double Ratchet (этап 7, прототип + skip-store): x25519-dalek 2 + HMAC-SHA256 + AES-256-GCM; napi-rs-биндинги для Node (754f677 → 2bb38f2, feature napi-bind e411a54); bcrypt_verify — проверка паролей против серверных bcrypt-хэшей, паритет с authService cost 12 (крейт bcrypt 0.15, 8776f7c); бенчмарки criterion (d2db23e, benches/crypto.rs); uniffi-биндинги Swift/Kotlin (feature uniffi-bind); serde-сериализация RatchetState (feature serde) + биндинги save/restore наружу (napi/UniFFI; персистентность сессий для клиентов) |
@@ -417,8 +417,10 @@ E2E-сообщений серверу недоступен (хранится т�
   неполном покрытии ключами. Приватный ключ шифруется AES-GCM и хранится в IndexedDB;
   wrapping key также хранится в IndexedDB, поэтому это компромисс браузера, а не
   эквивалент аппаратного secure storage.
-  Ratchet-payload {"t":"r1",...} и файловые mc:2 — честные плашки
-  (веб ratchet-сессию не держит, как RN-мобилка).
+  Нативные клиенты держат ratchet-сессию сами (desktop/iOS/Android); web —
+  своя JS-реализация (services/ratchetService.js + ratchetChat.js, тумблер
+  per-chat, состояние сессии в IndexedDB под AES-GCM); RN — честная плашка.
+  Для всех остальных payload {"t":"r1",...} и файловые mc:2 — честные плашки.
 - **Файлы и голосовые внутри E2E (гибридное шифрование, 42e5a1d → ed9a661)**:
   payload шифруется на устройстве случайным 32-байтным ключом (nacl.secretbox);
   на сервер/MinIO уходит только wire = nonce(24) || ciphertext (файл payload.bin,
@@ -473,10 +475,10 @@ E2E-сообщений серверу недоступен (хранится т�
   собеседника; forward secrecy + break-in recovery. Skip-store реализован (d033eeb): одноразовые
   message keys пропущенных номеров буферизуются (MAX_SKIP=2000, MAX_SKIPPED_KEYS=500,
   превышение → OutOfOrder), replay по-прежнему отклоняется — сообщения доставляются
-  и расшифровываются вне порядка. Склеен во всех нативных клиентах (desktop/iOS/Android: per-remote сессии
-  ratchet.<chatId>.<remoteKeyId> в secure storage, роль детерминирована keyId,
-  тумблер per-chat + ленивая расшифровка входящих, honest-fallback; RN — честная
-  плашка, сессию не держит): plaintext бокса конверта — payload {"t":"r1",
+  и расшифровываются вне порядка. Склеен во всех клиентах, кроме RN-референса (desktop/iOS/Android —
+  ratchet.<chatId>.<remoteKeyId> в secure storage; web — JS-порт ядра с сессиями
+  в IndexedDB; роль детерминирована keyId, тумблер per-chat + ленивая
+  расшифровка входящих, honest-fallback; RN — честная плашка, сессию не держит): plaintext бокса конверта — payload {"t":"r1",
   "k":<keyId отправителя>,"w":<wire b64>}, content пуст. Полная спецификация
   протокола — docs/E2E_PROTOCOL.md (DoD этапа 7).
   Персистентность сессий: feature serde (bincode-совместимая сериализация RatchetState;
@@ -487,7 +489,7 @@ E2E-сообщений серверу недоступен (хранится т�
 - **Остаточные ограничения** (честно): файлы/голосовые шифруются только при
   полном покрытии ключами; если ключа нет, отправка блокируется, plaintext-fallback
   не используется; метаданные (в т.ч. размер wire-файла) видимы серверу;
-  Double Ratchet интегрирован в нативные клиенты (desktop/iOS/Android —
+  Double Ratchet интегрирован в desktop/iOS/Android и web (JS-порт ядра) —
   forward secrecy на ratchet-сессиях поверх конверта; RN — честная плашка,
   сессию не держит); спецификация протокола — docs/E2E_PROTOCOL.md (DoD этапа 7);
   AsyncStorage остаётся fallback-хранилищем приватного
@@ -1389,8 +1391,7 @@ GPG, Android release-key) — оператор, паттерн честност�
     внутри конверта, honest-fallback на обычный E2E, входящие
     расшифровываются лениво, при неудаче — честная плашка). RN-плашка сделана (ChatScreen:
     isRatchetPayload — честный бейдж вместо JSON-мусора, RN ratchet-сессию
-    не держит). Этап 7 закрыт полностью: Double Ratchet склеен во всех нативных
-    клиентах — desktop (ratchet_encrypt/ratchet_decrypt), iOS
+    не держит; web держит — JS-порт ядра в services/ratchetService.js). Этап 7 закрыт полностью: Double Ratchet склеен во всех клиентах, кроме RN-референса — desktop (ratchet_encrypt/ratchet_decrypt), iOS
     (RatchetService.ensureSession + ChatView), Android
     (RatchetService.ensureSession: аккаунт ratchet.<chatId>.<remoteKeyId>
     в Android Keystore; MedchatApp: тумблер per-chat + ленивая

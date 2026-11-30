@@ -401,9 +401,10 @@ function parseFileMessageContent(plain) {
   return { text: parsed.t, hasFileKey: typeof parsed.k === "string" };
 }
 
-// Ratchet-payload (Double Ratchet desktop/iOS/Android внутри конверта):
-// { "t": "r1", "k": <keyId отправителя>, "w": <wire> }. Веб ratchet-сессию
-// не держит (как RN-мобилка) — показываем честную плашку.
+// Ratchet-payload (Double Ratchet внутри конверта): { "t": "r1",
+// "k": <keyId отправителя>, "w": <wire> }. Собственный разбор для web-клиента
+// живёт в services/ratchetChat.js (там же расшифровка); этот хелпер оставлен
+// для совместимости с тестами и внешними скриптами.
 function isRatchetPayload(plain) {
   if (typeof plain !== "string" || plain.indexOf("{") !== 0) return false;
   try {

@@ -162,9 +162,14 @@
   x25519-box E2E-конверту; plaintext при этом не используется.
   входящие расшифровываются лениво, при неудаче — честная плашка.
 - Клиенты: desktop (ratchet_encrypt/ratchet_decrypt), iOS (RatchetService +
-  ChatView), Android (RatchetService + MedchatApp). RN (reference-клиент)
+  ChatView), Android (RatchetService + MedchatApp), web (services/ratchetService.js
+  + ratchetChat.js, тумблер у поля ввода; состояние сессии в IndexedDB, обёрнутое
+  AES-256-GCM ключом устройства, как identity-ключ). RN (reference-клиент)
   ratchet-сессию НЕ держит: входящий payload {"t":"r1",...} рисуется честным
   бейджем (isRatchetPayload).
+- Проверка совместимости web ⇄ ядро: `web/scripts/ratchet-core-compat.cjs`
+  гоняет инициатора и ответчика в обе стороны против собранного .node-артефакта
+  core (первое сообщение, DH-шаг, skip-store, replay, порча байта).
 
 ## 5. Негативные тесты и верификация (DoD)
 
