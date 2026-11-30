@@ -45,6 +45,20 @@ describe('sendMessage with E2E_REQUIRED=true', () => {
     }
   );
 
+  test('plaintext is rejected by default in production even without E2E_REQUIRED env', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    delete process.env.E2E_REQUIRED;
+    process.env.NODE_ENV = 'production';
+    try {
+      const { next } = await run({ content: 'synthetic', type: 'text' });
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(next.mock.calls[0][0].code).toBe('E2E_REQUIRED');
+      expect(models.Message.create).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
+  });
+
   test('missing type defaults to text and is rejected', async () => {
     const { next } = await run({ content: 'synthetic' });
     expect(next.mock.calls[0][0].code).toBe('E2E_REQUIRED');
