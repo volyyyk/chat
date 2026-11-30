@@ -180,7 +180,7 @@ describe('uploadOlmKeys', () => {
 });
 
 describe('claimOlmKey', () => {
-  const body = { userId: 'bob', keyId: 'device-bob1' };
+  const body = { userId: 'bob', keyId: 'device-bob1', claimId: 'a'.repeat(32) };
   const req = () => ({ params: { id: 'c1' }, user: { id: 'alice' }, body });
 
   beforeEach(() => {
@@ -193,18 +193,43 @@ describe('claimOlmKey', () => {
 
   test('hands out one key and marks it claimed', async () => {
     const row = { publicKey: K(9), update: jest.fn() };
-    models.OlmOneTimeKey.findOne.mockResolvedValue(row);
+    models.OlmOneTimeKey.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(row);
     const r = res();
     await KeyController.claimOlmKey(req(), r, jest.fn());
-    expect(row.update).toHaveBeenCalledWith({ claimedAt: expect.any(Date) }, { transaction: mockTx });
+    expect(row.update).toHaveBeenCalledWith({
+      claimedAt: expect.any(Date),
+      claimId: body.claimId,
+      claimedIdentityKey: K(1),
+    }, { transaction: mockTx });
     expect(r.json.mock.calls[0][0].data.identityKey).toBe(K(1));
     expect(r.json.mock.calls[0][0].data.oneTimeKey).toBe(K(9));
+    expect(r.json.mock.calls[0][0].data.claimId).toBe(body.claimId);
     expect(models.UserKey.findOne).toHaveBeenCalledWith({
       where: { userId: 'bob', keyId: 'device-bob1', algorithm: 'olm-v1', isActive: true },
       transaction: mockTx,
       lock: 'UPDATE',
     });
     expect(models.OlmOneTimeKey.findOne.mock.calls[0][0].lock).toBe('UPDATE');
+  });
+
+  test('retries the same claimId with the original identity snapshot after key rotation', async () => {
+    const prior = {
+      publicKey: K(9),
+      claimedAt: new Date('2026-01-01T00:00:00.000Z'),
+      claimedIdentityKey: K(1),
+    };
+    models.UserKey.findOne.mockResolvedValue({ publicKey: K(2) });
+    models.OlmOneTimeKey.findOne.mockResolvedValue(prior);
+    const r = res();
+    await KeyController.claimOlmKey(req(), r, jest.fn());
+    expect(models.OlmOneTimeKey.findOne).toHaveBeenCalledTimes(1);
+    expect(models.OlmOneTimeKey.findOne.mock.calls[0][0].where).toEqual({
+      userId: 'bob', keyId: 'device-bob1', claimId: body.claimId,
+    });
+    expect(r.json.mock.calls[0][0].data).toMatchObject({
+      userId: 'bob', keyId: 'device-bob1', claimId: body.claimId,
+      identityKey: K(1), oneTimeKey: K(9),
+    });
   });
 
   test('does not claim an OTK when the locked device is inactive or missing', async () => {

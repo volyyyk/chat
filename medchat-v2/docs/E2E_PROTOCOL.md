@@ -256,7 +256,10 @@ const result = account.acceptInbound(theirIdentity, msgType, bytes);
 
 ### 7.4. Связь с сервером
 - `POST /api/keys/olm` — загрузка identityKey + oneTimeKeys (50 шт).
-- `POST /api/chats/:id/olm-claim` — получение OTK по userId/keyId.
+- `POST /api/chats/:id/olm-claim` — получение OTK по userId/keyId с обязательным
+  128-bit `claimId`. Повтор с тем же claimId возвращает тот же OTK и snapshot
+  identityKey, даже если устройство успело ротировать identity; клиент хранит
+  claimId до durable-сохранения созданной сессии.
 - Wire-формат: `message_type` (0=pre-key, 1=обычное), `bytes` (зашифрованный текст).
 
 ### 7.5. Планы

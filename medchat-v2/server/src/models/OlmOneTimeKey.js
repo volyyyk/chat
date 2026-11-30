@@ -22,12 +22,15 @@ module.exports = (sequelize, DataTypes) => {
       // Base64 Curve25519 one-time public key (32 bytes)
       publicKey: { type: DataTypes.TEXT, allowNull: false, field: 'public_key' },
       claimedAt: { type: DataTypes.DATE, allowNull: true, field: 'claimed_at' },
+      claimId: { type: DataTypes.STRING(64), allowNull: true, field: 'claim_id' },
+      claimedIdentityKey: { type: DataTypes.TEXT, allowNull: true, field: 'claimed_identity_key' },
     },
     {
       tableName: 'olm_one_time_keys',
       indexes: [
         { fields: ['user_id', 'key_id', 'claimed_at'] },
         { unique: true, fields: ['user_id', 'key_id', 'public_key'] },
+        { unique: true, fields: ['user_id', 'key_id', 'claim_id'], name: 'olm_one_time_keys_claim_id_unique' },
       ],
     }
   );

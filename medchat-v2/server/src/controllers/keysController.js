@@ -264,7 +264,7 @@ class KeyController {
    */
   static async claimOlmKey(req, res, next) {
     try {
-      const { userId, keyId } = req.body;
+      const { userId, keyId, claimId } = req.body;
       const chat = await models.Chat.findByPk(req.params.id);
       if (!chat) throw new AppError('Chat not found', 404, 'NOT_FOUND');
       if (!(await canAccessChat(req.user, chat))) {
@@ -286,6 +286,18 @@ class KeyController {
         });
         if (!device) throw new AppError('Olm device not found', 404, 'NOT_FOUND');
 
+        const priorClaim = await models.OlmOneTimeKey.findOne({
+          where: { userId, keyId, claimId },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (priorClaim) {
+          if (!priorClaim.claimedAt || !priorClaim.claimedIdentityKey) {
+            throw new AppError('Incomplete OTK claim receipt', 409, 'CLAIM_STATE_INCOMPLETE');
+          }
+          return { identityKey: priorClaim.claimedIdentityKey, oneTimeKey: priorClaim.publicKey };
+        }
+
         const row = await models.OlmOneTimeKey.findOne({
           where: { userId, keyId, claimedAt: null },
           order: [['createdAt', 'ASC']],
@@ -293,13 +305,17 @@ class KeyController {
           lock: transaction.LOCK.UPDATE,
         });
         if (!row) return null;
-        await row.update({ claimedAt: new Date() }, { transaction });
+        await row.update({
+          claimedAt: new Date(),
+          claimId,
+          claimedIdentityKey: device.publicKey,
+        }, { transaction });
         return { identityKey: device.publicKey, oneTimeKey: row.publicKey };
       });
       if (!claimed) throw new AppError('No one-time keys left for this device', 409, 'NO_ONE_TIME_KEYS');
 
       res.json({
-        data: { userId, keyId, ...claimed },
+        data: { userId, keyId, claimId, ...claimed },
       });
     } catch (error) {
       next(error);

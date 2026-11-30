@@ -31,6 +31,7 @@ const uploadOlmKeysSchema = Joi.object({
 const claimOlmKeySchema = Joi.object({
   userId: Joi.string().uuid().required(),
   keyId: Joi.string().min(8).max(64).required(),
+  claimId: Joi.string().pattern(/^[0-9a-f]{32}$/).required(),
 });
 
 module.exports = {
