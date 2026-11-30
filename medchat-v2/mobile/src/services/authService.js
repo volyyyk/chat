@@ -89,6 +89,7 @@ class AuthService {
       if (data.middleName) body.middleName = data.middleName;
       if (data.phone) body.phone = data.phone;
       if (role === 'doctor' && data.clinicCode) body.clinicCode = data.clinicCode;
+      if (role === 'doctor' && data.category) body.category = data.category;
       if (data.consentGiven !== undefined) body.consentGiven = data.consentGiven;
 
       const response = await fetch(`${API_URL}/register`, {
