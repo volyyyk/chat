@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Restore an encrypted MinIO snapshot. Destructive synchronization requires
+# explicit CONFIRM_MINIO_RESTORE=YES because objects absent from the snapshot
+# are removed from the destination bucket.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+if [ ! -f .env.prod ]; then
+  echo "Missing deploy/.env.prod" >&2
+  exit 1
+fi
+SNAPSHOT="${1:-}"
+if [ -z "$SNAPSHOT" ] || [ ! -f "$SNAPSHOT" ]; then
+  echo "Usage: CONFIRM_MINIO_RESTORE=YES ./restore-minio.sh backups/minio-<stamp>.tar.gz.enc" >&2
+  exit 2
+fi
+if [ "${CONFIRM_MINIO_RESTORE:-}" != "YES" ]; then
+  echo "Refusing destructive MinIO restore; set CONFIRM_MINIO_RESTORE=YES after verifying the target." >&2
+  exit 2
+fi
+
+read_env() {
+  grep -E "^${1}=" .env.prod | tail -1 | cut -d= -f2-
+}
+MINIO_BACKUP_PASSPHRASE="$(read_env MINIO_BACKUP_PASSPHRASE)"
+MINIO_BACKUP_HMAC_KEY="$(read_env MINIO_BACKUP_HMAC_KEY)"
+MINIO_BUCKET="$(read_env MINIO_BUCKET)"
+MINIO_BUCKET="${MINIO_BUCKET:-medchat-files}"
+MC_IMAGE="${MINIO_MC_IMAGE:-minio/mc:RELEASE.2025-08-13T08-35-41Z}"
+: "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .env.prod}"
+: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .env.prod}"
+export MINIO_BACKUP_PASSPHRASE
+
+HMAC_FILE="${SNAPSHOT}.hmac"
+if [ ! -f "$HMAC_FILE" ]; then
+  echo "Missing HMAC sidecar: $HMAC_FILE" >&2
+  exit 1
+fi
+EXPECTED="$(tr -d '\r\n' < "$HMAC_FILE")"
+ACTUAL="$(openssl dgst -sha256 -hmac "$MINIO_BACKUP_HMAC_KEY" "$SNAPSHOT" | awk '{print $2}')"
+if [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "Snapshot authentication failed; refusing to decrypt or restore." >&2
+  exit 1
+fi
+
+TMPDIR="$(mktemp -d)"
+trap 'rm -rf -- "$TMPDIR"' EXIT
+PLAINTEXT="$TMPDIR/snapshot.tar.gz"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+  -pass env:MINIO_BACKUP_PASSPHRASE -in "$SNAPSHOT" -out "$PLAINTEXT"
+
+# Reject absolute paths and traversal entries before extraction.
+if tar -tzf "$PLAINTEXT" | grep -E '(^/|(^|/)\.\.(/|$))' >/dev/null; then
+  echo "Unsafe path in backup archive; refusing extraction." >&2
+  exit 1
+fi
+mkdir -p "$TMPDIR/restore"
+tar -xzf "$PLAINTEXT" -C "$TMPDIR/restore"
+if [ ! -d "$TMPDIR/restore/objects" ]; then
+  echo "Snapshot does not contain the expected objects/ directory." >&2
+  exit 1
+fi
+
+COMPOSE=(docker compose --env-file .env.prod -f docker-compose.prod.yml)
+MINIO_ID="$("${COMPOSE[@]}" ps -q minio)"
+if [ -z "$MINIO_ID" ]; then
+  echo "MinIO container is not running; refusing to restore" >&2
+  exit 1
+fi
+MINIO_ACCESS_KEY="$("${COMPOSE[@]}" exec -T minio printenv MINIO_ROOT_USER | tr -d '\r')"
+MINIO_SECRET_KEY="$("${COMPOSE[@]}" exec -T minio printenv MINIO_ROOT_PASSWORD | tr -d '\r')"
+
+docker run --rm \
+  --network "container:${MINIO_ID}" \
+  --entrypoint /bin/sh \
+  -e MINIO_ACCESS_KEY="$MINIO_ACCESS_KEY" \
+  -e MINIO_SECRET_KEY="$MINIO_SECRET_KEY" \
+  -e MINIO_BUCKET="$MINIO_BUCKET" \
+  -v "$TMPDIR/restore:/backup:ro" \
+  "$MC_IMAGE" -ec '
+    mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
+    mc stat "local/$MINIO_BUCKET" >/dev/null
+    mc mirror --overwrite --remove /backup/objects "local/$MINIO_BUCKET"
+  '
+
+echo "Restored MinIO bucket $MINIO_BUCKET from $SNAPSHOT"
