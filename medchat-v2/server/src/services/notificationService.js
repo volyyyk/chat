@@ -5,7 +5,6 @@
  */
 
 const models = require('../models');
-const CryptoService = require('./cryptoService');
 
 class NotificationService {
   /**
