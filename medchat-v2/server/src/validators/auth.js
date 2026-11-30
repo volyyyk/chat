@@ -52,6 +52,12 @@ const registerSchema = Joi.object({
     'string.min': 'Clinic code must be at least 4 characters long',
     'string.max': 'Clinic code must be at most 20 characters long',
   }),
+  category: Joi.string().valid(
+    'therapist', 'surgeon', 'cardiologist', 'neurologist', 'pediatrician',
+    'gynecologist', 'urologist', 'dermatologist', 'ophthalmologist',
+    'otolaryngologist', 'psychiatrist', 'endocrinologist',
+    'gastroenterologist', 'oncologist', 'other'
+  ).optional().allow(null, ''),
   consentGiven: Joi.boolean().default(true),
   consentVersion: Joi.string().optional(),
 });
