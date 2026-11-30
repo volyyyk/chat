@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: spacing[4], paddingTop: spacing[4], paddingBottom: spacing[2],
   },
-  backButton: { padding: spacing[1], marginRight: spacing[2] },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing[2] },
   headerTitle: { color: colors.text.primary },
   scrollContent: { padding: spacing[4], paddingBottom: spacing[8] },
   card: { padding: spacing[4] },
