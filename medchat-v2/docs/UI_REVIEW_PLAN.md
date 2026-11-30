@@ -195,7 +195,7 @@ The web/mobile lockfile fallback remains a known reproducibility debt; passing C
 
 ### Critical file-storage privacy correction
 
-- Removed the legacy MinIO public-read bucket policy. On startup the server creates the bucket if needed and removes any existing bucket policy; production startup fails closed if private-bucket enforcement fails.
+- Removed the legacy MinIO public-read bucket policy. Production Compose runs a one-shot `minio-init` container before the API; it creates the bucket if needed and runs `mc anonymous set none`. The API service depends on successful completion of this init job. The server itself only ensures the bucket exists.
 - Removed raw MinIO URL generation from the server configuration. File URL lookup now returns the authenticated `/api/files/:id/download` endpoint, which re-checks ownership/chat access on every request.
 - Updated native file downloads to send bearer tokens in Authorization headers rather than query strings.
 - Added regression tests for private bucket policy enforcement, protected file URL generation and denial for another user's file.
