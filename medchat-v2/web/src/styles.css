@@ -154,7 +154,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 input:focus, select:focus, textarea:focus {
   outline: none; border-color: var(--primary); box-shadow: var(--focus-ring);
 }
-.auth-card > .btn { width: 100%; min-height: 48px; margin-top: 26px; padding: 12px 20px; line-height: 1.35; white-space: normal; }
+.auth-card .btn { width: 100%; min-height: 48px; margin-top: 26px; padding: 12px 20px; line-height: 1.35; white-space: normal; }
 .auth-switch { margin: 20px 0 0; padding-top: 16px; color: var(--text-muted); border-top: 1px solid var(--border); font-size: 14px; line-height: 1.55; text-align: center; }
 .auth-switch a { display: inline-block; margin-left: 4px; padding: 2px 0; font-weight: 650; }
 .auth-patient-entry {
@@ -165,7 +165,7 @@ input:focus, select:focus, textarea:focus {
 .auth-patient-entry > div { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
 .auth-patient-entry strong { color: var(--text); font-size: 13px; }
 .auth-patient-entry span { color: var(--text-muted); font-size: 12px; }
-.auth-patient-entry .btn { flex: 0 0 auto; width: auto; margin-top: 0; padding: 10px 16px; white-space: nowrap; text-align: center; }
+.auth-patient-entry .btn { flex: 0 0 auto; width: auto; margin-top: 0; padding: 10px 16px; white-space: normal; text-align: center; }
 
 /* Buttons */
 .btn {
