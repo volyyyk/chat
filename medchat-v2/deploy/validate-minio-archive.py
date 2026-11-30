@@ -12,6 +12,7 @@ import tarfile
 def validate_archive(path: str) -> None:
     seen = set()
     kinds = {}
+    declared_object_count = None
     with tarfile.open(path, mode="r:gz") as archive:
         for member in archive.getmembers():
             raw_name = member.name
@@ -37,6 +38,14 @@ def validate_archive(path: str) -> None:
                 raise ValueError(f"unsupported archive entry type: {raw_name!r}")
 
             kinds[name] = "dir" if member.isdir() else "file"
+            if name == "object-count.txt":
+                if not member.isfile() or member.size > 64:
+                    raise ValueError("invalid object-count.txt")
+                stream = archive.extractfile(member)
+                raw_count = stream.read(64).decode("ascii").strip() if stream else ""
+                if not raw_count.isdigit():
+                    raise ValueError("object-count.txt must contain a non-negative integer")
+                declared_object_count = int(raw_count)
 
     # Check after reading all headers so entry order cannot bypass the
     # file-as-parent guard (a malicious archive may list children first).
@@ -46,6 +55,21 @@ def validate_archive(path: str) -> None:
             parent = "/".join(parts[:index])
             if kinds.get(parent) == "file":
                 raise ValueError(f"file used as directory: {parent!r}")
+
+    if kinds.get("objects") != "dir":
+        raise ValueError("snapshot is missing objects/ directory")
+    if kinds.get("manifest.txt") != "file":
+        raise ValueError("snapshot is missing manifest.txt")
+    if declared_object_count is None:
+        raise ValueError("snapshot is missing object-count.txt")
+    actual_object_count = sum(
+        1 for name, kind in kinds.items()
+        if name.startswith("objects/") and kind == "file"
+    )
+    if actual_object_count != declared_object_count:
+        raise ValueError(
+            f"object count mismatch: manifest says {declared_object_count}, archive contains {actual_object_count}"
+        )
 
 
 if __name__ == "__main__":
