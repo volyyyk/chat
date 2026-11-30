@@ -4,7 +4,7 @@
 
 ## Scope and branch
 
-Работа ведётся в fix/mobile-ui-spacing-and-controls, созданной непосредственно от актуального main (base commit 93e564b1122dfcbe61a37673286afb93edf97009). main не изменяется. APK не собирается.
+Работа ведётся в fix/mobile-ui-spacing-and-controls, созданной непосредственно от актуального main (base commit 93e564b1122dfcbe61a37673286afb93edf97009). main не изменяется. PR #51 остаётся Draft. PR CI собирает и публикует debug APK как проверочные артефакты; release signing и публикация в магазины не выполняются.
 
 Проверены:
 - все 33 экрана React Native в medchat-v2/mobile/src/screens;
@@ -62,11 +62,11 @@
 - CI запускает mobile UI contract tests вместе с существующими Olm client tests; web build и server integration уже есть в workflow.
 
 ### Безопасность и E2E-контракты
-- RN access/refresh tokens перенесены из AsyncStorage в Expo SecureStore (iOS Keychain / Android Keystore); добавлена миграция прежних значений из AsyncStorage. AsyncStorage остаётся только fallback, когда SecureStore недоступен.
+- RN access/refresh tokens перенесены из AsyncStorage в Expo SecureStore (iOS Keychain / Android Keystore); добавлена миграция прежних значений из AsyncStorage. На нативных платформах недоступность SecureStore должна блокировать чтение/запись токенов; AsyncStorage допускается только в web runtime.
 - Серверный контроллер теперь реально использует isE2ERequired(): fail-closed действует по умолчанию вне тестового окружения, а plaintext допускается только при явном E2E_REQUIRED=false.
 - Для E2E-сообщений сервер проверяет наличие box отправителя и каждого участника чата; plaintext вместе с envelope отклоняется.
 - Клиенты web/mobile/Android формируют envelope {v:1, alg, boxes, ...}, отправляют пустой content; web и Android не переходят на plaintext при отсутствии ключа.
-- Web auth пока хранит access token в localStorage. Это остаётся XSS-риск-ограничением; правильное устранение требует перехода на HttpOnly Secure SameSite cookies и согласованного изменения refresh/logout API. Перенос в sessionStorage сам по себе не был бы исправлением XSS.
+- Web auth переведён на HttpOnly Secure SameSite cookies с проверкой Origin для cookie-authenticated unsafe requests. Это снижает риск извлечения JWT из JS, но не устраняет XSS-действия от имени вошедшего пользователя.
 - Double Ratchet остаётся экспериментальным и не прошёл независимый криптографический аудит. Этот отчёт не является криптографической сертификацией или медицинской оценкой.
 
 ### Документация
@@ -209,3 +209,13 @@ The web/mobile lockfile fallback remains a known reproducibility debt; passing C
 - Автоматический cleanup runner уже завершает процесс с ненулевым кодом при `success: false` или непустом списке ошибок; теперь его результат корректно отражает частичные сбои.
 - Это исправление не подтверждает выполнение cron/systemd timer в production: расписание и реальный storage остаются ответственностью оператора.
 - Дополнительно исправлена статистика сроков хранения: счётчики ближайшего истечения и просрочки теперь рассчитываются по фактическому `deleteAt`, а не по возрасту файла; legacy-записи без `deleteAt` учитываются тем же трёхдневным fallback, что и cleanup runner. Добавлен тест на согласованность этих окон.
+
+
+## Автономное продолжение — fail-closed для mobile credentials
+
+- Исправлен небезопасный fallback: Android/iOS больше не читают и не записывают auth/refresh secrets в AsyncStorage, если Expo SecureStore недоступен. Операции чтения/записи завершаются понятной ошибкой, а не понижают уровень защиты.
+- Миграция legacy-токенов из AsyncStorage выполняется только после успешной проверки доступности SecureStore и успешной записи в Keychain/Keystore; plaintext-копия удаляется после переноса.
+- AsyncStorage оставлен для web runtime, где native SecureStore не поддерживается.
+- При logout/очистке legacy plaintext-копия удаляется даже при ошибке удаления из защищённого хранилища.
+- Добавлен UI contract regression test на fail-closed поведение. Проверка на реальном устройстве и обработка системных сценариев недоступности Keychain/Keystore всё ещё требуют device QA.
+- Последний завершённый CI до этого изменения: run #775, 25/25 jobs success; в нём также успешно прошёл шаг регенерации и чистой проверки web/mobile lockfiles. После настоящего изменения secureStorage необходимо дождаться нового CI для актуального SHA.
