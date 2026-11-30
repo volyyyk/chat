@@ -41,4 +41,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     testImplementation("junit:junit:4.13.2")
+    // В JVM-unit-тестах android.jar отдаёт заглушки org.json, которые бросают
+    // "Stub!" при вызове. MockServer собирает ответы через org.json, поэтому
+    // тестам нужна рабочая реализация на test-classpath.
+    testImplementation("org.json:json:20240303")
 }
