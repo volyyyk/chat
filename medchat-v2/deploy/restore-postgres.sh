@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Restore an encrypted PostgreSQL logical dump after HMAC verification.
+# This overwrites database contents; require an explicit operator confirmation.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+SNAPSHOT="${1:-}"
+if [ ! -f .env.prod ] || [ ! -f .backup.env ]; then
+  echo "Missing deploy/.env.prod or deploy/.backup.env" >&2
+  exit 1
+fi
+if [ -z "$SNAPSHOT" ] || [ ! -f "$SNAPSHOT" ]; then
+  echo "Usage: CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<stamp>.sql.gz.enc" >&2
+  exit 2
+fi
+if [ "${CONFIRM_POSTGRES_RESTORE:-}" != "YES" ]; then
+  echo "Refusing destructive PostgreSQL restore; set CONFIRM_POSTGRES_RESTORE=YES after verifying the target." >&2
+  exit 2
+fi
+
+read_env() {
+  grep -E "^${1}=" .env.prod | tail -1 | cut -d= -f2-
+}
+read_backup_env() {
+  grep -E "^${1}=" .backup.env | tail -1 | cut -d= -f2-
+}
+DB_USER="$(read_env DB_USER)"
+DB_NAME="$(read_env DB_NAME)"
+MINIO_BACKUP_PASSPHRASE="$(read_backup_env MINIO_BACKUP_PASSPHRASE)"
+MINIO_BACKUP_HMAC_KEY="$(read_backup_env MINIO_BACKUP_HMAC_KEY)"
+: "${DB_USER:?DB_USER is not set in .env.prod}"
+: "${DB_NAME:?DB_NAME is not set in .env.prod}"
+: "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .backup.env}"
+: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .backup.env}"
+export MINIO_BACKUP_PASSPHRASE
+
+HMAC_FILE="${SNAPSHOT}.hmac"
+if [ ! -f "$HMAC_FILE" ]; then
+  echo "Missing HMAC sidecar: $HMAC_FILE" >&2
+  exit 1
+fi
+EXPECTED="$(tr -d '\r\n' < "$HMAC_FILE")"
+ACTUAL="$(openssl dgst -sha256 -hmac "$MINIO_BACKUP_HMAC_KEY" "$SNAPSHOT" | awk '{print $2}')"
+if [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "Snapshot authentication failed; refusing to decrypt or restore." >&2
+  exit 1
+fi
+
+TMPDIR="$(mktemp -d)"
+trap 'rm -rf -- "$TMPDIR"' EXIT
+PLAINTEXT="$TMPDIR/database.sql.gz"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+  -pass env:MINIO_BACKUP_PASSPHRASE -in "$SNAPSHOT" -out "$PLAINTEXT"
+gzip -t "$PLAINTEXT"
+
+docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U "$DB_USER" "$DB_NAME" < <(gzip -dc "$PLAINTEXT")
+
+echo "Restored PostgreSQL database $DB_NAME from $SNAPSHOT"
