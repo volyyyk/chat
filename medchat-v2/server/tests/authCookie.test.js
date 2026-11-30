@@ -104,4 +104,28 @@ describe('HttpOnly browser authentication cookies', () => {
     expect(authCookie.getAccessToken(req)).toBe('access-token');
     expect(authCookie.getRefreshToken(req)).toBe('refresh-token');
   });
+
+  test('web auth responses strip all token fields after setting cookies', () => {
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'http://localhost:3002',
+    });
+    const calls = [];
+    const res = {
+      cookie: (...args) => calls.push(args),
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+
+    authCookie.sendAuthResult(req, res, {
+      token: 'legacy-access',
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      user: { id: 'patient-1' },
+    }, 201);
+
+    expect(calls.map((call) => call[0])).toEqual(['medchat_access', 'medchat_refresh']);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ user: { id: 'patient-1' } });
+  });
 });
