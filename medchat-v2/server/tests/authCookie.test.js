@@ -97,6 +97,15 @@ describe('HttpOnly browser authentication cookies', () => {
     })).toThrow('AUTH_COOKIE_SAME_SITE=none requires AUTH_COOKIE_SECURE=true');
   });
 
+  test('cannot disable Secure cookies in production', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.AUTH_COOKIE_SECURE = 'false';
+    expect(() => authCookie.setAuthCookies({ cookie: jest.fn() }, {
+      accessToken: 'a',
+      refreshToken: 'r',
+    })).toThrow('AUTH_COOKIE_SECURE cannot be disabled in production');
+  });
+
   test('reads access and refresh cookies without exposing a cookie parser dependency', () => {
     const req = request({
       cookie: 'other=value; medchat_access=access%2Dtoken; medchat_refresh=refresh-token',
