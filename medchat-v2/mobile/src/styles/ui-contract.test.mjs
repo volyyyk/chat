@@ -42,7 +42,7 @@ test('web registration uses the supported endpoint and server category values', 
   const validator = read('../server/src/validators/auth.js');
   assert.match(auth, /api\.post\('\/api\/auth\/register'/);
   assert.match(auth, /role:\s*'doctor'/);
-  assert.match(auth, /confirmPassword, \.\.\.payload/);
+  assert.match(auth, /delete payload\.confirmPassword/);
   assert.match(page, /category:\s*SPECIALTIES\[0\]\.value/);
   assert.match(route, /category:\s*category \|\| null/);
   assert.match(validator, /'cardiologist'/);
