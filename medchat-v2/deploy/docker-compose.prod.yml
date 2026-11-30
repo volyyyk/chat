@@ -51,24 +51,54 @@ services:
       retries: 5
     # Консоль MinIO (:9001) наружу не проброшена — доступ только из контура.
 
-  # Remove any legacy anonymous/public bucket policy before the API starts.
-  minio-init:
-    image: ${MINIO_MC_IMAGE:-docker.io/pgsty/silo:RELEASE.2026-11-09T00-00-00Z}
+  # Run one mc command per one-shot container: the client image has no shell.
+  minio-init-alias:
+    image: ${MINIO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
     restart: "no"
     depends_on:
       minio:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        mc alias set local http://minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
-        mc mb --ignore-existing "local/$MINIO_BUCKET"
-        mc anonymous set none "local/$MINIO_BUCKET"
-        mc anonymous get "local/$MINIO_BUCKET" >/dev/null
+    command: ["alias", "set", "local", "http://minio:9000", "${MINIO_ACCESS_KEY:?заполните MINIO_ACCESS_KEY в .env.prod}", "${MINIO_SECRET_KEY:?заполните MINIO_SECRET_KEY в .env.prod}"]
     environment:
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?заполните MINIO_ACCESS_KEY в .env.prod}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?заполните MINIO_SECRET_KEY в .env.prod}
-      MINIO_BUCKET: ${MINIO_BUCKET:-medchat-files}
+      MC_CONFIG_DIR: /tmp/.mc
+    volumes:
+      - minio-mc-config:/tmp/.mc
+
+  minio-init-bucket:
+    image: ${MINIO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
+    restart: "no"
+    depends_on:
+      minio-init-alias:
+        condition: service_completed_successfully
+    command: ["mb", "--ignore-existing", "local/${MINIO_BUCKET:-medchat-files}"]
+    environment:
+      MC_CONFIG_DIR: /tmp/.mc
+    volumes:
+      - minio-mc-config:/tmp/.mc
+
+  minio-init-private:
+    image: ${MINIO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
+    restart: "no"
+    depends_on:
+      minio-init-bucket:
+        condition: service_completed_successfully
+    command: ["anonymous", "set", "none", "local/${MINIO_BUCKET:-medchat-files}"]
+    environment:
+      MC_CONFIG_DIR: /tmp/.mc
+    volumes:
+      - minio-mc-config:/tmp/.mc
+
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
+    restart: "no"
+    depends_on:
+      minio-init-private:
+        condition: service_completed_successfully
+    command: ["anonymous", "get", "local/${MINIO_BUCKET:-medchat-files}"]
+    environment:
+      MC_CONFIG_DIR: /tmp/.mc
+    volumes:
+      - minio-mc-config:/tmp/.mc
 
   server:
     build:
@@ -121,3 +151,4 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
+  minio-mc-config:
