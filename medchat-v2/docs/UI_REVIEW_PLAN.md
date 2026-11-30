@@ -158,3 +158,36 @@ Intentionally skipped:
 - ServerMock APK build
 
 The web/mobile lockfile fallback remains a known reproducibility debt; passing CI does not mean those lockfiles are clean. No physical-device UX pass, production infrastructure restore drill, external penetration test, legal review, or independent cryptographic audit was performed.
+
+
+## Follow-up hardening — browser sessions, backup/restore, CSP, APK gate
+
+### Browser authentication migration
+
+- Browser access and refresh tokens now use HttpOnly cookies (`medchat_access`, `medchat_refresh`) with narrow paths, Secure in production, SameSite configurable, optional host-only domain.
+- Browser JS no longer persists JWTs or user profiles in localStorage and no longer places bearer tokens in download URLs.
+- Cookie transport is marked with `X-Requested-With: MedChat-Web`; unsafe cookie-authenticated requests require an allowlisted Origin. CORS remains explicit and credentialed.
+- Login, refresh, logout, Telegram/VK OAuth, guest QR redemption, guest upgrade and transfer-consume use the cookie transport. Native clients retain the bearer-token JSON contract.
+- Refresh rechecks doctor approval. Pending doctors cannot establish or refresh a browser session.
+- Socket.IO handshakes include credentials and server-side cookie authentication.
+- Added server tests for cookie flags, token stripping, CSRF rejection, refresh rotation and pending-doctor rejection; added web static contract tests for no token storage/query-string use.
+- Existing browser sessions must sign in again once after deployment; old localStorage values are removed by the new client.
+
+### Encrypted backups and restore
+
+- `backup.sh` creates both PostgreSQL logical dump and MinIO object snapshot.
+- Both outputs use AES-256-CBC with PBKDF2 and independent HMAC-SHA256 authentication; restore scripts verify HMAC before decryption.
+- Backup secrets live in `.backup.env`, not `.env.prod`, and are excluded from git/application-container environment. Backup scripts use restrictive umask and remove plaintext temporary files.
+- Added explicit-confirmation restore scripts for PostgreSQL and MinIO. MinIO restore intentionally removes target objects absent from the snapshot.
+- CI validates shell syntax and nginx configuration; no production backup/restore was executed because deployment credentials and target infrastructure are not available.
+
+### Web security policy
+
+- Production nginx adds CSP without `unsafe-inline`/ `unsafe-eval` in script-src, plus Permissions-Policy and existing anti-framing/referrer/nosniff headers.
+- Official Telegram login widget is explicitly allowed; other third-party scripts remain blocked.
+- Operators must configure the exact HTTPS frontend origin in `CORS_ORIGINS`, `AUTH_COOKIE_SECURE=true`, and retain SameSite=Lax unless the deployment is genuinely cross-site.
+
+### APK verification
+
+- Pull-request CI now builds and uploads both `medchat-android-debug-apk` and `medchat-server-mock-apk`; APK build jobs are no longer restricted to main/release tags.
+- APK artifacts are CI outputs only; no release signing or Play Store publishing is attempted.
