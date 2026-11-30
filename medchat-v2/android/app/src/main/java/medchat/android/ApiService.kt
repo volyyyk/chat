@@ -203,14 +203,21 @@ class ApiService private constructor(val baseUrl: String) {
         method: String,
         body: JSONObject?,
         authorized: Boolean,
-        retried: Boolean
+        retried: Boolean,
+        expectedGeneration: Long? = null
     ): JSONObject {
         val startedAt = System.currentTimeMillis()
         val sessionAtStart = sessionState
+        if (expectedGeneration != null && sessionAtStart.generation != expectedGeneration) {
+            throw ApiError(401, "Сессия изменилась во время запроса. Повторите действие.")
+        }
         try {
             val (status, json) = doRequest(
                 path, method, body, authorized,
                 accessToken = sessionAtStart.accessToken)
+            if (authorized && sessionState.generation != sessionAtStart.generation) {
+                throw ApiError(401, "Сессия изменилась во время запроса. Повторите действие.")
+            }
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + status + " ok (" + (System.currentTimeMillis() - startedAt) + " ms)")
             return json
         } catch (e: ApiError) {
@@ -225,7 +232,10 @@ class ApiService private constructor(val baseUrl: String) {
                 }
                 if (refreshed) {
                     ApiLog.record("AUTH refresh succeeded; retrying " + method + " " + safeLogPath(path))
-                    return requestInternal(path, method, body, authorized, retried = true)
+                    return requestInternal(
+                        path, method, body, authorized,
+                        retried = true,
+                        expectedGeneration = sessionAtStart.generation)
                 }
             }
             if (authorized && e.status == 401 && sessionState.generation == sessionAtStart.generation) {
