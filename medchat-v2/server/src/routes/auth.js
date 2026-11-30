@@ -141,6 +141,13 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
       userAgent: req.get('User-Agent'),
     });
 
+    // Doctor registration creates a pending profile. Do not issue a browser
+    // session until clinic approval; native legacy response remains unchanged.
+    if (authCookie.isWebCookieTransport(req) && role === 'doctor') {
+      await AuthService.revokeRefreshToken(refreshToken, 'pending_doctor_registration', user.id);
+      return res.status(201).json({ user: AuthService.sanitizeUser(user) });
+    }
+
     authCookie.sendAuthResult(req, res, {
       user: AuthService.sanitizeUser(user),
       accessToken,
