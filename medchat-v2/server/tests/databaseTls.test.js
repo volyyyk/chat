@@ -40,6 +40,16 @@ describe('production PostgreSQL TLS configuration', () => {
     expect(ssl).toEqual({ require: true, rejectUnauthorized: false });
   });
 
+  test('accepts an explicit private CA bundle without disabling verification', () => {
+    const ca = '-----BEGIN CERTIFICATE-----\\nTEST-CA\\n-----END CERTIFICATE-----';
+    const ssl = loadProductionConfig({ DB_SSL_CA: ca });
+    expect(ssl).toEqual({
+      require: true,
+      rejectUnauthorized: true,
+      ca: '-----BEGIN CERTIFICATE-----\nTEST-CA\n-----END CERTIFICATE-----',
+    });
+  });
+
   test('allows TLS to be disabled only with explicit DB_SSL=false', () => {
     const ssl = loadProductionConfig({ DB_SSL: 'false' });
     expect(ssl).toBe(false);
