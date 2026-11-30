@@ -203,7 +203,8 @@ fun MedchatApp() {
 
         fun resetToLogin() {
             api?.clearSession()
-            val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN))
+            val credentialsCleared = SecureStore.deleteAll(setOf(
+                KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
             // Сохраняем подключение к серверу, чтобы после 401 можно было
             // сразу выбрать роль и войти повторно без переподключения.
             userId = null
@@ -454,6 +455,21 @@ fun MedchatApp() {
             val token = SecureStore.get(KEY_TOKEN)
             val savedRefreshToken = SecureStore.get(KEY_REFRESH_TOKEN)
             val savedUserId = SecureStore.get(KEY_USER_ID)
+            val corruptedEntries = listOf(
+                KEY_SERVER to server,
+                KEY_TOKEN to token,
+                KEY_REFRESH_TOKEN to savedRefreshToken,
+                KEY_USER_ID to savedUserId
+            ).filter { (key, value) ->
+                value == null && SecureStore.hasEntry(key)
+            }.map { it.first }
+            if (corruptedEntries.isNotEmpty()) {
+                status = "Не удалось прочитать защищённые данные приложения (" +
+                    corruptedEntries.joinToString(", ") +
+                    "). Сессия не восстановлена, чтобы не создавать новую identity поверх повреждённых данных."
+                screen = "connect"
+                return@LaunchedEffect
+            }
             if (server != null && token != null && savedUserId != null) {
                 val service = try {
                     ApiService.connect(server)
