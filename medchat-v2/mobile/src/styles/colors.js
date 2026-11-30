@@ -123,9 +123,9 @@ const semantic = {
 
 // Background colors
 const background = {
-  primary: '#ffffff',
-  secondary: '#f8fafc',
-  tertiary: '#f1f5f9',
+  primary: '#F6F8FB',
+  secondary: '#F2F4F7',
+  tertiary: '#EAECF0',
   
   primaryDark: '#1e293b',
   secondaryDark: '#0f172a',
@@ -144,9 +144,9 @@ const surface = {
 
 // Text colors
 const text = {
-  primary: '#1e293b',
-  secondary: '#64748b',
-  tertiary: '#94a3b8',
+  primary: '#101828',
+  secondary: '#475467',
+  tertiary: '#667085',
   
   primaryInverse: '#ffffff',
   secondaryInverse: '#f1f5f9',
@@ -159,9 +159,9 @@ const text = {
 
 // Border colors
 const border = {
-  primary: '#e2e8f0',
-  secondary: '#cbd5e1',
-  tertiary: '#94a3b8',
+  primary: '#E4E7EC',
+  secondary: '#D0D5DD',
+  tertiary: '#98A2B3',
   
   primaryDark: '#334155',
   secondaryDark: '#475569',
@@ -181,11 +181,11 @@ const overlay = {
 // Chat-specific colors
 const chat = {
   // Patient message bubble
-  patientBubble: primary[500],
+  patientBubble: primary[600],
   patientBubbleText: text.primaryInverse,
   
   // Doctor message bubble
-  doctorBubble: gray[200],
+  doctorBubble: '#F2F4F7',
   doctorBubbleText: text.primary,
   
   // System message
