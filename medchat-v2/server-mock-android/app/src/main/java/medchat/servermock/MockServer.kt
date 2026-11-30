@@ -22,7 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD("0.0.0.0", port) {
 
-    private val messages = ConcurrentHashMap<String, CopyOnWriteArrayList<JSONObject>>()
+    private val messages = ChatScopedMessageStore<JSONObject>()
     private val freeUntil = ConcurrentHashMap<String, Long>()
     private val userKeys = ConcurrentHashMap<String, CopyOnWriteArrayList<JSONObject>>()
 
@@ -76,7 +76,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
     }
 
     private fun seedMessages(chatId: String) {
-        messages[chatId] = CopyOnWriteArrayList(listOf(
+        messages.replace(chatId, listOf(
             msg(chatId, "doctor-mock", "Здравствуйте! Чем могу помочь?", System.currentTimeMillis() - HOUR)
         ))
     }
@@ -267,7 +267,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
     }
 
     private fun messagesFor(chatId: String): List<JSONObject> {
-        return messages[chatId]?.toList() ?: emptyList()
+        return messages.get(chatId)
     }
 
     private fun postMessage(chatId: String, session: IHTTPSession): Response {
@@ -281,7 +281,7 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         val m = msg(chatId, activeUserId, "", System.currentTimeMillis())
             .put("metadata", JSONObject().put("e2e", envelope))
             .put("isEncrypted", true)
-        messages.computeIfAbsent(chatId) { CopyOnWriteArrayList() }.add(m)
+        messages.add(chatId, m)
         chats.firstOrNull { it.optString("id") == chatId }?.let {
             it.put("lastMessageText", "🔒 Зашифрованное сообщение")
                 .put("lastMessageAt", iso(System.currentTimeMillis()))
