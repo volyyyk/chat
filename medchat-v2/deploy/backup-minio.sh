@@ -46,7 +46,7 @@ mkdir -p "$WORKDIR/objects"
 touch "$WORKDIR/.incomplete"
 cleanup() {
   rm -rf -- "$WORKDIR"
-  rm -f -- "$ARCHIVE"
+  rm -f -- "$ARCHIVE" "$ENCRYPTED" "${ENCRYPTED}.hmac"
 }
 trap cleanup EXIT
 
