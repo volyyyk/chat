@@ -77,9 +77,12 @@ const GuestConnectPage = () => {
         { auth: false }
       );
       setToken(data.token);
+      // E2E_REQUIRED: не завершаем гостевой вход, пока устройство не
+      // зарегистрировало публичный ключ. Иначе врач увидит чат, но не сможет
+      // отправить первое сообщение. Повтор join для того же invite возвращает
+      // ту же гостевую учётную запись и позволяет повторить регистрацию ключа.
+      await ensureRegisteredKey(data.user.id);
       localStorage.setItem('userData', JSON.stringify(data.user));
-      // E2E_REQUIRED: гость сразу регистрирует свой публичный ключ, иначе врач не сможет ему писать.
-      try { await ensureRegisteredKey(data.user.id); } catch (e) { /* повтор при открытии чата */ }
       // Полная перезагрузка обязательна: AuthContext читает localStorage
       // только при монтировании, иначе Protected перенаправит на /login.
       window.location.href = '/chats/' + data.chat.id;
