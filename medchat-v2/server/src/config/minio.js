@@ -86,8 +86,5 @@ module.exports = {
     AUDIO: 'audio',
     VIDEO: 'video',
   },
-  // Get file URL
-  getFileUrl: (filename) => {
-    return `${NODE_ENV === 'production' ? 'https' : 'http'}://${MINIO_ENDPOINT || 'localhost'}:${MINIO_PORT || 9000}/${bucketName}/${filename}`;
-  },
+
 };
