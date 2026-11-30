@@ -4,7 +4,7 @@
  */
 
 const models = require('../models');
-const { minioClient, bucketName, FILE_TYPES, getFileUrl } = require('../config/minio');
+const { minioClient, bucketName, FILE_TYPES } = require('../config/minio');
 const { AppError } = require('../middleware/errorHandler');
 const CryptoService = require('../services/cryptoService');
 const fs = require('fs');
@@ -453,10 +453,9 @@ class FileController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      // Generate presigned URL
-      const url = getFileUrl(file.storagePath);
-
-      res.json({ url });
+      // Never expose raw MinIO object URLs. The private bucket is only
+      // readable through this authenticated, per-file authorization route.
+      res.json({ url: `/api/files/${id}/download` });
     } catch (error) {
       next(error);
     }
