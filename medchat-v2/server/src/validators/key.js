@@ -34,8 +34,39 @@ const claimOlmKeySchema = Joi.object({
   claimId: Joi.string().pattern(/^[0-9a-f]{32}$/).required(),
 });
 
+// Encrypted key backup: opaque blob plus the parameters needed to decrypt it.
+// Limits keep a backup small enough for TEXT storage and one request.
+const MAX_BACKUP_BYTES = 64 * 1024;
+const MIN_BACKUP_BYTES = 16; // AES-GCM tag only, anything shorter is malformed
+
+const base64Bytes = (min, max) =>
+  Joi.string()
+    .base64({ paddingRequired: false })
+    .custom((value, helpers) => {
+      const size = Buffer.from(value, 'base64').length;
+      if (size < min || size > max) return helpers.error('any.invalid');
+      return value;
+    });
+
+const keyBackupSchema = Joi.object({
+  version: Joi.number().integer().valid(1).default(1),
+  kdf: Joi.string().valid('PBKDF2-SHA256').required(),
+  iterations: Joi.number().integer().min(600000).max(10000000).required(),
+  salt: base64Bytes(16, 32).required(),
+  nonce: base64Bytes(12, 12).required(),
+  ciphertext: base64Bytes(MIN_BACKUP_BYTES, MAX_BACKUP_BYTES).required(),
+});
+
+const keyBackupParamsSchema = Joi.object({
+  keyId: Joi.string().min(8).max(64).required(),
+});
+
 module.exports = {
   registerKeySchema,
   uploadOlmKeysSchema,
   claimOlmKeySchema,
+  keyBackupSchema,
+  keyBackupParamsSchema,
+  MAX_BACKUP_BYTES,
+  MIN_BACKUP_BYTES,
 };

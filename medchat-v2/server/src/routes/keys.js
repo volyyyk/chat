@@ -6,9 +6,15 @@
 const express = require('express');
 const router = express.Router();
 const KeyController = require('../controllers/keysController');
+const KeyBackupController = require('../controllers/keyBackupController');
 const { validate } = require('../middleware/validation');
 const { authenticate } = require('../middleware/auth');
-const { registerKeySchema, uploadOlmKeysSchema } = require('../validators/key');
+const {
+  registerKeySchema,
+  uploadOlmKeysSchema,
+  keyBackupSchema,
+  keyBackupParamsSchema,
+} = require('../validators/key');
 
 // All key routes require authentication
 router.use(authenticate());
@@ -111,6 +117,29 @@ router.post('/olm', validate(uploadOlmKeysSchema), KeyController.uploadOlmKeys);
  *         description: Olm device not found
  */
 router.get('/olm/:keyId/otk-count', KeyController.olmKeyCount);
+
+/**
+ * Encrypted key backup: move the E2E identity to a new device. The server
+ * stores only the passphrase-encrypted blob (AES-256-GCM) with its salt,
+ * nonce and KDF parameters.
+ */
+router.put(
+  '/backup/:keyId',
+  validate(keyBackupParamsSchema, 'params'),
+  validate(keyBackupSchema),
+  KeyBackupController.putBackup
+);
+router.get('/backup', KeyBackupController.listBackups);
+router.get(
+  '/backup/:keyId',
+  validate(keyBackupParamsSchema, 'params'),
+  KeyBackupController.getBackup
+);
+router.delete(
+  '/backup/:keyId',
+  validate(keyBackupParamsSchema, 'params'),
+  KeyBackupController.deleteBackup
+);
 
 router.delete('/:keyId', KeyController.deactivateKey);
 
