@@ -1,8 +1,8 @@
 # Olm-v1: фактический статус интеграции
 
 Обновлено: 2026-11-30. Документ дополняет [E2E_PROTOCOL.md](E2E_PROTOCOL.md),
-[CLIENT_STATUS.md](CLIENT_STATUS.md) и roadmap. Он фиксирует состояние ветки
-`fix/android-e2e-participant-keys`; наличие кода не считается доказательством
+[CLIENT_STATUS.md](CLIENT_STATUS.md) и roadmap. Он фиксирует состояние `main`;
+наличие кода не считается доказательством
 готовности к реальной эксплуатации.
 
 ## Краткий статус
