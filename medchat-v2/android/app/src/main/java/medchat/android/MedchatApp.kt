@@ -720,7 +720,7 @@ fun MedchatApp() {
 
 @Composable
 private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) -> Unit) {
-    var url by remember { mutableStateOf(SecureStore.get(KEY_SERVER) ?: "http://10.0.2.2:3000") }
+    var url by remember { mutableStateOf(SecureStore.get(KEY_SERVER) ?: if (BuildConfig.DEBUG) "http://10.0.2.2:3000" else "") }
     var hint by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     Box(
@@ -732,7 +732,7 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
             Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Text("Подключение", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Укажите адрес тестового сервера. Если сервер запущен на этом же устройстве, выберите соответствующий вариант ниже.",
+                if (BuildConfig.DEBUG) "Укажите адрес сервера. Для локального тестового сервера можно использовать варианты ниже." else "Укажите защищённый HTTPS-адрес сервера MedChat.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.secondary)
             Card(
@@ -749,23 +749,25 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy) {
-                            Text("Этот телефон")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                                val gw = wm?.dhcpInfo?.gateway ?: 0
-                                if (gw == 0) {
-                                    hint = "Wi-Fi не подключён. Подключитесь к точке доступа устройства с сервером."
-                                } else {
-                                    url = "http://" + dhcpIp(gw) + ":8080"
-                                    hint = null
-                                }
-                            },
-                            enabled = !busy) {
-                            Text("Шлюз Wi-Fi")
+                    if (BuildConfig.DEBUG) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { url = "http://127.0.0.1:8080"; hint = null }, enabled = !busy) {
+                                Text("Этот телефон")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                                    val gw = wm?.dhcpInfo?.gateway ?: 0
+                                    if (gw == 0) {
+                                        hint = "Wi-Fi не подключён. Подключитесь к точке доступа устройства с сервером."
+                                    } else {
+                                        url = "http://" + dhcpIp(gw) + ":8080"
+                                        hint = null
+                                    }
+                                },
+                                enabled = !busy) {
+                                Text("Шлюз Wi-Fi")
+                            }
                         }
                     }
                     Button(onClick = { onConnect(url) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
@@ -778,7 +780,11 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
                 }
             }
             Text(
-                "На этом телефоне: http://127.0.0.1:8080. Для другого устройства включите точку доступа на телефоне с сервером, подключитесь к ней и нажмите «Шлюз Wi-Fi».",
+                if (BuildConfig.DEBUG) {
+                    "Для локального тестирования: http://127.0.0.1:8080. На эмуляторе хост обычно доступен как http://10.0.2.2:3000."
+                } else {
+                    "Соединение с production-сервером должно использовать HTTPS."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary)
             LogsButton()
