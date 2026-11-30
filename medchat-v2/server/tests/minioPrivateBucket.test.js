@@ -2,11 +2,11 @@
 
 process.env.NODE_ENV = 'test';
 
-const removeBucketPolicy = jest.fn().mockResolvedValue(undefined);
-const bucketExists = jest.fn().mockResolvedValue(true);
+const mockRemoveBucketPolicy = jest.fn().mockResolvedValue(undefined);
+const mockBucketExists = jest.fn().mockResolvedValue(true);
 
 jest.mock('minio', () => ({
-  Client: jest.fn(() => ({ bucketExists, removeBucketPolicy })),
+  Client: jest.fn(() => ({ mockBucketExists, mockRemoveBucketPolicy })),
 }));
 
 describe('MinIO private bucket configuration', () => {
@@ -14,8 +14,8 @@ describe('MinIO private bucket configuration', () => {
     const config = require('../src/config/minio');
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(bucketExists).toHaveBeenCalledWith(expect.any(String));
-    expect(removeBucketPolicy).toHaveBeenCalledWith(expect.any(String));
+    expect(mockBucketExists).toHaveBeenCalledWith(expect.any(String));
+    expect(mockRemoveBucketPolicy).toHaveBeenCalledWith(expect.any(String));
     expect(config.getFileUrl).toBeUndefined();
   });
 });
