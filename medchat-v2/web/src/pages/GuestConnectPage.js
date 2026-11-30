@@ -22,6 +22,7 @@ const GuestConnectPage = () => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [manualInvite, setManualInvite] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -36,10 +37,28 @@ const GuestConnectPage = () => {
     if (token) {
       load();
     } else if (!cancelled) {
-      setLoadError('Ссылка не содержит токен приглашения. Отсканируйте QR-код ещё раз.');
+      setLoadError('');
     }
     return () => { cancelled = true; };
   }, [token]);
+
+  const openManualInvite = (e) => {
+    e.preventDefault();
+    const raw = manualInvite.trim();
+    let candidate = raw;
+    try {
+      const parsed = new URL(raw);
+      candidate = parsed.searchParams.get('token') || '';
+    } catch (err) {
+      // A raw 64-character invite token is also accepted.
+    }
+    if (!/^[a-f0-9]{64}$/i.test(candidate)) {
+      setLoadError('Вставьте полную ссылку приглашения или 64-символьный токен.');
+      return;
+    }
+    setLoadError('');
+    navigate('/connect?token=' + encodeURIComponent(candidate));
+  };
 
   const join = async (e) => {
     e.preventDefault();
@@ -85,7 +104,27 @@ const GuestConnectPage = () => {
       {loadError && <div className="alert alert-error">{loadError}</div>}
       {error && <div className="alert alert-error">{error}</div>}
 
-      {!token && !loadError && <div className="muted">Отсканируйте QR-код врача, чтобы открыть эту страницу.</div>}
+      {!token && (
+        <section className="guest-manual-entry">
+          <p className="muted">
+            Откройте ссылку из сообщения врача или отсканируйте его QR-код камерой телефона.
+            Если ссылка не открылась автоматически, вставьте её сюда.
+          </p>
+          <form onSubmit={openManualInvite}>
+            <label className="guest-field-label" htmlFor="guest-invite-link">Ссылка или токен приглашения</label>
+            <input
+              id="guest-invite-link"
+              value={manualInvite}
+              onChange={(e) => setManualInvite(e.target.value)}
+              placeholder="https://…/connect?token=…"
+              autoComplete="off"
+            />
+            <button type="submit" className="btn btn-primary" disabled={!manualInvite.trim()}>
+              Открыть приглашение
+            </button>
+          </form>
+        </section>
+      )}
 
       {token && !preview && !loadError && <div className="muted">Загрузка приглашения...</div>}
 
