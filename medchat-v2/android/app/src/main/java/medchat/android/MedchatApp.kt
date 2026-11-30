@@ -887,7 +887,6 @@ private fun SettingsScreen(
         OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
             Text("Сбросить подключение и локальный вход")
         }
-        Text("Приглашение создаётся на сервере и открывает защищённый гостевой вход по ссылке.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
     }
 }
 
@@ -898,6 +897,7 @@ private fun InviteScreen(
     status: String?,
     onBack: () -> Unit,
     onRefresh: () -> Unit) {
+    BackHandler(onBack = onBack)
     val context = LocalContext.current
     var actionMessage by remember { mutableStateOf<String?>(null) }
     val qrBitmap = remember(invite?.qrImage) {
@@ -956,7 +956,7 @@ private fun InviteScreen(
                 Button(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Приглашение в чат MedChat:\\n" + invite?.inviteUrl.orEmpty())
+                        putExtra(Intent.EXTRA_TEXT, "Приглашение в чат MedChat:\n" + invite?.inviteUrl.orEmpty())
                     }
                     context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
                 }) { Text("Поделиться") }
