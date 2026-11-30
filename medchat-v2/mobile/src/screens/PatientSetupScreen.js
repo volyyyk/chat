@@ -1,457 +1,357 @@
 /**
- * MedChat Mobile App - Patient Setup Screen
- * Patient onboarding and QR scanning
+ * Patient guest onboarding.
+ * QR codes contain server-issued /connect?token=... invitations.
+ * The legacy JSON doctorId/clinicId format is intentionally rejected.
  */
-
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView } from 'react-native';
-import { Alert } from '../utils/alert';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  SafeAreaView,
+} from 'react-native';
 import { BarCodeScanner } from 'expo-barcode-scanner';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useChat } from '../hooks/useChat';
 import { useAuth } from '../hooks/useAuth';
-import { database } from '../services/database';
+import { API_BASE_URL } from '../config/config';
+import { ensureRegisteredKey } from '../services/e2eCryptoService';
+import { logDiagnostic } from '../services/diagnosticsLogger';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
-import { textStyles, buttonStyles, chatStyles } from '../styles/commonStyles';
-import { parseQRCodeData, generatePatientIdentifier } from '../utils/helpers';
-import { formatFileRetentionWarning } from '../utils/formatters';
+
+const extractInviteToken = (value) => {
+  const raw = String(value || '').trim();
+  if (/^[a-f0-9]{64}$/i.test(raw)) return raw.toLowerCase();
+  try {
+    const parsed = new URL(raw);
+    const token = parsed.searchParams.get('token') || '';
+    if (/^[a-f0-9]{64}$/i.test(token)) return token.toLowerCase();
+  } catch (error) {
+    // A non-URL value is handled by the validation below.
+  }
+  const match = raw.match(/[?&]token=([a-f0-9]{64})/i);
+  return match ? match[1].toLowerCase() : '';
+};
 
 const PatientSetupScreen = ({ navigation }) => {
-  const [hasPermission, setHasPermission] = useState(null);
+  const { applySession } = useAuth();
+  const [permission, setPermission] = useState(null);
   const [scanned, setScanned] = useState(false);
-  const [scanning, setScanning] = useState(true);
-  const [patientLogin, setPatientLogin] = useState('');
-  const [showManualEntry, setShowManualEntry] = useState(false);
-  const [doctorId, setDoctorId] = useState('');
-  const [clinicId, setClinicId] = useState('');
-  
-  const { createChat } = useChat();
+  const [manualLink, setManualLink] = useState('');
+  const [token, setToken] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  const leaveScanner = () => {
+  const leave = () => {
     if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Home');
+    else navigation.navigate('ModeSelection');
   };
 
-  // Request camera permission
-  useEffect(() => {
-    (async () => {
-      const { status } = await BarCodeScanner.requestPermissionsAsync();
-      setHasPermission(status === 'granted');
-    })();
+  const requestCamera = useCallback(async () => {
+    try {
+      const result = await BarCodeScanner.requestPermissionsAsync();
+      setPermission(result.status === 'granted');
+    } catch (err) {
+      setPermission(false);
+      setError('Не удалось запросить доступ к камере. Можно вставить ссылку вручную.');
+    }
   }, []);
 
-  // Handle QR code scan
-  const handleBarCodeScanned = useCallback(async ({ type, data }) => {
-    setScanned(true);
-    setScanning(false);
+  useEffect(() => {
+    requestCamera();
+  }, [requestCamera]);
 
-    try {
-      const qrData = parseQRCodeData(data);
-
-      if (!qrData) {
-        Alert.alert('Ошибка', 'Неверный QR код. Пожалуйста, отсканируйте код врача MedChat.');
-        setScanned(false);
-        setScanning(true);
-        return;
-      }
-
-      // Store doctor info temporarily
-      setDoctorId(qrData.doctorId);
-      setClinicId(qrData.clinicId);
-
-      // Ask for patient login
-      Alert.prompt(
-        'Ваш логин',
-        'Введите уникальный логин для этого врача (он будет виден только этому врачу)',
-        [
-          { text: 'Отмена', onPress: () => setScanned(false), style: 'cancel' },
-          {
-            text: 'OK',
-            onPress: async (login) => {
-              if (!login || login.trim().length < 3) {
-                Alert.alert('Ошибка', 'Логин должен содержать не менее 3 символов');
-                return;
-              }
-
-              // Create chat
-              const chat = await createChat(qrData.doctorId, qrData.clinicId, login);
-
-              if (chat) {
-                // Save patient info
-                await database.savePatientInfo({
-                  login,
-                  doctorId: qrData.doctorId,
-                  clinicId: qrData.clinicId,
-                  doctorName: qrData.doctorName || 'Врач',
-                  clinicName: qrData.clinicName || 'Клиника',
-                  specialtyName: qrData.specialtyName || '',
-                });
-
-                // Navigate to chat
-                navigation.replace('PatientMain', {
-                  screen: 'Chat',
-                  params: { chatId: chat.id },
-                });
-              } else {
-                Alert.alert('Ошибка', 'Не удалось создать чат');
-                setScanned(false);
-                setScanning(true);
-              }
-            },
-          },
-        ],
-        'plain-text',
-        '',
-        'default'
-      );
-    } catch (error) {
-      Alert.alert('Ошибка', 'Не удалось обработать QR код');
-      setScanned(false);
-      setScanning(true);
-    }
-  }, [createChat, navigation]);
-
-  // Handle manual entry
-  const handleManualEntry = async () => {
-    if (!doctorId || !clinicId || !patientLogin) {
-      Alert.alert('Ошибка', 'Пожалуйста, заполните все поля');
+  const loadPreview = useCallback(async (value) => {
+    const inviteToken = extractInviteToken(value);
+    if (!inviteToken) {
+      setError('Это не ссылка MedChat. Нужна ссылка /connect?token=… или 64-символьный токен.');
       return;
     }
-
+    setBusy(true);
+    setError('');
+    setScanned(true);
     try {
-      const chat = await createChat(doctorId, clinicId, patientLogin);
-
-      if (chat) {
-        await database.savePatientInfo({
-          login: patientLogin,
-          doctorId,
-          clinicId,
-          doctorName: 'Врач',
-          clinicName: 'Клиника',
-          specialtyName: '',
-        });
-
-        navigation.replace('PatientMain', {
-          screen: 'Chat',
-          params: { chatId: chat.id },
-        });
-      } else {
-        Alert.alert('Ошибка', 'Не удалось создать чат');
+      const response = await fetch(
+        API_BASE_URL + '/api/guest/invites/' + encodeURIComponent(inviteToken),
+        { headers: { Accept: 'application/json' } }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || data.error || 'Не удалось проверить приглашение');
       }
-    } catch (error) {
-      Alert.alert('Ошибка', 'Не удалось создать чат');
+      if (!data.valid) {
+        throw new Error(data.expired
+          ? 'Приглашение истекло или отозвано. Попросите врача создать новое.'
+          : 'Приглашение недействительно. Попросите врача показать QR-код заново.');
+      }
+      setToken(inviteToken);
+      setPreview(data);
+      setManualLink(value);
+      logDiagnostic('guest_invite_preview_ok', { phase: 'preview', status: response.status });
+    } catch (err) {
+      setPreview(null);
+      setToken('');
+      setError(err.message || 'Не удалось проверить приглашение');
+      setScanned(false);
+      logDiagnostic('guest_invite_preview_failed', {
+        phase: 'preview',
+        reason: err.message || 'unknown',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const handleScan = useCallback(({ data }) => {
+    if (scanned || busy) return;
+    setScanned(true);
+    setManualLink(data);
+    loadPreview(data);
+  }, [busy, loadPreview, scanned]);
+
+  const join = async () => {
+    if (!token || !preview || !consent || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(API_BASE_URL + '/api/guest/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          token,
+          consent: true,
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.token || !data.user) {
+        throw new Error(data.message || data.error || 'Не удалось войти в чат');
+      }
+
+      // Register the device key before switching into the authenticated UI.
+      // If registration fails, the same invitation can be retried for this guest.
+      await ensureRegisteredKey(data.token, data.user.id, 'expo-mobile-guest');
+      await applySession(data.token, data.user, data.refreshToken);
+      logDiagnostic('guest_join_success', {
+        phase: 'guest-join',
+        userRole: data.user.role,
+        ownKeyPresent: true,
+      });
+    } catch (err) {
+      setError(err.message || 'Не удалось подключиться к врачу');
+      logDiagnostic('guest_join_failed', {
+        phase: 'guest-join',
+        reason: err.message || 'unknown',
+      });
+    } finally {
+      setBusy(false);
     }
   };
 
-  // Toggle between QR scanner and manual entry
-  const toggleManualEntry = () => {
-    setShowManualEntry(!showManualEntry);
+  const clearPreview = () => {
+    setPreview(null);
+    setToken('');
+    setConsent(false);
     setScanned(false);
-    setScanning(!showManualEntry);
+    setError('');
   };
-
-  // Reset scanner
-  const resetScanner = () => {
-    setScanned(false);
-    setScanning(true);
-  };
-
-  if (hasPermission === null) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <Text style={textStyles.body}>Запрос разрешения на камеру...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (hasPermission === false) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.errorContainer}>
-          <TouchableOpacity onPress={leaveScanner} style={styles.permissionBack}>
-            <MaterialIcons name="arrow-back" size={22} color={colors.text.primary} />
-            <Text style={[textStyles.bodySmall, styles.permissionBackText]}>Назад</Text>
-          </TouchableOpacity>
-          <MaterialIcons name="camera-alt" size={48} color={colors.error[500]} />
-          <Text style={[textStyles.h4, styles.errorTitle]}>Нет доступа к камере</Text>
-          <Text style={[textStyles.bodySmall, styles.errorText]}>
-            Пожалуйста, предоставьте разрешение на использование камеры
-            в настройках устройства.
-          </Text>
-          <TouchableOpacity
-            style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.button]}
-            onPress={toggleManualEntry}
-          >
-            <Text style={buttonStyles.buttonPrimaryText}>Ввести данные вручную</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      {showManualEntry ? (
-        <View style={styles.manualEntryContainer}>
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <TouchableOpacity onPress={toggleManualEntry} style={styles.backButton}>
-              <MaterialIcons name="arrow-back" size={24} color={colors.text.primary} />
+            <TouchableOpacity onPress={leave} style={styles.backButton} accessibilityLabel="Назад">
+              <MaterialIcons name="arrow-back" size={23} color={colors.text.primary} />
             </TouchableOpacity>
-            <Text style={[textStyles.h3, styles.headerTitle]}>Ввод данных</Text>
+            <View style={styles.headerCopy}>
+              <Text style={styles.title}>Подключение к врачу</Text>
+              <Text style={styles.subtitle}>Отсканируйте QR-код или вставьте ссылку-приглашение</Text>
+            </View>
           </View>
 
-          <View style={styles.form}>
-            <View style={styles.field}>
-              <Text style={[textStyles.label, styles.label]}>ID врача</Text>
-              <View style={[styles.inputContainer, styles.input]}>
-                <Text style={textStyles.inputText}>{doctorId || 'Не указан'}</Text>
+          {!preview && (
+            <>
+              <View style={styles.scannerCard}>
+                {permission === true ? (
+                  <View style={styles.scannerFrame}>
+                    <BarCodeScanner
+                      onBarCodeScanned={scanned || busy ? undefined : handleScan}
+                      style={StyleSheet.absoluteFillObject}
+                    />
+                    <View style={styles.scanGuide}>
+                      <View style={styles.cornerTL} />
+                      <View style={styles.cornerTR} />
+                      <View style={styles.cornerBL} />
+                      <View style={styles.cornerBR} />
+                    </View>
+                    <View style={styles.scannerCaption}>
+                      <MaterialIcons name="qr-code-scanner" size={20} color="#FFFFFF" />
+                      <Text style={styles.scannerCaptionText}>Наведите камеру на QR-код врача</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.permissionState}>
+                    <MaterialIcons name="camera-alt" size={34} color={colors.primary[600]} />
+                    <Text style={styles.permissionTitle}>Камера не подключена</Text>
+                    <Text style={styles.muted}>
+                      Разрешите доступ к камере или воспользуйтесь полем для ссылки ниже.
+                    </Text>
+                    <TouchableOpacity style={styles.secondaryButton} onPress={requestCamera}>
+                      <Text style={styles.secondaryButtonText}>Разрешить камеру</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
-            </View>
 
-            <View style={styles.field}>
-              <Text style={[textStyles.label, styles.label]}>ID клиники</Text>
-              <View style={[styles.inputContainer, styles.input]}>
-                <Text style={textStyles.inputText}>{clinicId || 'Не указан'}</Text>
+              <View style={styles.manualCard}>
+                <Text style={styles.sectionTitle}>Или вставьте ссылку</Text>
+                <TextInput
+                  value={manualLink}
+                  onChangeText={setManualLink}
+                  placeholder="https://…/connect?token=…"
+                  placeholderTextColor={colors.text.tertiary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  style={styles.input}
+                  editable={!busy}
+                />
+                <TouchableOpacity
+                  style={[styles.primaryButton, (!manualLink.trim() || busy) && styles.disabledButton]}
+                  disabled={!manualLink.trim() || busy}
+                  onPress={() => loadPreview(manualLink)}
+                >
+                  <Text style={styles.primaryButtonText}>Проверить приглашение</Text>
+                </TouchableOpacity>
               </View>
-            </View>
+            </>
+          )}
 
-            <View style={styles.field}>
-              <Text style={[textStyles.label, styles.label]}>
-                Ваш уникальный логин *
+          {preview && (
+            <View style={styles.previewCard}>
+              <View style={styles.previewIcon}>
+                <MaterialIcons name="medical-services" size={26} color={colors.primary[600]} />
+              </View>
+              <Text style={styles.sectionTitle}>Приглашение действительно</Text>
+              <Text style={styles.doctorName}>{preview.doctor?.fullName || 'Врач MedChat'}</Text>
+              {!!preview.doctor?.clinic?.name && (
+                <Text style={styles.muted}>{preview.doctor.clinic.name}</Text>
+              )}
+              {!!preview.doctor?.specialties?.length && (
+                <Text style={styles.muted}>{preview.doctor.specialties.join(', ')}</Text>
+              )}
+              <Text style={styles.description}>
+                После подтверждения согласия откроется защищённый чат. Регистрация по email не требуется.
               </Text>
-              <View style={[styles.inputContainer, styles.input]}>
-                <Text style={textStyles.inputText}>{patientLogin || 'Введите логин'}</Text>
-              </View>
+              <TextInput
+                value={firstName}
+                onChangeText={setFirstName}
+                placeholder="Имя (необязательно)"
+                placeholderTextColor={colors.text.tertiary}
+                style={styles.input}
+                maxLength={100}
+              />
+              <TextInput
+                value={lastName}
+                onChangeText={setLastName}
+                placeholder="Фамилия (необязательно)"
+                placeholderTextColor={colors.text.tertiary}
+                style={styles.input}
+                maxLength={100}
+              />
+              <TouchableOpacity style={styles.consentRow} onPress={() => setConsent((value) => !value)}>
+                <MaterialIcons
+                  name={consent ? 'check-box' : 'check-box-outline-blank'}
+                  size={23}
+                  color={consent ? colors.primary[600] : colors.text.tertiary}
+                />
+                <Text style={styles.consentText}>
+                  Я даю согласие на обработку персональных данных и ознакомлен(а) с условиями обработки.
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryButton, (!consent || busy) && styles.disabledButton]}
+                disabled={!consent || busy}
+                onPress={join}
+              >
+                {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Войти в чат с врачом</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={clearPreview} style={styles.textButton}>
+                <Text style={styles.textButtonLabel}>Сканировать другой QR-код</Text>
+              </TouchableOpacity>
             </View>
+          )}
 
-            <TouchableOpacity
-              style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.button]}
-              onPress={handleManualEntry}
-            >
-              <Text style={buttonStyles.buttonPrimaryText}>Создать чат</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.infoContainer}>
-            <MaterialIcons name="info" size={20} color={colors.text.tertiary} />
-            <Text style={[textStyles.caption, styles.infoText]}>
-              {formatFileRetentionWarning()}
-            </Text>
-          </View>
-        </View>
-      ) : scanning ? (
-        <View style={styles.scannerContainer}>
-          <View style={styles.scannerHeader}>
-            <TouchableOpacity onPress={leaveScanner} style={styles.scannerBackButton}>
-              <MaterialIcons name="arrow-back" size={22} color="#fff" />
-            </TouchableOpacity>
-            <Text style={styles.scannerHeaderTitle}>Сканирование QR</Text>
-            <View style={styles.scannerHeaderSpacer} />
-          </View>
-          <BarCodeScanner
-            onBarCodeScanned={handleBarCodeScanned}
-            style={StyleSheet.absoluteFillObject}
-          />
-
-          <View style={chatStyles.qrScannerOverlay}>
-            <View style={chatStyles.qrScannerFrame}>
-              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerTopLeft]} />
-              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerTopRight]} />
-              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerBottomLeft]} />
-              <View style={[chatStyles.qrScannerFrameCorner, chatStyles.qrScannerFrameCornerBottomRight]} />
-            </View>
-          </View>
-
-          <View style={chatStyles.qrScannerInstructions}>
-            <MaterialIcons name="qr-code-scanner" size={24} color={colors.primary[600]} />
-            <Text style={chatStyles.qrScannerInstructionsText}>
-              Отсканируйте QR-код врача
-            </Text>
-          </View>
-
-          <View style={styles.toggleContainer}>
-            <TouchableOpacity
-              style={[buttonStyles.buttonGhost, styles.toggleButton]}
-              onPress={toggleManualEntry}
-            >
-              <Text style={[buttonStyles.buttonGhostText, styles.toggleText]}>
-                Ввести данные вручную
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.successContainer}>
-          <MaterialIcons name="check-circle" size={64} color={colors.success[500]} />
-          <Text style={[textStyles.h3, styles.successTitle]}>QR-код отсканирован!</Text>
-          <Text style={[textStyles.bodySmall, styles.successText]}>
-            Введите свой уникальный логин для этого врача
+          {!!error && <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View>}
+          {busy && !preview && <ActivityIndicator style={styles.loading} color={colors.primary[600]} />}
+          <Text style={styles.footer}>
+            При проблеме с приглашением попросите врача создать новый QR-код. Старые ссылки могут быть отозваны.
           </Text>
-
-          <TouchableOpacity
-            style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.button]}
-            onPress={resetScanner}
-          >
-            <Text style={buttonStyles.buttonPrimaryText}>Отсканировать другой код</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background.primary,
-  },
-  
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  
-  errorContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing[6],
-  },
-  
-  errorTitle: {
-    marginTop: spacing[4],
-    color: colors.error[500],
-  },
-  
-  errorText: {
-    marginTop: spacing[2],
-    textAlign: 'center',
-    color: colors.text.secondary,
-  },
-  
-  scannerContainer: {
-    flex: 1,
-    position: 'relative',
-  },
-  scannerHeader: {
-    position: 'absolute',
-    zIndex: 5,
-    top: spacing[3],
-    left: spacing[3],
-    right: spacing[3],
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing[2],
-    borderRadius: spacing[3],
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-  },
-  scannerBackButton: { padding: spacing[1], marginRight: spacing[2] },
-  scannerHeaderTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '600' },
-  scannerHeaderSpacer: { width: spacing[6] },
-  permissionBack: { position: 'absolute', top: spacing[4], left: spacing[4], flexDirection: 'row', alignItems: 'center' },
-  permissionBackText: { color: colors.text.primary, marginLeft: spacing[1] },
-  
-  toggleContainer: {
-    position: 'absolute',
-    bottom: spacing[6],
-    left: spacing[4],
-    right: spacing[4],
-    alignItems: 'center',
-  },
-  
-  toggleButton: {
-    backgroundColor: colors.surface.primary,
-    borderWidth: 1,
-    borderColor: colors.border.primary,
-  },
-  
-  toggleText: {
-    color: colors.text.primary,
-  },
-  
-  manualEntryContainer: {
-    flex: 1,
-    padding: spacing[4],
-  },
-  
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing[4],
-  },
-  
+  safe: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
+  content: { padding: spacing[4], paddingBottom: spacing[8], gap: spacing[4] },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing[3], marginBottom: spacing[2] },
   backButton: {
-    padding: spacing[1],
-    marginRight: spacing[2],
+    width: 42, height: 42, borderRadius: 14, backgroundColor: colors.surface.primary,
+    borderWidth: 1, borderColor: colors.border.primary, alignItems: 'center', justifyContent: 'center',
   },
-  
-  headerTitle: {
-    color: colors.text.primary,
-  },
-  
-  form: {
-    flex: 1,
-  },
-  
-  field: {
-    marginBottom: spacing[4],
-  },
-  
-  label: {
-    marginBottom: spacing[1],
-    color: colors.text.primary,
-  },
-  
-  inputContainer: {
-    borderWidth: 1,
-    borderColor: colors.border.primary,
-    borderRadius: spacing[2],
-    padding: spacing[3],
-  },
-  
-  input: {
-    minHeight: spacing[10],
-  },
-  
-  button: {
-    marginTop: spacing[2],
-  },
-  
-  infoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing[4],
-    padding: spacing[3],
-    backgroundColor: colors.warning[50],
-    borderRadius: spacing[2],
-  },
-  
-  infoText: {
-    marginLeft: spacing[2],
-    color: colors.warning[800],
-  },
-  
-  successContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing[6],
-  },
-  
-  successTitle: {
-    marginTop: spacing[4],
-    color: colors.success[500],
-  },
-  
-  successText: {
-    marginTop: spacing[2],
-    textAlign: 'center',
-    color: colors.text.secondary,
-  },
+  headerCopy: { flex: 1, paddingTop: 2 },
+  title: { color: colors.text.primary, fontSize: 24, fontWeight: '700', letterSpacing: -0.5 },
+  subtitle: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  scannerCard: { overflow: 'hidden', backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary },
+  scannerFrame: { height: 290, overflow: 'hidden', backgroundColor: '#111827' },
+  scanGuide: { position: 'absolute', left: '18%', right: '18%', top: '16%', bottom: '16%' },
+  cornerTL: { position: 'absolute', left: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderLeftWidth: 4, borderColor: '#FFFFFF', borderTopLeftRadius: 8 },
+  cornerTR: { position: 'absolute', right: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderRightWidth: 4, borderColor: '#FFFFFF', borderTopRightRadius: 8 },
+  cornerBL: { position: 'absolute', left: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderLeftWidth: 4, borderColor: '#FFFFFF', borderBottomLeftRadius: 8 },
+  cornerBR: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderRightWidth: 4, borderColor: '#FFFFFF', borderBottomRightRadius: 8 },
+  scannerCaption: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 13, backgroundColor: 'rgba(16,24,40,0.72)' },
+  scannerCaptionText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  permissionState: { padding: 24, alignItems: 'center', gap: 10 },
+  permissionTitle: { color: colors.text.primary, fontSize: 16, fontWeight: '700' },
+  manualCard: { padding: 18, borderRadius: 20, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 10 },
+  previewCard: { padding: 20, borderRadius: 22, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 12 },
+  previewIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: colors.primary[50], alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { color: colors.text.primary, fontSize: 17, fontWeight: '700' },
+  doctorName: { color: colors.text.primary, fontSize: 20, fontWeight: '700' },
+  muted: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  description: { color: colors.text.secondary, fontSize: 14, lineHeight: 21, marginVertical: 4 },
+  input: { width: '100%', minHeight: 48, paddingHorizontal: 14, borderRadius: 13, borderWidth: 1, borderColor: colors.border.primary, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15 },
+  primaryButton: { minHeight: 48, borderRadius: 13, backgroundColor: colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  primaryButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  secondaryButton: { minHeight: 42, borderRadius: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary[50] },
+  secondaryButtonText: { color: colors.primary[700], fontSize: 13, fontWeight: '700' },
+  disabledButton: { opacity: 0.45 },
+  consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginVertical: 4 },
+  consentText: { flex: 1, color: colors.text.secondary, fontSize: 13, lineHeight: 19 },
+  textButton: { alignItems: 'center', paddingVertical: 10 },
+  textButtonLabel: { color: colors.primary[600], fontSize: 13, fontWeight: '650' },
+  errorBox: { padding: 13, borderRadius: 12, backgroundColor: colors.error[50], borderWidth: 1, borderColor: colors.error[200] },
+  errorText: { color: colors.error[700], fontSize: 13, lineHeight: 19 },
+  loading: { marginVertical: 12 },
+  footer: { color: colors.text.tertiary, fontSize: 12, lineHeight: 18, textAlign: 'center', paddingHorizontal: 8 },
 });
 
 export default PatientSetupScreen;
