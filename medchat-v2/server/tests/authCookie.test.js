@@ -79,12 +79,17 @@ describe('HttpOnly browser authentication cookies', () => {
     expect(calls[0][3]).toEqual(expect.objectContaining({
       httpOnly: true, secure: true, sameSite: 'lax', path: '/api',
     }));
-    expect(calls[1][1]).toBe('medchat_refresh');
+    expect(calls[1][1]).toBe('medchat_access');
     expect(calls[1][3]).toEqual(expect.objectContaining({
+      httpOnly: true, secure: true, sameSite: 'lax', path: '/socket.io',
+    }));
+    expect(calls[2][1]).toBe('medchat_refresh');
+    expect(calls[2][3]).toEqual(expect.objectContaining({
       httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth',
     }));
-    expect(calls[2][1]).toBe('medchat_access');
-    expect(calls[3][1]).toBe('medchat_refresh');
+    expect(calls[3][1]).toBe('medchat_access');
+    expect(calls[4][1]).toBe('medchat_access');
+    expect(calls[5][1]).toBe('medchat_refresh');
   });
 
   test('rejects insecure SameSite=None cookie configuration', () => {
@@ -133,7 +138,7 @@ describe('HttpOnly browser authentication cookies', () => {
       user: { id: 'patient-1' },
     }, 201);
 
-    expect(calls.map((call) => call[0])).toEqual(['medchat_access', 'medchat_refresh']);
+    expect(calls.map((call) => call[0])).toEqual(['medchat_access', 'medchat_access', 'medchat_refresh']);
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ user: { id: 'patient-1' } });
   });
