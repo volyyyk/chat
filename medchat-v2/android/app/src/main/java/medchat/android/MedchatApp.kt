@@ -332,10 +332,16 @@ fun MedchatApp() {
             chatId: String,
             uid: String,
             byUser: Map<String, ChatKey>,
-            text: String): String? {
+            text: String,
+            expectedEpoch: Int): String? {
+            fun updateRatchetNote(message: String) {
+                if (selectedChatId == chatId && chatSelectionEpoch == expectedEpoch) {
+                    ratchetNote = message
+                }
+            }
             val pair = CryptoService(uid).getOrCreateKeyPair()
             if (pair == null) {
-                ratchetNote = "Ratchet: нет ключа устройства — отправлено обычным E2E-конвертом"
+                updateRatchetNote("Ratchet: нет ключа устройства — отправлено обычным E2E-конвертом")
                 return null
             }
             val peers = byUser.values.filter { it.userId != uid }
@@ -357,7 +363,7 @@ fun MedchatApp() {
                     .put("w", Base64.encodeToString(wire, Base64.NO_WRAP))
                     .toString()
             } catch (e: Exception) {
-                ratchetNote = "Ratchet не удалось использовать — отправлено стандартное E2E-сообщение"
+                updateRatchetNote("Ratchet не удалось использовать — отправлено стандартное E2E-сообщение")
                 null
             }
         }
@@ -365,6 +371,15 @@ fun MedchatApp() {
         fun sendText(chat: ChatSummary, text: String) {
             val service = api ?: return
             val uid = userId ?: return
+            val requestEpoch = chatSelectionEpoch
+            val useRatchet = ratchetOn
+            fun isCurrentSend() = selectedChatId == chat.id && chatSelectionEpoch == requestEpoch
+            fun finishSendWithError(message: String) {
+                if (isCurrentSend()) {
+                    busy = false
+                    status = message
+                }
+            }
             if (text.isEmpty()) {
                 return
             }
@@ -385,14 +400,12 @@ fun MedchatApp() {
                     if (ids.size < 2) {
                         ApiLog.record("E2E invalid participants chat=" + chat.id.takeLast(6) +
                             " count=" + ids.size + "; currentUser=" + maskDiagnosticId(uid))
-                        busy = false
-                        status = "Сервер вернул неполный состав участников чата. Обновите чат или проверьте его данные."
+                        finishSendWithError("Сервер вернул неполный состав участников чата. Обновите чат или проверьте его данные.")
                         return@Thread
                     }
                     if (!ids.contains(uid)) {
                         ApiLog.record("E2E current user is not a participant chat=" + chat.id.takeLast(6))
-                        busy = false
-                        status = "Ваш аккаунт не найден среди участников этого чата."
+                        finishSendWithError("Ваш аккаунт не найден среди участников этого чата.")
                         return@Thread
                     }
                     val missingIds = ids.filter { byUser[it] == null }
@@ -407,14 +420,13 @@ fun MedchatApp() {
                     if (!chatE2E) {
                         ApiLog.record("E2E send BLOCKED chat=" + chat.id.takeLast(6) +
                             " missingUserIds=" + missingIds.joinToString(",") { maskDiagnosticId(it) })
-                        busy = false
-                        status = "Сообщение не отправлено: нет ключа у " + missingIds.size +
-                            " участника(ов). Откройте этот чат под аккаунтом второй стороны на другом устройстве."
+                        finishSendWithError("Сообщение не отправлено: нет ключа у " + missingIds.size +
+                            " участника(ов). Откройте этот чат под аккаунтом второй стороны на другом устройстве.")
                         return@Thread
                     }
                     var outgoing = text
-                    if (ratchetOn) {
-                        val payload = ratchetPayload(chat.id, uid, byUser, text)
+                    if (useRatchet) {
+                        val payload = ratchetPayload(chat.id, uid, byUser, text, requestEpoch)
                         if (payload != null) {
                             outgoing = payload
                         }
@@ -430,31 +442,28 @@ fun MedchatApp() {
                     if (envelope == null) {
                         ApiLog.record("E2E envelope BUILD FAILED chat=" + chat.id.takeLast(6) +
                             " recipients=" + recipients.size + " participants=" + ids.size)
-                        busy = false
-                        status = "Не удалось сформировать зашифрованное сообщение. Подробности — в логах."
+                        finishSendWithError("Не удалось сформировать зашифрованное сообщение. Подробности — в логах.")
                         return@Thread
                     }
                     ApiLog.record("E2E envelope ready chat=" + chat.id.takeLast(6) +
                         " recipients=" + recipients.size + "; sending ciphertext")
                     service.send(chat.id, "", envelope)
                     ApiLog.record("E2E send SUCCESS chat=" + chat.id.takeLast(6))
-                    loadMessages(chat)
+                    if (isCurrentSend()) loadMessages(chat)
                 } catch (e: ApiError) {
                     // Server error text may echo patient/clinical input; log status only.
                     ApiLog.record("chat send API FAILED chat=" + chat.id.takeLast(6) +
                         " HTTP " + e.status)
-                    busy = false
-                    status = if (e.status == 402) {
+                    finishSendWithError(if (e.status == 402) {
                         "Лимит бесплатных сообщений исчерпан — тариф подключает оператор"
                     } else {
                         e.message ?: "ошибка отправки"
-                    }
+                    })
                 } catch (e: Exception) {
                     // Exception messages are untrusted and may contain user data.
                     ApiLog.record("chat send FAILED chat=" + chat.id.takeLast(6) +
                         " exception=" + e.javaClass.simpleName)
-                    busy = false
-                    status = e.message ?: "ошибка отправки"
+                    finishSendWithError(e.message ?: "ошибка отправки")
                 }
             }.start()
         }
