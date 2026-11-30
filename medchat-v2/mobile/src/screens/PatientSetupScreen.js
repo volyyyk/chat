@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginVertical: 4 },
   consentText: { flex: 1, color: colors.text.secondary, fontSize: 13, lineHeight: 19 },
   textButton: { alignItems: 'center', paddingVertical: 10 },
-  textButtonLabel: { color: colors.primary[600], fontSize: 13, fontWeight: '650' },
+  textButtonLabel: { color: colors.primary[600], fontSize: 13, fontWeight: '600' },
   errorBox: { padding: 13, borderRadius: 12, backgroundColor: colors.error[50], borderWidth: 1, borderColor: colors.error[200] },
   errorText: { color: colors.error[700], fontSize: 13, lineHeight: 19 },
   loading: { marginVertical: 12 },
