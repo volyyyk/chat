@@ -69,6 +69,17 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 Ротация — 14 дней. Восстановление: gunzip < backups/medchat-<дата>.sql.gz | docker compose exec -T postgres psql -U medchat medchat_v2.
 
+### Очистка истёкших файлов
+
+В API-процессе нет встроенного периодического таймера очистки: это намеренно не запускается в каждом экземпляре сервера, чтобы избежать конкурирующих cleanup loops при масштабировании. Для однонодового production-контура настройте cron на хосте:
+
+    # ежедневно в 04:20 UTC (время хоста)
+    20 4 * * * cd /path/medchat-v2/deploy && docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run cleanup:files >> /path/medchat-v2/deploy/backups/file-cleanup.log 2>&1
+
+Команда удаляет просроченный объект из MinIO и только после успешного удаления помечает запись файла удалённой в PostgreSQL. При ошибках возвращает ненулевой exit code; мониторьте cron exit status и лог. Перед включением на существующих данных сначала выполните проверку на staging с синтетическими файлами.
+
+**Ограничение:** текущий `backup.sh` сохраняет PostgreSQL, но не MinIO object data. Это не полноценная резервная копия медицинских файлов. До реального использования нужно настроить отдельное версионирование/репликацию или согласованный backup/restore MinIO и провести пробное восстановление обоих хранилищ.
+
 ## 7. Обновление
 
     git pull
