@@ -135,6 +135,13 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
             }
         }
 
+        // Mock intentionally does not mint real one-time invitation tokens.
+        if (uri == "/api/chats/invites" && method == Method.POST) {
+            return json(Response.Status.NOT_IMPLEMENTED, JSONObject()
+                .put("success", false)
+                .put("message", "Mock server не создаёт настоящие QR-приглашения. Для QR-теста подключите backend."))
+        }
+
         // --- Chats: /api/chats и /api/chats/{id}/... ---
         if (parts.size >= 2 && parts[0] == "api" && parts[1] == "chats") {
             if (parts.size == 2) {
@@ -158,6 +165,12 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
         }
 
         // --- Прочее ---
+        if (uri == "/api/keys" && method == Method.GET) {
+            val rows = JSONArray()
+            userKeys[activeUserId]?.filter { it.optBoolean("isActive", true) }?.forEach { rows.put(JSONObject(it.toString())) }
+            return jsonOk(rows)
+        }
+
         if (uri == "/api/keys" && method == Method.POST) {
             val key = body(session)
             val keyId = key.optString("keyId")
@@ -181,11 +194,6 @@ class MockServer(val port: Int, private val onLog: (String) -> Unit) : NanoHTTPD
             return jsonOk(JSONObject().put("success", true).put("keyId", keyId))
         }
 
-        if (uri == "/api/chats/invites" && method == Method.POST) {
-            return json(Response.Status.NOT_IMPLEMENTED, JSONObject()
-                .put("success", false)
-                .put("message", "Mock server не создаёт настоящие QR-приглашения. Для QR-теста подключите backend."))
-        }
 
         return when (method) {
             Method.GET -> jsonOk(JSONArray())
