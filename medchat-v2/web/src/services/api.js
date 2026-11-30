@@ -23,7 +23,7 @@ export const setRefreshToken = () => {
 let refreshing = null;
 async function tryRefresh() {
   if (!refreshing) {
-    refreshing = (async () => {
+    const performRefresh = async () => {
       try {
         const res = await fetch(API_URL + '/api/auth/refresh', {
           method: 'POST',
@@ -34,14 +34,25 @@ async function tryRefresh() {
           credentials: 'include',
           body: '{}',
         });
-        if (res.status === 401) return false;
+        if (res.status === 401 || res.status === 403) return false;
         return res.ok ? true : null;
       } catch (e) {
         return null;
-      } finally {
-        refreshing = null;
       }
-    })();
+    };
+
+    // Serialize rotating refresh-cookie requests across tabs where Web Locks
+    // are available; the per-tab promise below handles concurrent requests.
+    const withCrossTabLock = () => {
+      if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+        return navigator.locks.request('medchat-auth-refresh', performRefresh);
+      }
+      return performRefresh();
+    };
+
+    refreshing = withCrossTabLock().finally(() => {
+      refreshing = null;
+    });
   }
   return refreshing;
 }
