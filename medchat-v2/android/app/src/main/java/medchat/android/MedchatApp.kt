@@ -824,6 +824,16 @@ private fun ChatsScreen(
     onInvite: () -> Unit,
     onSettings: () -> Unit,
     onOpen: (ChatSummary) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val filteredChats = remember(chats, query) {
+        chats.filter {
+            val needle = query.trim().lowercase()
+            needle.isEmpty() ||
+                it.title.lowercase().contains(needle) ||
+                it.specialty.lowercase().contains(needle) ||
+                it.lastMessageText.lowercase().contains(needle)
+        }
+    }
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -841,11 +851,42 @@ private fun ChatsScreen(
             CircularProgressIndicator()
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Поиск по чатам") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth())
         LogsButton()
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(chats, key = { it.chatId }) { chat ->
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (filteredChats.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (chats.isEmpty()) "Пока нет чатов" else "Ничего не найдено",
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (chats.isEmpty() && showInvite)
+                                    "Создайте приглашение и покажите QR-код пациенту."
+                                else if (chats.isEmpty())
+                                    "Попросите врача прислать ссылку-приглашение и откройте её здесь."
+                                else "Измените поисковый запрос.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+            }
+            items(filteredChats, key = { it.chatId }) { chat ->
                 Card(
                     onClick = { onOpen(chat) },
                     modifier = Modifier.fillMaxWidth(),
