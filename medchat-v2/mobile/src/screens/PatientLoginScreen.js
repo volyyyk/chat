@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   backText: { color: colors.text.secondary, fontSize: 14, fontWeight: '600' },
   brand: { alignItems: 'center', marginTop: spacing[6], marginBottom: spacing[5] },
   brandIcon: { width: 58, height: 58, borderRadius: 19, backgroundColor: colors.primary[50], alignItems: 'center', justifyContent: 'center', marginBottom: 13 },
-  title: { color: colors.text.primary, fontSize: 27, fontWeight: '750', letterSpacing: -0.6 },
+  title: { color: colors.text.primary, fontSize: 27, fontWeight: '700', letterSpacing: -0.6 },
   subtitle: { marginTop: 5, color: colors.text.secondary, fontSize: 13, textAlign: 'center' },
   card: { padding: 20, backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary, gap: 10 },
   label: { marginTop: 4, color: colors.text.secondary, fontSize: 13, fontWeight: '650' },
