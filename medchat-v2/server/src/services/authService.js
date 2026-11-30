@@ -533,6 +533,13 @@ class AuthService {
       throw new Error('Account is inactive. Please contact support.');
     }
 
+    if (user.role === 'doctor') {
+      const doctor = await models.Doctor.findOne({ where: { userId: user.id } });
+      if (!doctor || doctor.invitationStatus !== 'accepted') {
+        throw new Error('Doctor account not verified. Please contact clinic administration.');
+      }
+    }
+
     if (!identity) {
       identity = await models.UserIdentity.create({
         userId: user.id,
