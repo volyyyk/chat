@@ -139,6 +139,7 @@ fun MedchatApp() {
         surface = Color.White,
         onSurface = Color(0xFF1C2925),
         error = Color(0xFFB42318))) {
+        val appContext = LocalContext.current
         var screen by remember { mutableStateOf("connect") }
         var selectedRole by remember { mutableStateOf("doctor") }
         var api by remember { mutableStateOf<ApiService?>(null) }
@@ -444,8 +445,7 @@ fun MedchatApp() {
                     val uri = runCatching { Uri.parse(link.trim()) }.getOrNull()
                     if (uri != null && uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank()) {
                         runCatching {
-                            val context = LocalContext.current
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            appContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
                         }.onFailure {
                             status = "Не удалось открыть ссылку приглашения."
                         }
