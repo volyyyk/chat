@@ -36,7 +36,7 @@ class ApiError(val status: Int, message: String) : Exception(message)
 // Его показывает кнопка «Логи» на экранах подключения/входа; журнал можно
 // скопировать в буфер одним нажатием, чтобы понять, где и когда произошёл сбой.
 object ApiLog {
-    private const val MAX = 200
+    private const val MAX = 500
     private val rows = ArrayDeque<String>()
 
     private fun redact(line: String): String {
@@ -45,7 +45,9 @@ object ApiLog {
         safe = safe.replace(
             Regex("(?i)(access[_-]?token|refresh[_-]?token|token|password|secret|authorization)\\s*[:=]\\s*[^\\s,;]+"),
             "$1=[redacted]")
+        safe = safe.replace(Regex("\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b"), "[jwt]")
         safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[email]")
+        safe = safe.replace(Regex("(?<!\\d)\\+?\\d[\\d ()-]{7,}\\d(?!\\d)"), "[phone]")
         safe = safe.replace(Regex("\\b[0-9a-f]{32,}\\b", RegexOption.IGNORE_CASE), "[id]")
         safe = safe.replace(Regex("(/api/chats/)[^/?\\s]+"), "$1…")
         safe = safe.replace(Regex("(/api/guest/invites/)[^/?\\s]+"), "$1…")
@@ -54,7 +56,7 @@ object ApiLog {
 
     @Synchronized
     fun record(line: String) {
-        val ts = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val ts = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
         rows.addLast(ts + " " + redact(line))
         while (rows.size > MAX) rows.removeFirst()
     }
