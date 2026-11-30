@@ -135,8 +135,9 @@ final class AppState: ObservableObject {
     }
     
     // Пара ключей устройства в Keychain + регистрация ПУБЛИЧНОГО ключа
-    // (POST /api/keys, upsert по (userId, keyId)). Не зарегистрировалась —
-    // E2E отключён, чат работает в plaintext («чат никогда не ломается»).
+    // (POST /api/keys, upsert по (userId, keyId)). Если ключ не сохранён
+    // или не зарегистрирован, вход/восстановление сессии завершается ошибкой;
+    // plaintext fallback запрещён.
     func ensureE2EKey() async throws {
         crypto = nil
         e2eEnabled = false

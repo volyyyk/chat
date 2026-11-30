@@ -60,6 +60,9 @@ final class OlmService {
     private func persistAccount(_ acc: MedOlmAccount) throws {
         let pickle = try acc.pickle(key: try pickleKey())
         guard KeychainStore.set(pickle, key: Self.accountEntry, service: Self.olmService) else {
+            // The account object may already have advanced (e.g. OTK consumed).
+            // Discard it so the next operation reloads the last durable pickle.
+            account = nil
             throw OlmServiceError.storage("не удалось сохранить аккаунт")
         }
     }
@@ -121,6 +124,8 @@ final class OlmService {
         let entry = Self.sessionEntry(userId, peerKeyId)
         let pickle = try session.pickle(key: try pickleKey())
         guard KeychainStore.set(pickle, key: entry, service: Self.olmService) else {
+            // Never keep an advanced in-memory session after a failed durable write.
+            sessions.removeValue(forKey: entry)
             throw OlmServiceError.storage("не удалось сохранить сессию")
         }
         sessions[entry] = session
