@@ -1407,15 +1407,26 @@ private fun LogsDialog(onClose: () -> Unit) {
                 onClose()
             }) { Text("Скопировать") }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("Закрыть") } },
-        title = { Text("Логи сети") },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    ApiLog.clear()
+                    onClose()
+                }) { Text("Очистить") }
+                TextButton(onClick = onClose) { Text("Закрыть") }
+            }
+        },
+        title = { Text("Логи сети · ${rows.size}") },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())) {
                 if (rows.isEmpty()) {
-                    Text("(пусто)", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Пока нет записей. Очистите журнал перед повтором ошибки, затем скопируйте его.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary)
                 }
                 rows.forEach { line ->
                     Text(
