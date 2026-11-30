@@ -1264,9 +1264,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # Проверяем Kotlin/Compose/HTTP mock server, но не собираем APK.
-      - name: Compile ServerMock Kotlin sources only
-        run: gradle :app:compileDebugKotlin --no-daemon
+      # Проверяем Kotlin/Compose/HTTP mock server и JVM-тесты изоляции чатов,
+      # не собирая APK и не требуя эмулятор.
+      - name: Compile ServerMock and run JVM contract tests (no APK)
+        run: gradle :app:testDebugUnitTest --no-daemon
 
   server-mock-apk:
     name: Server mock APK (тестовый сервер для телефонов)
