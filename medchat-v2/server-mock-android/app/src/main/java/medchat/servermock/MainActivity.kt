@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
 fun copyText(context: Context, text: String, label: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "Скопировано: " + text, Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, "Скопировано в буфер обмена", Toast.LENGTH_SHORT).show()
 }
 
 @OptIn(ExperimentalFoundationApi::class)
