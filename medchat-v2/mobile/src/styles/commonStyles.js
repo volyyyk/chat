@@ -1004,7 +1004,10 @@ const chatStyles = StyleSheet.create({
   },
   
   emojiButton: {
-    padding: spacing[2],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: spacing[2],
   },
   
