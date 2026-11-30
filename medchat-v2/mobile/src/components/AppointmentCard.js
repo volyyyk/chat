@@ -200,9 +200,12 @@ const styles = StyleSheet.create({
   },
   
   actionButton: {
+    minHeight: 44,
+    minWidth: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing[1],
+    justifyContent: 'center',
+    paddingVertical: spacing[2],
     paddingHorizontal: spacing[2],
     borderRadius: spacing[1],
     gap: spacing[0.5],
@@ -218,6 +221,9 @@ const styles = StyleSheet.create({
   
   actionText: {
     color: colors.text.secondary,
+    lineHeight: 18,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });
 
