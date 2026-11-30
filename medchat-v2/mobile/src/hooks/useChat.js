@@ -38,6 +38,7 @@ import {
   parseFileMessageContent,
 } from '../services/e2eCryptoService';
 import * as FileSystem from 'expo-file-system';
+import { logDiagnostic } from '../services/diagnosticsLogger';
 
 const E2E_KEY_ERROR = 'У собеседника нет ключа шифрования, сообщение не отправлено';
 
@@ -206,11 +207,21 @@ export const useChat = (chatId) => {
       if (cancelled || !u || !u.id || !token) {
         throw new Error('Не удалось подготовить ключ шифрования: нет активной сессии пользователя.');
       }
-      await ensureRegisteredKey(token, u.id, 'mobile');
-      // olm-v1: только при включённом флаге и нативном модуле, иначе no-op
-      await ensureOlmRegistered(u.id);
-      if (!cancelled) e2eRegisteredRef.current = true;
-      return true;
+      logDiagnostic('e2e.key_registration.started', { userRole: u.role || 'unknown', phase: 'mobile' });
+      try {
+        await ensureRegisteredKey(token, u.id, 'mobile');
+        logDiagnostic('e2e.key_registration.accepted', { userRole: u.role || 'unknown', phase: 'server' });
+        // olm-v1: только при включённом флаге и нативном модуле, иначе no-op
+        await ensureOlmRegistered(u.id);
+        if (!cancelled) e2eRegisteredRef.current = true;
+        return true;
+      } catch (registrationError) {
+        logDiagnostic('e2e.key_registration.failed', {
+          userRole: u.role || 'unknown',
+          reason: registrationError && registrationError.message ? registrationError.message : 'unknown',
+        });
+        throw registrationError;
+      }
     })();
     e2eRegistrationPromiseRef.current = registration;
     // Keep the rejection for the send path; avoid an unhandled rejection here.
@@ -226,14 +237,32 @@ export const useChat = (chatId) => {
     if (options.body && !(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
     }
-    const response = await fetch(API_BASE_URL + path, { ...options, headers });
-    let data = null;
+    const startedAt = Date.now();
+    const method = String(options.method || 'GET').toUpperCase();
     try {
-      data = await response.json();
-    } catch (e) {
-      data = null;
+      const response = await fetch(API_BASE_URL + path, { ...options, headers });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (e) {
+        data = null;
+      }
+      logDiagnostic('api.response', {
+        method,
+        path,
+        status: response.status,
+        durationMs: Date.now() - startedAt,
+      });
+      return { ok: response.ok, status: response.status, data };
+    } catch (networkError) {
+      logDiagnostic('api.network_error', {
+        method,
+        path,
+        durationMs: Date.now() - startedAt,
+        reason: networkError && networkError.message ? networkError.message : 'network error',
+      });
+      throw networkError;
     }
-    return { ok: response.ok, status: response.status, data };
   }, []);
 
   const errText = (result, fallback) =>
@@ -243,8 +272,18 @@ export const useChat = (chatId) => {
   const getParticipantUserIds = useCallback(async () => {
     try {
       const result = await apiFetch('/api/chats/' + chatId + '/participants');
-      if (!result.ok || !Array.isArray(result.data)) return null;
-      return result.data.map((p) => p && p.userId).filter(Boolean);
+      if (!result.ok || !Array.isArray(result.data)) {
+        logDiagnostic('e2e.participants.failed', { status: result.status, phase: 'participants' });
+        return null;
+      }
+      const ids = result.data.map((p) => p && p.userId).filter(Boolean);
+      const myUser = myUserRef.current || (await getUser());
+      logDiagnostic('e2e.participants.loaded', {
+        participantCount: ids.length,
+        ownKeyPresent: !!(myUser && ids.some((id) => String(id) === String(myUser.id))),
+        phase: 'chat',
+      });
+      return ids;
     } catch (e) {
       return null;
     }
@@ -292,6 +331,16 @@ export const useChat = (chatId) => {
     if (!participantIds || participantIds.indexOf(myUserId) === -1) return null;
     const allKeys = await getChatKeysAll(token, chatId);
     const plan = planChatEncryption(participantIds, allKeys);
+    logDiagnostic('e2e.key_plan', {
+      participantCount: participantIds.length,
+      keyCount: allKeys.length,
+      missingCount: participantIds.filter((uid) => !allKeys.some((key) =>
+        String(key.userId) === String(uid) && key.publicKey &&
+        (key.algorithm === plan.alg || (!key.algorithm && plan.alg === 'x25519-box'))
+      )).length,
+      ownKeyPresent: allKeys.some((key) => String(key.userId) === String(myUserId)),
+      phase: plan.alg || 'unknown',
+    });
     if (!plan.complete) {
       const missing = participantIds.filter((uid) =>
         !allKeys.some((key) => String(key.userId) === String(uid) &&
@@ -377,6 +426,7 @@ export const useChat = (chatId) => {
 
     setMessages((prev) => [optimistic, ...prev]);
     setIsSending(true);
+    logDiagnostic('chat.send.started', { phase: 'encrypt', userRole: myUser && myUser.role, chatIdSuffix: String(chatId).slice(-6) });
 
     try {
       const body = {
@@ -398,6 +448,7 @@ export const useChat = (chatId) => {
       }
       body.envelope = envelope;
       body.content = '';
+      logDiagnostic('chat.send.encrypted', { phase: 'envelope_ready', chatIdSuffix: String(chatId).slice(-6) });
 
       const result = await apiFetch(`/api/chats/${chatId}/messages`, {
         method: 'POST',
@@ -412,6 +463,7 @@ export const useChat = (chatId) => {
         throw new Error(errText(result, 'Ошибка отправки сообщения'));
       }
 
+      logDiagnostic('chat.send.accepted', { status: result.status, phase: 'server', chatIdSuffix: String(chatId).slice(-6) });
       const mapped = await mapMessageWithE2E(result.data, myUser);
       // The server stores no plaintext for E2E messages; for our own message
       // we already know the text, so restore it locally after mapping.
