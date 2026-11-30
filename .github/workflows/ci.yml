@@ -920,7 +920,14 @@ jobs:
           set -o pipefail
           exec > >(tee -a ../../ci-ios.log) 2>&1
           echo "[ci-ios] typecheck SwiftUI sources: start"
-          HEADER=$(ls uniffi-out/swift/*.h | head -n 1 || true)
+          HEADER=""
+          for candidate in uniffi-out/swift/*.h; do
+            if [ -f "$candidate" ]; then
+              HEADER="$candidate"
+              break
+            fi
+          done
+          test -n "$HEADER" || { echo "[ci-ios] FAIL: в uniffi-out/swift нет сгенерированного *.h"; exit 1; }
           swiftc -typecheck uniffi-out/swift/*.swift \
               ../ios/MedChatApp.swift ../ios/ApiService.swift ../ios/KeychainStore.swift \
               ../ios/CryptoService.swift ../ios/RatchetService.swift ../ios/AuthViews.swift \
