@@ -80,7 +80,7 @@ const DiagnosticsScreen = ({ navigation }) => {
       </View>
       <View style={styles.listHeader}>
         <Text style={[textStyles.h5, styles.count]}>События: {entries.length}</Text>
-        <TouchableOpacity onPress={clearLogs}><Text style={styles.clear}>Очистить</Text></TouchableOpacity>
+        <TouchableOpacity onPress={clearLogs} style={styles.clearButton}><Text style={styles.clear}>Очистить</Text></TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={styles.list}>
         {entries.slice().reverse().map((entry, index) => (
@@ -99,7 +99,7 @@ const DiagnosticsScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
   header: { flexDirection: 'row', alignItems: 'center', padding: spacing[4] },
-  backButton: { padding: spacing[1], marginRight: spacing[2] },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing[2] },
   title: { color: colors.text.primary },
   intro: { flexDirection: 'row', alignItems: 'center', gap: spacing[3], marginHorizontal: spacing[4], padding: spacing[3], backgroundColor: colors.surface.primary, borderRadius: spacing[3] },
   description: { flex: 1, color: colors.text.secondary },
@@ -108,6 +108,7 @@ const styles = StyleSheet.create({
   secondaryText: { color: colors.primary[700], fontWeight: '600' },
   listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing[4], paddingVertical: spacing[2] },
   count: { color: colors.text.primary },
+  clearButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: spacing[2] },
   clear: { color: colors.error[600], fontWeight: '600' },
   list: { paddingHorizontal: spacing[4], paddingBottom: spacing[6], gap: spacing[2] },
   entry: { padding: spacing[3] },
