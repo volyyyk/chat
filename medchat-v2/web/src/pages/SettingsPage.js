@@ -2,7 +2,7 @@
  * Settings: profile, convenience time, prices, backups with password, export/import
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { api, setToken } from '../services/api';
+import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { createKeyBackup, restoreKeyBackup } from '../services/keyBackup';
 
@@ -233,8 +233,6 @@ const SettingsPage = () => {
     setError('');
     try {
       const data = await api.post('/api/guest/upgrade', { email: guestEmail, password: guestPassword });
-      setToken(data.token);
-      localStorage.setItem('userData', JSON.stringify(data.user));
       flash('Аккаунт создан: история чатов закреплена за вами');
       setTimeout(() => { window.location.href = '/settings'; }, 800);
     } catch (err) {
