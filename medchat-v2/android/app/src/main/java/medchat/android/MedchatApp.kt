@@ -1,6 +1,8 @@
 package medchat.android
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -437,7 +439,20 @@ fun MedchatApp() {
             }
             "mode" -> ModeSelectionScreen(
                 onDoctor = { selectedRole = "doctor"; status = null; screen = "login" },
-                onPatient = { selectedRole = "patient"; status = null; screen = "login" })
+                onPatient = { selectedRole = "patient"; status = null; screen = "login" },
+                onOpenInvite = { link ->
+                    val uri = runCatching { Uri.parse(link.trim()) }.getOrNull()
+                    if (uri != null && uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank()) {
+                        runCatching {
+                            val context = LocalContext.current
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        }.onFailure {
+                            status = "Не удалось открыть ссылку приглашения."
+                        }
+                    } else {
+                        status = "Вставьте полную ссылку-приглашение от врача (https://…)."
+                    }
+                })
             "login" -> LoginScreen(
                 busy = busy,
                 status = status,
@@ -648,15 +663,19 @@ private fun dhcpIp(gw: Int): String =
         ((gw shr 16) and 0xFF) + "." + ((gw shr 24) and 0xFF)
 
 @Composable
-private fun ModeSelectionScreen(onDoctor: () -> Unit, onPatient: () -> Unit) {
+private fun ModeSelectionScreen(
+    onDoctor: () -> Unit,
+    onPatient: () -> Unit,
+    onOpenInvite: (String) -> Unit) {
+    var inviteUrl by remember { mutableStateOf("") }
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text("Как вы хотите войти?", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Выберите роль аккаунта. Вход пациента по гостевой QR-ссылке пока доступен в веб-версии.",
+            "Врач входит по аккаунту. Пациент может войти по аккаунту или открыть приглашение от врача.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.secondary)
         Card(
@@ -670,6 +689,24 @@ private fun ModeSelectionScreen(onDoctor: () -> Unit, onPatient: () -> Unit) {
                 OutlinedButton(onClick = onPatient, modifier = Modifier.fillMaxWidth()) {
                     Text("Я пациент · Войти в аккаунт")
                 }
+                Text("Ссылка из QR-кода или сообщения", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = inviteUrl,
+                    onValueChange = { inviteUrl = it },
+                    label = { Text("Ссылка-приглашение") },
+                    placeholder = { Text("https://…/connect?token=…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                OutlinedButton(
+                    onClick = { onOpenInvite(inviteUrl) },
+                    enabled = inviteUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text("Открыть приглашение")
+                }
+                Text(
+                    "QR-код можно отсканировать камерой телефона — ссылка откроется в браузере.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary)
             }
         }
         LogsButton()
