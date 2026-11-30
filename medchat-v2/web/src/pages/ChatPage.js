@@ -144,7 +144,7 @@ const ChatPage = () => {
   const participantIdsRef = useRef([]);
   const diagnosticEventsRef = useRef([]);
 
-  const recordDiagnostic = (event, details = {}) => {
+  const recordDiagnostic = useCallback((event, details = {}) => {
     const sanitize = (value) => String(value)
       .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
       .replace(/(token|password|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
@@ -159,7 +159,7 @@ const ChatPage = () => {
       ...diagnosticEventsRef.current,
       { at: new Date().toISOString(), event: sanitize(event), details: safeDetails },
     ].slice(-100);
-  };
+  }, []);
 
   const copyDiagnostics = async () => {
     const rows = [
@@ -239,7 +239,7 @@ const ChatPage = () => {
       recordDiagnostic("participants_fetch_failed", { reason: error.message || "unknown" });
       throw error;
     }
-  }, [chatId, user]);
+  }, [chatId, user, recordDiagnostic]);
 
   // При сетевой ошибке не используем старый реестр как будто он актуален.
   const refreshKeys = useCallback(async () => {
@@ -259,7 +259,7 @@ const ChatPage = () => {
       recordDiagnostic("keys_fetch_failed", { reason: e.message || "unknown" });
       return null;
     }
-  }, [chatId]);
+  }, [chatId, recordDiagnostic]);
 
   const loadChat = useCallback(async () => {
     try {
@@ -415,7 +415,7 @@ const ChatPage = () => {
       socket.emit("leaveChat", chatId);
       socket.disconnect();
     };
-  }, [chatId, loadChat, refreshKeys, user]);
+  }, [chatId, loadChat, refreshKeys, user, recordDiagnostic]);
 
   // Якорь прокрутки после препенда старших/сдвига окна: контент вырос
   // сверху — компенсируем разницей высот, позиция чтения сохраняется.
