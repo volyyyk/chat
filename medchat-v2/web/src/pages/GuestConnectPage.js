@@ -7,12 +7,13 @@
  * обработку персональных данных (152-ФЗ) и сразу попадает в чат с врачом.
  */
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api, setToken } from '../services/api';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
 
 const GuestConnectPage = () => {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const token = searchParams.get('token') || '';
   const [preview, setPreview] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -74,6 +75,14 @@ const GuestConnectPage = () => {
 
   return (
     <div className="card" style={cardStyle}>
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/login'))}
+        style={{ marginBottom: 16 }}
+      >
+        ← Назад
+      </button>
       <h2 style={{ marginTop: 0 }}>Приглашение в чат</h2>
 
       {loadError && <div className="alert alert-error">{loadError}</div>}
