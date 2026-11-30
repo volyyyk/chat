@@ -333,7 +333,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                   onBlur={() => handleBlur('clinicCode')}
                   autoCapitalize="characters"
                   autoCorrect={false}
-                  maxLength={8}
+                  maxLength={20}
                 />
 
 
