@@ -28,6 +28,7 @@ MINIO_SECRET_KEY="$(openssl rand -hex 32)"
 BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
 BACKUP_HMAC_KEY="$(openssl rand -hex 32)"
 MC_IMAGE="docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z"
+BACKUP_MC_IMAGE="docker.io/pgsty/silo:RELEASE.2026-11-09T00-00-00Z"
 
 python3 - "$DB_PASSWORD" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" "$MC_IMAGE" <<'PY'
 from pathlib import Path
@@ -47,7 +48,7 @@ PY
 cat > .backup.env <<EOF
 MINIO_BACKUP_PASSPHRASE=$BACKUP_PASSPHRASE
 MINIO_BACKUP_HMAC_KEY=$BACKUP_HMAC_KEY
-MINIO_MC_IMAGE=$MC_IMAGE
+MINIO_MC_IMAGE=$BACKUP_MC_IMAGE
 EOF
 chmod 600 .env.prod .backup.env
 
@@ -76,7 +77,7 @@ docker run --rm \
   --network "container:${MINIO_ID}" \
   --entrypoint /bin/sh \
   --env MINIO_ACCESS_KEY --env MINIO_SECRET_KEY --env MINIO_BUCKET \
-  "$MC_IMAGE" -ec '
+  "$BACKUP_MC_IMAGE" -ec '
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
     printf "before-restore\n" > /tmp/restore-check.txt
     mc cp /tmp/restore-check.txt "local/$MINIO_BUCKET/restore-check.txt"
@@ -93,7 +94,7 @@ docker run --rm \
   --network "container:${MINIO_ID}" \
   --entrypoint /bin/sh \
   --env MINIO_ACCESS_KEY --env MINIO_SECRET_KEY --env MINIO_BUCKET \
-  "$MC_IMAGE" -ec '
+  "$BACKUP_MC_IMAGE" -ec '
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
     mc rm "local/$MINIO_BUCKET/restore-check.txt"
   '
@@ -108,7 +109,7 @@ OBJECT_VALUE="$(docker run --rm \
   --network "container:${MINIO_ID}" \
   --entrypoint /bin/sh \
   --env MINIO_ACCESS_KEY --env MINIO_SECRET_KEY --env MINIO_BUCKET \
-  "$MC_IMAGE" -ec '
+  "$BACKUP_MC_IMAGE" -ec '
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null
     mc cat "local/$MINIO_BUCKET/restore-check.txt"
   ' | tr -d '\r\n')"
