@@ -1088,11 +1088,13 @@ function toggleRatchet() {
 // с одним его устройством; другие его устройства увидят честную плашку
 // «не расшифровано» (сессии у них нет).
 function peerKey() {
-  var peer = null;
-  state.chatKeys.forEach(function (k) {
-    if (String(k.userId) !== String(state.user.id)) peer = k;
+  var latestByUser = {};
+  state.chatKeys.forEach(function (k) { latestByUser[String(k.userId)] = k; });
+  var remoteUsers = Object.keys(latestByUser).filter(function (id) {
+    return id !== String(state.user.id);
   });
-  return peer;
+  if (remoteUsers.length !== 1) return null;
+  return latestByUser[remoteUsers[0]];
 }
 
 // Ratchet-payload: plaintext -> wire (ядро, ленивая инициализация сессии,
@@ -1106,13 +1108,21 @@ async function ratchetPayload(text) {
     return { payload: text, note: "Ratchet: нет Tauri или ключа устройства — обычный E2E" };
   }
   if (!pk) {
-    return { payload: text, note: "Ratchet: у собеседника нет активного ключа — обычный E2E" };
+    var remoteUsers = {};
+    state.chatKeys.forEach(function (k) {
+      if (String(k.userId) !== String(state.user.id)) remoteUsers[String(k.userId)] = true;
+    });
+    var note = Object.keys(remoteUsers).length > 1
+      ? "Ratchet доступен только в чатах один-на-один — стандартный E2E"
+      : "Ratchet: у собеседника нет активного ключа — обычный E2E";
+    return { payload: text, note: note };
   }
   try {
     var w = await tauri("ratchet_encrypt", {
       userId: state.user.id,
       chatId: state.chatId,
       myKeyId: state.e2e.keyId,
+      remoteUserId: pk.userId,
       remoteKeyId: pk.keyId,
       remotePublicB64: pk.publicKey,
       plaintext: text
@@ -1128,18 +1138,25 @@ async function ratchetPayload(text) {
 // ratchet-сообщение (расшифровка ядром, ленивая инициализация отвечающей
 // сессии по identity-ключу отправителя из реестра чата), иначе — обычный
 // текст. Чат никогда не ломается: ошибки — честная плашка.
-async function ratchetUnwrap(plain) {
+async function ratchetUnwrap(plain, senderUserId) {
   var parsed = null;
-  try { parsed = JSON.parse(plain); } catch (e) { /* обычный текст */ }
-  if (!parsed || parsed.t !== "r1" || !parsed.k || !parsed.w) {
-    return { text: plain, e2e: true };
+  try { parsed = JSON.parse(plain); } catch (e) {
+    return /"t"\s*:\s*"r1"/.test(plain)
+      ? { text: "🔒 Ratchet-сообщение повреждено.", e2e: true, ratchet: true }
+      : { text: plain, e2e: true };
+  }
+  if (!parsed || parsed.t !== "r1") return { text: plain, e2e: true };
+  if (!parsed.k || !parsed.w) {
+    return { text: "🔒 Ratchet-сообщение повреждено.", e2e: true, ratchet: true };
   }
   var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
   if (!tauri || !state.e2e) {
     return { text: "🔒 Ratchet-сообщение (расшифровка недоступна в этом окружении).", e2e: true };
   }
   var remote = null;
-  state.chatKeys.forEach(function (k) { if (k.keyId === parsed.k) remote = k; });
+  state.chatKeys.forEach(function (k) {
+    if (String(k.userId) === String(senderUserId) && String(k.keyId) === String(parsed.k)) remote = k;
+  });
   if (!remote || !remote.publicKey) {
     return { text: "🔒 Ratchet-сообщение: ключ отправителя не найден в реестре чата.", e2e: true };
   }
@@ -1148,6 +1165,7 @@ async function ratchetUnwrap(plain) {
       userId: state.user.id,
       chatId: state.chatId,
       myKeyId: state.e2e.keyId,
+      remoteUserId: senderUserId,
       remoteKeyId: parsed.k,
       remotePublicB64: remote.publicKey,
       wireB64: parsed.w
@@ -1258,7 +1276,7 @@ async function decryptWindow(list) {
     var env = list[i].metadata.e2e;
     var myBox = env.boxes && env.boxes[String(state.user.id)];
     if (batch && batch.ok && batch.ok[k] === true) {
-      out[i] = await ratchetUnwrap(batch.texts[k]);
+      out[i] = await ratchetUnwrap(batch.texts[k], list[i].senderId);
     } else if (!myBox) {
       out[i] = { text: "🔒 Зашифровано не для этого устройства (нет бокса для нашего ключа).", e2e: true };
     } else if (batch) {

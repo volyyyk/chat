@@ -98,6 +98,15 @@ mod secure_store {
         entry.get_secret().map_err(|e| format!("keyring get: {e}"))
     }
 
+    pub fn load_optional(account: &str) -> Result<Option<Vec<u8>>, String> {
+        let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
+        match entry.get_secret() {
+            Ok(blob) => Ok(Some(blob)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(format!("keyring get: {error}")),
+        }
+    }
+
     pub fn delete(account: &str) -> Result<(), String> {
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.delete_credential().map_err(|e| format!("keyring delete: {e}"))
@@ -237,6 +246,28 @@ struct E2eKeyRecord {
     secret_key: String,
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn decode_e2e_key_record(blob: &[u8]) -> Result<(E2eKeyRecord, medchat_core::KeyPair), String> {
+    let record = serde_json::from_slice::<E2eKeyRecord>(blob)
+        .map_err(|e| format!("key record parse: {e}"))?;
+    let public: [u8; 32] = b64_decode(&record.public_key)?
+        .try_into()
+        .map_err(|_| "public key must be 32 bytes".to_string())?;
+    let secret: [u8; 32] = b64_decode(&record.secret_key)?
+        .try_into()
+        .map_err(|_| "secret key must be 32 bytes".to_string())?;
+    let expected_id = format!("desktop-{}", hex_prefix(&public, 8));
+    if record.key_id != expected_id {
+        return Err("device key id does not match its public key".into());
+    }
+    let mut basepoint = [0u8; 32];
+    basepoint[0] = 9;
+    if medchat_core::x25519_dh(&secret, &basepoint) != public {
+        return Err("stored X25519 public/private keys do not match".into());
+    }
+    Ok((record, medchat_core::KeyPair { public_key: public, secret_key: secret }))
+}
+
 /// Secure storage E2E-ключей устройства: отдельный сервис medchat.e2e
 /// (не пересекается с ratchet-сессиями medchat.ratchet), аккаунт — e2e.<userId>.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -253,6 +284,15 @@ mod e2e_store {
     pub fn load(account: &str) -> Result<Vec<u8>, String> {
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.get_secret().map_err(|e| format!("keyring get: {e}"))
+    }
+
+    pub fn load_optional(account: &str) -> Result<Option<Vec<u8>>, String> {
+        let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
+        match entry.get_secret() {
+            Ok(blob) => Ok(Some(blob)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(format!("keyring get: {error}")),
+        }
     }
 }
 
@@ -289,13 +329,9 @@ fn e2e_get_or_create_key(user_id: String) -> Result<E2eKeyInfo, String> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     {
         let account = format!("e2e.{user_id}");
-        let record = match e2e_store::load(&account) {
-            Ok(blob) => serde_json::from_slice::<E2eKeyRecord>(&blob)
-                .map_err(|e| format!("key record parse: {e}"))?,
-            Err(_) => {
-                // Первая регистрация устройства: пара X25519 + стабильный keyId.
-                // Ошибка чтения трактуется как «записи нет»: перезапись ниже
-                // либо честно упадёт на save с той же причиной.
+        let record = match e2e_store::load_optional(&account)? {
+            Some(blob) => decode_e2e_key_record(&blob)?.0,
+            None => {
                 let kp = generate_keypair();
                 let record = E2eKeyRecord {
                     key_id: format!("desktop-{}", hex_prefix(&kp.public_key, 8)),
@@ -308,10 +344,7 @@ fn e2e_get_or_create_key(user_id: String) -> Result<E2eKeyInfo, String> {
                 record
             }
         };
-        Ok(E2eKeyInfo {
-            key_id: record.key_id,
-            public_key: record.public_key,
-        })
+        Ok(E2eKeyInfo { key_id: record.key_id, public_key: record.public_key })
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
@@ -493,18 +526,8 @@ fn e2e_open_batch(user_id: String, envelopes: Vec<E2eOpenItem>) -> Vec<E2eOpenRe
 fn e2e_keypair_of(user_id: &str) -> Result<medchat_core::KeyPair, String> {
     let account = format!("e2e.{user_id}");
     let blob = e2e_store::load(&account)?;
-    let record = serde_json::from_slice::<E2eKeyRecord>(&blob)
-        .map_err(|e| format!("key record parse: {e}"))?;
-    let public: [u8; 32] = b64_decode(&record.public_key)?
-        .try_into()
-        .map_err(|_| "public key must be 32 bytes".to_string())?;
-    let secret: [u8; 32] = b64_decode(&record.secret_key)?
-        .try_into()
-        .map_err(|_| "secret key must be 32 bytes".to_string())?;
-    Ok(medchat_core::KeyPair {
-        public_key: public,
-        secret_key: secret,
-    })
+    let (_, pair) = decode_e2e_key_record(&blob)?;
+    Ok(pair)
 }
 
 /// Сессия Double Ratchet с устройством собеседника. Shared secret —
@@ -525,8 +548,9 @@ fn ensure_ratchet_session(
     my: &medchat_core::KeyPair,
     their_public: &[u8; 32],
 ) -> Result<medchat_core::RatchetState, String> {
-    if let Ok(blob) = secure_store::load(account) {
-        return bincode::deserialize(&blob).map_err(|e| format!("session parse: {e}"));
+    match secure_store::load_optional(account)? {
+        Some(blob) => return bincode::deserialize(&blob).map_err(|e| format!("session parse: {e}")),
+        None => {}
     }
     let ss = medchat_core::x25519_dh(&my.secret_key, their_public);
     Ok(if my_key_id < remote_key_id {
@@ -546,6 +570,7 @@ fn ratchet_encrypt(
     user_id: String,
     chat_id: String,
     my_key_id: String,
+    remote_user_id: String,
     remote_key_id: String,
     remote_public_b64: String,
     plaintext: String,
@@ -556,7 +581,7 @@ fn ratchet_encrypt(
         let their_public: [u8; 32] = b64_decode(&remote_public_b64)?
             .try_into()
             .map_err(|_| "remote public key must be 32 bytes".to_string())?;
-        let account = format!("ratchet.{chat_id}.{remote_key_id}");
+        let account = format!("ratchet.{chat_id}.{remote_user_id}.{remote_key_id}");
         let mut state = ensure_ratchet_session(
             &account,
             &my_key_id,
@@ -573,7 +598,7 @@ fn ratchet_encrypt(
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
-        let _ = (user_id, chat_id, my_key_id, remote_key_id, remote_public_b64, plaintext);
+        let _ = (user_id, chat_id, my_key_id, remote_user_id, remote_key_id, remote_public_b64, plaintext);
         Err("secure storage недоступен на этой платформе".into())
     }
 }
@@ -588,6 +613,7 @@ fn ratchet_decrypt(
     user_id: String,
     chat_id: String,
     my_key_id: String,
+    remote_user_id: String,
     remote_key_id: String,
     remote_public_b64: String,
     wire_b64: String,
@@ -598,7 +624,7 @@ fn ratchet_decrypt(
         let their_public: [u8; 32] = b64_decode(&remote_public_b64)?
             .try_into()
             .map_err(|_| "remote public key must be 32 bytes".to_string())?;
-        let account = format!("ratchet.{chat_id}.{remote_key_id}");
+        let account = format!("ratchet.{chat_id}.{remote_user_id}.{remote_key_id}");
         let mut state = ensure_ratchet_session(
             &account,
             &my_key_id,
@@ -618,7 +644,7 @@ fn ratchet_decrypt(
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
-        let _ = (user_id, chat_id, my_key_id, remote_key_id, remote_public_b64, wire_b64);
+        let _ = (user_id, chat_id, my_key_id, remote_user_id, remote_key_id, remote_public_b64, wire_b64);
         Err("secure storage недоступен на этой платформе".into())
     }
 }

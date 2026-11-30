@@ -13,7 +13,7 @@
 - ChatListView.swift / ChatView.swift — список чатов и переписка
   (GET /api/chats?limit=50, GET /api/chats/:id/messages?limit=50,
   POST /api/chats/:id/messages; 402 → тариф исчерпан);
-  ChatView: тумблер Double Ratchet per-chat, payload {"t":"r1",...} внутри
+  ChatView: тумблер Double Ratchet per-chat (только 1:1), payload {"t":"r1",...} внутри
   E2E-конверта, honest-fallback на обычный E2E;
 - ApiService.swift — REST + Bearer accessToken. refreshToken сознательно
   НЕ хранится: при протухании access пользователь входит заново; 401 от
@@ -28,7 +28,7 @@
   при полном покрытии участников ключами; иначе отправка блокируется
   (fail-closed, plaintext не отправляется);
 - RatchetService.swift — Double Ratchet, склейка с отправкой (этап 7):
-  сессия на каждый ключ собеседника ratchet.<chatId>.<remoteKeyId> в
+  сессия на каждый ключ собеседника ratchet.<chatId>.<remoteUserId>.<remoteKeyId> в
   Keychain (save/restore), ss = x25519Dh от identity-ключей UserKey,
   роль по keyId (лексикографически меньший — инициатор);
 - MedchatCoreSmoke.swift — runtime-smoke ДЛЯ CI (в приложение НЕ добавлять).
@@ -60,6 +60,6 @@
 - Подписи, TestFlight, APNs, push — аккаунт и секреты оператора
   (тот же принцип, что Authenticode в desktop: DESKTOP_RELEASE.md).
 - Double Ratchet: склеен с отправкой (этап 7: тумблер в ChatView, сессия
-  ratchet.<chatId>.<remoteKeyId> в Keychain, payload {"t":"r1",...} внутри
+  ratchet.<chatId>.<remoteUserId>.<remoteKeyId> в Keychain, payload {"t":"r1",...} внутри
   E2E-конверта, honest-fallback на обычный E2E — чат не ломается);
   файлы/голосовые с гибридной схемой mc:2 мобильного клиента не перенесены.

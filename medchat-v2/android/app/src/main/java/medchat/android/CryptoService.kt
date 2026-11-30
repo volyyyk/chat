@@ -163,7 +163,11 @@ class CryptoService(private val userId: String) {
                 } else {
                     val publicBytes = decode(publicKey) ?: return null
                     val secretBytes = decode(secretKey) ?: return null
-                    if (publicBytes.size != 32 || secretBytes.size != 32) null
+                    val validKeyId = Regex("^android-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$").matches(keyId)
+                    val basepoint = ByteArray(32).also { it[0] = 9 }
+                    val derivedPublic = if (secretBytes.size == 32) x25519Dh(secretBytes, basepoint) else ByteArray(0)
+                    if (!validKeyId || publicBytes.size != 32 || secretBytes.size != 32 ||
+                        !derivedPublic.contentEquals(publicBytes)) null
                     else E2EKeyPair(keyId, publicKey, secretKey)
                 }
             } catch (e: Exception) {

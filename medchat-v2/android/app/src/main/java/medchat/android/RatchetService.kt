@@ -75,7 +75,13 @@ class RatchetService {
         } catch (_: Exception) {
             null
         }
-        if (restored == null) cache.remove(key) else cache[key] = restored
+        if (restored == null) {
+            cache.remove(key)
+        } else {
+            // SharedPreferences applies changes in memory before commit() can fail.
+            SecureStore.set(Base64.encodeToString(snapshot, Base64.NO_WRAP), key, SecureStore.RATCHET_SERVICE)
+            cache[key] = restored
+        }
     }
 
     @Synchronized

@@ -180,7 +180,7 @@ struct ChatView: View {
                 if let envelope = CryptoService.envelopeFrom(rawEnvelope),
                    let cryptoService = app.crypto,
                    let plaintext = cryptoService.openEnvelope(envelope) {
-                    if let unwrapped = ratchetUnwrap(plaintext) {
+                    if let unwrapped = ratchetUnwrap(plaintext, senderUserId: message.senderId) {
                         decoded[message.id] = unwrapped.text
                         if unwrapped.isRatchet {
                             ratchetIds.insert(message.id)
@@ -257,64 +257,72 @@ struct ChatView: View {
         sending = false
     }
     
-    // Последний чужой активный ключ чата (зеркало desktop peerKey):
-    // ratchet-сессия ведётся с устройством собеседника.
+    // Ratchet is pairwise. Group chats keep the shared x25519-box envelope.
     private func peerKey() -> ApiService.ChatKey? {
         guard let me = app.user?.id else { return nil }
-        return chatKeys.filter { $0.userId != me }.last
+        let remoteKeys = chatKeys.filter { $0.userId != me }
+        let remoteUsers = Set(remoteKeys.map { $0.userId })
+        guard remoteUsers.count == 1, let remoteUserId = remoteUsers.first else { return nil }
+        return remoteKeys.last(where: { $0.userId == remoteUserId })
     }
-    
-    // Исходящий ratchet-payload: wire шифруется сессией с собеседником
-    // и заворачивается в JSON {"t":"r1","k":keyId,"w":wire} — тот же
-    // формат, что в desktop. Ошибка (нет ключа собеседника, отвечающая
-    // сторона пишет первой — NotInitialized) — nil + честная плашка:
-    // уйдёт обычный E2E-конверт, чат не ломается.
+
     private func ratchetPayload(_ text: String) -> String? {
-        guard let crypto = app.crypto, let pair = try? crypto.getOrCreateKeyPair(),
+        guard let crypto = app.crypto,
+              let pair = try? crypto.getOrCreateKeyPair(),
               let peer = peerKey() else {
-            ratchetNote = "Ratchet: нет ключа собеседника — отправлено обычным E2E-конвертом"
+            ratchetNote = "Ratchet доступен только для одного собеседника с активным ключом — отправлено обычным E2E-конвертом"
             return nil
         }
         do {
             let state = try RatchetService.shared.ensureSession(chatId: chat.id, myPair: pair, remoteKey: peer)
-            let wire = try RatchetService.shared.encrypt(chatId: chat.id, remoteKeyId: peer.keyId, plaintext: Data(text.utf8), state: state)
+            let wire = try RatchetService.shared.encrypt(
+                chatId: chat.id, remoteUserId: peer.userId, remoteKeyId: peer.keyId,
+                plaintext: Data(text.utf8), state: state)
             let payload: [String: Any] = ["t": "r1", "k": pair.keyId, "w": wire.base64EncodedString()]
             if let data = try? JSONSerialization.data(withJSONObject: payload),
-               let json = String(data: data, encoding: .utf8) {
-                return json
-            }
+               let json = String(data: data, encoding: .utf8) { return json }
             ratchetNote = "Ratchet: payload не собрался — отправлено обычным E2E-конвертом"
             return nil
         } catch {
-            ratchetNote = "Ratchet: сессия не готова (собеседник ещё не писал) — отправлено обычным E2E-конвертом"
+            ratchetNote = "Ratchet не удалось использовать — отправлено стандартное E2E-сообщение"
             return nil
         }
     }
-    
-    // Входящий plaintext конверта: обычный текст (nil — показать как есть)
-    // или ratchet-payload {"t":"r1","k":keyId,"w":wire}. Расшифровка
-    // ленивая, сессией с отправителем (его ключ — по keyId из реестра
-    // чата); не расшифровалось — честная плашка, чат не ломается.
-    private func ratchetUnwrap(_ plaintext: String) -> (text: String, isRatchet: Bool)? {
-        guard let data = plaintext.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              object["t"] as? String == "r1",
-              let senderKeyId = object["k"] as? String,
+
+    private func ratchetUnwrap(_ plaintext: String, senderUserId: String) -> (text: String, isRatchet: Bool)? {
+        guard let data = plaintext.data(using: .utf8) else { return nil }
+        let object: [String: Any]
+        do {
+            guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            object = parsed
+        } catch {
+            let looksLikeRatchet = plaintext.range(of: #""t"\s*:\s*"r1""#, options: .regularExpression) != nil
+            return looksLikeRatchet ? ("🔒 Ratchet-сообщение повреждено", true) : nil
+        }
+        guard object["t"] as? String == "r1" else { return nil }
+        guard let senderKeyId = object["k"] as? String,
               let wireB64 = object["w"] as? String,
-              let wire = Data(base64Encoded: wireB64) else { return nil }
-        guard let crypto = app.crypto, let pair = try? crypto.getOrCreateKeyPair(),
-              let remoteKey = chatKeys.first(where: { $0.keyId == senderKeyId }) else {
+              let wire = Data(base64Encoded: wireB64) else {
+            return ("🔒 Ratchet-сообщение повреждено", true)
+        }
+        guard let crypto = app.crypto,
+              let pair = try? crypto.getOrCreateKeyPair(),
+              let remoteKey = chatKeys.first(where: {
+                  $0.userId == senderUserId && $0.keyId == senderKeyId
+              }) else {
             return ("🔒 Ratchet-сообщение: нет ключа отправителя в реестре чата", true)
         }
         do {
             let state = try RatchetService.shared.ensureSession(chatId: chat.id, myPair: pair, remoteKey: remoteKey)
-            let plain = try RatchetService.shared.decrypt(chatId: chat.id, remoteKeyId: senderKeyId, wire: wire, state: state)
+            let plain = try RatchetService.shared.decrypt(
+                chatId: chat.id, remoteUserId: senderUserId, remoteKeyId: senderKeyId,
+                wire: wire, state: state)
             return (String(data: plain, encoding: .utf8) ?? "🔒 Ratchet: не удалось прочитать текст", true)
         } catch {
             return ("🔒 Ratchet-сообщение не расшифровано (сессия не совпала)", true)
         }
     }
-    
+
     // Конверт: по боксу на участника (последний активный ключ), бокс
     // отправителя обязателен — сервер это проверяет.
     private func buildEnvelope(_ text: String) -> E2EEnvelope? {

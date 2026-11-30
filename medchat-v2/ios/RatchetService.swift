@@ -1,26 +1,38 @@
 import Foundation
 
-// Double Ratchet state is serialized through the system Keychain only.
-// A missing entry is different from a corrupt/unavailable Keychain item.
-
 final class RatchetService {
     private let service = KeychainStore.ratchetService
     private var cache: [String: MedRatchetState] = [:]
+    private var cacheOrder: [String] = []
     private let lock = NSRecursiveLock()
     private static let maxCachedSessions = 64
 
     static let shared = RatchetService()
     private init() {}
 
-    private func account(chatId: String, remoteKeyId: String) -> String {
-        return "ratchet." + chatId + "." + remoteKeyId
+    private func account(chatId: String, remoteUserId: String, remoteKeyId: String) -> String {
+        "ratchet." + chatId + "." + remoteUserId + "." + remoteKeyId
     }
 
-    func load(chatId: String, remoteKeyId: String) throws -> MedRatchetState? {
-        lock.lock()
-        defer { lock.unlock() }
-        let key = account(chatId: chatId, remoteKeyId: remoteKeyId)
-        if let cached = cache[key] { return cached }
+    private func touch(_ key: String) {
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
+    }
+
+    private func cacheState(_ state: MedRatchetState, for key: String) {
+        touch(key)
+        cache[key] = state
+        if cacheOrder.count > Self.maxCachedSessions {
+            let evicted = cacheOrder.removeFirst()
+            cache.removeValue(forKey: evicted)
+        }
+    }
+
+    private func loadLocked(_ key: String) throws -> MedRatchetState? {
+        if let cached = cache[key] {
+            touch(key)
+            return cached
+        }
         guard let b64 = try KeychainStore.read(key, service: service) else { return nil }
         guard let blob = Data(base64Encoded: b64) else { throw RatchetGlueError.corruptState }
         let state: MedRatchetState
@@ -30,72 +42,113 @@ final class RatchetService {
         return state
     }
 
-    func persist(chatId: String, remoteKeyId: String, state: MedRatchetState) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        let key = account(chatId: chatId, remoteKeyId: remoteKeyId)
+    private func persistLocked(_ key: String, state: MedRatchetState) throws {
         let blob: Data
         do { blob = try state.save() }
         catch {
             cache.removeValue(forKey: key)
+            cacheOrder.removeAll { $0 == key }
             throw RatchetGlueError.persistenceFailed
         }
         guard KeychainStore.set(blob.base64EncodedString(), key: key, service: service) else {
             cache.removeValue(forKey: key)
+            cacheOrder.removeAll { $0 == key }
             throw RatchetGlueError.persistenceFailed
         }
         cacheState(state, for: key)
     }
 
-    func remove(chatId: String, remoteKeyId: String) throws {
+    private func rollbackLocked(_ key: String, snapshot: Data) {
+        guard let restored = try? MedRatchetState.restore(saved: snapshot) else {
+            cache.removeValue(forKey: key)
+            cacheOrder.removeAll { $0 == key }
+            return
+        }
+        cacheState(restored, for: key)
+    }
+
+    func load(chatId: String, remoteUserId: String, remoteKeyId: String) throws -> MedRatchetState? {
         lock.lock()
         defer { lock.unlock() }
-        let key = account(chatId: chatId, remoteKeyId: remoteKeyId)
+        return try loadLocked(account(chatId: chatId, remoteUserId: remoteUserId, remoteKeyId: remoteKeyId))
+    }
+
+    func persist(chatId: String, remoteUserId: String, remoteKeyId: String, state: MedRatchetState) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try persistLocked(account(chatId: chatId, remoteUserId: remoteUserId, remoteKeyId: remoteKeyId), state: state)
+    }
+
+    func remove(chatId: String, remoteUserId: String, remoteKeyId: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = account(chatId: chatId, remoteUserId: remoteUserId, remoteKeyId: remoteKeyId)
         guard KeychainStore.delete(key, service: service) else { throw RatchetGlueError.persistenceFailed }
         cache.removeValue(forKey: key)
+        cacheOrder.removeAll { $0 == key }
     }
 
     func ensureSession(chatId: String, myPair: E2EKeyPair, remoteKey: ApiService.ChatKey) throws -> MedRatchetState {
         lock.lock()
         defer { lock.unlock() }
-        if let existing = try load(chatId: chatId, remoteKeyId: remoteKey.keyId) { return existing }
+        let key = account(chatId: chatId, remoteUserId: remoteKey.userId, remoteKeyId: remoteKey.keyId)
+        if let existing = try loadLocked(key) { return existing }
         guard let mySecret = Data(base64Encoded: myPair.secretKeyB64),
               let myPublic = Data(base64Encoded: myPair.publicKeyB64),
               let theirPublic = Data(base64Encoded: remoteKey.publicKey) else { throw RatchetGlueError.badKey }
-        let ss = try x25519Dh(mySecret: mySecret, theirPublic: theirPublic)
+        let sharedSecret = try x25519Dh(mySecret: mySecret, theirPublic: theirPublic)
         let state: MedRatchetState
         if myPair.keyId < remoteKey.keyId {
-            state = try MedRatchetState.initInitiator(sharedSecret: ss, remoteRatchetPublic: theirPublic)
+            state = try MedRatchetState.initInitiator(sharedSecret: sharedSecret, remoteRatchetPublic: theirPublic)
         } else {
-            state = try MedRatchetState.initResponder(sharedSecret: ss, myRatchetPublic: myPublic, myRatchetSecret: mySecret)
+            state = try MedRatchetState.initResponder(sharedSecret: sharedSecret, myRatchetPublic: myPublic, myRatchetSecret: mySecret)
         }
-        try persist(chatId: chatId, remoteKeyId: remoteKey.keyId, state: state)
+        try persistLocked(key, state: state)
         return state
     }
 
-    func encrypt(chatId: String, remoteKeyId: String, plaintext: Data, state: MedRatchetState) throws -> Data {
+    func encrypt(chatId: String, remoteUserId: String, remoteKeyId: String, plaintext: Data, state: MedRatchetState) throws -> Data {
         lock.lock()
         defer { lock.unlock() }
-        let key = account(chatId: chatId, remoteKeyId: remoteKeyId)
+        let key = account(chatId: chatId, remoteUserId: remoteUserId, remoteKeyId: remoteKeyId)
         guard cache[key] === state else { throw RatchetGlueError.staleState }
-        let wire = try ratchetMessageToWire(message: state.encrypt(plaintext: plaintext))
-        try persist(chatId: chatId, remoteKeyId: remoteKeyId, state: state)
-        return wire
+        let snapshot: Data
+        do { snapshot = try state.save() }
+        catch {
+            cache.removeValue(forKey: key)
+            cacheOrder.removeAll { $0 == key }
+            throw RatchetGlueError.persistenceFailed
+        }
+        do {
+            let wire = try ratchetMessageToWire(message: state.encrypt(plaintext: plaintext))
+            try persistLocked(key, state: state)
+            return wire
+        } catch {
+            rollbackLocked(key, snapshot: snapshot)
+            throw error
+        }
     }
 
-    func decrypt(chatId: String, remoteKeyId: String, wire: Data, state: MedRatchetState) throws -> Data {
+    func decrypt(chatId: String, remoteUserId: String, remoteKeyId: String, wire: Data, state: MedRatchetState) throws -> Data {
         lock.lock()
         defer { lock.unlock() }
-        let key = account(chatId: chatId, remoteKeyId: remoteKeyId)
+        let key = account(chatId: chatId, remoteUserId: remoteUserId, remoteKeyId: remoteKeyId)
         guard cache[key] === state else { throw RatchetGlueError.staleState }
-        let plain = try state.decryptWire(wire: wire)
-        try persist(chatId: chatId, remoteKeyId: remoteKeyId, state: state)
-        return plain
-    }
-
-    private func cacheState(_ state: MedRatchetState, for key: String) {
-        if cache[key] == nil && cache.count >= Self.maxCachedSessions { cache.removeAll() }
-        cache[key] = state
+        let snapshot: Data
+        do { snapshot = try state.save() }
+        catch {
+            cache.removeValue(forKey: key)
+            cacheOrder.removeAll { $0 == key }
+            throw RatchetGlueError.persistenceFailed
+        }
+        do {
+            let plaintext = try state.decryptWire(wire: wire)
+            try persistLocked(key, state: state)
+            return plaintext
+        } catch {
+            rollbackLocked(key, snapshot: snapshot)
+            throw error
+        }
     }
 }
 

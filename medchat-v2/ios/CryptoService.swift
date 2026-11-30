@@ -41,10 +41,16 @@ final class CryptoService {
         let storageKey = "e2e." + userId
         if let raw = try KeychainStore.read(storageKey, service: KeychainStore.e2eService) {
             guard let pair = Self.decodeRecord(raw),
-                  pair.keyId.hasPrefix("ios-"),
+                  pair.keyId.range(of: "^ios-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", options: .regularExpression) != nil,
                   let publicKey = Data(base64Encoded: pair.publicKeyB64),
                   let secretKey = Data(base64Encoded: pair.secretKeyB64),
                   publicKey.count == 32, secretKey.count == 32 else {
+                throw CryptoServiceError.corruptKeyPair
+            }
+            var basepoint = Data(repeating: 0, count: 32)
+            basepoint[0] = 9
+            guard let derivedPublic = try? x25519Dh(mySecret: secretKey, theirPublic: basepoint),
+                  derivedPublic == publicKey else {
                 throw CryptoServiceError.corruptKeyPair
             }
             return pair
