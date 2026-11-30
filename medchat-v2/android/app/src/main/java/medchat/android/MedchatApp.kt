@@ -163,6 +163,9 @@ fun MedchatApp() {
         val appContext = LocalContext.current
         var screen by remember { mutableStateOf("connect") }
         var selectedRole by remember { mutableStateOf("doctor") }
+        var api by remember { mutableStateOf<ApiService?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        var status by remember { mutableStateOf<String?>(null) }
         val scanInviteLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
             val scanned = result.contents
             if (!scanned.isNullOrBlank()) {
@@ -181,9 +184,6 @@ fun MedchatApp() {
                 }
             }
         }
-        var api by remember { mutableStateOf<ApiService?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var status by remember { mutableStateOf<String?>(null) }
         var userId by remember { mutableStateOf<String?>(null) }
         var chats by remember { mutableStateOf(listOf<ChatSummary>()) }
         var invite by remember { mutableStateOf<ChatInvite?>(null) }
