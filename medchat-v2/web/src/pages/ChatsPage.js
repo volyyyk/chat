@@ -16,6 +16,7 @@ const ChatsPage = () => {
   const [invite, setInvite] = useState(null);
   const [inviteError, setInviteError] = useState('');
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [connectValue, setConnectValue] = useState('');
   const [connectError, setConnectError] = useState('');
 
@@ -34,6 +35,7 @@ const ChatsPage = () => {
   const createInvite = async () => {
     setInviteBusy(true);
     setInviteError('');
+    setInviteCopied(false);
     try {
       const data = await api.post('/api/chats/invites', { expiresInDays: 7 });
       setInvite(data);
@@ -42,6 +44,29 @@ const ChatsPage = () => {
     } finally {
       setInviteBusy(false);
     }
+  };
+
+  const copyInvite = async (inv) => {
+    const url = typeof inv?.inviteUrl === 'string' ? inv.inviteUrl : '';
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setInviteCopied(true);
+    } catch {
+      setInviteError('Не удалось скопировать. Выделите ссылку и скопируйте вручную.');
+    }
+  };
+
+  const downloadQr = (inv) => {
+    const qrImage = typeof inv?.qrImage === 'string' ? inv.qrImage : '';
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qrImage)) {
+      setInviteError('Не удалось подготовить изображение QR-кода. Создайте приглашение заново.');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = qrImage;
+    link.download = 'medchat-invite.png';
+    link.click();
   };
 
 
@@ -129,7 +154,12 @@ const ChatsPage = () => {
 
   return (
     <div>
-      <h2>Чаты</h2>
+      <div className="page-head">
+        <div>
+          <h2>Чаты</h2>
+          <p className="muted">Диалоги с пациентами и приглашения</p>
+        </div>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="file-toolbar">
@@ -149,19 +179,31 @@ const ChatsPage = () => {
       {isDoctor && inviteError && <div className="alert alert-error">{inviteError}</div>}
 
       {isDoctor && invite && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3 style={{ marginTop: 0 }}>Приглашение создано</h3>
-          <p className="muted" style={{ fontSize: 14 }}>
-            Покажите этот QR-код пациенту: он сканирует его камерой, даёт согласие
-            на обработку персональных данных и сразу попадает в чат с вами, без регистрации.
-          </p>
-          <img src={invite.qrImage} alt="QR-код приглашения" width={220} height={220} style={{ display: 'block' }} />
-          <p style={{ wordBreak: 'break-all', fontSize: 13 }}>{invite.inviteUrl}</p>
-          <p className="muted" style={{ fontSize: 13 }}>
-            Действует до: {new Date(invite.expiresAt).toLocaleString('ru-RU')}
-          </p>
-          <button className="btn btn-secondary" onClick={() => printInvite(invite)}>Распечатать QR</button>{' '}
-          <button className="btn" onClick={() => setInvite(null)}>Закрыть</button>
+        <div className="card invite-card">
+          <div className="invite-grid">
+            <div className="qr-frame">
+              <img src={invite.qrImage} alt="QR-код приглашения" width={220} height={220} />
+            </div>
+            <div>
+              <h3 style={{ marginTop: 0 }}>Приглашение для пациента</h3>
+              <p className="muted" style={{ fontSize: 14 }}>
+                Пациент сканирует код камерой, подтверждает согласие на обработку
+                персональных данных и сразу попадает в чат с вами — без регистрации.
+              </p>
+              <div className="invite-link">{invite.inviteUrl}</div>
+              <p className="muted" style={{ fontSize: 13 }}>
+                Действует до: {new Date(invite.expiresAt).toLocaleString('ru-RU')}
+              </p>
+              <div className="invite-actions">
+                <button className="btn btn-primary" onClick={() => copyInvite(invite)}>
+                  {inviteCopied ? 'Скопировано' : 'Скопировать ссылку'}
+                </button>
+                <button className="btn btn-secondary" onClick={() => downloadQr(invite)}>Скачать PNG</button>
+                <button className="btn btn-secondary" onClick={() => printInvite(invite)}>Распечатать</button>
+                <button className="btn btn-ghost" onClick={() => setInvite(null)}>Закрыть</button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

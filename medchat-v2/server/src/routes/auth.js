@@ -10,7 +10,7 @@ const { validate } = require('../middleware/validation');
 const { authenticate } = require('../middleware/auth');
 const crypto = require('crypto');
 const logger = require('../utils/logger');
-const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, refreshTokenSchema, phoneRequestSchema, phoneVerifySchema } = require('../validators/auth');
+const { authSchema, registerSchema, registerDoctorSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, refreshTokenSchema, phoneRequestSchema, phoneVerifySchema } = require('../validators/auth');
 
 /**
  * @swagger
@@ -43,9 +43,10 @@ const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPass
  *       409:
  *         description: User already exists
  */
-router.post('/register', validate(registerSchema), async (req, res, next) => {
+const registerHandler = async (req, res, next) => {
   try {
-    const { email, password, phone, role, firstName, lastName, middleName, clinicCode } = req.body;
+    const { email, password, phone, firstName, lastName, middleName, clinicCode, specialty } = req.body;
+    const role = req.body.role || 'doctor';
 
     // Check if clinic code is required for doctor registration
     if (role === 'doctor' && !clinicCode) {
@@ -64,9 +65,10 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
     }
 
     // Check if clinic exists (for doctor registration)
+    let clinic = null;
     if (role === 'doctor' && clinicCode) {
       const models = require('../models');
-      const clinic = await models.Clinic.findOne({ where: { code: clinicCode } });
+      clinic = await models.Clinic.findOne({ where: { code: clinicCode } });
       if (!clinic) {
         return res.status(400).json({
           error: 'Invalid clinic code',
@@ -95,9 +97,24 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
     // For doctor, create doctor profile
     if (role === 'doctor') {
       const models = require('../models');
+
+      // A doctor may type their own specialty: reuse the catalogue entry with
+      // the same name or create one, so no free-text specialty is lost.
+      let primarySpecialtyId = null;
+      const specialtyName = typeof specialty === 'string' ? specialty.trim() : '';
+      if (specialtyName) {
+        const [specialtyRow] = await models.Specialty.findOrCreate({
+          where: { name: specialtyName },
+          defaults: { name: specialtyName, isActive: true },
+        });
+        primarySpecialtyId = specialtyRow.id;
+      }
+
       await models.Doctor.create({
         userId: user.id,
-        clinicId: clinicCode ? (await models.Clinic.findOne({ where: { code: clinicCode } })).id : null,
+        clinicId: clinic ? clinic.id : null,
+        primarySpecialtyId,
+        specialties: primarySpecialtyId ? [primarySpecialtyId] : [],
         invitationStatus: 'pending',
       });
     }
@@ -134,7 +151,10 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+};
+
+router.post('/register', validate(registerSchema), registerHandler);
+router.post('/register/doctor', validate(registerDoctorSchema), registerHandler);
 
 /**
  * @swagger

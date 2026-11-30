@@ -52,6 +52,30 @@ const registerSchema = Joi.object({
     'string.min': 'Clinic code must be at least 4 characters long',
     'string.max': 'Clinic code must be at most 20 characters long',
   }),
+  specialty: Joi.string().trim().min(2).max(120).optional().allow(null, '').messages({
+    'string.min': 'Specialty must be at least 2 characters long',
+    'string.max': 'Specialty must be at most 120 characters long',
+  }),
+  consentGiven: Joi.boolean().default(true),
+  consentVersion: Joi.string().optional(),
+});
+
+// Doctor self-registration: the role is fixed, the specialty is free text taken
+// either from the catalogue or typed in by the doctor.
+const registerDoctorSchema = Joi.object({
+  email: emailValidation,
+  password: passwordValidation,
+  phone: Joi.string().pattern(/^\+?[0-9\s-()]{10,20}$/).optional().allow(null, '').messages({
+    'string.pattern.base': 'Please provide a valid phone number',
+  }),
+  role: Joi.string().valid('doctor').default('doctor'),
+  firstName: Joi.string().min(1).max(100).required(),
+  lastName: Joi.string().min(1).max(100).required(),
+  middleName: Joi.string().min(1).max(100).optional().allow(null, ''),
+  clinicCode: Joi.string().min(4).max(20).required().messages({
+    'any.required': 'Clinic code is required for doctor registration',
+  }),
+  specialty: Joi.string().trim().max(120).optional().allow(null, ''),
   consentGiven: Joi.boolean().default(true),
   consentVersion: Joi.string().optional(),
 });
@@ -116,6 +140,7 @@ const authSchema = Joi.object({
 module.exports = {
   authSchema,
   registerSchema,
+  registerDoctorSchema,
   loginSchema,
   refreshTokenSchema,
   forgotPasswordSchema,

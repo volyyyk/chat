@@ -292,7 +292,12 @@ const SettingsPage = () => {
 
   return (
     <div>
-      <h2>Настройки</h2>
+      <div className="page-head">
+        <div>
+          <h2>Настройки</h2>
+          <p className="muted">Профиль, безопасность и резервная копия ключей</p>
+        </div>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
 

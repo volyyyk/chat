@@ -90,7 +90,12 @@ const FilesPage = () => {
 
   return (
     <div>
-      <h2>Файлы {chatId ? 'пациента' : ''}</h2>
+      <div className="page-head">
+        <div>
+          <h2>Файлы {chatId ? 'пациента' : ''}</h2>
+          <p className="muted">Документы, анализы и снимки из чатов</p>
+        </div>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
 

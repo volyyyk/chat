@@ -697,11 +697,29 @@ class ChatController {
       res.json({
         qrData,
         chatId: chat.chatId,
-        deepLink: `${process.env.FRONTEND_URL || 'https://medchat.ru'}/connect?chatId=${chat.chatId}`,
+        deepLink: `${ChatController.frontendBase(req)}/connect?chatId=${chat.chatId}`,
       });
     } catch (error) {
       next(error);
     }
+  }
+
+  /**
+   * Адрес веб-клиента для ссылок в QR. FRONTEND_URL задан — используем его;
+   * иначе берём origin запроса (web в проде и превью ходит через тот же домен),
+   * и только в крайнем случае — хост запроса.
+   */
+  static frontendBase(req) {
+    if (process.env.FRONTEND_URL) {
+      return process.env.FRONTEND_URL.replace(/\/+$/, '');
+    }
+    const origin = req.get('origin');
+    if (origin && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) {
+      return origin.replace(/\/+$/, '');
+    }
+    const host = req.get('x-forwarded-host') || req.get('host');
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    return `${proto}://${host}`.replace(/\/+$/, '');
   }
 
   /**
@@ -741,8 +759,8 @@ class ChatController {
       const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
       await models.ChatInvite.create({ token, doctorId, expiresAt });
 
-      const base = process.env.FRONTEND_URL || 'https://medchat.ru';
-      const inviteUrl = base.replace(/\/+$/, '') + '/connect?token=' + token;
+      const base = ChatController.frontendBase(req);
+      const inviteUrl = base + '/connect?token=' + token;
 
       // QR-картинка генерируется на сервере (пакет qrcode, CJS), чтобы
       // web/desktop/mobile показывали готовый <img> без своих QR-библиотек.
