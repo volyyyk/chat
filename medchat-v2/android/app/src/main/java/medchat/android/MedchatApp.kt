@@ -97,37 +97,39 @@ private fun ratchetFlagKey(chatId: String): String = "ratchet.on." + chatId
 private fun ratchetUnwrap(
     chatId: String,
     uid: String,
+    senderUserId: String,
     keys: List<ChatKey>,
     plaintext: String): Pair<String, Boolean>? {
-    if (!plaintext.startsWith("{")) {
-        return null
-    }
+    if (!plaintext.startsWith("{")) return null
     val row = try {
         JSONObject(plaintext)
     } catch (e: Exception) {
-        return null
+        return if (Regex("\\\"t\\\"\\s*:\\s*\\\"r1\\\"").containsMatchIn(plaintext)) {
+            Pair("🔒 Ratchet-сообщение повреждено", true)
+        } else {
+            null
+        }
     }
-    if (row.optString("t") != "r1") {
-        return null
-    }
+    if (row.optString("t") != "r1") return null
     val senderKeyId = row.optString("k")
     val wireB64 = row.optString("w")
-    if (senderKeyId.isEmpty() || wireB64.isEmpty()) {
-        return null
+    if (senderKeyId.isBlank() || wireB64.isBlank()) {
+        return Pair("🔒 Ratchet-сообщение повреждено", true)
     }
     val wire = try {
         Base64.decode(wireB64, Base64.NO_WRAP)
     } catch (e: IllegalArgumentException) {
-        return null
+        return Pair("🔒 Ratchet-сообщение повреждено", true)
     }
     val pair = CryptoService(uid).getOrCreateKeyPair()
         ?: return Pair("🔒 Ratchet-сообщение: нет ключа этого устройства", true)
-    val remoteKey = keys.firstOrNull { it.keyId == senderKeyId }
-        ?: return Pair("🔒 Ratchet-сообщение: нет ключа отправителя в реестре чата", true)
+    val remoteKey = keys.firstOrNull {
+        it.userId == senderUserId && it.keyId == senderKeyId
+    } ?: return Pair("🔒 Ratchet-сообщение: нет ключа отправителя в реестре чата", true)
     return try {
         val ratchet = RatchetService()
         val state = ratchet.ensureSession(chatId, pair, remoteKey)
-        Pair(String(ratchet.decrypt(chatId, senderKeyId, wire, state), Charsets.UTF_8), true)
+        Pair(String(ratchet.decrypt(chatId, senderUserId, senderKeyId, wire, state), Charsets.UTF_8), true)
     } catch (e: Exception) {
         Pair("🔒 Ratchet-сообщение не расшифровано (сессия не совпала)", true)
     }
@@ -208,9 +210,15 @@ fun MedchatApp() {
             // Сохраняем подключение к серверу, чтобы после 401 можно было
             // сразу выбрать роль и войти повторно без переподключения.
             userId = null
+            chats = emptyList()
+            invite = null
             openChat = null
             selectedChatId = null
             messages.clear()
+            ratchetOn = false
+            ratchetNote = null
+            olderRemaining = 0
+            loadingOlder = false
             busy = false
             screen = "mode"
             status = if (credentialsCleared) {
@@ -276,7 +284,7 @@ fun MedchatApp() {
                         if (envelope != null) {
                             val opened = crypto.openEnvelope(envelope)
                             if (opened != null) {
-                                val unwrapped = ratchetUnwrap(chat.id, uid, keys, opened)
+                                val unwrapped = ratchetUnwrap(chat.id, uid, row.senderId, keys, opened)
                                 if (unwrapped != null) {
                                     text = unwrapped.first
                                     isRatchet = unwrapped.second
@@ -325,21 +333,26 @@ fun MedchatApp() {
                 ratchetNote = "Ratchet: нет ключа устройства — отправлено обычным E2E-конвертом"
                 return null
             }
-            val peer = byUser.entries.filter { it.key != uid }.lastOrNull()?.value
-            if (peer == null) {
+            val peers = byUser.values.filter { it.userId != uid }
+            if (peers.isEmpty()) {
                 ratchetNote = "Ratchet: нет ключа собеседника — отправлено обычным E2E-конвертом"
                 return null
             }
+            if (peers.size != 1) {
+                ratchetNote = "Ratchet доступен только в чатах один-на-один — отправлено стандартное E2E-сообщение"
+                return null
+            }
+            val peer = peers.single()
             return try {
                 val state = ratchet.ensureSession(chatId, pair, peer)
-                val wire = ratchet.encrypt(chatId, peer.keyId, text.toByteArray(Charsets.UTF_8), state)
+                val wire = ratchet.encrypt(chatId, peer.userId, peer.keyId, text.toByteArray(Charsets.UTF_8), state)
                 JSONObject()
                     .put("t", "r1")
                     .put("k", pair.keyId)
                     .put("w", Base64.encodeToString(wire, Base64.NO_WRAP))
                     .toString()
             } catch (e: Exception) {
-                ratchetNote = "Ratchet: сессия не готова (собеседник ещё не писал) — отправлено обычным E2E-конвертом"
+                ratchetNote = "Ratchet не удалось использовать — отправлено стандартное E2E-сообщение"
                 null
             }
         }
@@ -640,6 +653,15 @@ fun MedchatApp() {
                         SecureStore.deleteAll(setOf(
                             KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID, KEY_EMAIL))
                         userId = null
+                        chats = emptyList()
+                        invite = null
+                        openChat = null
+                        selectedChatId = null
+                        messages.clear()
+                        ratchetOn = false
+                        ratchetNote = null
+                        olderRemaining = 0
+                        loadingOlder = false
                         ApiLog.record("login failed; see on-screen error")
                         loaderFailed = true
                         status = e.message ?: "ошибка входа"
@@ -669,9 +691,15 @@ fun MedchatApp() {
                     api?.clearSession()
                     val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
                     userId = null
+                    chats = emptyList()
+                    invite = null
                     openChat = null
                     selectedChatId = null
                     messages.clear()
+                    ratchetOn = false
+                    ratchetNote = null
+                    olderRemaining = 0
+                    loadingOlder = false
                     screen = "mode"
                     status = if (credentialsCleared) null else "Не удалось полностью удалить сохранённую сессию с устройства."
                 },
@@ -680,9 +708,15 @@ fun MedchatApp() {
                     val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
                     api = null
                     userId = null
+                    chats = emptyList()
+                    invite = null
                     openChat = null
                     selectedChatId = null
                     messages.clear()
+                    ratchetOn = false
+                    ratchetNote = null
+                    olderRemaining = 0
+                    loadingOlder = false
                     screen = "connect"
                     status = if (credentialsCleared) null else "Не удалось полностью удалить сохранённую сессию с устройства."
                 },
@@ -691,9 +725,15 @@ fun MedchatApp() {
                     val allCleared = SecureStore.deleteAll(setOf(KEY_SERVER, KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_EMAIL, KEY_USER_ID))
                     api = null
                     userId = null
+                    chats = emptyList()
+                    invite = null
                     openChat = null
                     selectedChatId = null
                     messages.clear()
+                    ratchetOn = false
+                    ratchetNote = null
+                    olderRemaining = 0
+                    loadingOlder = false
                     screen = "connect"
                     status = if (allCleared) null else "Не удалось полностью очистить данные приложения."
                 })

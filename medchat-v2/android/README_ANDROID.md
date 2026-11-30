@@ -32,11 +32,11 @@
   tweetnacl (контракт-вектор 1ce9516).
 - .../RatchetService.kt — Double Ratchet (склейка этапа 7 сделана,
   зеркало desktop/iOS): сессии per-remote — аккаунт
-  ratchet.<chatId>.<remoteKeyId> в Android Keystore; ss = x25519Dh от
+  ratchet.<chatId>.<remoteUserId>.<remoteKeyId> в Android Keystore; ss = x25519Dh от
   identity-ключей реестра UserKey, роль по keyId (меньший — инициатор);
-  save/restore через Keystore, encrypt/decrypt wire; общий ограниченный cache
-  и lock между экземплярами сервиса исключают stale-state гонки при одновременном
-  входящем и исходящем сообщении.
+  save/restore через Keystore, encrypt/decrypt wire; общий LRU cache и lock
+  между экземплярами сервиса исключают stale-state гонки, а неудачная запись
+  откатывает состояние к последнему durable pickle. Ratchet ограничен чатами 1:1.
 - .../MainActivity.kt + MedchatApp.kt — Compose UI (зеркало desktop
   ui/index.html): connect → login → chats → chat; ключ E2E
   регистрируется при входе (POST /api/keys); отправка — конверт при
