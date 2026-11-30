@@ -6,7 +6,7 @@ const ACCESS_COOKIE = 'medchat_access';
 const REFRESH_COOKIE = 'medchat_refresh';
 const WEB_TRANSPORT_HEADER = 'X-Requested-With';
 const WEB_TRANSPORT_VALUE = 'MedChat-Web';
-const AUTH_COOKIE_PATH = '/api';
+const AUTH_COOKIE_PATHS = ['/api', '/socket.io'];
 const REFRESH_COOKIE_PATH = '/api/auth';
 
 function parseCookieHeader(header = '') {
@@ -82,14 +82,21 @@ function refreshCookieOptions() {
 }
 
 function setAuthCookies(res, { accessToken, refreshToken }) {
-  const accessOptions = cookieBaseOptions(AUTH_COOKIE_PATH);
   const refreshOptions = refreshCookieOptions();
-  if (accessToken) res.cookie(ACCESS_COOKIE, accessToken, accessOptions);
+  if (accessToken) {
+    // API requests and Socket.IO use different URL paths; both need the
+    // same HttpOnly access cookie without broadening it to every asset path.
+    for (const path of AUTH_COOKIE_PATHS) {
+      res.cookie(ACCESS_COOKIE, accessToken, cookieBaseOptions(path));
+    }
+  }
   if (refreshToken) res.cookie(REFRESH_COOKIE, refreshToken, refreshOptions);
 }
 
 function clearAuthCookies(res) {
-  res.clearCookie(ACCESS_COOKIE, cookieBaseOptions(AUTH_COOKIE_PATH));
+  for (const path of AUTH_COOKIE_PATHS) {
+    res.clearCookie(ACCESS_COOKIE, cookieBaseOptions(path));
+  }
   res.clearCookie(REFRESH_COOKIE, cookieBaseOptions(REFRESH_COOKIE_PATH));
 }
 
