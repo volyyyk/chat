@@ -94,8 +94,10 @@ if [ -z "$MINIO_ID" ]; then
   echo "MinIO container is not running; refusing to restore" >&2
   exit 1
 fi
-MINIO_ACCESS_KEY="$("${COMPOSE[@]}" exec -T minio printenv MINIO_ROOT_USER | tr -d '\r')"
-MINIO_SECRET_KEY="$("${COMPOSE[@]}" exec -T minio printenv MINIO_ROOT_PASSWORD | tr -d '\r')"
+MINIO_ACCESS_KEY="$(read_env MINIO_ROOT_USER)"
+MINIO_SECRET_KEY="$(read_env MINIO_ROOT_PASSWORD)"
+: "${MINIO_ACCESS_KEY:?Set MINIO_ROOT_USER in .env.prod}"
+: "${MINIO_SECRET_KEY:?Set MINIO_ROOT_PASSWORD in .env.prod}"
 
 export MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_BUCKET
 docker run --rm \
