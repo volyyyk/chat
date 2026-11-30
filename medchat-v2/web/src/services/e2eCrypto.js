@@ -171,6 +171,9 @@ async function dbDelete(key) {
 // --- Web Crypto wrapping key ---
 
 async function getOrCreateWrappingKey() {
+  if (!globalThis.crypto || !globalThis.crypto.subtle) {
+    throw new Error("Шифрование недоступно: откройте MedChat по HTTPS (или на localhost) — браузер требует защищённый контекст для Web Crypto");
+  }
   // Try to get existing wrapping key from IndexedDB
   const stored = await dbGet(WRAPPING_KEY_NAME);
   if (stored) {
