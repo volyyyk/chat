@@ -30,7 +30,7 @@ export const AuthProvider = ({ children }) => {
           // Access tokens are short-lived. Try the stored refresh token before
           // clearing a perfectly valid long-lived session on app restart.
           const isValid = await authService.verifyToken(activeToken);
-          if (!isValid) {
+          if (isValid === false) {
             const refreshed = await authService.refreshToken();
             if (!refreshed.success || !refreshed.accessToken) {
               throw new Error(refreshed.message || 'Сессия истекла');
