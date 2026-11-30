@@ -60,6 +60,13 @@ const ModeSelectionScreen = ({ navigation }) => {
           </TouchableOpacity>
         </View>
 
+        <TouchableOpacity
+          style={styles.patientLogin}
+          onPress={() => navigation.navigate('PatientLogin')}
+        >
+          <Text style={styles.patientLoginText}>Уже есть аккаунт пациента? Войти</Text>
+        </TouchableOpacity>
+
         {/* Footer */}
         <View style={styles.footer}>
           <Text style={[textStyles.caption, styles.footerText]}>
@@ -139,8 +146,21 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
   },
   
+  patientLogin: {
+    alignSelf: 'center',
+    marginTop: spacing[4],
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
+  },
+
+  patientLoginText: {
+    color: colors.primary[600],
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
   footer: {
-    marginTop: spacing[8],
+    marginTop: spacing[6],
     alignItems: 'center',
   },
   
