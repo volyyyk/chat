@@ -576,6 +576,7 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primaryInverse,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.4,
   },
   
   buttonSecondary: {
@@ -588,6 +589,7 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primary,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.4,
   },
   
   buttonOutline: {
@@ -600,6 +602,7 @@ const buttonStyles = StyleSheet.create({
     color: colors.primary[600],
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.4,
   },
   
   buttonGhost: {
@@ -610,6 +613,7 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primary,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.4,
   },
   
   buttonDanger: {
@@ -620,6 +624,7 @@ const buttonStyles = StyleSheet.create({
     color: colors.text.primaryInverse,
     fontFamily: fontWeights.medium,
     fontSize: fontSizes.base,
+    lineHeight: fontSizes.base * 1.4,
   },
   
   // Button sizes
