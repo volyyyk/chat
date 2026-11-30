@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { Alert } from '../utils/alert';
 import LoaderBall from '../components/LoaderBall';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -109,7 +109,7 @@ const DoctorLoginScreen = ({ navigation }) => {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardAvoiding}
       >
-        <View style={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -230,7 +230,7 @@ const DoctorLoginScreen = ({ navigation }) => {
               Вход только для зарегистрированных врачей
             </Text>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -247,8 +247,9 @@ const styles = StyleSheet.create({
   },
   
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: spacing[4],
+    paddingBottom: spacing[6],
   },
   
   header: {
@@ -258,7 +259,10 @@ const styles = StyleSheet.create({
   },
   
   backButton: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: spacing[2],
   },
   
@@ -295,6 +299,7 @@ const styles = StyleSheet.create({
   },
   
   inputContainer: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
@@ -309,7 +314,8 @@ const styles = StyleSheet.create({
   
   input: {
     flex: 1,
-    height: spacing[10],
+    minHeight: 48,
+    paddingVertical: spacing[2],
     color: colors.text.primary,
   },
   
@@ -318,7 +324,10 @@ const styles = StyleSheet.create({
   },
   
   passwordToggle: {
-    padding: spacing[1],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   errorText: {
