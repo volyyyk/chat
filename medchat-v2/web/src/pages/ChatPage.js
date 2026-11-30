@@ -140,7 +140,66 @@ const ChatPage = () => {
   const [participantError, setParticipantError] = useState("");
   const [keyRegistrationError, setKeyRegistrationError] = useState("");
   const [keyFetchError, setKeyFetchError] = useState("");
+  const [diagnosticCopyStatus, setDiagnosticCopyStatus] = useState("");
   const participantIdsRef = useRef([]);
+  const diagnosticEventsRef = useRef([]);
+
+  const recordDiagnostic = (event, details = {}) => {
+    const sanitize = (value) => String(value)
+      .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+      .replace(/(token|password|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+      .replace(/\b[0-9a-f]{32,}\b/gi, "[id]")
+      .slice(0, 140);
+    const safeDetails = {};
+    Object.entries(details).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) safeDetails[key] = sanitize(value);
+    });
+    diagnosticEventsRef.current = [
+      ...diagnosticEventsRef.current,
+      { at: new Date().toISOString(), event: sanitize(event), details: safeDetails },
+    ].slice(-100);
+  };
+
+  const copyDiagnostics = async () => {
+    const rows = [
+      "MedChat web diagnostics",
+      "time=" + new Date().toISOString(),
+      "origin=" + window.location.origin,
+      "userAgent=" + String(navigator.userAgent || "unknown").slice(0, 180),
+      "appVersion=" + (process.env.REACT_APP_VERSION || "dev"),
+      "chat=…" + String(chatId || "").slice(-6),
+      "role=" + (user?.role || "unknown"),
+      "participantCount=" + participantIdsRef.current.length,
+      "keyRecords=" + keysRef.current.length,
+      "keyOwners=" + new Set(keysRef.current.map((key) => String(key.userId))).size,
+      "",
+      "events:",
+      ...diagnosticEventsRef.current.map((entry) =>
+        entry.at + " " + entry.event + " " + JSON.stringify(entry.details)
+      ),
+    ];
+    const payload = rows.join("\n");
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(payload);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = payload;
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        if (!copied) throw new Error("clipboard unavailable");
+      }
+      setDiagnosticCopyStatus("Диагностика скопирована");
+      recordDiagnostic("diagnostics_copied");
+    } catch (copyError) {
+      setDiagnosticCopyStatus("Не удалось скопировать. Проверьте разрешение буфера обмена.");
+    }
+  };
   // Длинные чаты: сколько ещё старых осталось на сервере и где окно рендера.
   const [remainingOlder, setRemainingOlder] = useState(0);
   const [viewStart, setViewStart] = useState(0);
@@ -160,18 +219,26 @@ const ChatPage = () => {
   // Полный состав участников берём с серверного endpoint, который учитывает
   // и владельцев doctor/patient-профилей в старых чатах без ChatParticipant.
   const refreshParticipants = useCallback(async () => {
-    const response = await api.get("/api/chats/" + chatId + "/participants");
-    const rows = Array.isArray(response) ? response : ((response && response.data) || []);
-    const ids = uniqueIds(rows.map((row) => row.userId || (row.user && row.user.id)).filter(Boolean));
-    if (ids.length < 2) {
-      throw new Error("Сервер вернул неполный состав участников чата.");
+    try {
+      const response = await api.get("/api/chats/" + chatId + "/participants");
+      const rows = Array.isArray(response) ? response : ((response && response.data) || []);
+      const ids = uniqueIds(rows.map((row) => row.userId || (row.user && row.user.id)).filter(Boolean));
+      if (ids.length < 2) {
+        recordDiagnostic("participants_invalid", { count: ids.length });
+        throw new Error("Сервер вернул неполный состав участников чата.");
+      }
+      if (!user || !user.id || !ids.includes(String(user.id))) {
+        recordDiagnostic("current_user_not_participant", { count: ids.length });
+        throw new Error("Ваш аккаунт не найден среди участников этого чата.");
+      }
+      participantIdsRef.current = ids;
+      setParticipantError("");
+      recordDiagnostic("participants_loaded", { count: ids.length, currentUserIncluded: true });
+      return ids;
+    } catch (error) {
+      recordDiagnostic("participants_fetch_failed", { reason: error.message || "unknown" });
+      throw error;
     }
-    if (!user || !user.id || !ids.includes(String(user.id))) {
-      throw new Error("Ваш аккаунт не найден среди участников этого чата.");
-    }
-    participantIdsRef.current = ids;
-    setParticipantError("");
-    return ids;
   }, [chatId, user]);
 
   // При сетевой ошибке не используем старый реестр как будто он актуален.
@@ -182,9 +249,14 @@ const ChatPage = () => {
       keysRef.current = keys;
       setChatKeys(keys);
       setKeyFetchError("");
+      recordDiagnostic("keys_loaded", {
+        records: keys.length,
+        owners: new Set(keys.map((key) => String(key.userId))).size,
+      });
       return keys;
     } catch (e) {
       setKeyFetchError(e.message || "Не удалось загрузить ключи чата.");
+      recordDiagnostic("keys_fetch_failed", { reason: e.message || "unknown" });
       return null;
     }
   }, [chatId]);
@@ -303,10 +375,12 @@ const ChatPage = () => {
       ensureRegisteredKey(user.id)
         .then(() => {
           setKeyRegistrationError("");
+          recordDiagnostic("device_key_registered");
           loadChat();
         })
         .catch((registrationError) => {
           setKeyRegistrationError(registrationError.message || "Не удалось зарегистрировать ключ этого устройства.");
+          recordDiagnostic("device_key_registration_failed", { reason: registrationError.message || "unknown" });
           loadChat();
         });
     } else {
@@ -379,6 +453,7 @@ const ChatPage = () => {
     if (!text.trim()) return;
     setSending(true);
     try {
+      recordDiagnostic("send_attempt");
       // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
       let envelope = null;
       if (user && user.id && chat) {
@@ -390,6 +465,7 @@ const ChatPage = () => {
         }
         const plan = planEncryption(chat, user.id, freshKeys, freshParticipants);
         if (!plan.latest[String(user.id)]) {
+          recordDiagnostic("send_blocked_own_key_missing");
           setError("Ключ шифрования этого устройства не зарегистрирован. Проверьте соединение и повторите загрузку чата.");
           return;
         }
@@ -397,6 +473,7 @@ const ChatPage = () => {
           !plan.latest[String(participantId)] || !plan.latest[String(participantId)].publicKey
         );
         if (missingParticipants.length) {
+          recordDiagnostic("send_blocked_missing_keys", { count: missingParticipants.length });
           setError("У " + missingParticipants.length + " участника(ов) нет активного ключа шифрования. Попросите собеседника открыть приглашение в приложении.");
           return;
         }
@@ -419,6 +496,7 @@ const ChatPage = () => {
         }
       }
       if (!envelope) {
+        recordDiagnostic("send_blocked_envelope_failed");
         setError("Не удалось сформировать E2E-конверт. Сообщение не отправлено.");
         return;
       }
@@ -429,8 +507,10 @@ const ChatPage = () => {
       scrollBottomRef.current = true;
       setMessages((prev) => (prev.some((x) => x.id === message.id) ? prev : [...prev, message]));
       setText("");
+      recordDiagnostic("send_success");
       socketRef.current && socketRef.current.emit("typing", { chatId, isTyping: false });
     } catch (err) {
+      recordDiagnostic("send_failed", { reason: err.message || "unknown" });
       setError(err.message);
     } finally {
       setSending(false);
@@ -530,6 +610,7 @@ const ChatPage = () => {
               </>
             )}
             <Link to={"/files?chatId=" + chatId} className="btn btn-secondary btn-small">Файлы пациента</Link>
+            <button className="btn btn-ghost btn-small" onClick={copyDiagnostics}>Скопировать диагностику</button>
           </div>
         </div>
 
@@ -544,6 +625,7 @@ const ChatPage = () => {
         )}
         {keyFetchError && <div className="alert alert-warning" style={{ margin: 12 }}>Не удалось обновить реестр ключей: {keyFetchError}</div>}
         {participantError && <div className="alert alert-warning" style={{ margin: 12 }}>{participantError}</div>}
+        {diagnosticCopyStatus && <div className="muted" style={{ margin: "0 12px" }}>{diagnosticCopyStatus}</div>}
 
         {isDoctor && mergeOpen && (
           <div className="card" style={{ margin: 12 }}>
