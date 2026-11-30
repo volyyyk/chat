@@ -202,19 +202,21 @@ fun MedchatApp() {
         val ratchet = remember { RatchetService() }
 
         fun resetToLogin() {
-            SecureStore.delete(KEY_TOKEN)
-            SecureStore.delete(KEY_REFRESH_TOKEN)
-            api?.refreshToken = null
+            val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN))
+            api?.clearSession()
             // Сохраняем подключение к серверу, чтобы после 401 можно было
             // сразу выбрать роль и войти повторно без переподключения.
-            api?.token = null
             userId = null
             openChat = null
             selectedChatId = null
             messages.clear()
             busy = false
             screen = "mode"
-            status = "Сессия завершена. Выберите тип входа."
+            status = if (credentialsCleared) {
+                "Сессия завершена. Выберите тип входа."
+            } else {
+                "Не удалось полностью удалить сохранённые данные входа. Повторите выход после проверки secure storage."
+            }
         }
 
         fun loadChats() {
@@ -460,8 +462,7 @@ fun MedchatApp() {
                     screen = "connect"
                     return@LaunchedEffect
                 }
-                service.token = token
-                service.refreshToken = savedRefreshToken?.takeIf { it.isNotBlank() }
+                service.setSession(token, savedRefreshToken?.takeIf { it.isNotBlank() })
                 service.onUnauthorized = { resetToLogin() }
                 api = service
                 userId = savedUserId
@@ -563,9 +564,8 @@ fun MedchatApp() {
                     try {
                         val user = service.login(email, password)
                         if (user.role != expectedRole) {
-                            service.token = null
-                            service.refreshToken = null
-                            SecureStore.delete(KEY_REFRESH_TOKEN)
+                            service.clearSession()
+                            SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN))
                             throw IllegalStateException(
                                 "Этот аккаунт зарегистрирован как " +
                                     (if (user.role == "doctor") "врач" else "пациент") +
@@ -624,41 +624,37 @@ fun MedchatApp() {
                 server = api?.baseUrl ?: SecureStore.get(KEY_SERVER).orEmpty(),
                 onBack = { screen = "chats" },
                 onLogout = {
-                    SecureStore.delete(KEY_TOKEN)
-                    SecureStore.delete(KEY_REFRESH_TOKEN)
-                    SecureStore.delete(KEY_USER_ID)
-                    api?.token = null
-                    api?.refreshToken = null
+                    val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
+                    api?.clearSession()
                     userId = null
                     openChat = null
                     selectedChatId = null
                     messages.clear()
                     screen = "mode"
-                    status = null
+                    status = if (credentialsCleared) null else "Не удалось полностью удалить сохранённую сессию с устройства."
                 },
                 onChangeServer = {
-                    SecureStore.delete(KEY_TOKEN)
-                    SecureStore.delete(KEY_REFRESH_TOKEN)
-                    SecureStore.delete(KEY_USER_ID)
+                    val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
+                    api?.clearSession()
                     api = null
                     userId = null
                     openChat = null
                     selectedChatId = null
                     messages.clear()
                     screen = "connect"
+                    status = if (credentialsCleared) null else "Не удалось полностью удалить сохранённую сессию с устройства."
                 },
                 onReset = {
-                    SecureStore.delete(KEY_SERVER)
-                    SecureStore.delete(KEY_TOKEN)
-                    SecureStore.delete(KEY_REFRESH_TOKEN)
-                    SecureStore.delete(KEY_EMAIL)
-                    SecureStore.delete(KEY_USER_ID)
+                    val allCleared = SecureStore.deleteAll(setOf(KEY_SERVER, KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_EMAIL, KEY_USER_ID))
+                    api?.clearSession()
+                    api = null
                     api = null
                     userId = null
                     openChat = null
                     selectedChatId = null
                     messages.clear()
                     screen = "connect"
+                    status = if (allCleared) null else "Не удалось полностью очистить данные приложения."
                 })
             "chat" -> {
                 val chat = openChat

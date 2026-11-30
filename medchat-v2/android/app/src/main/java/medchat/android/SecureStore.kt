@@ -117,11 +117,21 @@ object SecureStore {
         }
     }
 
-    fun delete(key: String, service: String = APP_SERVICE): Boolean {
+    // Delete related credentials in one commit so logout cannot leave half a session.
+    fun deleteAll(keys: Collection<String>, service: String = APP_SERVICE): Boolean {
         val context = appContext ?: return false
-        return context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
-            .edit().remove(key).commit()
+        if (keys.isEmpty()) return true
+        return try {
+            val editor = context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE).edit()
+            keys.forEach { editor.remove(it) }
+            editor.commit()
+        } catch (e: Exception) {
+            false
+        }
     }
+
+    fun delete(key: String, service: String = APP_SERVICE): Boolean =
+        deleteAll(setOf(key), service)
 
     // Мастер-ключ: существует только в AndroidKeyStore; при первом
     // обращении генерируется (256-bit AES, GCM, без паддинга).

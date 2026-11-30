@@ -119,9 +119,29 @@ data class ChatInvite(
 
 class ApiService private constructor(val baseUrl: String) {
 
+    @Volatile
     var token: String? = null
+        private set
+    @Volatile
     var refreshToken: String? = null
+        private set
+    @Volatile
+    private var sessionGeneration: Long = 0
     var onUnauthorized: (() -> Unit)? = null
+
+    @Synchronized
+    fun setSession(accessToken: String?, refresh: String?) {
+        token = accessToken
+        refreshToken = refresh
+        sessionGeneration += 1
+    }
+
+    @Synchronized
+    fun clearSession() {
+        token = null
+        refreshToken = null
+        sessionGeneration += 1
+    }
 
     companion object {
         fun connect(rawUrl: String): ApiService {
@@ -181,6 +201,8 @@ class ApiService private constructor(val baseUrl: String) {
         retried: Boolean
     ): JSONObject {
         val startedAt = System.currentTimeMillis()
+        val generationAtStart = sessionGeneration
+        val tokenAtStart = token
         try {
             val (status, json) = doRequest(path, method, body, authorized)
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + status + " ok (" + (System.currentTimeMillis() - startedAt) + " ms)")
@@ -190,7 +212,7 @@ class ApiService private constructor(val baseUrl: String) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
             if (authorized && e.status == 401 && !retried) {
                 val refreshed = try {
-                    refreshSession()
+                    refreshSession(tokenAtStart, generationAtStart)
                 } catch (refreshError: ApiError) {
                     ApiLog.record("AUTH refresh temporarily failed; see on-screen error")
                     throw refreshError
@@ -200,9 +222,8 @@ class ApiService private constructor(val baseUrl: String) {
                     return requestInternal(path, method, body, authorized, retried = true)
                 }
             }
-            if (authorized && e.status == 401) {
-                token = null
-                refreshToken = null
+            if (authorized && e.status == 401 && sessionGeneration == generationAtStart) {
+                clearSession()
                 onUnauthorized?.invoke()
             }
             throw e
@@ -213,12 +234,17 @@ class ApiService private constructor(val baseUrl: String) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> соединение отклонено")
             throw ApiError(0, "соединение отклонено: на " + baseUrl + " никто не слушает. Сервер не запущен или остановлен")
         } catch (e: java.io.IOException) {
-            ApiLog.record(method + " " + safeLogPath(path) + " -> сеть: " + (e.message ?: "?"))
+            ApiLog.record(method + " " + safeLogPath(path) + " -> network I/O error")
             throw ApiError(0, "сетевая ошибка: " + (e.message ?: "unknown"))
         }
     }
 
-    private fun refreshSession(): Boolean {
+    @Synchronized
+    private fun refreshSession(observedAccessToken: String?, observedGeneration: Long): Boolean {
+        // An explicit login/logout invalidates all requests from the prior session.
+        if (sessionGeneration != observedGeneration) return false
+        // Reuse a token rotated by another in-flight request; do not rotate twice.
+        if (token != observedAccessToken && !token.isNullOrBlank()) return true
         val currentRefreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: return false
         return try {
             val (_, json) = doRequest(
@@ -270,6 +296,8 @@ class ApiService private constructor(val baseUrl: String) {
         val connection = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
+            // Do not forward bearer credentials through an untrusted redirect.
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 15000
             connection.readTimeout = 15000
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -332,8 +360,7 @@ class ApiService private constructor(val baseUrl: String) {
             ApiLog.record("POST /api/auth/login -> в ответе нет accessToken")
             throw ApiError(0, "сервер не вернул accessToken")
         }
-        token = accessToken
-        refreshToken = json.optString("refreshToken").takeIf { it.isNotBlank() }
+        setSession(accessToken, json.optString("refreshToken").takeIf { it.isNotBlank() })
         return parseUser(json.optJSONObject("user") ?: JSONObject())
     }
 
