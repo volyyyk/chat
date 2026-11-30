@@ -76,11 +76,9 @@ PLAINTEXT="$TMPDIR/snapshot.tar.gz"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
   -pass env:MINIO_BACKUP_PASSPHRASE -in "$SNAPSHOT" -out "$PLAINTEXT"
 
-# Reject absolute paths and traversal entries before extraction.
-if tar -tzf "$PLAINTEXT" | grep -E '(^/|(^|/)\.\.(/|$))' >/dev/null; then
-  echo "Unsafe path in backup archive; refusing extraction." >&2
-  exit 1
-fi
+# Validate every tar member before extraction. MinIO snapshots should contain
+# only regular files/directories; links and special files are rejected.
+python3 ./validate-minio-archive.py "$PLAINTEXT"
 mkdir -p "$TMPDIR/restore"
 tar -xzf "$PLAINTEXT" -C "$TMPDIR/restore"
 if [ ! -d "$TMPDIR/restore/objects" ]; then
