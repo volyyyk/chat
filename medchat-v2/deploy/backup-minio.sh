@@ -2,6 +2,7 @@
 # Encrypted point-in-time snapshot of the current MinIO bucket.
 # Normally invoked by backup.sh after the PostgreSQL dump.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")"
 if [ ! -f .env.prod ] || [ ! -f .backup.env ]; then
