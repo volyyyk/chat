@@ -73,12 +73,14 @@
   [`medchat-v2/docs/ROADMAP_NATIVE.md`](medchat-v2/docs/ROADMAP_NATIVE.md).
 - **Минимальный порог входа**: тестовые аккаунты, seed-команда, docker-compose,
   лаунчер, пошаговый GETTING_STARTED.
+- **Фактический статус платформ**: [CLIENT_STATUS.md](medchat-v2/docs/CLIENT_STATUS.md) —
+  проверенные возможности, ограничения QR-flow, E2E и правила CI.
 
 ## 🚀 Быстрый старт
 
 Для первого запуска на Windows/Android используй пошаговую инструкцию
-[medchat-v2/docs/FIRST_TEST_RUN.md](medchat-v2/docs/FIRST_TEST_RUN.md): там есть быстрый тест
-на двух APK и полноценный локальный backend через Docker Desktop. Список бюджетных VPS в РФ и инструкция установки Docker: [TEST_HOSTING_RU.md](medchat-v2/docs/dock/TEST_HOSTING_RU.md).
+[medchat-v2/docs/FIRST_TEST_RUN.md](medchat-v2/docs/FIRST_TEST_RUN.md): там описаны локальный backend и тестовые клиенты. Перед тестированием смотри
+[матрицу клиентов](medchat-v2/docs/CLIENT_STATUS.md), чтобы не путать reference-клиент и основной Android-клиент. Список бюджетных VPS в РФ и инструкция установки Docker: [TEST_HOSTING_RU.md](medchat-v2/docs/dock/TEST_HOSTING_RU.md).
 
 ```bash
 # Вариант 1 — запуск «по кнопке»:
@@ -99,8 +101,8 @@ npm run dev           # API на :3000
 ## 📊 Реальный статус
 
 - **Backend:** API, тестовый баланс, чаты, записи, рецепты, файлы и тестовые сценарии реализованы; реальные платёжные шлюзы и SMS не подключены.
-- **E2E:** X25519/NaCl-конверты и Double Ratchet интегрированы в нативные клиенты; при отсутствии ключей есть plaintext-fallback. Протокол требует независимого криптографического аудита.
-- **Android:** есть unsigned debug APK; подпись и Play Console не настроены.
+- **E2E:** X25519/NaCl-конверты используются нативными клиентами; при отсутствии ключа отправка блокируется, plaintext-fallback отключён. Double Ratchet доступен как дополнительный режим. Протокол требует независимого криптографического аудита.
+- **Android:** Kotlin/Compose-клиент проходит CI smoke/type-check; debug APK собирается только для main и релизных тегов. Подпись и Play Console не настроены.
 - **iOS:** Swift/UniFFI smoke и xcframework собираются в CI; TestFlight/подписанного IPA пока нет.
 - **Desktop:** Tauri-установщики собираются в CI, но не подписаны; автообновление не настроено.
 - **Инфраструктура:** локальный Compose — тестовый контур; публичного production-хостинга, домена, TLS и расписания резервного копирования ещё нет.
