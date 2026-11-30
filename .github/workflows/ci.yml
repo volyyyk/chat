@@ -157,7 +157,7 @@ jobs:
       - name: Verify API and web
         run: |
           set -e
-          curl --retry 20 --retry-delay 3 --retry-connrefused --fail http://127.0.0.1:3000/health
+          curl --retry 20 --retry-delay 3 --retry-connrefused --fail http://127.0.0.1:5000/health
           curl --retry 20 --retry-delay 3 --retry-connrefused --fail --output /dev/null http://127.0.0.1:3002/
 
       - name: Verify data services are localhost-only
@@ -1756,6 +1756,8 @@ jobs:
           k6 version
 
       - name: Run k6 load smoke
+        env:
+          BASE_URL: http://localhost:3000
         run: |
           set -o pipefail
           { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; k6 run load/k6-smoke.js; } 2>&1 | tee ../../ci-k6.log
