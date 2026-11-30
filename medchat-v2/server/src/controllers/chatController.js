@@ -169,6 +169,30 @@ class ChatController {
         limit,
       });
 
+      // Превью последнего сообщения: отдаём конверт, а не текст. Клиент
+      // расшифровывает его своим ключом, поэтому сервер по-прежнему не видит
+      // открытый текст E2E-сообщений.
+      const lastIds = chats.rows.map((chat) => chat.lastMessageId).filter(Boolean);
+      if (lastIds.length) {
+        const lastMessages = await models.Message.findAll({
+          where: { id: lastIds },
+          attributes: ['id', 'senderId', 'type', 'isEncrypted', 'content', 'metadata'],
+        });
+        const byId = new Map(lastMessages.map((m) => [String(m.id), m]));
+        chats.rows.forEach((chat) => {
+          const msg = byId.get(String(chat.lastMessageId));
+          if (!msg) return;
+          chat.setDataValue('lastMessage', {
+            id: msg.id,
+            senderId: msg.senderId,
+            type: msg.type,
+            isEncrypted: Boolean(msg.isEncrypted),
+            content: msg.isEncrypted ? '' : msg.content || '',
+            metadata: msg.metadata || null,
+          });
+        });
+      }
+
       res.json({
         data: chats.rows,
         pagination: {

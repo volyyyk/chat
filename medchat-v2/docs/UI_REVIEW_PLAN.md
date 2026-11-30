@@ -219,3 +219,13 @@ The web/mobile lockfile fallback remains a known reproducibility debt; passing C
 - При logout/очистке legacy plaintext-копия удаляется даже при ошибке удаления из защищённого хранилища.
 - Добавлен UI contract regression test на fail-closed поведение. Проверка на реальном устройстве и обработка системных сценариев недоступности Keychain/Keystore всё ещё требуют device QA.
 - Последний завершённый CI до этого изменения: run #775, 25/25 jobs success; в нём также успешно прошёл шаг регенерации и чистой проверки web/mobile lockfiles. После настоящего изменения secureStorage необходимо дождаться нового CI для актуального SHA.
+
+## Lockfile reproducibility — closed 2026-12-01
+
+- `medchat-v2/web`: `npm install --package-lock-only` removed the stale optional
+  `yaml@2.9.1` peer under `tailwindcss`; clean `npm ci --ignore-scripts` now
+  succeeds (verified locally, 1298 packages).
+- `medchat-v2/mobile`: lockfile was already consistent; clean
+  `npm ci --ignore-scripts` succeeds (1756 packages).
+- CI no longer needs the temporary install fallback; the `refresh-node-lockfiles`
+  job is a no-op when lockfiles are synchronized (it commits only on drift).

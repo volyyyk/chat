@@ -12,6 +12,7 @@ const {
   updateClinicSchema,
   listClinicSchema,
   verifyDoctorSchema,
+  createClinicAdminSchema,
 } = require('../validators/clinic');
 
 class ClinicController {
@@ -47,6 +48,59 @@ class ClinicController {
       });
 
       res.status(201).json(clinic);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Create the administrator account of a clinic (system admin only).
+   * Регистрация администратора клиники руками невозможна: привилегированную
+   * роль выдаёт только системный администратор вместе с привязкой к клинике.
+   */
+  static async createAdmin(req, res, next) {
+    try {
+      if (req.user.role !== 'system_admin') {
+        throw new AppError('Only system administrators can create clinic admins', 403, 'AUTHORIZATION_ERROR');
+      }
+
+      const clinic = await models.Clinic.findByPk(req.params.id);
+      if (!clinic) {
+        throw new AppError('Clinic not found', 404, 'NOT_FOUND');
+      }
+
+      const { email, password, firstName, lastName, phone } = req.validatedData;
+      const normalizedEmail = email.toLowerCase().trim();
+
+      const existing = await models.User.findOne({ where: { email: normalizedEmail } });
+      if (existing) {
+        throw new AppError('User with this email already exists', 409, 'DUPLICATE_ERROR');
+      }
+
+      const AuthService = require('../services/authService');
+      const admin = await models.User.create({
+        email: normalizedEmail,
+        passwordHash: await AuthService.hashPassword(password),
+        firstName,
+        lastName,
+        phone: phone || null,
+        role: 'clinic_admin',
+        clinicId: clinic.id,
+        status: 'active',
+        emailVerified: true,
+      });
+
+      await clinic.update({ adminId: admin.id });
+
+      res.status(201).json({
+        id: admin.id,
+        email: admin.email,
+        firstName: admin.firstName,
+        lastName: admin.lastName,
+        role: admin.role,
+        clinicId: clinic.id,
+        status: admin.status,
+      });
     } catch (error) {
       next(error);
     }

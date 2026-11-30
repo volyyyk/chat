@@ -5,6 +5,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import {
+  ensureRegisteredKey,
+  decryptEnvelope,
+  getEnvelope,
+  isRatchetPayload,
+  parseFileMessageContent,
+} from '../services/e2eCrypto';
 
 const cleanName = (value) =>
   String(value || '')
@@ -18,11 +25,40 @@ const initialsOf = (name) => {
   return parts.map((part) => part[0].toUpperCase()).join('') || '?';
 };
 
-const chatPreview = (chat) => {
-  const text = (chat.lastMessageText || (chat.lastMessage && chat.lastMessage.content) || '').trim();
+const chatPreview = (chat, decrypted) => {
+  const text = (decrypted || chat.lastMessageText || (chat.lastMessage && chat.lastMessage.content) || '').trim();
   if (text) return text;
-  if (chat.lastMessage || chat.lastMessageAt) return 'Зашифрованное сообщение';
+  if (chat.lastMessage || chat.lastMessageAt) return '🔒 Зашифрованное сообщение';
   return 'Нет сообщений';
+};
+
+// Превью E2E-сообщения расшифровывается на этом устройстве: сервер отдаёт
+// только конверт. Плашка остаётся лишь если конверт адресован другому
+// устройству или ключ этого браузера ещё не создан.
+const decryptPreviews = async (rows, myUserId) => {
+  const out = {};
+  if (!myUserId) return out;
+  await Promise.all((rows || []).map(async (chat) => {
+    const last = chat.lastMessage;
+    if (!last || !last.isEncrypted) return;
+    const env = getEnvelope(last);
+    if (!env) return;
+    if (env.alg !== 'x25519-box') return;
+    if (!env.boxes || !env.boxes[myUserId]) return;
+    try {
+      const plain = await decryptEnvelope(env, myUserId);
+      if (typeof plain !== 'string' || !plain) return;
+      if (isRatchetPayload(plain)) {
+        out[chat.id] = '🔒 Защищённое сообщение (Double Ratchet)';
+        return;
+      }
+      const file = parseFileMessageContent(plain);
+      out[chat.id] = file ? '📎 ' + file.text : plain;
+    } catch (e) {
+      // Не расшифровалось — показываем честную плашку из chatPreview.
+    }
+  }));
+  return out;
 };
 
 const formatChatTime = (iso) => {
@@ -40,6 +76,7 @@ const formatChatTime = (iso) => {
 
 const ChatsPage = () => {
   const [chats, setChats] = useState([]);
+  const [previews, setPreviews] = useState({});
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
 
@@ -165,16 +202,30 @@ const ChatsPage = () => {
   const load = useCallback(async () => {
     try {
       const data = await api.get('/api/chats?limit=50' + (search ? '&search=' + encodeURIComponent(search) : ''));
-      setChats(data.data || []);
+      const rows = data.data || [];
+      setChats(rows);
+      setPreviews({});
+      const myId = user && user.id ? String(user.id) : '';
+      decryptPreviews(rows, myId)
+        .then((map) => setPreviews(map))
+        .catch(() => {});
     } catch (err) {
       setError(err.message);
     }
-  }, [search]);
+  }, [search, user]);
 
   useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
+
+  // Свой ключ устройства регистрируем сразу при открытии списка: иначе новые
+  // сообщения шифруются только для старых устройств и здесь не читаются.
+  useEffect(() => {
+    if (user && user.id) {
+      ensureRegisteredKey(user.id).catch(() => {});
+    }
+  }, [user]);
 
   return (
     <div>
@@ -250,7 +301,7 @@ const ChatsPage = () => {
               <span className="chat-avatar" aria-hidden="true">{initialsOf(title)}</span>
               <div className="info">
                 <div className="name">{title}</div>
-                <div className="last">{chatPreview(chat)}</div>
+                <div className="last">{chatPreview(chat, previews[chat.id])}</div>
               </div>
               <div className="meta">
                 {time && <span className="chat-time">{time}</span>}

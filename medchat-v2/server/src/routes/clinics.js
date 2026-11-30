@@ -12,10 +12,17 @@ const {
   updateClinicSchema,
   listClinicSchema,
   verifyDoctorSchema,
+  createClinicAdminSchema,
 } = require('../validators/clinic');
 
 // All routes require authentication
 router.use(authenticate());
+
+/**
+ * Create the administrator account of a clinic (system admin only).
+ * POST /api/clinics/:id/admin  { email, password, firstName, lastName, phone? }
+ */
+router.post('/:id/admin', authorize('system_admin'), validate(createClinicAdminSchema), ClinicController.createAdmin);
 
 /**
  * @swagger

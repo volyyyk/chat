@@ -89,9 +89,19 @@ const verifyDoctorSchema = Joi.object({
   notes: Joi.string().max(1000).optional().allow(null, ''),
 });
 
+// Create a clinic administrator (system admin only)
+const createClinicAdminSchema = Joi.object({
+  email: Joi.string().email({ tlds: { allow: false } }).required(),
+  password: Joi.string().min(8).max(128).required(),
+  firstName: Joi.string().min(1).max(100).required(),
+  lastName: Joi.string().min(1).max(100).required(),
+  phone: Joi.string().pattern(/^\+?[0-9\s-()]{10,20}$/).optional().allow(null, ''),
+});
+
 module.exports = {
   createClinicSchema,
   updateClinicSchema,
   listClinicSchema,
   verifyDoctorSchema,
+  createClinicAdminSchema,
 };

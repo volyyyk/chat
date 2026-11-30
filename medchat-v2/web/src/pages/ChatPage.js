@@ -136,6 +136,12 @@ async function decorateMessage(m, myUserId, keys, chatId) {
     plain = null;
   }
   let displayText = "🔒 Зашифрованное сообщение";
+  // x25519-box адресует конверт конкретным устройствам: если моей коробки нет,
+  // сообщение зашифровано для другого устройства и здесь не расшифруется.
+  const boxForMe = env.alg === "olm-v1" ? null : Boolean(env.boxes && env.boxes[myUserId]);
+  if (boxForMe === false) {
+    displayText = "🔒 Сообщение с другого устройства (здесь не расшифровывается)";
+  }
   let ratchet = false;
   if (plain !== null && typeof plain === "string" && plain !== "") {
     const ratchetPayload = parseRatchetPayload(plain);
@@ -166,6 +172,9 @@ async function decorateMessage(m, myUserId, keys, chatId) {
         displayText = plain;
       }
     }
+  }
+  if (plain === null && boxForMe !== false) {
+    displayText = "🔒 Не удалось расшифровать на этом устройстве";
   }
   return { ...m, displayText, e2e: true, ratchet };
 }
