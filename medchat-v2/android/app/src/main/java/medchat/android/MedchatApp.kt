@@ -422,8 +422,9 @@ fun MedchatApp() {
                     ApiLog.record("E2E send SUCCESS chat=" + chat.id.takeLast(6))
                     loadMessages(chat)
                 } catch (e: ApiError) {
+                    // Server error text may echo patient/clinical input; log status only.
                     ApiLog.record("chat send API FAILED chat=" + chat.id.takeLast(6) +
-                        " HTTP " + e.status + ": " + (e.message ?: "unknown"))
+                        " HTTP " + e.status)
                     busy = false
                     status = if (e.status == 402) {
                         "Лимит бесплатных сообщений исчерпан — тариф подключает оператор"
@@ -431,8 +432,9 @@ fun MedchatApp() {
                         e.message ?: "ошибка отправки"
                     }
                 } catch (e: Exception) {
+                    // Exception messages are untrusted and may contain user data.
                     ApiLog.record("chat send FAILED chat=" + chat.id.takeLast(6) +
-                        ": " + (e.message ?: "unknown"))
+                        " exception=" + e.javaClass.simpleName)
                     busy = false
                     status = e.message ?: "ошибка отправки"
                 }
