@@ -598,20 +598,17 @@ fun MedchatApp() {
                         service.onUnauthorized = { resetToLogin() }
                         userId = user.id
                         val pair = CryptoService(user.id).getOrCreateKeyPair()
-                        if (pair != null) {
-                            ApiLog.record("E2E local key ready; keyId=" + pair.keyId.takeLast(8) +
-                                "; public key bytes=" + android.util.Base64.decode(pair.publicKeyB64, android.util.Base64.DEFAULT).size)
-                            try {
-                                service.registerKey(pair.keyId, pair.publicKeyB64)
-                                ApiLog.record("E2E POST /api/keys -> registered for current account")
-                            } catch (e: Exception) {
-                                ApiLog.record("E2E POST /api/keys -> FAILED")
-                                status = "Ключ шифрования этого устройства не зарегистрирован: " + (e.message ?: "ошибка сервера")
-                            }
-                        } else {
-                            ApiLog.record("E2E local key generation FAILED: CryptoService returned null")
-                            status = "Не удалось создать локальный ключ шифрования"
+                            ?: throw IllegalStateException("Не удалось безопасно создать или восстановить ключ этого устройства.")
+                        ApiLog.record("E2E local key ready; keyId=" + pair.keyId.takeLast(8) +
+                            "; public key bytes=" + android.util.Base64.decode(pair.publicKeyB64, android.util.Base64.DEFAULT).size)
+                        try {
+                            service.registerKey(pair.keyId, pair.publicKeyB64)
+                        } catch (e: Exception) {
+                            ApiLog.record("E2E POST /api/keys -> FAILED")
+                            throw IllegalStateException(
+                                "Не удалось зарегистрировать ключ шифрования устройства на сервере. Повторите вход при стабильном соединении.", e)
                         }
+                        ApiLog.record("E2E POST /api/keys -> registered for current account")
                         loaderComplete = true
                     } catch (e: Exception) {
                         // Login may have succeeded remotely before secure storage
