@@ -597,8 +597,8 @@ function allParticipantsHaveKeys(participantUserIds, keys) {
  * publicKey) triples are hashed with SHA-512 (nacl.hash) so the same key set
  * always produces the same fingerprint on every device, while ANY change of
  * keys (rotation, new device, deactivation) produces a different one.
- * Returns null when there are no usable keys (plaintext-fallback chats have
- * no fingerprint - they are not E2E).
+ * Returns null when there are no usable keys. Such a chat cannot send new
+ * E2E messages until every participant has registered a compatible key.
  */
 function chatFingerprint(keys) {
   if (!Array.isArray(keys) || keys.length === 0) return null;
