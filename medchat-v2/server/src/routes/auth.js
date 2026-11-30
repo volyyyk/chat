@@ -45,7 +45,7 @@ const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPass
  */
 router.post('/register', validate(registerSchema), async (req, res, next) => {
   try {
-    const { email, password, phone, role, firstName, lastName, middleName, clinicCode } = req.body;
+    const { email, password, phone, role, firstName, lastName, middleName, clinicCode, category } = req.body;
 
     // Check if clinic code is required for doctor registration
     if (role === 'doctor' && !clinicCode) {
@@ -99,6 +99,7 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
         userId: user.id,
         clinicId: clinicCode ? (await models.Clinic.findOne({ where: { code: clinicCode } })).id : null,
         invitationStatus: 'pending',
+        category: category || null,
       });
     }
 
