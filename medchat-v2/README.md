@@ -25,7 +25,7 @@
 cd docker && docker compose up -d          # 1. PostgreSQL, Redis, MinIO
 cd ../server
 cp .env.example .env                        # 2. настройте .env
-npm install                                 # 3. зависимости
+npm ci                                     # 3. зависимости из lockfile
 npm run seed:test                           # 4. тестовые клиники/врачи/пациенты
 npm run dev                                 # 5. сервер: http://localhost:3000
 ```
@@ -62,13 +62,15 @@ npm run seed:test     # тестовые данные: клиника, врач,
 npm run test:smoke    # e2e-смоук: сам поднимает сервер на порту 3990 и проверяет все стороны
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) на каждый push в main: unit-тесты сервера и e2e-smoke (PostgreSQL + Redis) против чистой тестовой БД.
+GitHub Actions (`.github/workflows/ci.yml`) проверяет серверные unit/integration tests и lint, web build, lockfile consistency, E2E smoke, Docker Compose, Android Compose/APK, ServerMock, iOS/UniFFI, Rust core/audit/fuzz/benchmarks и desktop bundles. Debug APK из CI — тестовый неподписанный артефакт, не production release.
 
 ## Документация
 
 - [Инструкция по запуску](docs/GETTING_STARTED.md) — пошагово, включая запуск тестовых клиентов
 - [Матрица клиентов](docs/CLIENT_STATUS.md) — что действительно реализовано и какие ограничения остаются
 - [Архитектура](docs/ARCHITECTURE.md)
+- [Чек-лист обновления зависимостей](docs/DEPENDENCY_UPDATE_CHECKLIST.md)
+- [План развёртывания и systemd backup/cleanup timers](docs/DEPLOY.md)
 - [Безопасность](docs/SECURITY.md)
 - [Аудит безопасности v1 vs v2](docs/SECURITY_AUDIT.md)
 - [Соответствие законам РФ](docs/LEGAL.md) — 152-ФЗ, 323-ФЗ, ФСТЭК, ГОСТ
