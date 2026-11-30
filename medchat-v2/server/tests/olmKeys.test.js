@@ -27,6 +27,10 @@ const K = (n) => Buffer.alloc(32, n).toString('base64');
 const res = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() });
 
 describe('uploadOlmKeys', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   test('registers device and dedupes one-time keys', async () => {
     models.UserKey.findOrCreate.mockResolvedValue([{}, true]);
     models.OlmOneTimeKey.count.mockResolvedValue(2);
@@ -74,6 +78,35 @@ describe('uploadOlmKeys', () => {
       { ignoreDuplicates: true, transaction: mockTx }
     );
     expect(r.status).toHaveBeenCalledWith(200);
+  });
+
+  test('preserves unclaimed OTKs when the identity key is unchanged', async () => {
+    const key = {
+      algorithm: 'olm-v1',
+      publicKey: K(1),
+      update: jest.fn().mockImplementation(async (values) => Object.assign(key, values)),
+    };
+    models.UserKey.findOrCreate.mockResolvedValue([key, false]);
+    models.UserKey.findOne.mockResolvedValue(key);
+    models.OlmOneTimeKey.count.mockResolvedValue(4);
+    const r = res();
+    const next = jest.fn();
+
+    await KeyController.uploadOlmKeys(
+      { user: { id: 'u1' }, body: { keyId: 'device-001', identityKey: K(1), oneTimeKeys: [K(6)] } },
+      r,
+      next
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(models.OlmOneTimeKey.destroy).not.toHaveBeenCalled();
+    expect(models.OlmOneTimeKey.bulkCreate).toHaveBeenCalledWith(
+      [{ userId: 'u1', keyId: 'device-001', publicKey: K(6) }],
+      { ignoreDuplicates: true, transaction: mockTx }
+    );
+    expect(r.json).toHaveBeenCalledWith({
+      data: { keyId: 'device-001', availableOneTimeKeys: 4 },
+    });
   });
 
   test('refuses to overwrite a non-Olm key with the same keyId', async () => {
