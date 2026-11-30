@@ -103,7 +103,7 @@ P0/P1 по коду считаются реализованными после �
 - Docker production install переведён на `npm ci --omit=dev`.
 - Server CI install для unit/integration, k6 и E2E smoke переведён на `npm ci`; Node reference benchmark также использует lockfile.
 - Server lint переведён из non-blocking в blocking gate. Предыдущий завершённый CI run показал lint success, но новый blocking gate ещё должен пройти.
-- В web lockfile обнаружено расхождение: разрешённому дереву требуется `yaml@2.9.1`, а lockfile содержит только `yaml@1.10.3`. До фиксации обновлённого lockfile web jobs используют контролируемый `npm install` fallback. Это остаётся незакрытым пунктом воспроизводимости.
+- В web lockfile обнаружено расхождение: разрешённому дереву требуется `yaml@2.9.1`, а lockfile содержит только `yaml@1.10.3`. В mobile job также срабатывает fallback из-за несогласованного lockfile (установку удалось завершить через `npm install`). До фиксации обновлённых lock-файлов web/mobile jobs используют контролируемый fallback. Это остаётся незакрытым пунктом воспроизводимости.
 
 ### Задача #43 — изоляция чатов в Android ServerMock
 
@@ -130,7 +130,31 @@ P0/P1 по коду считаются реализованными после �
 
 - Server PostgreSQL TLS теперь проверяет сертификат по умолчанию (`rejectUnauthorized=true`) при включённом TLS. Отключение проверки возможно только явным `DB_SSL_REJECT_UNAUTHORIZED=false`; добавлены тесты для default, opt-out и `DB_SSL=false`.
 - Для истечения срока файлов добавлен одноразовый runner `npm run cleanup:files`. Он аутентифицируется в БД, вызывает существующий cleanup service, возвращает ненулевой код при ошибках и закрывает соединение. Добавлена инструкция по cron в DEPLOY.md; само расписание должно быть включено оператором на сервере.
-- В native Android Compose добавлен selection epoch: ответ истории чата применяется только если экран всё ещё находится в той же сессии выбора чата. Это закрывает сценарий A → B → A, при котором старый запрос A мог бы затереть свежую историю повторно открытого A.
+- В native Android Compose добавлен selection epoch: ответы истории и результаты отправки применяются к UI только если экран всё ещё находится в той же сессии выбора чата. Это закрывает сценарий A → B → A, при котором старый запрос A мог бы затереть свежую историю повторно открытого A или сбросить состояние отправки другого чата.
 - Android release manifest оставляет cleartext traffic выключенным; HTTP включается только через debug build placeholder. Это подтверждено статической проверкой Gradle-конфигурации.
 - Не заявляется, что проверены реальные TLS-сертификаты deployment, cron execution, backup restore или физическое переключение чатов: эти действия требуют работающей инфраструктуры/устройства.
 
+
+
+## CI verification — final run for this follow-up
+
+GitHub Actions run `46400419784` for commit `3671fe3ea69b374013ea6aef2ea9c623c661bd7d` completed successfully.
+
+Passed:
+- Server unit/integration tests, including PostgreSQL TLS tests; server lint is now a blocking step
+- Production server Docker image using `npm ci --omit=dev`
+- Web production build
+- Web and mobile Olm tests, including mobile UI/registration contract tests
+- Android ServerMock compile and JVM chat-isolation tests
+- Main Android Compose compile and JVM tests (no APK)
+- Android UniFFI smoke/typecheck/cross-compile
+- iOS UniFFI smoke/typecheck/cross-compile and XCFramework assembly
+- E2E smoke, local Docker Compose smoke, k6 load smoke
+- Rust core tests, fuzz smoke, dependency audit, core benchmarks
+- Linux and Windows desktop installer builds
+
+Intentionally skipped:
+- Android APK build
+- ServerMock APK build
+
+The web/mobile lockfile fallback remains a known reproducibility debt; passing CI does not mean those lockfiles are clean. No physical-device UX pass, production infrastructure restore drill, external penetration test, legal review, or independent cryptographic audit was performed.
