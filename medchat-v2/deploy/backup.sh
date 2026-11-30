@@ -2,6 +2,7 @@
 # Combined encrypted backup: PostgreSQL logical dump + MinIO object snapshot.
 # Run from deploy/; backup keys are isolated in .backup.env (never passed to app).
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")"
 if [ ! -f .env.prod ] || [ ! -f .backup.env ]; then
