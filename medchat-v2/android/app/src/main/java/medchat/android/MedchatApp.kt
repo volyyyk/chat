@@ -223,7 +223,7 @@ fun MedchatApp() {
         }
 
         fun loadMessages(chat: ChatSummary, before: String? = null) {
-            if (selectedChatId != chat.chatId) return
+            if (selectedChatId != chat.id) return
             val service = api ?: return
             val uid = userId ?: return
             busy = true
@@ -231,9 +231,9 @@ fun MedchatApp() {
             if (before != null) loadingOlder = true
             Thread {
                 try {
-                    val page = service.messagesPage(chat.chatId, before = before)
+                    val page = service.messagesPage(chat.id, before = before)
                     val keys = try {
-                        service.chatKeys(chat.chatId)
+                        service.chatKeys(chat.id)
                     } catch (e: Exception) {
                         emptyList<ChatKey>()
                     }
@@ -246,7 +246,7 @@ fun MedchatApp() {
                         if (envelope != null) {
                             val opened = crypto.openEnvelope(envelope)
                             if (opened != null) {
-                                val unwrapped = ratchetUnwrap(chat.chatId, uid, keys, opened)
+                                val unwrapped = ratchetUnwrap(chat.id, uid, keys, opened)
                                 if (unwrapped != null) {
                                     text = unwrapped.first
                                     isRatchet = unwrapped.second
@@ -259,7 +259,7 @@ fun MedchatApp() {
                         }
                         parsed.add(UiMessage(row.senderId == uid, text, row.createdAt, isRatchet))
                     }
-                    if (selectedChatId == chat.chatId) {
+                    if (selectedChatId == chat.id) {
                         olderRemaining = Math.max(0, page.total - page.rows.size)
                         if (before == null) {
                             messages.clear()
@@ -271,9 +271,9 @@ fun MedchatApp() {
                         }
                     }
                 } catch (e: Exception) {
-                    if (selectedChatId == chat.chatId) status = e.message ?: "ошибка сети"
+                    if (selectedChatId == chat.id) status = e.message ?: "ошибка сети"
                 }
-                if (selectedChatId == chat.chatId) {
+                if (selectedChatId == chat.id) {
                     busy = false
                     loadingOlder = false
                 }
@@ -325,7 +325,7 @@ fun MedchatApp() {
             ratchetNote = null
             Thread {
                 try {
-                    val keys = service.chatKeys(chat.chatId)
+                    val keys = service.chatKeys(chat.id)
                     val byUser = LinkedHashMap<String, ChatKey>()
                     for (key in keys) {
                         byUser[key.userId] = key
@@ -333,23 +333,23 @@ fun MedchatApp() {
                     // Не полагаемся на неполные doctor/patient поля из списка чатов:
                     // сервер возвращает полный состав, включая владельцев профилей
                     // в старых демо-чатах без строк ChatParticipant.
-                    val ids = service.chatParticipants(chat.chatId).distinct()
+                    val ids = service.chatParticipants(chat.id).distinct()
                     if (ids.size < 2) {
-                        ApiLog.record("E2E invalid participants chat=" + chat.chatId.takeLast(6) +
+                        ApiLog.record("E2E invalid participants chat=" + chat.id.takeLast(6) +
                             " count=" + ids.size + "; currentUser=" + maskDiagnosticId(uid))
                         busy = false
                         status = "Сервер вернул неполный состав участников чата. Обновите чат или проверьте его данные."
                         return@Thread
                     }
                     if (!ids.contains(uid)) {
-                        ApiLog.record("E2E current user is not a participant chat=" + chat.chatId.takeLast(6))
+                        ApiLog.record("E2E current user is not a participant chat=" + chat.id.takeLast(6))
                         busy = false
                         status = "Ваш аккаунт не найден среди участников этого чата."
                         return@Thread
                     }
                     val missingIds = ids.filter { byUser[it] == null }
                     ApiLog.record(
-                        "E2E send check chat=" + chat.chatId.takeLast(6) +
+                        "E2E send check chat=" + chat.id.takeLast(6) +
                             " participants=" + ids.size +
                             " keyOwners=" + byUser.keys.size +
                             " missing=" + missingIds.size +
@@ -357,7 +357,7 @@ fun MedchatApp() {
                             " keyUserIds=" + byUser.keys.joinToString(",") { maskDiagnosticId(it) })
                     val chatE2E = ids.isNotEmpty() && missingIds.isEmpty()
                     if (!chatE2E) {
-                        ApiLog.record("E2E send BLOCKED chat=" + chat.chatId.takeLast(6) +
+                        ApiLog.record("E2E send BLOCKED chat=" + chat.id.takeLast(6) +
                             " missingUserIds=" + missingIds.joinToString(",") { maskDiagnosticId(it) })
                         busy = false
                         status = "Сообщение не отправлено: нет ключа у " + missingIds.size +
@@ -366,7 +366,7 @@ fun MedchatApp() {
                     }
                     var outgoing = text
                     if (ratchetOn) {
-                        val payload = ratchetPayload(chat.chatId, uid, byUser, text)
+                        val payload = ratchetPayload(chat.id, uid, byUser, text)
                         if (payload != null) {
                             outgoing = payload
                         }
@@ -380,19 +380,19 @@ fun MedchatApp() {
                         null
                     }
                     if (envelope == null) {
-                        ApiLog.record("E2E envelope BUILD FAILED chat=" + chat.chatId.takeLast(6) +
+                        ApiLog.record("E2E envelope BUILD FAILED chat=" + chat.id.takeLast(6) +
                             " recipients=" + recipients.size + " participants=" + ids.size)
                         busy = false
                         status = "Не удалось сформировать зашифрованное сообщение. Подробности — в логах."
                         return@Thread
                     }
-                    ApiLog.record("E2E envelope ready chat=" + chat.chatId.takeLast(6) +
+                    ApiLog.record("E2E envelope ready chat=" + chat.id.takeLast(6) +
                         " recipients=" + recipients.size + "; sending ciphertext")
-                    service.send(chat.chatId, "", envelope)
-                    ApiLog.record("E2E send SUCCESS chat=" + chat.chatId.takeLast(6))
+                    service.send(chat.id, "", envelope)
+                    ApiLog.record("E2E send SUCCESS chat=" + chat.id.takeLast(6))
                     loadMessages(chat)
                 } catch (e: ApiError) {
-                    ApiLog.record("chat send API FAILED chat=" + chat.chatId.takeLast(6) +
+                    ApiLog.record("chat send API FAILED chat=" + chat.id.takeLast(6) +
                         " HTTP " + e.status + ": " + (e.message ?: "unknown"))
                     busy = false
                     status = if (e.status == 402) {
@@ -401,7 +401,7 @@ fun MedchatApp() {
                         e.message ?: "ошибка отправки"
                     }
                 } catch (e: Exception) {
-                    ApiLog.record("chat send FAILED chat=" + chat.chatId.takeLast(6) +
+                    ApiLog.record("chat send FAILED chat=" + chat.id.takeLast(6) +
                         ": " + (e.message ?: "unknown"))
                     busy = false
                     status = e.message ?: "ошибка отправки"
@@ -410,11 +410,11 @@ fun MedchatApp() {
         }
 
         fun openChatById(c: ChatSummary) {
-            selectedChatId = c.chatId
+            selectedChatId = c.id
             messages.clear()
             olderRemaining = 0
             openChat = c
-            ratchetOn = (SecureStore.get(ratchetFlagKey(c.chatId)) ?: "0") == "1"
+            ratchetOn = (SecureStore.get(ratchetFlagKey(c.id)) ?: "0") == "1"
             ratchetNote = null
             screen = "chat"
             loadMessages(c)
@@ -630,7 +630,7 @@ fun MedchatApp() {
                         },
                         onToggleRatchet = { value ->
                             ratchetOn = value
-                            SecureStore.set(if (value) "1" else "0", ratchetFlagKey(chat.chatId))
+                            SecureStore.set(if (value) "1" else "0", ratchetFlagKey(chat.id))
                         },
                         onSend = { text -> sendText(chat, text) },
                         onBack = {
