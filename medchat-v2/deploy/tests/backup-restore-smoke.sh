@@ -27,7 +27,7 @@ MINIO_ACCESS_KEY="mc$(openssl rand -hex 8)"
 MINIO_SECRET_KEY="$(openssl rand -hex 32)"
 BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
 BACKUP_HMAC_KEY="$(openssl rand -hex 32)"
-MC_IMAGE="docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z"
+MC_IMAGE="docker.io/pgsty/silo:RELEASE.2026-11-09T00-00-00Z"
 
 python3 - "$DB_PASSWORD" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" "$MC_IMAGE" <<'PY'
 from pathlib import Path
