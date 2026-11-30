@@ -28,6 +28,11 @@ const PatientSetupScreen = ({ navigation }) => {
   
   const { createChat } = useChat();
 
+  const leaveScanner = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate('Home');
+  };
+
   // Request camera permission
   useEffect(() => {
     (async () => {
@@ -166,6 +171,10 @@ const PatientSetupScreen = ({ navigation }) => {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.errorContainer}>
+          <TouchableOpacity onPress={leaveScanner} style={styles.permissionBack}>
+            <MaterialIcons name="arrow-back" size={22} color={colors.text.primary} />
+            <Text style={[textStyles.bodySmall, styles.permissionBackText]}>Назад</Text>
+          </TouchableOpacity>
           <MaterialIcons name="camera-alt" size={48} color={colors.error[500]} />
           <Text style={[textStyles.h4, styles.errorTitle]}>Нет доступа к камере</Text>
           <Text style={[textStyles.bodySmall, styles.errorText]}>
@@ -235,6 +244,13 @@ const PatientSetupScreen = ({ navigation }) => {
         </View>
       ) : scanning ? (
         <View style={styles.scannerContainer}>
+          <View style={styles.scannerHeader}>
+            <TouchableOpacity onPress={leaveScanner} style={styles.scannerBackButton}>
+              <MaterialIcons name="arrow-back" size={22} color="#fff" />
+            </TouchableOpacity>
+            <Text style={styles.scannerHeaderTitle}>Сканирование QR</Text>
+            <View style={styles.scannerHeaderSpacer} />
+          </View>
           <BarCodeScanner
             onBarCodeScanned={handleBarCodeScanned}
             style={StyleSheet.absoluteFillObject}
@@ -321,6 +337,23 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
   },
+  scannerHeader: {
+    position: 'absolute',
+    zIndex: 5,
+    top: spacing[3],
+    left: spacing[3],
+    right: spacing[3],
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing[2],
+    borderRadius: spacing[3],
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+  },
+  scannerBackButton: { padding: spacing[1], marginRight: spacing[2] },
+  scannerHeaderTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '600' },
+  scannerHeaderSpacer: { width: spacing[6] },
+  permissionBack: { position: 'absolute', top: spacing[4], left: spacing[4], flexDirection: 'row', alignItems: 'center' },
+  permissionBackText: { color: colors.text.primary, marginLeft: spacing[1] },
   
   toggleContainer: {
     position: 'absolute',
