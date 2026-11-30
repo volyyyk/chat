@@ -53,7 +53,7 @@ PY
 }
 
 mkdir -p backups
-STAMP="$(date +%F-%H%M)"
+STAMP="$(date +%F-%H%M%S)"
 TMP="backups/.medchat-${STAMP}.sql.gz"
 OUT="backups/medchat-${STAMP}.sql.gz.enc"
 DB_SNAPSHOT_READY=0
@@ -66,7 +66,7 @@ cleanup() {
 trap cleanup EXIT
 
 COMPOSE=(docker compose --env-file .env.prod -f docker-compose.prod.yml)
-"${COMPOSE[@]}" exec -T postgres pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$TMP"
+"${COMPOSE[@]}" exec -T postgres pg_dump --clean --if-exists --no-owner --no-privileges -U "$DB_USER" "$DB_NAME" | gzip > "$TMP"
 
 # Encrypt the database dump and authenticate the ciphertext with a separate HMAC key.
 openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
