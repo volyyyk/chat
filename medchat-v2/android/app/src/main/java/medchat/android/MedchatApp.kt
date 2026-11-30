@@ -589,15 +589,13 @@ fun MedchatApp() {
                                 service.registerKey(pair.keyId, pair.publicKeyB64)
                                 ApiLog.record("E2E POST /api/keys -> registered for current account")
                             } catch (e: Exception) {
-                                ApiLog.record("E2E POST /api/keys -> FAILED")
-                                status = "Ключ шифрования этого устройства не зарегистрирован: " + (e.message ?: "ошибка сервера")
-                            }
-                        } else {
-                            ApiLog.record("E2E local key generation FAILED: CryptoService returned null")
-                            status = "Не удалось создать локальный ключ шифрования"
-                        }
-                        loaderComplete = true
-                    } catch (e: Exception) {
+                        // Login may have succeeded remotely before secure storage
+                        // or identity initialization failed. Do not leave a live
+                        // in-memory or partially persisted session behind.
+                        service.clearSession()
+                        SecureStore.deleteAll(setOf(
+                            KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID, KEY_EMAIL))
+                        userId = null
                         ApiLog.record("login failed; see on-screen error")
                         loaderFailed = true
                         status = e.message ?: "ошибка входа"

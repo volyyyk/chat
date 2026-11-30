@@ -119,28 +119,33 @@ data class ChatInvite(
 
 class ApiService private constructor(val baseUrl: String) {
 
+    private data class SessionState(
+        val accessToken: String?,
+        val refreshToken: String?,
+        val generation: Long
+    )
+
+    private val sessionLock = Any()
     @Volatile
-    var token: String? = null
-        private set
-    @Volatile
-    var refreshToken: String? = null
-        private set
-    @Volatile
-    private var sessionGeneration: Long = 0
+    private var sessionState = SessionState(null, null, 0)
+
+    val token: String?
+        get() = sessionState.accessToken
+    val refreshToken: String?
+        get() = sessionState.refreshToken
     var onUnauthorized: (() -> Unit)? = null
 
-    @Synchronized
     fun setSession(accessToken: String?, refresh: String?) {
-        token = accessToken
-        refreshToken = refresh
-        sessionGeneration += 1
+        synchronized(sessionLock) {
+            sessionState = SessionState(accessToken, refresh, sessionState.generation + 1)
+        }
     }
 
-    @Synchronized
+    // A logout invalidates in-flight refreshes without waiting for network I/O.
     fun clearSession() {
-        token = null
-        refreshToken = null
-        sessionGeneration += 1
+        synchronized(sessionLock) {
+            sessionState = SessionState(null, null, sessionState.generation + 1)
+        }
     }
 
     companion object {
@@ -201,10 +206,11 @@ class ApiService private constructor(val baseUrl: String) {
         retried: Boolean
     ): JSONObject {
         val startedAt = System.currentTimeMillis()
-        val generationAtStart = sessionGeneration
-        val tokenAtStart = token
+        val sessionAtStart = sessionState
         try {
-            val (status, json) = doRequest(path, method, body, authorized)
+            val (status, json) = doRequest(
+                path, method, body, authorized,
+                accessToken = sessionAtStart.accessToken)
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + status + " ok (" + (System.currentTimeMillis() - startedAt) + " ms)")
             return json
         } catch (e: ApiError) {
@@ -212,7 +218,7 @@ class ApiService private constructor(val baseUrl: String) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
             if (authorized && e.status == 401 && !retried) {
                 val refreshed = try {
-                    refreshSession(tokenAtStart, generationAtStart)
+                    refreshSession(sessionAtStart)
                 } catch (refreshError: ApiError) {
                     ApiLog.record("AUTH refresh temporarily failed; see on-screen error")
                     throw refreshError
@@ -222,7 +228,7 @@ class ApiService private constructor(val baseUrl: String) {
                     return requestInternal(path, method, body, authorized, retried = true)
                 }
             }
-            if (authorized && e.status == 401 && sessionGeneration == generationAtStart) {
+            if (authorized && e.status == 401 && sessionState.generation == sessionAtStart.generation) {
                 clearSession()
                 onUnauthorized?.invoke()
             }
@@ -240,12 +246,14 @@ class ApiService private constructor(val baseUrl: String) {
     }
 
     @Synchronized
-    private fun refreshSession(observedAccessToken: String?, observedGeneration: Long): Boolean {
-        // An explicit login/logout invalidates all requests from the prior session.
-        if (sessionGeneration != observedGeneration) return false
-        // Reuse a token rotated by another in-flight request; do not rotate twice.
-        if (token != observedAccessToken && !token.isNullOrBlank()) return true
-        val currentRefreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: return false
+    private fun refreshSession(observed: SessionState): Boolean {
+        val current = sessionState
+        if (current.generation != observed.generation) return false
+        // Another request from the same login generation already rotated it.
+        if (current.accessToken != observed.accessToken && !current.accessToken.isNullOrBlank()) {
+            return true
+        }
+        val currentRefreshToken = current.refreshToken?.takeIf { it.isNotBlank() } ?: return false
         return try {
             val (_, json) = doRequest(
                 "/api/auth/refresh",
@@ -259,14 +267,26 @@ class ApiService private constructor(val baseUrl: String) {
                 false
             } else {
                 val nextRefreshToken = newRefreshToken.takeIf { it.isNotBlank() } ?: currentRefreshToken
-                // Persist the rotated pair in one commit: after a server-side
-                // refresh the old token may already be invalid.
-                token = newAccessToken
-                refreshToken = nextRefreshToken
-                check(SecureStore.setAll(mapOf(
-                    "token" to newAccessToken,
-                    "refreshToken" to nextRefreshToken
-                ))) { "Не удалось безопасно сохранить обновлённую сессию на устройстве." }
+                synchronized(sessionLock) {
+                    val latest = sessionState
+                    if (latest.generation != observed.generation) return false
+                    if (latest.accessToken != observed.accessToken && !latest.accessToken.isNullOrBlank()) {
+                        return true
+                    }
+                    if (!SecureStore.setAll(mapOf(
+                        "token" to newAccessToken,
+                        "refreshToken" to nextRefreshToken
+                    ))) {
+                        // The server rotated its refresh token; if it cannot be
+                        // committed locally, discard the session rather than
+                        // retain credentials that will fail after process restart.
+                        sessionState = SessionState(null, null, latest.generation + 1)
+                        SecureStore.deleteAll(setOf("token", "refreshToken"))
+                        onUnauthorized?.invoke()
+                        throw ApiError(0, "Не удалось безопасно сохранить обновлённую сессию на устройстве.")
+                    }
+                    sessionState = SessionState(newAccessToken, nextRefreshToken, latest.generation)
+                }
                 ApiLog.record("POST /api/auth/refresh -> rotated session")
                 true
             }
@@ -291,7 +311,8 @@ class ApiService private constructor(val baseUrl: String) {
         path: String,
         method: String,
         body: JSONObject?,
-        authorized: Boolean
+        authorized: Boolean,
+        accessToken: String? = null
     ): Pair<Int, JSONObject> {
         val connection = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
@@ -302,7 +323,7 @@ class ApiService private constructor(val baseUrl: String) {
             connection.readTimeout = 15000
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             if (authorized) {
-                token?.let { connection.setRequestProperty("Authorization", "Bearer " + it) }
+                accessToken?.let { connection.setRequestProperty("Authorization", "Bearer " + it) }
             }
             if (body != null) {
                 connection.doOutput = true
