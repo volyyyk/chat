@@ -8,7 +8,7 @@ ENV NODE_ENV=production
 
 COPY package*.json ./
 RUN apk add --no-cache python3 make g++ \
- && npm install --omit=dev --no-audit --no-fund \
+ && npm ci --omit=dev --no-audit --no-fund \
  && apk del python3 make g++ \
  && rm -rf /root/.npm
 
