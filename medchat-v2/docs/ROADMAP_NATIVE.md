@@ -6,9 +6,15 @@
 > 3) Как идём: этапы с Definition of Done, чтобы каждый шаг не ломал работающий продукт.
 
 Принципы:
-- **Не переписывать работающее ради переписывания.** Node-сервер и Expo-клиент —
-  ядро поставки; системные языки подключаются там, где дают измеримый выигрыш
-  (безопасность, производительность, требования платформ/магазинов, законы).
+
+> Фактические возможности и ограничения клиентов сверяются в [CLIENT_STATUS.md](CLIENT_STATUS.md).
+> Исторические записи о промежуточных этапах ниже — снимки на дату соответствующего коммита;
+> они не заменяют текущую матрицу и нормативный [E2E_PROTOCOL.md](E2E_PROTOCOL.md).
+
+- **Не переписывать работающее ради переписывания.** Node-сервер и web-клиент
+  остаются серверной и браузерной основой; Kotlin/Compose — основной нативный
+  Android-клиент. Expo/RN сохранён как legacy/reference-поверхность, а не как
+  целевая реализация новых функций.
 - **Одно ядро — много оболочек.** Вся бизнес-логика и криптография переезжают
   в общий core; UI-оболочки тонкие.
 - **Каждый этап независимо поставляем и покрыт тестами** (contract-тесты между
@@ -25,10 +31,10 @@
 | Realtime gateway (fan-out тысяч соединений) | Node Socket.IO | Этап A: Node + Redis pub/sub; Этап B: **Rust** (tokio) при >10k соединений | **По плану** (этап A работает; B — по фактической нагрузке) | Node справляется до тысяч; переписывать раньше времени — риск без выгоды |
 | Поиск по сообщениям | Postgres ILIKE + GIN pg_trgm | **Rust** (Tantivy) при полнотексте | **Дешёвая часть сделана** (pg_trgm + GIN, seed: messages_content_trgm_idx); Tantivy — по нагрузке; E2E-контент серверу не виден (шифротекст) — честное ограничение | Дешёвая оптимизация раньше тяжёлой |
 | iOS-клиент | Expo (JS) | **Swift + SwiftUI** + Rust-ядро (UniFFI) | **Сделано (каркас)**: экраны, ApiService, KeychainStore, CryptoService, RatchetService; джоба ios-smoke (runtime-smoke + typecheck + xcframework); сборка .ipa/TestFlight/APNs — оператор | Требования App Store, производительность, Keychain, нативные push |
-| Android-клиент | Expo (JS) | **Kotlin + Jetpack Compose** + Rust-ядро (JNI) | **Сделано (каркас + APK)**: Gradle-проект, Compose-экраны, Keystore, RatchetService; джоба android-build собирает unsigned debug-APK; release-подпись/Play Console/FCM — оператор | Play Store, Android Keystore, фоновая доставка |
+| Android-клиент | Expo (JS, legacy/reference) | **Kotlin + Jetpack Compose** + Rust-ядро (JNI) | **Compose-клиент и CI-проверки есть**: подключение, вход, чаты, E2E, Keystore; APK job запускается только на main и релизных тегах, feature-ветки проходят android-smoke без сборки APK; физический тест на устройстве — отдельно | Play Store, release-подпись, FCM — оператор |
 | Windows-клиент (exe) | — | **Tauri 2** (Rust), общий UI с Linux | **Сделано (каркас)**: рабочий клиент, ядро path-депом, secure storage (keyring 3); джоба desktop-bundle собирает NSIS .exe; Authenticode/автоапдейт — оператор | ~10–15 МБ вместо Electron-сотен, system webview |
 | Linux Ubuntu-клиент | — | **Tauri 2** → `.deb` + AppImage | **Сделано (каркас)**: та же кодовая база; .deb + AppImage собираются в CI (desktop-bundle); подписи/GPG-репозиторий — оператор | Та же кодовая база, что и Windows |
-| Web-клиент (браузер, клиника/врач) | React, без E2E (недоделан) | React + tweetnacl (браузерный E2E) | **Доделано**: E2E x25519-box конверты байт-в-байт с остальными клиентами, honest plaintext-fallback, пагинация/окно истории (курсор before по createdAt, окно рендера 300 — длинные чаты не грузят DOM целиком); приватный ключ в localStorage (в браузере нет secure storage — компромисс по прецеденту LEGAL.md §2); ratchet/mc:2 — честные плашки; джоба web-build, релизный ассет MedChat-Web-static.zip | Врач/клиника на любом ПК без установки desktop-приложения |
+| Web-клиент (браузер, клиника/врач) | React, без E2E (недоделан) | React + tweetnacl (браузерный E2E) | **E2E x25519-box работает fail-closed**: без ключа у любого участника отправка блокируется, plaintext-fallback нет; приватный ключ зашифрован в IndexedDB через Web Crypto AES-GCM (wrapping key тоже хранится в IndexedDB — браузерный компромисс); пагинация/окно истории, honest-плашки ratchet; web-build в CI | Врач/клиника на любом ПК без установки desktop-приложения |
 | Серверный API | Node/Express | остаётся Node; горячие пути → napi-rs | **По плану** (чексуммы/сжатие — napi; остальной сервер не тронут, CI зелёный) | Стабильность, экосистема Sequelize |
 | ГОСТ-криптография (если УЗ-1 сертификация) | — | **C/C++**: сертифицированные СКЗИ | **Оператор** (аттестация ФСТЭК, LEGAL.md) | Только готовые сертифицированные библиотеки |
 | Интеграции с WinAPI/офисом клиники | — | **C#/.NET 8** — точечно | **Не требуется** (deep-Windows-фич нет) | Если появится MSIX, 1С-мосты |
@@ -360,8 +366,8 @@ UI после логина регистрирует публичный ключ 
 {v:1, alg, epk, nonce, boxes} — бокс на каждого участника (бокс
 отправителя обязателен, сервер проверяет), входящие metadata.e2e
 расшифровывает на устройстве; при неполном покрытии участников
-ключами — честный plaintext-fallback (чат не ломается); склейка E2E-конвертов с клиентами завершена (desktop UI после логина,
-iOS ChatView + CryptoService, RN-мобилка, web-клиент (services/e2eCrypto.js + ChatPage: конверты байт-в-байт, приватный ключ в localStorage — честный компромисс браузера без secure storage, ratchet — плашка); Android — каркас CryptoService,
+ключами — отправка блокируется (fail-closed, plaintext не уходит); склейка E2E-конвертов с клиентами есть (desktop UI после логина,
+iOS ChatView + CryptoService, RN reference, web-клиент (services/e2eCrypto.js + ChatPage: конверты байт-в-байт, приватный ключ зашифрован в IndexedDB, ratchet — плашка); Android — Compose-клиент с Keystore и E2E,
 UI ч.3); следующая фаза этапа 7 — ratchet-сессии в клиентском пути:
 raw X25519-DH экспортирован из ядра во все три поверхности (x25519_dh
 lib / x25519Dh napi + UniFFI; клампинг RFC 7748) — shared secret из
