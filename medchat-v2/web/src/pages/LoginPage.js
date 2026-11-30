@@ -216,6 +216,13 @@ const LoginPage = () => {
         <p className="auth-switch">
           Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
         </p>
+        <div className="auth-patient-entry">
+          <div>
+            <strong>Вы пациент?</strong>
+            <span>Откройте приглашение врача по QR-коду или ссылке.</span>
+          </div>
+          <Link to="/connect" className="btn btn-secondary">Войти по приглашению</Link>
+        </div>
       </form>
       {loaderActive && (
         <LoaderBall
