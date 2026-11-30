@@ -1,0 +1,42 @@
+name: Olm core tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "medchat-v2/core/**"
+      - ".github/workflows/olm-core-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "medchat-v2/core/**"
+      - ".github/workflows/olm-core-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  olm-core-tests:
+    name: vodozemac Olm unit tests (no APK)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: medchat-v2/core
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: medchat-v2/core
+
+      - name: Test Olm core and encrypted pickle
+        run: cargo test --no-default-features --features serde,olm --lib
