@@ -134,6 +134,22 @@ a:hover { color: var(--primary-hover); }
 .form-section legend { padding: 0; color: var(--text); font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 
+.segmented {
+  display: flex; gap: 3px; margin-bottom: 10px; padding: 3px;
+  background: var(--surface-soft); border: 1px solid var(--border); border-radius: 12px;
+}
+.segmented-item {
+  flex: 1; min-height: 36px; padding: 7px 12px;
+  color: var(--text-secondary); background: transparent; border: 0; border-radius: 9px;
+  cursor: pointer; font-size: 13px; font-weight: 600;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.segmented-item:hover { color: var(--text); }
+.segmented-item.active {
+  color: var(--text); background: var(--surface);
+  box-shadow: 0 1px 3px rgba(28, 28, 30, .12);
+}
+
 .auth-card input, .auth-card select,
 input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   width: 100%; min-height: 44px; padding: 10px 13px;

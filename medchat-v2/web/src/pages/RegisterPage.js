@@ -9,7 +9,6 @@ const SPECIALTIES = [
   'Терапевт', 'Кардиолог', 'Невролог', 'Педиатр', 'Эндокринолог',
   'Гинеколог', 'Уролог', 'Хирург', 'Офтальмолог', 'Дерматолог',
 ];
-const OWN_SPECIALTY = 'Другое';
 
 const RegisterPage = () => {
   const { registerDoctor } = useAuth();
@@ -19,6 +18,7 @@ const RegisterPage = () => {
     firstName: '', lastName: '', middleName: '', specialty: SPECIALTIES[0],
   });
   const [ownSpecialty, setOwnSpecialty] = useState('');
+  const [ownMode, setOwnMode] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [done, setDone] = useState(false);
@@ -36,8 +36,8 @@ const RegisterPage = () => {
       setError('Пароли не совпадают');
       return;
     }
-    const specialty = form.specialty === OWN_SPECIALTY ? ownSpecialty.trim() : form.specialty;
-    if (form.specialty === OWN_SPECIALTY && specialty.length < 2) {
+    const specialty = ownMode ? ownSpecialty.trim() : form.specialty;
+    if (ownMode && specialty.length < 2) {
       setError('Укажите свою специальность');
       return;
     }
@@ -123,12 +123,26 @@ const RegisterPage = () => {
           <input id="reg-middleName" name="middleName" autoComplete="additional-name" value={form.middleName} onChange={set('middleName')} />
 
           <label htmlFor="reg-specialty">Специальность</label>
-          <select id="reg-specialty" name="specialty" value={form.specialty} onChange={set('specialty')}>
-            {SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
-            <option value={OWN_SPECIALTY}>Другая специальность</option>
-          </select>
+          <div className="segmented" role="group" aria-label="Специальность">
+            <button
+              type="button"
+              className={ownMode ? 'segmented-item' : 'segmented-item active'}
+              aria-pressed={!ownMode}
+              onClick={() => setOwnMode(false)}
+            >
+              Из списка
+            </button>
+            <button
+              type="button"
+              className={ownMode ? 'segmented-item active' : 'segmented-item'}
+              aria-pressed={ownMode}
+              onClick={() => setOwnMode(true)}
+            >
+              Другая специальность
+            </button>
+          </div>
 
-          {form.specialty === OWN_SPECIALTY && (
+          {ownMode ? (
             <>
               <label htmlFor="reg-ownSpecialty">Своя специальность</label>
               <input
@@ -141,6 +155,10 @@ const RegisterPage = () => {
                 required
               />
             </>
+          ) : (
+            <select id="reg-specialty" name="specialty" value={form.specialty} onChange={set('specialty')}>
+              {SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
           )}
         </fieldset>
 
