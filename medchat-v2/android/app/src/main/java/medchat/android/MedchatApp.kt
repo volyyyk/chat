@@ -149,7 +149,11 @@ fun MedchatApp() {
         surfaceVariant = Color(0xFFF2F4F7),
         onSurfaceVariant = Color(0xFF475467),
         outline = Color(0xFFE4E7EC),
-        error = Color(0xFFB42318))) {
+        error = Color(0xFFB42318)),
+        shapes = androidx.compose.material3.Shapes(
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(22.dp))) {
         val appContext = LocalContext.current
         var screen by remember { mutableStateOf("connect") }
         var selectedRole by remember { mutableStateOf("doctor") }
