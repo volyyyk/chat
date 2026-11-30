@@ -41,12 +41,13 @@ import hmac
 import os
 import sys
 
+digest = hmac.new(
+    os.environ["MINIO_BACKUP_HMAC_KEY"].encode("utf-8"),
+    digestmod=hashlib.sha256,
+)
 with open(sys.argv[1], "rb") as source:
-    digest = hmac.new(
-        os.environ["MINIO_BACKUP_HMAC_KEY"].encode("utf-8"),
-        source.read(),
-        hashlib.sha256,
-    )
+    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(chunk)
 print(digest.hexdigest())
 PY
 }
