@@ -70,8 +70,11 @@ function latestKeysPerUser(keys, alg) {
 }
 
 // Алгоритм чата: olm-v1, только если он есть у всех участников.
-function planEncryption(chatData, myUserId, keys) {
-  const participants = uniqueIds(chatParticipants(chatData).concat([myUserId]));
+function planEncryption(chatData, myUserId, keys, participantIdsOverride) {
+  const sourceParticipants = Array.isArray(participantIdsOverride)
+    ? participantIdsOverride
+    : chatParticipants(chatData);
+  const participants = uniqueIds(sourceParticipants.concat([myUserId]));
   const alg = OLM_ENABLED ? chooseAlg(keys, participants) : "x25519-box";
   const latest = latestKeysPerUser(keys, alg);
   const complete = participants.every((uid) => latest[uid] && latest[uid].publicKey);
@@ -134,6 +137,10 @@ const ChatPage = () => {
   const [sending, setSending] = useState(false);
   const [chatKeys, setChatKeys] = useState([]);
   const [chatE2e, setChatE2e] = useState(false);
+  const [participantError, setParticipantError] = useState("");
+  const [keyRegistrationError, setKeyRegistrationError] = useState("");
+  const [keyFetchError, setKeyFetchError] = useState("");
+  const participantIdsRef = useRef([]);
   // Длинные чаты: сколько ещё старых осталось на сервере и где окно рендера.
   const [remainingOlder, setRemainingOlder] = useState(0);
   const [viewStart, setViewStart] = useState(0);
@@ -150,16 +157,35 @@ const ChatPage = () => {
   const scrollBottomRef = useRef(true);
   const keysRef = useRef([]);
 
-  // Свежий реестр ключей чата (best-effort: при ошибке остаются прежние).
+  // Полный состав участников берём с серверного endpoint, который учитывает
+  // и владельцев doctor/patient-профилей в старых чатах без ChatParticipant.
+  const refreshParticipants = useCallback(async () => {
+    const response = await api.get("/api/chats/" + chatId + "/participants");
+    const rows = Array.isArray(response) ? response : ((response && response.data) || []);
+    const ids = uniqueIds(rows.map((row) => row.userId || (row.user && row.user.id)).filter(Boolean));
+    if (ids.length < 2) {
+      throw new Error("Сервер вернул неполный состав участников чата.");
+    }
+    if (!user || !user.id || !ids.includes(String(user.id))) {
+      throw new Error("Ваш аккаунт не найден среди участников этого чата.");
+    }
+    participantIdsRef.current = ids;
+    setParticipantError("");
+    return ids;
+  }, [chatId, user]);
+
+  // При сетевой ошибке не используем старый реестр как будто он актуален.
   const refreshKeys = useCallback(async () => {
     try {
       const resp = await api.get("/api/chats/" + chatId + "/keys");
       const keys = (resp && resp.data) || [];
       keysRef.current = keys;
       setChatKeys(keys);
+      setKeyFetchError("");
       return keys;
     } catch (e) {
-      return keysRef.current;
+      setKeyFetchError(e.message || "Не удалось загрузить ключи чата.");
+      return null;
     }
   }, [chatId]);
 
