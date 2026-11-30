@@ -47,6 +47,7 @@ fileApp.use((req, res, next) => { req.user = currentUser; next(); });
 fileApp.get('/api/files', (req, res, next) => FileController.list(req, res, next));
 fileApp.get('/api/files/:id', (req, res, next) => FileController.getById(req, res, next));
 fileApp.get('/api/files/:id/download', (req, res, next) => FileController.download(req, res, next));
+fileApp.get('/api/files/:id/url', (req, res, next) => FileController.getUrl(req, res, next));
 fileApp.use(notFound);
 fileApp.use(errorHandler);
 
@@ -101,6 +102,23 @@ describe('File isolation (controllers/fileController.js)', () => {
     models.File.findByPk.mockResolvedValue(guestAFile);
     const res = await request(fileApp).get('/api/files/f-1');
     expect(res.status).toBe(200);
+  });
+
+  test('URL файла остаётся на защищённом API download endpoint', async () => {
+    currentUser = guestA;
+    models.File.findByPk.mockResolvedValue(guestAFile);
+    const res = await request(fileApp).get('/api/files/f-1/url');
+    expect(res.status).toBe(200);
+    expect(res.body.url).toBe('/api/files/f-1/download');
+    expect(res.body.url).not.toContain('minio');
+    expect(res.body.url).not.toContain('token=');
+  });
+
+  test('чужой пользователь не получает URL защищённого файла', async () => {
+    currentUser = guestB;
+    models.File.findByPk.mockResolvedValue(guestAFile);
+    const res = await request(fileApp).get('/api/files/f-1/url');
+    expect(res.status).toBe(403);
   });
 
   test('shared-файл без чата недоступен постороннему (403)', async () => {
