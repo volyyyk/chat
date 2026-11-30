@@ -141,6 +141,9 @@
   новую исходящую цепочку, счётчики сбрасываются; (3) n > recv_count — skip до n
   в текущей цепочке (лимиты MAX_SKIP / MAX_SKIPPED_KEYS); n < recv_count — replay,
   OutOfOrder; продвинуть chain_recv, AEAD на одноразовом ключе.
+- Decrypt транзакционен: работа идёт на копии RatchetState, исходное состояние
+  заменяется только после успешной AEAD-проверки. Неверный тег не меняет DH/root/
+  chain counters и не удаляет ключ из skip-store.
 
 ### 4.5. Персистентность и UI-контракт клиентов
 
@@ -161,7 +164,9 @@
 - Ядро (core/src/ratchet.rs, CI core-tests): forward_secrecy_old_message_keys_gone
   (повтор старого n после продвижения цепочки — OutOfOrder: ключи уничтожены),
   out_of_order_decoded_via_skip_store (+ replay после изъятия ключа),
-  too_many_skipped_rejected (анти-DoS), tampered_ciphertext_rejected (AEAD),
+  too_many_skipped_rejected (анти-DoS), tampered_ciphertext_rejected_without_advancing_state
+  и tampered_skipped_message_does_not_consume_skip_key (AEAD-ошибка не меняет
+  состояние и не удаляет ключ skip-store),
   bad_header_rejected, wire_too_short_rejected,
   wire_tampered_ciphertext_rejected_by_aead, responder_cannot_send_before_first_receive,
   сериализация: диалог продолжается после restore, skip-store переживает

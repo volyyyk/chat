@@ -18,7 +18,8 @@
   kotlin-smoke).
 - Double Ratchet: сессия одной стороны диалога; wire-формат сообщения
   header (40) || nonce (12) || ciphertext (+16 байт GCM tag); skip-store
-  расшифровывает внеочередные, replay отклоняется (OutOfOrder).
+  расшифровывает внеочередные, replay отклоняется (OutOfOrder). Decrypt
+  транзакционен: при неуспешной AEAD-проверке chain/DH/skip-store не меняются.
 - Персистентность сессии: save()/restore() (feature serde) — bincode-буфер
   состояния. Буфер содержит СЕКРЕТЫ (root key, цепочки, приватный
   ratchet-ключ): только secure storage платформы (Keychain / Keystore /
