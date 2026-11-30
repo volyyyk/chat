@@ -68,6 +68,11 @@ class ValidateMinioArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "file used as directory"):
             validate_archive(path)
 
+    def test_rejects_parent_conflict_even_when_child_is_listed_first(self):
+        path = self.make_archive([("objects/a", "file"), ("objects", "file")])
+        with self.assertRaisesRegex(ValueError, "file used as directory"):
+            validate_archive(path)
+
 
 if __name__ == "__main__":
     unittest.main()
