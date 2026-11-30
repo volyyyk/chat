@@ -100,6 +100,14 @@ class OlmService {
         check(ready != null || !SecureStore.hasEntry(ACCOUNT_READY_ENTRY, OLM_SERVICE)) {
             "olm: маркер аккаунта существует, но не может быть прочитан"
         }
+        if (stored == null) {
+            // An orphaned pickle key, keyId, or session means an Olm account
+            // existed (or initialization was interrupted). Do not mint a new
+            // identity under the same device keyId after partial data loss.
+            check(!SecureStore.hasAnyEntries(OLM_SERVICE)) {
+                "olm: найдено неполное сохранённое состояние; автоматическое создание новой identity запрещено"
+            }
+        }
         val acc = if (stored != null) {
             try {
                 MedOlmAccount.fromPickle(stored, pickleKey())
@@ -126,6 +134,7 @@ class OlmService {
     // keyId устройства (реестр UserKey), стабильный между запусками.
     @Synchronized
     fun keyId(): String {
+        ensureAccount()
         SecureStore.get(KEY_ID_ENTRY, OLM_SERVICE)?.let { existing ->
             check(Regex("^olm-[0-9a-f]{24}$").matches(existing)) {
                 "olm: повреждён keyId устройства"

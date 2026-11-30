@@ -86,6 +86,9 @@ object SecureStore {
             .contains(key)
     }
 
+    fun hasAnyEntries(service: String = APP_SERVICE): Boolean =
+        contextHasEntries(service)
+
     fun get(key: String, service: String = APP_SERVICE): String? {
         val context = appContext ?: return null
         val raw = try {
