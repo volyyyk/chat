@@ -216,6 +216,7 @@ function DoctorStackNavigator() {
       <Stack.Screen name="TransferExport" component={TransferExportScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
+      <Stack.Screen name="Diagnostics" component={DiagnosticsScreen} />
       <Stack.Screen name="About" component={AboutScreen} />
       <Stack.Screen name="Help" component={HelpScreen} />
       <Stack.Screen name="Legal" component={LegalScreen} />
