@@ -107,7 +107,7 @@ docker run --rm \
   "$MC_IMAGE" -ec '
     mc alias set local http://127.0.0.1:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
     mc stat "local/$MINIO_BUCKET" >/dev/null
-    mc mirror --overwrite --remove /backup/objects "local/$MINIO_BUCKET"
+    mc mirror --overwrite --preserve --remove /backup/objects "local/$MINIO_BUCKET"
   '
 
 echo "Restored MinIO bucket $MINIO_BUCKET from $SNAPSHOT"
