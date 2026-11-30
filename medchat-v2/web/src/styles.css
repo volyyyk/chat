@@ -194,15 +194,35 @@ input:focus, select:focus, textarea:focus {
 .row { display: flex; align-items: center; gap: 12px; }
 .spacer { flex: 1; }
 
-/* Guest QR invite */
-.guest-connect-card { width: min(100% - 32px, 520px); margin: 40px auto; padding: clamp(22px, 4vw, 34px); }
+/* Guest QR invite — quiet, native-feeling entry surface */
+.guest-connect-card {
+  width: min(100% - 32px, 540px); margin: clamp(20px, 6vh, 64px) auto;
+  padding: clamp(22px, 4vw, 38px); background: rgba(255,255,255,.96);
+  border: 1px solid rgba(228,231,236,.92); border-radius: 26px;
+  box-shadow: 0 2px 5px rgba(16,24,40,.025), 0 22px 60px rgba(16,24,40,.08);
+}
+.guest-connect-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -8px 0 30px; }
+.guest-back-button { min-height: 36px; padding: 6px 8px; color: var(--primary); }
+.guest-back-button span { font-size: 24px; line-height: .8; }
+.guest-secure-label { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.guest-secure-label span { margin-right: 6px; color: #34C759; font-size: 9px; }
+.guest-brand-mark {
+  display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px;
+  color: #fff; background: linear-gradient(145deg, #409CFF, #0066CC);
+  border-radius: 15px; box-shadow: 0 5px 14px rgba(0,102,204,.2);
+  font-size: 22px; font-weight: 750; letter-spacing: -.04em;
+}
+.guest-connect-card > h2 { margin: 0 0 7px; font-size: clamp(25px, 4vw, 31px); letter-spacing: -.04em; }
+.guest-intro { margin: 0 0 24px; color: var(--text-muted); font-size: 14px; }
 .guest-connect-card input:not([type="checkbox"]) { width: 100%; margin: 6px 0 12px; }
 .guest-field-label { display: block; margin: 14px 0 4px; color: var(--text-secondary); font-size: 13px; font-weight: 650; }
 .guest-consent { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
 .guest-consent input[type="checkbox"] { flex: 0 0 auto; width: 17px; height: 17px; margin-top: 2px; accent-color: var(--primary); }
 .guest-connect-card button { min-height: 44px; }
-.guest-manual-entry { margin-top: 18px; padding: 16px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 14px; }
+.guest-connect-card form > .btn-primary { width: 100%; margin-top: 8px; }
+.guest-manual-entry { margin-top: 18px; padding: 18px; background: #F7F8FA; border: 1px solid var(--border); border-radius: 16px; }
 .guest-manual-entry button { width: 100%; }
+.guest-connect-card .alert { border-radius: 13px; }
 
 /* Small screens */
 @media (max-width: 960px) {
