@@ -50,4 +50,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("net.java.dev.jna:jna:5.14.0@aar")
+    // QR invite scanning from the native role-selection screen.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }
