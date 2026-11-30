@@ -1045,6 +1045,10 @@ jobs:
           retention-days: 7
   android-build:
     name: Android Gradle build (Compose UI, этап 4 ч.3)
+    # APK artifacts are built only for main and release tags. Feature branches
+    # still run android-smoke (Kotlin type-check + UniFFI checks) without
+    # producing an APK while UI work is in progress.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
     needs: [uniffi-bindings, android-smoke]
     runs-on: ubuntu-latest
     defaults:
