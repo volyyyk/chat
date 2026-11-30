@@ -24,6 +24,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+private fun safeLogPath(path: String): String =
+    path.substringBefore('?').replace(Regex("(/api/chats/)[^/]+"), "$1…")
+
 class ApiError(val status: Int, message: String) : Exception(message)
 
 // Диагностический журнал сетевых запросов (in-memory, последние 200 записей).
@@ -33,10 +36,23 @@ object ApiLog {
     private const val MAX = 200
     private val rows = ArrayDeque<String>()
 
+    private fun redact(line: String): String {
+        var safe = line
+        safe = safe.replace(Regex("(?i)Bearer\\s+[^\\s,;]+"), "Bearer [redacted]")
+        safe = safe.replace(
+            Regex("(?i)(access[_-]?token|refresh[_-]?token|token|password|secret|authorization)\\s*[:=]\\s*[^\\s,;]+"),
+            "$1=[redacted]")
+        safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[email]")
+        safe = safe.replace(Regex("\\b[0-9a-f]{32,}\\b", RegexOption.IGNORE_CASE), "[id]")
+        safe = safe.replace(Regex("(/api/chats/)[^/?\\s]+"), "$1…")
+        safe = safe.replace(Regex("(/api/guest/invites/)[^/?\\s]+"), "$1…")
+        return safe.take(500)
+    }
+
     @Synchronized
     fun record(line: String) {
         val ts = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        rows.addLast(ts + " " + line)
+        rows.addLast(ts + " " + redact(line))
         while (rows.size > MAX) rows.removeFirst()
     }
 
@@ -101,7 +117,11 @@ class ApiService private constructor(val baseUrl: String) {
     var onUnauthorized: (() -> Unit)? = null
 
     companion object {
-        fun connect(rawUrl: String): ApiService = ApiService(normalize(rawUrl))
+        fun connect(rawUrl: String): ApiService {
+            val service = ApiService(normalize(rawUrl))
+            ApiLog.record("API server configured: " + service.baseUrl)
+            return service
+        }
 
         fun normalize(raw: String): String {
             var value = raw.trim()
@@ -135,19 +155,19 @@ class ApiService private constructor(val baseUrl: String) {
         val startedAt = System.currentTimeMillis()
         try {
             val (status, json) = doRequest(path, method, body, authorized)
-            ApiLog.record(method + " " + path + " -> HTTP " + status + " ok (" + (System.currentTimeMillis() - startedAt) + " ms)")
+            ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + status + " ok (" + (System.currentTimeMillis() - startedAt) + " ms)")
             return json
         } catch (e: ApiError) {
-            ApiLog.record(method + " " + path + " -> HTTP " + e.status + ": " + (e.message ?: "?") + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
+            ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + ": " + (e.message ?: "?") + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
             throw e
         } catch (e: java.net.SocketTimeoutException) {
-            ApiLog.record(method + " " + path + " -> таймаут после " + (System.currentTimeMillis() - startedAt) + " ms")
+            ApiLog.record(method + " " + safeLogPath(path) + " -> таймаут после " + (System.currentTimeMillis() - startedAt) + " ms")
             throw ApiError(0, "таймаут: " + baseUrl + " не ответил за 15 с. Сервер запущен (кнопка «Запустить» в приложении сервера) и не выгружен системой?")
         } catch (e: java.net.ConnectException) {
-            ApiLog.record(method + " " + path + " -> соединение отклонено")
+            ApiLog.record(method + " " + safeLogPath(path) + " -> соединение отклонено")
             throw ApiError(0, "соединение отклонено: на " + baseUrl + " никто не слушает. Сервер не запущен или остановлен")
         } catch (e: java.io.IOException) {
-            ApiLog.record(method + " " + path + " -> сеть: " + (e.message ?: "?"))
+            ApiLog.record(method + " " + safeLogPath(path) + " -> сеть: " + (e.message ?: "?"))
             throw ApiError(0, "сетевая ошибка: " + (e.message ?: "unknown"))
         }
     }
@@ -312,7 +332,7 @@ class ApiService private constructor(val baseUrl: String) {
         if (envelope != null) {
             body.put("envelope", envelope.json())
         }
-        ApiLog.record("POST message target chatId=" + chatId)
+        ApiLog.record("POST message target chatId=…" + chatId.takeLast(6))
         request("/api/chats/" + chatId + "/messages", "POST", body)
     }
 
