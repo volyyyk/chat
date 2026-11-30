@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: spacing[4], paddingTop: spacing[4], paddingBottom: spacing[2],
   },
-  backButton: { padding: spacing[1], marginRight: spacing[2] },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing[2] },
   headerTitle: { color: colors.text.primary, flex: 1 },
   scrollContent: { padding: spacing[4] },
   warningCard: {
@@ -109,10 +109,13 @@ const styles = StyleSheet.create({
     marginTop: spacing[2],
     backgroundColor: colors.primary[600],
     borderRadius: spacing[2],
+    minHeight: 48,
     paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  actionButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  actionButtonText: { color: '#fff', fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   qrCard: {
     alignItems: 'center', padding: spacing[4],
     backgroundColor: '#fff', borderRadius: spacing[3], marginBottom: spacing[3],
