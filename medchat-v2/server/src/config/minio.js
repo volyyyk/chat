@@ -57,30 +57,19 @@ const minioClient = new Proxy(rawClient, {
   },
 });
 
-// The bucket contains medical documents and must never be publicly readable.
-// Remove any legacy public-read policy on every startup. If MinIO cannot confirm
-// that the policy is removed, production startup fails closed.
+// Bucket creation is private by default. Production compose runs the
+// minio-init one-shot service before the API and applies "mc anonymous set none"
+// so legacy public-read policies are removed using the supported MinIO client.
 async function initializeBucket() {
   const bucketExists = await minioClient.bucketExists(bucketName);
   if (!bucketExists) {
     await minioClient.makeBucket(bucketName);
     console.log(`Created private bucket: ${bucketName}`);
   }
-
-  try {
-    await minioClient.removeBucketPolicy(bucketName);
-    console.log(`Removed any public bucket policy from ${bucketName}`);
-  } catch (error) {
-    if (error && error.code === 'NoSuchBucketPolicy') {
-      console.log(`Bucket ${bucketName} has no public policy`);
-      return;
-    }
-    throw error;
-  }
 }
 
 initializeBucket().catch((error) => {
-  console.error('Failed to enforce private MinIO bucket policy:', error);
+  console.error('Failed to initialize private MinIO bucket:', error);
   if (NODE_ENV === 'production') process.exit(1);
 });
 
