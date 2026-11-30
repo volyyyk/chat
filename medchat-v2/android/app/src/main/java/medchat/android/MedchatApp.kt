@@ -876,25 +876,32 @@ private fun ChatsScreen(
                 Text("Чаты", style = MaterialTheme.typography.headlineSmall)
                 Text(chats.size.toString() + " диалогов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showInvite) {
                     OutlinedButton(onClick = onInvite, enabled = !busy) { Text("Пригласить") }
                 }
                 TextButton(onClick = onSettings) { Text("Настройки") }
+                LogsButton()
             }
         }
         if (busy) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
         }
-        status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        status?.let {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F0))) {
+                Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text("Поиск по чатам") },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth())
-        LogsButton()
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -963,7 +970,7 @@ private fun SettingsScreen(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onBack) { Text("Назад") }
+            OutlinedButton(onClick = onBack) { Text("‹") }
             Text("Настройки", style = MaterialTheme.typography.headlineSmall)
         }
         Text("Аккаунт", style = MaterialTheme.typography.titleMedium)
@@ -1106,21 +1113,38 @@ private fun ChatScreen(
             onDragCancel = { dragDistance = 0f })
     }.padding(16.dp)) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onBack) { Text("Назад") }
-            Column {
+            OutlinedButton(onClick = onBack) { Text("‹") }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
+            LogsButton()
         }
-        status?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LogsButton()
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Switch(checked = ratchetEnabled, onCheckedChange = onToggleRatchet)
-            Text("Double Ratchet (forward secrecy)", style = MaterialTheme.typography.bodySmall)
+        status?.let {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1F0))) {
+                Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Switch(checked = ratchetEnabled, onCheckedChange = onToggleRatchet)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Дополнительный режим шифрования", style = MaterialTheme.typography.labelLarge)
+                    Text("Double Ratchet · экспериментально", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
         }
         ratchetNote?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -1153,7 +1177,7 @@ private fun ChatScreen(
                         modifier = Modifier.fillMaxWidth(0.88f),
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (message.mine) Color(0xFFEAF1FF) else Color.White),
+                            containerColor = if (message.mine) Color(0xFFE5F0FF) else Color.White),
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Text(
