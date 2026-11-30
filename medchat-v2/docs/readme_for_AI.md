@@ -362,9 +362,10 @@ Smoke-тест: `npm run test:smoke` — поднимает сервер на :3
   только включённых провайдеров; десктоп без OAuth (origin Tauri не подходит
   для виджета/редиректа).
 - Доступность пациента: серверный гостевой flow — POST /api/chats/invites,
-  GET /api/guest/invites/:token, POST /api/guest/join. Web /connect реализует
-  preview + consent + guest session. Android Compose открывает валидную invite-ссылку
-  в браузере; встроенного QR-сканера пока нет. Expo/RN в этой ветке также переведён
+  GET /api/guest/invites/:token, POST /api/guest/join. Web /connect реализует preview + consent + guest session. Android Compose предлагает
+  ручную ссылку и встроенное сканирование QR; после проверки формата invite URL
+  открывается в браузере, где завершаются preview + consent + guest session.
+  Нативный guest join/chat пока не реализован. Expo/RN в этой ветке также переведён
   на серверный QR URL и публичные preview/join endpoints; сканер и ручная ссылка
   доступны в гостевом onboarding, а QR врача создаётся сервером. RN остаётся
   reference-клиентом и требует отдельного runtime-тестирования.
