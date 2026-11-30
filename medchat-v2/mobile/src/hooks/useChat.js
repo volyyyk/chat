@@ -13,8 +13,8 @@
  * envelopes are decrypted locally. File and voice payloads are E2E-encrypted
  * with a random symmetric key (secretbox); the key rides inside the same
  * envelope as the message text, and only ciphertext is uploaded.
- * If ANY participant has no key yet, we
- * gracefully fall back to the legacy plaintext path so the chat never breaks.
+ * If ANY participant has no compatible active key, sending is blocked
+ * (fail-closed). There is no plaintext fallback for new messages.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
