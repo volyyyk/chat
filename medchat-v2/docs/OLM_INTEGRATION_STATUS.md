@@ -48,7 +48,11 @@
    не отправлять на сервер и не сохранять в обычных preferences/AsyncStorage.
    Android Olm state сохраняется fail-closed: повреждённый/пропавший pickle key
    или account/session pickle не приводит к автоматической генерации новой
-   identity. Состояние аккаунта помечается явным ready-marker.
+   identity. Если мастер-ключ Android Keystore отсутствует, а зашифрованные
+   preferences сохранились, новый мастер-ключ не создаётся. Состояние аккаунта
+   помечается явным ready-marker. Создание Android identity сериализовано
+   меж экземплярами CryptoService, а генерация мастер-ключа — на уровне
+   SecureStore.
    При приёме pre-key сообщения расход OTK и pickle новой сессии записываются
    одним SharedPreferences commit (AES-GCM для каждой записи). При ошибке
    сериализации/записи изменённый объект удаляется из памяти, чтобы следующая
