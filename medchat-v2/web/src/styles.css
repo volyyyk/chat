@@ -1,22 +1,22 @@
 :root {
   color-scheme: light;
-  --primary: #2563EB;
-  --primary-hover: #1D4ED8;
-  --primary-light: #EFF4FF;
-  --secondary: #0F766E;
-  --warning: #B54708;
-  --error: #B42318;
-  --success: #067647;
-  --text: #101828;
-  --text-secondary: #475467;
-  --text-muted: #667085;
-  --bg: #F6F8FB;
+  --primary: #007AFF;
+  --primary-hover: #0051D5;
+  --primary-light: #E5F0FF;
+  --secondary: #8E8E93;
+  --warning: #FF9F0A;
+  --error: #FF3B30;
+  --success: #34C759;
+  --text: #1C1C1E;
+  --text-secondary: #636366;
+  --text-muted: #8E8E93;
+  --bg: #F2F2F7;
   --surface: #FFFFFF;
-  --surface-soft: #F9FAFB;
-  --border: #E4E7EC;
-  --radius: 16px;
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .04);
-  --focus-ring: 0 0 0 4px rgba(37, 99, 235, .14);
+  --surface-soft: #F7F7FA;
+  --border: #D1D1D6;
+  --radius: 18px;
+  --shadow-card: 0 1px 2px rgba(28, 28, 30, .035), 0 12px 32px rgba(28, 28, 30, .055);
+  --focus-ring: 0 0 0 4px rgba(0, 122, 255, .16);
 }
 
 * { box-sizing: border-box; }
@@ -58,8 +58,8 @@ a:hover { color: var(--primary-hover); }
 }
 .sidebar-logo::before {
   content: ""; width: 30px; height: 30px; border-radius: 10px;
-  background: linear-gradient(145deg, #3B82F6, #1D4ED8);
-  box-shadow: 0 3px 8px rgba(37,99,235,.22);
+  background: linear-gradient(145deg, #409CFF, #0051D5);
+  box-shadow: 0 3px 8px rgba(0,122,255,.20);
 }
 .sidebar-nav { display: flex; flex-direction: column; flex: 1; gap: 5px; }
 .sidebar-nav a {
@@ -86,7 +86,7 @@ a:hover { color: var(--primary-hover); }
 .auth-card {
   width: 100%; max-width: 440px; padding: 36px;
   background: var(--surface); border: 1px solid rgba(228,231,236,.9);
-  border-radius: 24px; box-shadow: var(--shadow-card);
+  border-radius: 26px; box-shadow: var(--shadow-card);
 }
 .auth-card h1 { margin: 0 0 8px; color: var(--text); font-size: 32px; font-weight: 750; }
 .auth-subtitle { margin: 0 0 26px; color: var(--text-muted); }
@@ -94,12 +94,12 @@ a:hover { color: var(--primary-hover); }
 .auth-card input, .auth-card select,
 input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   min-height: 44px; padding: 10px 13px; color: var(--text);
-  background: var(--surface); border: 1px solid #D0D5DD; border-radius: 11px;
+  background: var(--surface); border: 1px solid #D1D1D6; border-radius: 11px;
   font-size: 15px; transition: border-color .15s ease, box-shadow .15s ease;
 }
 input::placeholder, textarea::placeholder { color: #98A2B3; }
 input:focus, select:focus, textarea:focus {
-  outline: none; border-color: #84ADFF; box-shadow: var(--focus-ring);
+  outline: none; border-color: #80B7FF; box-shadow: var(--focus-ring);
 }
 .auth-card .btn { width: 100%; margin-top: 22px; }
 .auth-switch { margin-top: 18px; color: var(--text-muted); font-size: 14px; text-align: center; }
@@ -117,28 +117,28 @@ input:focus, select:focus, textarea:focus {
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 42px; padding: 10px 16px; border: 1px solid transparent;
-  border-radius: 11px; cursor: pointer; font-size: 14px; font-weight: 650;
+  border-radius: 13px; cursor: pointer; font-size: 14px; font-weight: 650;
   text-decoration: none; transition: transform .14s ease, background .14s ease, border-color .14s ease, box-shadow .14s ease;
 }
 .btn:hover:not(:disabled) { transform: translateY(-1px); }
 .btn:active:not(:disabled) { transform: translateY(0); }
-.btn-primary { color: #fff; background: var(--primary); box-shadow: 0 1px 2px rgba(16,24,40,.08); }
+.btn-primary { color: #fff; background: var(--primary); box-shadow: 0 1px 2px rgba(28,28,30,.08); }
 .btn-primary:hover:not(:disabled) { color: #fff; background: var(--primary-hover); }
-.btn-secondary { color: #1D4ED8; background: var(--primary-light); border-color: #D6E4FF; }
+.btn-secondary { color: #0051D5; background: var(--primary-light); border-color: #D6E4FF; }
 .btn-secondary:hover:not(:disabled) { background: #E4EDFF; }
 .btn-ghost { color: var(--text-secondary); background: transparent; border-color: transparent; }
 .btn-ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-soft); }
-.btn-danger { color: var(--error); background: #FEF3F2; border-color: #FECDCA; }
+.btn-danger { color: var(--error); background: #FFF2F1; border-color: #FFD4D2; }
 .btn-small { min-height: 34px; padding: 7px 11px; font-size: 12px; }
 .btn-link { min-height: auto; padding: 0; color: var(--primary); background: transparent; text-decoration: underline; }
 .btn:disabled { opacity: .52; cursor: not-allowed; transform: none; }
 
 /* Feedback */
 .alert { margin: 14px 0; padding: 12px 15px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; }
-.alert-error { color: var(--error); background: #FEF3F2; border-color: #FECDCA; }
-.alert-warning { color: var(--warning); background: #FFFAEB; border-color: #FEDF89; }
-.alert-info { color: #1849A9; background: #EFF8FF; border-color: #B2DDFF; }
-.alert-success { color: var(--success); background: #ECFDF3; border-color: #ABEFC6; }
+.alert-error { color: var(--error); background: #FFF2F1; border-color: #FFD4D2; }
+.alert-warning { color: var(--warning); background: #FFF7E5; border-color: #FFE0A3; }
+.alert-info { color: #0051D5; background: #E5F0FF; border-color: #B5D6FF; }
+.alert-success { color: var(--success); background: #EAF8EE; border-color: #B5E5C2; }
 
 /* Surfaces and data */
 .card {
@@ -199,7 +199,7 @@ input:focus, select:focus, textarea:focus {
   width: min(100% - 32px, 540px); margin: clamp(20px, 6vh, 64px) auto;
   padding: clamp(22px, 4vw, 38px); background: rgba(255,255,255,.96);
   border: 1px solid rgba(228,231,236,.92); border-radius: 26px;
-  box-shadow: 0 2px 5px rgba(16,24,40,.025), 0 22px 60px rgba(16,24,40,.08);
+  box-shadow: 0 2px 5px rgba(28,28,30,.025), 0 22px 60px rgba(28,28,30,.08);
 }
 .guest-connect-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -8px 0 30px; }
 .guest-back-button { min-height: 36px; padding: 6px 8px; color: var(--primary); }
@@ -235,7 +235,7 @@ input:focus, select:focus, textarea:focus {
   .sidebar {
     position: sticky; z-index: 20; top: 0; width: 100%; height: auto;
     padding: 10px 12px 8px; border-right: 0; border-bottom: 1px solid var(--border);
-    box-shadow: 0 2px 10px rgba(16,24,40,.04);
+    box-shadow: 0 2px 10px rgba(28,28,30,.04);
   }
   .sidebar-logo { padding: 3px 8px 10px; font-size: 18px; }
   .sidebar-logo::before { width: 25px; height: 25px; border-radius: 8px; }
