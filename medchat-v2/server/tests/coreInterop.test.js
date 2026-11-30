@@ -62,4 +62,20 @@ describe('E2E cross-platform contract (canonical NaCl crypto_box vector)', () =>
     expect(m).not.toBeNull();
     expect(bytesEqual(Buffer.from(m), v.m)).toBe(true);
   });
+
+  test.each([
+    'Привет, пациент! Русский текст 123',
+    'English message 456',
+    'Эмодзи 😀🩺💬 и цифры 2026',
+  ])('UTF-8 roundtrip preserves text exactly: %s', (plaintext) => {
+    const alice = nacl.box.keyPair();
+    const bob = nacl.box.keyPair();
+    const nonce = nacl.randomBytes(nacl.box.nonceLength);
+    const message = Buffer.from(plaintext, 'utf8');
+    const ciphertext = nacl.box(message, nonce, bob.publicKey, alice.secretKey);
+    const opened = nacl.box.open(ciphertext, nonce, alice.publicKey, bob.secretKey);
+
+    expect(opened).not.toBeNull();
+    expect(Buffer.from(opened).toString('utf8')).toBe(plaintext);
+  });
 });
