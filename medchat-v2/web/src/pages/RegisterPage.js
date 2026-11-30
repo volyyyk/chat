@@ -20,13 +20,13 @@ const RegisterPage = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+  const set = (field) => (e) => setForm((current) => ({ ...current, [field]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (form.password.length < 8) {
-      setError('Пароль должен быть не короче 8 символов');
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(form.password)) {
+      setError('Пароль: минимум 8 символов, заглавная и строчная буквы, цифра и спецсимвол.');
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -65,10 +65,11 @@ const RegisterPage = () => {
         <input id="reg-email" name="email" type="email" autoComplete="username" value={form.email} onChange={set('email')} required />
 
         <label htmlFor="reg-password">Пароль</label>
-        <input id="reg-password" name="password" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} required />
+        <input id="reg-password" name="password" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={set('password')} required />
+        <small className="field-hint">Не менее 8 символов: заглавная и строчная буквы, цифра и спецсимвол.</small>
 
         <label htmlFor="reg-confirmPassword">Подтвердите пароль</label>
-        <input id="reg-confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" value={form.confirmPassword} onChange={set('confirmPassword')} required />
+        <input id="reg-confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} value={form.confirmPassword} onChange={set('confirmPassword')} required />
 
         <label htmlFor="reg-lastName">Фамилия</label>
         <input id="reg-lastName" name="lastName" autoComplete="family-name" value={form.lastName} onChange={set('lastName')} required />
