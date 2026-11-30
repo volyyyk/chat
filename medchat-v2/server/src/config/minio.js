@@ -57,45 +57,32 @@ const minioClient = new Proxy(rawClient, {
   },
 });
 
-// Initialize bucket
+// The bucket contains medical documents and must never be publicly readable.
+// Remove any legacy public-read policy on every startup. If MinIO cannot confirm
+// that the policy is removed, production startup fails closed.
 async function initializeBucket() {
+  const bucketExists = await minioClient.bucketExists(bucketName);
+  if (!bucketExists) {
+    await minioClient.makeBucket(bucketName);
+    console.log(`Created private bucket: ${bucketName}`);
+  }
+
   try {
-    const bucketExists = await minioClient.bucketExists(bucketName);
-    if (!bucketExists) {
-      await minioClient.makeBucket(bucketName);
-      console.log(`✅ Created bucket: ${bucketName}`);
-    } else {
-      console.log(`✅ Bucket ${bucketName} already exists`);
+    await minioClient.removeBucketPolicy(bucketName);
+    console.log(`Removed any public bucket policy from ${bucketName}`);
+  } catch (error) {
+    if (error && error.code === 'NoSuchBucketPolicy') {
+      console.log(`Bucket ${bucketName} has no public policy`);
+      return;
     }
-  } catch (err) {
-    console.error('❌ Error initializing MinIO bucket:', err);
+    throw error;
   }
 }
 
-// Set bucket policy for public read (for patient files only)
-async function setBucketPolicy() {
-  try {
-    const policy = {
-      Version: '2012-10-17',
-      Statement: [
-        {
-          Effect: 'Allow',
-          Principal: '*',
-          Action: ['s3:GetObject'],
-          Resource: [`arn:aws:s3:::${bucketName}/*`],
-        },
-      ],
-    };
-    await minioClient.setBucketPolicy(bucketName, JSON.stringify(policy));
-    console.log(`✅ Bucket policy set for ${bucketName}`);
-  } catch (err) {
-    console.error('❌ Error setting bucket policy:', err);
-  }
-}
-
-// Initialize on startup
-// Sequential: the policy call fails with NoSuchBucket if it races bucket creation.
-initializeBucket().then(setBucketPolicy);
+initializeBucket().catch((error) => {
+  console.error('Failed to enforce private MinIO bucket policy:', error);
+  if (NODE_ENV === 'production') process.exit(1);
+});
 
 module.exports = {
   minioClient,
