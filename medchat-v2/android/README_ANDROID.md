@@ -3,8 +3,9 @@
 > Этап 4 ч.3: Gradle-проект + Compose UI. Сервисы каркаса живут в
 > app/src/main/java/medchat/android и typecheck'аются в CI (джоба
 > android-smoke, kotlinc против android.jar, без androidx); джоба
-> android-build собирает unsigned debug-APK (assembleDebug) из
-> артефактов CI (uniffi-обвязка + .so). Release-подпись и Play Console
+> feature-ветки проходят Compose compile-only без APK; job assembleDebug
+> ограничена main/release. В этой рабочей ветке APK не собирается.
+> Release-подпись и Play Console
 > — оператор (паттерн честности DESKTOP_RELEASE.md: гейтится всё, что
 > не требует секретов оператора).
 
@@ -22,7 +23,8 @@
   хранится: 401 сбрасывает сессию (onUnauthorized → экран входа).
 - .../SecureStore.kt — секреты в Android Keystore (AES-256-GCM под
   мастер-ключом AndroidKeyStore; medchat.app / medchat.e2e /
-  medchat.ratchet).
+  medchat.ratchet). Если шифротекст есть, но его нельзя прочитать, состояние
+  считается повреждённым: identity/session не создаётся заново автоматически.
 - .../CryptoService.kt — E2E-конверты x25519-box через medchat-core
   (import uniffi.medchat_core): keyId android-*, приватный ключ только
   в Keystore, wire байт-в-байт совместим с мобильным клиентом на
@@ -55,10 +57,12 @@
   uniffi.medchat_core); кросс-компиляция .so (cargo-ndk, NDK r27c,
   arm64-v8a / armeabi-v7a / x86_64, api 21) — артефакт
   medchat-core-android.
-- android-build (needs uniffi-bindings + android-smoke): артефакты
-  раскладываются в src/main/java/uniffi и src/main/jniLibs, Gradle 8.9
-  собирает :app:assembleDebug — артефакт medchat-android-debug-apk
-  (unsigned; ставится через adb install).
+- android-build (только main/tags): собирает unsigned debug-APK;
+  feature-ветки запускают Android Compose compile only, который
+  компилирует Kotlin/Compose sources, не вызывая assembleDebug.
+- HTTP разрешён только в debug manifest для локального тестового сервера;
+  основной manifest не включает usesCleartextTraffic, поэтому release
+  требует HTTPS (Android platform policy).
 
 ## Локальная сборка (секреты не нужны)
 
@@ -82,6 +86,8 @@
 - minSdk 23: .so собирается с api 21, но SecureStore (KeyGenParameterSpec,
   AES-GCM в AndroidKeyStore) требует API 23+.
 - allowBackup=false: секреты не должны уходить в облачный бэкап.
+- Cleartext HTTP включён только в app/src/debug/AndroidManifest.xml;
+  production/release manifest не разрешает незашифрованный трафик.
 - Биометрическая привязка ключа (setUserAuthenticationRequired) не
   настроена — решение оператора после полевых испытаний.
 - JNA тянет рантайм; прямой JNI-порт обвязки — при необходимости,
