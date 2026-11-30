@@ -54,6 +54,28 @@ test('QR images fit narrow screens in both mobile clients', () => {
   assert.match(native, /widthIn\(max = 260\.dp\)\.aspectRatio\(1f\)/);
 });
 
+test('clinic code validation matches the server 4–20 character contract', () => {
+  const validators = read('src/utils/validators.js');
+  const screen = read('src/screens/DoctorRegisterScreen.js');
+  const web = read('../web/src/pages/RegisterPage.js');
+  assert.match(validators, /code\.length >= 4 && code\.length <= 20/);
+  assert.match(screen, /maxLength=\{20\}/);
+  assert.match(web, /minLength=\{4\} maxLength=\{20\}/);
+});
+
+test('mobile authentication tokens use SecureStore with legacy migration', () => {
+  const storage = read('src/services/secureStorage.js');
+  const auth = read('src/context/AuthContext.js');
+  const service = read('src/services/authService.js');
+  assert.match(storage, /expo-secure-store/);
+  assert.match(storage, /SecureStore\.getItemAsync/);
+  assert.match(storage, /SecureStore\.setItemAsync/);
+  assert.match(auth, /getSecret\('authToken'\)/);
+  assert.match(auth, /setSecret\('authToken'/);
+  assert.doesNotMatch(auth, /AsyncStorage\.(?:getItem|setItem)\('authToken'/);
+  assert.doesNotMatch(service, /AsyncStorage\.(?:getItem|setItem)\('refreshToken'/);
+});
+
 test('web action controls meet minimum sizes and allow wrapped labels', () => {
   const css = read('../web/src/styles.css');
   assert.match(css, /\.btn-small \{ min-height: 44px/);
