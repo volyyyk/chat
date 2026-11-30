@@ -23,7 +23,7 @@ cleanup() {
 trap cleanup EXIT
 
 DB_PASSWORD="$(openssl rand -hex 32)"
-MINIO_ACCESS_KEY="medchatci$(openssl rand -hex 8)"
+MINIO_ACCESS_KEY="mc$(openssl rand -hex 8)"
 MINIO_SECRET_KEY="$(openssl rand -hex 32)"
 BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
 BACKUP_HMAC_KEY="$(openssl rand -hex 32)"
@@ -62,7 +62,7 @@ for attempt in $(seq 1 60); do
   fi
   sleep 2
 done
-"${COMPOSE[@]}" up -d minio-init
+"${COMPOSE[@]}" run --rm minio-init
 
 "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U medchat -d medchat_v2 \
   -c "CREATE TABLE backup_restore_smoke (id integer PRIMARY KEY, value text NOT NULL)" \
@@ -101,7 +101,7 @@ docker run --rm \
 CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh "$DB_BACKUP"
 CONFIRM_MINIO_RESTORE=YES bash ./restore-minio.sh "$MINIO_BACKUP"
 
-DB_VALUE="$("${COMPOSE[@]}" exec -T postgres psql -At -U medchat -d medchat_v2 -c "SELECT value FROM backup_restore_smoke WHERE id=1" | tr -d '\r')"
+DB_VALUE="$("${COMPOSE[@]}" exec -T postgres psql -At -U medchat -d medchat_v2 -c "SELECT value FROM backup_restore_smoke WHERE id=1" | tr -d '\r\n')"
 [[ "$DB_VALUE" == "before-restore" ]]
 
 OBJECT_VALUE="$(docker run --rm \
