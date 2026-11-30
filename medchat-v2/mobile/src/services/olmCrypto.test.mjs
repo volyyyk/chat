@@ -64,15 +64,17 @@ function memStore() {
 }
 function memSecrets() {
   const m = new Map();
-  return { m, get: async (u) => m.get(u) || null, put: async (u, v) => { m.set(u, v); } };
+  return { m, get: async (u) => m.get(u) || null, put: async (u, v) => { m.set(u, v); }, delete: async (u) => { m.delete(u); } };
 }
 
 function fakeServer() {
   const devices = new Map();
   const claimed = [];
   const posts = [];
-  return {
-    devices, claimed, posts,
+  const claimRequests = [];
+  const receipts = new Map();
+  const server = {
+    devices, claimed, posts, claimRequests, dropClaimResponseOnce: false,
     apiFor() {
       return {
         post: async (path, body) => {
@@ -81,17 +83,31 @@ function fakeServer() {
             devices.set(body.keyId, { identityKey: body.identityKey, otks: [...body.oneTimeKeys] });
             return { data: { keyId: body.keyId, availableOneTimeKeys: body.oneTimeKeys.length } };
           }
-          const m = path.match(/^\/api\/chats\/(.+)\/olm-claim$/);
-          if (m) {
+          if (path.endsWith('/olm-claim')) {
             const d = devices.get(body.keyId);
-            claimed.push(body.keyId);
-            return { data: { userId: body.userId, keyId: body.keyId, identityKey: d.identityKey, oneTimeKey: d.otks.shift() } };
+            if (!/^[0-9a-f]{32}$/.test(body.claimId || '')) throw new Error('claimId required');
+            claimRequests.push({ ...body });
+            const receiptKey = body.userId + '|' + body.keyId + '|' + body.claimId;
+            let receipt = receipts.get(receiptKey);
+            if (!receipt) {
+              const oneTimeKey = d.otks.shift();
+              if (!oneTimeKey) throw new Error('no OTK');
+              claimed.push(body.keyId);
+              receipt = { userId: body.userId, keyId: body.keyId, claimId: body.claimId, identityKey: d.identityKey, oneTimeKey };
+              receipts.set(receiptKey, receipt);
+            }
+            if (server.dropClaimResponseOnce) {
+              server.dropClaimResponseOnce = false;
+              throw new Error('simulated response loss after claim commit');
+            }
+            return { data: structuredClone(receipt) };
           }
           throw new Error('unexpected ' + path);
         },
       };
     },
   };
+  return server;
 }
 
 function client(server, userId) {
@@ -205,6 +221,34 @@ test('encrypt/decrypt: конверт olm-v1 строго {v, alg, from, boxes, 
   assert.equal(plain, 'привет, Боб');
   // свой бокс (history key)
   assert.equal(await a.olm.decryptOlm(env, { myUserId: ALICE, senderUserId: ALICE, messageId: 'm1' }), 'привет, Боб');
+});
+
+test('lost olm-claim response reuses the same claimId and one-time key', async () => {
+  const { a, b, server } = pair();
+  const devA = await a.olm.ensureOlmDevice(ALICE);
+  const devB = await b.olm.ensureOlmDevice(BOB);
+  server.dropClaimResponseOnce = true;
+  const options = {
+    chatId: CHAT, myUserId: ALICE,
+    participants: [{ userId: BOB, keyId: devB.keyId, identityKey: devB.identityKey }],
+  };
+  await assert.rejects(() => a.olm.encryptOlm('first', options), /response loss/);
+  const env = await a.olm.encryptOlm('retry', options);
+  assert.equal(server.claimed.length, 1);
+  assert.equal(server.claimRequests.length, 2);
+  assert.equal(server.claimRequests[0].claimId, server.claimRequests[1].claimId);
+  assert.equal(await b.olm.decryptOlm(env, {
+    myUserId: BOB, senderUserId: ALICE, senderIdentityKey: devA.identityKey,
+  }), 'retry');
+});
+
+test('partial device storage never creates a replacement identity', async () => {
+  const { a } = pair();
+  const original = await a.olm.ensureOlmDevice(ALICE);
+  await a.secrets.delete(ALICE);
+  await assert.rejects(() => a.olm.ensureOlmDevice(ALICE), /secure storage is incomplete/);
+  const saved = await a.store.get('olm.device.' + ALICE);
+  assert.equal(saved.keyId, original.keyId);
 });
 
 test('кеш по messageId: повторная расшифровка отдаёт текст без ratchet', async () => {

@@ -217,9 +217,9 @@ export function createOlmCrypto({ api, store, secrets, medcore, utf8, deviceName
     if (!userId) throw new Error('olm: userId is required');
     let rec = await store.get(devKey(userId));
     let keys = await loadSecrets(userId);
-    // Без ключей pickle аккаунт не прочитать: создаём новое устройство (новый keyId).
+    // A partial record is a recovery error, never permission to mint a new identity.
     let isNew = false;
-    if (!rec || !keys) {
+    if (!rec && !keys) {
       isNew = true;
       const acc = await OlmAccount.create();
       try {
@@ -230,6 +230,7 @@ export function createOlmCrypto({ api, store, secrets, medcore, utf8, deviceName
           pending: splitKeys(await acc.publishOneTimeKeys(OTK_BATCH)),
           available: 0,
           accountPickle: await acc.pickle(keys.pickleKey),
+          pendingClaims: {},
           createdAt: new Date().toISOString(),
         };
       } finally {
@@ -237,6 +238,12 @@ export function createOlmCrypto({ api, store, secrets, medcore, utf8, deviceName
       }
       // секреты раньше записи устройства: иначе после сбоя остался бы нечитаемый pickle
       await secrets.put(userId, { pickleKey: b64(keys.pickleKey), historyKey: b64(keys.historyKey) });
+      await store.put(devKey(userId), rec);
+    } else if (!rec || !keys) {
+      throw new Error('olm: device secure storage is incomplete; refusing to replace identity');
+    }
+    if (!rec.pendingClaims || typeof rec.pendingClaims !== 'object') {
+      rec.pendingClaims = {};
       await store.put(devKey(userId), rec);
     }
     if (!isNew && rec.pending.length === 0 && typeof api.get === 'function') {
@@ -302,6 +309,7 @@ export function createOlmCrypto({ api, store, secrets, medcore, utf8, deviceName
     }
 
     for (const [uid, p] of peers) {
+      const claimKey = uid + '|' + p.keyId;
       const loaded = await loadSession(keys, myUserId, uid, p.keyId);
       let session;
       if (loaded) {
@@ -310,13 +318,26 @@ export function createOlmCrypto({ api, store, secrets, medcore, utf8, deviceName
           throw new Error('olm: identity key of ' + uid + '/' + p.keyId + ' changed');
         }
         session = loaded.session;
+        if (rec.pendingClaims[claimKey]) {
+          delete rec.pendingClaims[claimKey];
+          await store.put(devKey(myUserId), rec);
+        }
       } else {
+        let claimId = rec.pendingClaims[claimKey];
+        if (!claimId) {
+          claimId = hex(nacl.randomBytes(16));
+          rec.pendingClaims[claimKey] = claimId;
+          await store.put(devKey(myUserId), rec);
+        }
         const res = await api.post('/api/chats/' + encodeURIComponent(chatId) + '/olm-claim', {
           userId: uid,
           keyId: p.keyId,
+          claimId,
         });
         const c = res && res.data;
-        if (!c || !c.identityKey || !c.oneTimeKey) throw new Error('olm: malformed olm-claim response');
+        if (!c || !c.identityKey || !c.oneTimeKey || c.claimId !== claimId) {
+          throw new Error('olm: malformed or mismatched olm-claim response');
+        }
         if (c.identityKey !== p.identityKey) {
           throw new Error('olm: claimed identity key of ' + uid + ' does not match the key list');
         }
@@ -332,6 +353,10 @@ export function createOlmCrypto({ api, store, secrets, medcore, utf8, deviceName
         boxes[uid] = b64(msg.bytes);
         types[uid] = msg.messageType;
         await saveSession(myUserId, uid, p.keyId, session, keys, p.identityKey);
+        if (rec.pendingClaims[claimKey]) {
+          delete rec.pendingClaims[claimKey];
+          await store.put(devKey(myUserId), rec);
+        }
       } finally {
         await rel(session);
       }

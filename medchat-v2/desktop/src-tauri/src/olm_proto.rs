@@ -309,6 +309,7 @@ pub struct ClaimRequest {
 #[serde(rename_all = "camelCase")]
 pub struct Claim {
     pub user_id: String,
+    pub claim_id: String,
     pub identity_key: String,
     pub one_time_key: String,
 }
@@ -487,8 +488,15 @@ impl<'a, B: RawKv, K: RawKv> Olm<'a, B, K> {
     }
 
     fn create_account(&self, user: &str) -> Result<DeviceInfo, String> {
-        let pickle_key = self.secret_or_create("pickle", user)?;
-        self.secret_or_create("history", user)?;
+        let pickle_name = secret_name("pickle", user);
+        let history_name = secret_name("history", user);
+        if self.keys.get(&pickle_name)?.is_some() || self.keys.get(&history_name)?.is_some() {
+            return Err("olm: device record is missing while secure secrets remain; refusing to create a replacement identity".into());
+        }
+        let pickle_key = rand_bytes::<32>();
+        let history_key = rand_bytes::<32>();
+        self.keys.put(&pickle_name, &pickle_key)?;
+        self.keys.put(&history_name, &history_key)?;
         let mut acc = OlmAccount::new();
         let pending = Self::fresh_otks(&mut acc);
         let rec = DeviceRecord {
@@ -618,6 +626,9 @@ impl<'a, B: RawKv, K: RawKv> Olm<'a, B, K> {
                         .iter()
                         .find(|c| &c.user_id == uid)
                         .ok_or_else(|| format!("olm: claim for {uid} is missing"))?;
+                    if c.claim_id.len() != 32 || !c.claim_id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+                        return Err(format!("olm: invalid claimId for {uid}"));
+                    }
                     if c.identity_key != p.identity_key {
                         return Err(format!(
                             "olm: claimed identity key of {uid} does not match the key list"
@@ -890,6 +901,7 @@ mod tests {
     fn claim_for(user: &str, info: &DeviceInfo, n: usize) -> Claim {
         Claim {
             user_id: user.into(),
+            claim_id: format!("{:032x}", n + 1),
             identity_key: info.identity_key.clone(),
             one_time_key: info.pending_one_time_keys[n].clone(),
         }
@@ -1011,6 +1023,14 @@ mod tests {
         assert!(d.olm().ensure_account("u1", Some(10)).is_err());
         assert!(d.keys.get("pickle.u1").unwrap().is_none());
         assert_eq!(d.olm().load_record("u1").unwrap().unwrap().key_id, i.key_id);
+    }
+
+    #[test]
+    fn missing_device_record_with_orphaned_secret_fails_closed() {
+        let d = Dev::new();
+        d.keys.put("pickle.alice", &[7u8; 32]).unwrap();
+        assert!(d.olm().ensure_account("alice", None).is_err());
+        assert!(d.blobs.get("device.alice").unwrap().is_none());
     }
 
     #[test]
@@ -1185,10 +1205,10 @@ mod tests {
         assert!(a.olm().prepare_seal("alice", &empty).is_err());
         // claim с чужим identity ключом
         let other = Dev::new().olm().ensure_account("x", None).unwrap();
-        let bad = Claim { user_id: "bob".into(), identity_key: other.identity_key.clone(), one_time_key: other.pending_one_time_keys[0].clone() };
+        let bad = Claim { user_id: "bob".into(), claim_id: "00000000000000000000000000000001".into(), identity_key: other.identity_key.clone(), one_time_key: other.pending_one_time_keys[0].clone() };
         assert!(a.olm().seal("alice", "x", &parts, &[bad]).is_err());
         // claim с кривым one-time ключом
-        let broken = Claim { user_id: "bob".into(), identity_key: bi.identity_key.clone(), one_time_key: "AAAA".into() };
+        let broken = Claim { user_id: "bob".into(), claim_id: "00000000000000000000000000000002".into(), identity_key: bi.identity_key.clone(), one_time_key: "AAAA".into() };
         assert!(a.olm().seal("alice", "x", &parts, &[broken]).is_err());
         // без аккаунта
         assert!(Dev::new().olm().seal("alice", "x", &parts, &[]).is_err());

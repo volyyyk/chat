@@ -12,9 +12,12 @@ const CHAT = "33333333-3333-4333-8333-333333333333";
 function fakeServer() {
   const devices = new Map(); // "user|keyId" -> {identityKey, otks:[{key, claimed}]}
   const claimed = [];
-  let currentUser = null;
+  const claimRequests = [];
+  const claimReceipts = new Map();
   const server = {
     claimed,
+    claimRequests,
+    dropClaimResponseOnce: false,
     devices,
     apiFor(userId) {
       return {
@@ -40,18 +43,29 @@ function fakeServer() {
           if (m) {
             const d = devices.get(body.userId + "|" + body.keyId);
             if (!d) throw Object.assign(new Error("Olm device not found"), { status: 404 });
-            const o = d.otks.find((x) => !x.claimed);
-            if (!o) throw Object.assign(new Error("No one-time keys left"), { status: 409 });
-            o.claimed = true;
-            claimed.push(o.key);
-            return { data: { userId: body.userId, keyId: body.keyId, identityKey: d.identityKey, oneTimeKey: o.key } };
+            if (!/^[0-9a-f]{32}$/.test(body.claimId || "")) throw new Error("claimId is required");
+            claimRequests.push({ ...body });
+            const receiptKey = body.userId + "|" + body.keyId + "|" + body.claimId;
+            let receipt = claimReceipts.get(receiptKey);
+            if (!receipt) {
+              const o = d.otks.find((x) => !x.claimed);
+              if (!o) throw Object.assign(new Error("No one-time keys left"), { status: 409 });
+              o.claimed = true;
+              claimed.push(o.key);
+              receipt = { userId: body.userId, keyId: body.keyId, claimId: body.claimId, identityKey: d.identityKey, oneTimeKey: o.key };
+              claimReceipts.set(receiptKey, receipt);
+            }
+            if (server.dropClaimResponseOnce) {
+              server.dropClaimResponseOnce = false;
+              throw new Error("simulated response loss after claim commit");
+            }
+            return { data: structuredClone(receipt) };
           }
           throw new Error("unexpected " + path);
         },
       };
     },
   };
-  void currentUser;
   return server;
 }
 
@@ -239,6 +253,27 @@ test("повреждённый бокс -> ошибка", async () => {
   s[s.length - 1] ^= 0x01;
   badSelf.boxes[ALICE] = s.toString("base64");
   await assert.rejects(() => recv(alice, alice, badSelf));
+});
+
+test("lost olm-claim response retries with the same claimId and OTK", async () => {
+  const { server, alice, bob } = await setup();
+  server.dropClaimResponseOnce = true;
+  const opts = { chatId: CHAT, myUserId: ALICE, participants: partsFor(alice, bob) };
+  await assert.rejects(() => alice.crypto.encryptOlm("first", opts), /response loss/);
+  const env = await alice.crypto.encryptOlm("retry", opts);
+  assert.equal(server.claimed.length, 1);
+  assert.equal(server.claimRequests.length, 2);
+  assert.equal(server.claimRequests[0].claimId, server.claimRequests[1].claimId);
+  assert.equal(await recv(bob, alice, env), "retry");
+});
+
+test("missing device record with its marker never generates a replacement identity", async () => {
+  const { alice } = await setup();
+  const original = alice.dev.keyId;
+  await alice.store.delete("olm.device." + ALICE);
+  await assert.rejects(() => alice.crypto.ensureOlmDevice(ALICE), /initialization marker remains/);
+  assert.equal(await alice.store.get("olm.device." + ALICE), undefined);
+  assert.ok(original);
 });
 
 test("чужой userId и неверный формат -> null", async () => {

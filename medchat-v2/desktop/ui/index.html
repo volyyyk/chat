@@ -913,6 +913,20 @@ function latestOlmKeys() {
 }
 
 // Конверт olm-v1: prepare_seal -> olm-claim для участников без сессии -> seal.
+function olmPendingClaimKey(userId, peerUserId, peerKeyId) {
+  return "medchat.olm.pending-claim." + userId + "." + peerUserId + "." + peerKeyId;
+}
+
+function olmGetOrCreateClaimId(storageKey) {
+  var existing = localStorage.getItem(storageKey);
+  if (/^[0-9a-f]{32}$/.test(existing || "")) return existing;
+  var bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  var claimId = Array.from(bytes).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  localStorage.setItem(storageKey, claimId);
+  return claimId;
+}
+
 async function buildOlmEnvelope(text) {
   var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
   if (!tauri || !state.olm) return null;
@@ -929,15 +943,25 @@ async function buildOlmEnvelope(text) {
     var need = await tauri("olm_prepare_seal", { userId: state.user.id, participants: participants });
     var claims = [];
     for (var j = 0; j < need.length; j++) {
+      var claimKey = olmPendingClaimKey(state.user.id, need[j].userId, need[j].keyId);
+      var claimId = olmGetOrCreateClaimId(claimKey);
       var r = await api("/api/chats/" + encodeURIComponent(state.chatId) + "/olm-claim", {
         method: "POST",
-        body: { userId: need[j].userId, keyId: need[j].keyId }
+        body: { userId: need[j].userId, keyId: need[j].keyId, claimId: claimId }
       });
       var c = r && r.data;
-      if (!c || !c.identityKey || !c.oneTimeKey) return null;
-      claims.push({ userId: need[j].userId, identityKey: c.identityKey, oneTimeKey: c.oneTimeKey });
+      if (!c || !c.identityKey || !c.oneTimeKey || c.claimId !== claimId) return null;
+      claims.push({ userId: need[j].userId, claimId: c.claimId, identityKey: c.identityKey, oneTimeKey: c.oneTimeKey });
     }
-    return await tauri("olm_seal", { userId: state.user.id, plaintext: text, participants: participants, claims: claims });
+    var envelope = await tauri("olm_seal", { userId: state.user.id, plaintext: text, participants: participants, claims: claims });
+    // The durable Olm session is now stored; retire any pending tokens for this peer.
+    for (var z = 0; z < ids.length; z++) {
+      var peer = latest[ids[z]];
+      if (peer && String(ids[z]) !== String(state.user.id)) {
+        localStorage.removeItem(olmPendingClaimKey(state.user.id, ids[z], peer.keyId));
+      }
+    }
+    return envelope;
   } catch (e) {
     return null;
   }

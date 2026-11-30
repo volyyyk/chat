@@ -267,6 +267,10 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
     if (!userId) throw new Error("olm: userId is required");
     const W = await getWasm();
     let rec = await store.get(devKey(userId));
+    const marker = await store.get(devMarkerKey(userId));
+    if (!rec && marker) {
+      throw new Error("olm: device record is missing while its initialization marker remains; refusing to replace identity");
+    }
     const isNew = !rec;
     if (!rec) {
       const acc = new W.WasmOlmAccount();
@@ -281,11 +285,21 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
           accountPickle: acc.pickle(pickleKey),
           pickleKey: await vault.wrap(pickleKey),
           historyKey: await vault.wrap(historyKey),
+          pendingClaims: {},
           createdAt: new Date().toISOString(),
         };
       } finally {
         free(acc);
       }
+      // Marker is written first: if saving the device record fails, the next
+      // launch must not silently mint a replacement identity.
+      await store.put(devMarkerKey(userId), { version: 1 });
+      await store.put(devKey(userId), rec);
+    } else if (!marker) {
+      await store.put(devMarkerKey(userId), { version: 1 });
+    }
+    if (!rec.pendingClaims || typeof rec.pendingClaims !== "object") {
+      rec.pendingClaims = {};
       await store.put(devKey(userId), rec);
     }
     if (!isNew && rec.pending.length === 0) {
@@ -372,6 +386,7 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
     }
 
     for (const [uid, p] of peers) {
+      const claimKey = uid + "|" + p.keyId;
       let loaded = await loadSession(W, rec, myUserId, uid, p.keyId);
       let session;
       if (loaded) {
@@ -380,13 +395,27 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
           throw new Error("olm: identity key of " + uid + "/" + p.keyId + " changed");
         }
         session = loaded.session;
+        if (rec.pendingClaims[claimKey]) {
+          delete rec.pendingClaims[claimKey];
+          await store.put(devKey(myUserId), rec);
+        }
       } else {
+        let claimId = rec.pendingClaims[claimKey];
+        if (!claimId) {
+          claimId = hex(nacl.randomBytes(16));
+          rec.pendingClaims[claimKey] = claimId;
+          // Persist before network I/O: retry after a lost response must reuse it.
+          await store.put(devKey(myUserId), rec);
+        }
         const res = await api.post("/api/chats/" + encodeURIComponent(chatId) + "/olm-claim", {
           userId: uid,
           keyId: p.keyId,
+          claimId,
         });
         const c = res && res.data;
-        if (!c || !c.identityKey || !c.oneTimeKey) throw new Error("olm: malformed olm-claim response");
+        if (!c || !c.identityKey || !c.oneTimeKey || c.claimId !== claimId) {
+          throw new Error("olm: malformed or mismatched olm-claim response");
+        }
         if (c.identityKey !== p.identityKey) {
           throw new Error("olm: claimed identity key of " + uid + " does not match the key list");
         }
@@ -406,6 +435,10 @@ export function createOlmCrypto({ api, store, wasm, subtle } = {}) {
           free(msg);
         }
         await saveSession(myUserId, uid, p.keyId, session, pickleKey, p.identityKey);
+        if (rec.pendingClaims[claimKey]) {
+          delete rec.pendingClaims[claimKey];
+          await store.put(devKey(myUserId), rec);
+        }
       } finally {
         free(session);
       }

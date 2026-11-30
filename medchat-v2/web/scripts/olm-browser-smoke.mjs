@@ -39,9 +39,11 @@ window.runSmoke = async () => {
       return { data: { availableOneTimeKeys: d.otks.filter(o => !o.claimed).length } };
     }
     if (/olm-claim$/.test(p)) {
-      const d = devices.get(b.keyId); const o = d.otks.find(x => !x.claimed);
-      if (!o) throw new Error("no otk"); o.claimed = true;
-      return { data: { identityKey: d.identityKey, oneTimeKey: o.key } };
+      const d = devices.get(b.keyId);
+      const o = d.otks.find(x => !x.claimed);
+      if (!o) throw new Error("no otk");
+      o.claimed = true;
+      return { data: { userId: b.userId, keyId: b.keyId, claimId: b.claimId, identityKey: d.identityKey, oneTimeKey: o.key } };
     }
     throw new Error("unexpected " + p);
   }});
