@@ -179,7 +179,7 @@ Bearer; refresh не хранится, 401 сбрасывает сессию), K
 medchat.app / medchat.e2e / medchat.ratchet), CryptoService (конверты
 x25519-box через ядро, wire байт-в-байт с мобильным клиентом; POST /api/keys,
 keyId вида ios-*; E2E при полном покрытии участников, иначе
-plaintext-fallback), RatchetService (save/restore MedRatchetState в Keychain;
+отправка блокируется без plaintext-fallback), RatchetService (save/restore MedRatchetState в Keychain;
 склейка с UI-путём — этап 7), README_IOS.md (сборка Xcode-проекта: обвязка в
 target + bridging header, честные ограничения). Джоба ios-smoke дополнена
 шагом typecheck: исходники клиента компилируются вместе со сгенерированной
