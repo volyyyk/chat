@@ -1,340 +1,226 @@
 /**
- * MedChat Mobile App - QR Code Screen
- * Doctor's QR code for patients to scan
+ * Server-issued patient invitation for the Expo reference client.
+ * The QR image and link come from POST /api/chats/invites; never encode
+ * doctorId/clinicId JSON locally.
  */
-
-import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, Share, ActivityIndicator } from 'react-native';
-import { Alert } from '../utils/alert';
-import QRCode from 'react-native-qrcode-svg';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  SafeAreaView,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
-import { useChat } from '../hooks/useChat';
+import { API_BASE_URL } from '../config/config';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
-import { textStyles, buttonStyles } from '../styles/commonStyles';
-import { generateQRCodeData, generateUniqueId } from '../utils/helpers';
-import config from '../config/config';
+import { logDiagnostic } from '../services/diagnosticsLogger';
 
-const QRCodeScreen = ({ navigation, route }) => {
-  const { user } = useAuth();
-  const { doctorInfo } = useChat();
-  const [qrData, setQrData] = useState('');
-  const [convenientTime, setConvenientTime] = useState(config.DEFAULT_CONVENIENT_TIME);
+const QRCodeScreen = ({ navigation }) => {
+  const { user, token } = useAuth();
+  const [invite, setInvite] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  // Generate QR code data
-  useEffect(() => {
-    if (user) {
-      const data = {
-        type: 'medchat_doctor',
-        version: config.APP_VERSION,
-        doctorId: user.id,
-        clinicId: user.clinicId,
-        clinicName: user.clinic?.name || 'Клиника',
-        specialtyName: user.specialty?.name || '',
-        doctorName: `${user.lastName} ${user.firstName} ${user.middleName || ''}`.trim(),
-        timestamp: new Date().toISOString(),
-      };
-
-      setQrData(JSON.stringify(data));
-      setConvenientTime(user.convenientTime || config.DEFAULT_CONVENIENT_TIME);
+  const createInvite = useCallback(async () => {
+    if (!token) {
+      setError('Сессия истекла. Войдите в аккаунт врача повторно.');
+      return;
     }
-  }, [user]);
-
-  // Share QR code
-  const handleShare = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
-      const result = await Share.share({
-        message: `Приглашение в чат MedChat\n\nОтсканируйте QR-код или перейдите по ссылке:\n${qrData}`,
-        title: 'Приглашение в чат MedChat',
+      const response = await fetch(API_BASE_URL + '/api/chats/invites', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ expiresInDays: 7 }),
       });
-
-      if (result.action === Share.sharedAction) {
-        // Shared successfully
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.inviteUrl || !data.qrImage) {
+        throw new Error(data.message || data.error || 'Сервер не вернул QR-приглашение');
       }
-    } catch (error) {
-      Alert.alert('Ошибка', 'Не удалось поделиться QR-кодом');
+      setInvite(data);
+      logDiagnostic('doctor_invite_created', {
+        phase: 'create-invite',
+        status: response.status,
+        userRole: user?.role,
+      });
+    } catch (err) {
+      setError(err.message || 'Не удалось создать приглашение');
+      logDiagnostic('doctor_invite_create_failed', {
+        phase: 'create-invite',
+        reason: err.message || 'unknown',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [token, user?.role]);
+
+  useEffect(() => {
+    createInvite();
+  }, [createInvite]);
+
+  const handleCopy = async () => {
+    if (!invite?.inviteUrl) return;
+    try {
+      await Clipboard.setStringAsync(invite.inviteUrl);
+      setNotice('Ссылка скопирована');
+    } catch (err) {
+      setError('Не удалось скопировать ссылку');
     }
   };
 
-  // Copy QR data to clipboard
-  const handleCopy = async () => {
-    // In a real app, you would use Clipboard.setString
-    Alert.alert('Скопировано', 'Данные QR-кода скопированы в буфер обмена');
+  const handleShare = async () => {
+    if (!invite?.inviteUrl) return;
+    try {
+      await Share.share({
+        title: 'Приглашение в MedChat',
+        message: 'Приглашение в защищённый чат MedChat:\n' + invite.inviteUrl,
+      });
+    } catch (err) {
+      setError('Не удалось поделиться приглашением');
+    }
   };
 
-  // Generate new QR code (refresh)
-  const handleRefresh = () => {
-    const data = {
-      type: 'medchat_doctor',
-      version: config.APP_VERSION,
-      doctorId: user.id,
-      clinicId: user.clinicId,
-      clinicName: user.clinic?.name || 'Клиника',
-      specialtyName: user.specialty?.name || '',
-      doctorName: `${user.lastName} ${user.firstName} ${user.middleName || ''}`.trim(),
-      timestamp: new Date().toISOString(),
-      // Add unique token for this session
-      token: generateUniqueId(),
-    };
-
-    setQrData(JSON.stringify(data));
-  };
-
-  if (!qrData) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary[600]} />
-          <Text style={[textStyles.body, styles.loadingText]}>Генерация QR-кода...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const doctorName = invite?.doctor?.fullName ||
+    [user?.lastName, user?.firstName].filter(Boolean).join(' ') || 'Врач MedChat';
+  const clinicName = invite?.doctor?.clinic?.name || user?.clinic?.name || 'Клиника';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        {/* Header */}
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <MaterialIcons name="arrow-back" size={24} color={colors.text.primary} />
+            <MaterialIcons name="arrow-back" size={23} color={colors.text.primary} />
           </TouchableOpacity>
-          <Text style={[textStyles.h3, styles.headerTitle]}>Мой QR-код</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity onPress={handleShare} style={styles.headerAction}>
-              <MaterialIcons name="share" size={24} color={colors.text.primary} />
-            </TouchableOpacity>
+          <View style={styles.headerCopy}>
+            <Text style={styles.title}>Пригласить пациента</Text>
+            <Text style={styles.subtitle}>Одноразовая ссылка с подтверждением согласия</Text>
           </View>
         </View>
 
-        {/* Doctor info */}
-        <View style={styles.doctorInfo}>
-          <View style={styles.doctorAvatar}>
-            <MaterialIcons name="account-circle" size={48} color={colors.primary[600]} />
+        <View style={styles.doctorCard}>
+          <View style={styles.avatar}>
+            <MaterialIcons name="medical-services" size={25} color={colors.primary[600]} />
           </View>
           <View style={styles.doctorDetails}>
-            <Text style={[textStyles.h4, styles.doctorName]}>
-              {user ? `${user.lastName} ${user.firstName}` : 'Врач'}
-            </Text>
-            <Text style={[textStyles.bodySmall, styles.doctorSpecialty]}>
-              {user?.specialty?.name || 'Специальность не указана'}
-            </Text>
-            <Text style={[textStyles.caption, styles.clinicName]}>
-              {user?.clinic?.name || 'Клиника'}
-            </Text>
+            <Text style={styles.doctorName}>{doctorName}</Text>
+            <Text style={styles.muted}>{user?.specialty?.name || 'Специальность не указана'}</Text>
+            <Text style={styles.muted}>{clinicName}</Text>
           </View>
         </View>
 
-        {/* QR Code */}
-        <View style={styles.qrContainer}>
-          <View style={styles.qrBackground}>
-            <QRCode
-              value={qrData}
-              size={200}
-              color={colors.primary[800]}
-              backgroundColor={colors.surface.primary}
-            />
-          </View>
-          <Text style={[textStyles.caption, styles.qrInstructions]}>
-            Отсканируйте этот QR-код
-          </Text>
+        <View style={styles.qrCard}>
+          {busy && !invite ? (
+            <View style={styles.loading}>
+              <ActivityIndicator size="large" color={colors.primary[600]} />
+              <Text style={styles.muted}>Создаём приглашение…</Text>
+            </View>
+          ) : invite?.qrImage ? (
+            <>
+              <Image source={{ uri: invite.qrImage }} style={styles.qrImage} resizeMode="contain" />
+              <Text style={styles.qrTitle}>Покажите QR-код пациенту</Text>
+              <Text style={styles.muted}>Пациент может отсканировать его камерой телефона или открыть ссылку вручную.</Text>
+              <View style={styles.linkBox}>
+                <Text selectable style={styles.linkText}>{invite.inviteUrl}</Text>
+              </View>
+              <Text style={styles.expiry}>
+                Действует до {new Date(invite.expiresAt).toLocaleString('ru-RU')}
+              </Text>
+            </>
+          ) : (
+            <View style={styles.loading}>
+              <MaterialIcons name="qr-code-2" size={42} color={colors.text.tertiary} />
+              <Text style={styles.muted}>QR-код пока не создан</Text>
+            </View>
+          )}
         </View>
 
-        {/* Convenient time */}
-        <View style={styles.convenientTimeContainer}>
-          <MaterialIcons name="schedule" size={20} color={colors.text.secondary} />
-          <Text style={[textStyles.bodySmall, styles.convenientTime]}>
-            Удобное время для ответов: {convenientTime}
-          </Text>
-        </View>
+        {!!error && <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View>}
+        {!!notice && <Text style={styles.notice}>{notice}</Text>}
 
-        {/* Actions */}
-        <View style={styles.actionsContainer}>
+        <View style={styles.actions}>
           <TouchableOpacity
-            style={[buttonStyles.buttonOutline, buttonStyles.buttonMedium, styles.actionButton]}
+            style={[styles.secondaryButton, !invite && styles.disabled]}
+            disabled={!invite}
             onPress={handleCopy}
           >
-            <MaterialIcons name="content-copy" size={20} color={colors.primary[600]} />
-            <Text style={[buttonStyles.buttonOutlineText, styles.actionButtonText]}>
-              Скопировать
-            </Text>
+            <MaterialIcons name="content-copy" size={19} color={colors.primary[700]} />
+            <Text style={styles.secondaryText}>Скопировать ссылку</Text>
           </TouchableOpacity>
-
           <TouchableOpacity
-            style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.actionButton]}
+            style={[styles.primaryButton, !invite && styles.disabled]}
+            disabled={!invite}
             onPress={handleShare}
           >
-            <MaterialIcons name="share" size={20} color={colors.text.primaryInverse} />
-            <Text style={buttonStyles.buttonPrimaryText}>
-              Поделиться
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[buttonStyles.buttonGhost, buttonStyles.buttonMedium, styles.actionButton]}
-            onPress={handleRefresh}
-          >
-            <MaterialIcons name="refresh" size={20} color={colors.text.primary} />
-            <Text style={[buttonStyles.buttonGhostText, styles.actionButtonText]}>
-              Обновить
-            </Text>
+            <MaterialIcons name="share" size={19} color="#FFFFFF" />
+            <Text style={styles.primaryText}>Поделиться</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Info */}
-        <View style={styles.infoContainer}>
-          <MaterialIcons name="info" size={20} color={colors.text.tertiary} />
-          <Text style={[textStyles.caption, styles.infoText]}>
-            Пациенты могут отсканировать этот QR-код для начала чата с вами
+        <TouchableOpacity style={styles.refreshButton} disabled={busy} onPress={createInvite}>
+          <MaterialIcons name="refresh" size={18} color={colors.text.secondary} />
+          <Text style={styles.refreshText}>{busy ? 'Создаём…' : 'Обновить QR-код'}</Text>
+        </TouchableOpacity>
+
+        <View style={styles.infoBox}>
+          <MaterialIcons name="info-outline" size={19} color={colors.text.tertiary} />
+          <Text style={styles.infoText}>
+            Обновление отзывает предыдущую ссылку. Показывайте пациенту только последний QR-код.
+            После согласия устройство пациента зарегистрирует ключ шифрования.
           </Text>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background.primary,
-  },
-  
-  content: {
-    flex: 1,
-    padding: spacing[4],
-  },
-  
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing[4],
-  },
-  
-  backButton: {
-    padding: spacing[1],
-  },
-  
-  headerTitle: {
-    color: colors.text.primary,
-  },
-  
-  headerActions: {
-    flexDirection: 'row',
-  },
-  
-  headerAction: {
-    padding: spacing[1],
-    marginLeft: spacing[2],
-  },
-  
-  doctorInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing[4],
-    backgroundColor: colors.surface.secondary,
-    borderRadius: spacing[3],
-    marginBottom: spacing[4],
-  },
-  
-  doctorAvatar: {
-    marginRight: spacing[3],
-  },
-  
-  doctorDetails: {
-    flex: 1,
-  },
-  
-  doctorName: {
-    color: colors.text.primary,
-  },
-  
-  doctorSpecialty: {
-    color: colors.text.secondary,
-    marginTop: spacing[0.5],
-  },
-  
-  clinicName: {
-    color: colors.text.tertiary,
-    marginTop: spacing[0.5],
-  },
-  
-  qrContainer: {
-    alignItems: 'center',
-    marginBottom: spacing[4],
-  },
-  
-  qrBackground: {
-    backgroundColor: colors.surface.primary,
-    padding: spacing[4],
-    borderRadius: spacing[3],
-    borderWidth: 1,
-    borderColor: colors.border.primary,
-    marginBottom: spacing[2],
-  },
-  
-  qrInstructions: {
-    color: colors.text.secondary,
-  },
-  
-  convenientTimeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing[3],
-    backgroundColor: colors.primary[50],
-    borderRadius: spacing[2],
-    marginBottom: spacing[4],
-  },
-  
-  convenientTime: {
-    marginLeft: spacing[2],
-    color: colors.primary[700],
-  },
-  
-  actionsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: spacing[4],
-  },
-  
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing[1],
-  },
-  
-  actionButtonText: {
-    marginLeft: spacing[1],
-  },
-  
-  infoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing[3],
-    backgroundColor: colors.surface.secondary,
-    borderRadius: spacing[2],
-  },
-  
-  infoText: {
-    marginLeft: spacing[2],
-    color: colors.text.tertiary,
-    textAlign: 'center',
-  },
-  
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  
-  loadingText: {
-    marginTop: spacing[2],
-    color: colors.text.secondary,
-  },
+  safe: { flex: 1, backgroundColor: colors.background.primary },
+  content: { padding: spacing[4], paddingBottom: spacing[8], gap: spacing[4] },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing[3] },
+  backButton: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1 },
+  title: { color: colors.text.primary, fontSize: 23, fontWeight: '700', letterSpacing: -0.5 },
+  subtitle: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, marginTop: 3 },
+  doctorCard: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 17, backgroundColor: colors.surface.primary, borderRadius: 19, borderWidth: 1, borderColor: colors.border.primary },
+  avatar: { width: 48, height: 48, borderRadius: 15, backgroundColor: colors.primary[50], alignItems: 'center', justifyContent: 'center' },
+  doctorDetails: { flex: 1, gap: 2 },
+  doctorName: { color: colors.text.primary, fontSize: 16, fontWeight: '700' },
+  muted: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  qrCard: { alignItems: 'center', padding: 20, gap: 12, backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary },
+  qrImage: { width: 250, height: 250, backgroundColor: '#FFFFFF' },
+  qrTitle: { color: colors.text.primary, fontSize: 17, fontWeight: '700' },
+  linkBox: { width: '100%', padding: 12, borderRadius: 12, backgroundColor: colors.background.secondary },
+  linkText: { color: colors.primary[700], fontSize: 12, lineHeight: 18 },
+  expiry: { color: colors.text.tertiary, fontSize: 12 },
+  loading: { minHeight: 230, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  actions: { flexDirection: 'row', gap: 10 },
+  secondaryButton: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 13, backgroundColor: colors.primary[50] },
+  secondaryText: { color: colors.primary[700], fontSize: 13, fontWeight: '700' },
+  primaryButton: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 13, backgroundColor: colors.primary[600] },
+  primaryText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  disabled: { opacity: 0.45 },
+  refreshButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  refreshText: { color: colors.text.secondary, fontSize: 13, fontWeight: '600' },
+  infoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 14, borderRadius: 14, backgroundColor: colors.surface.secondary },
+  infoText: { flex: 1, color: colors.text.secondary, fontSize: 12, lineHeight: 18 },
+  errorBox: { padding: 13, borderRadius: 12, backgroundColor: colors.error[50], borderWidth: 1, borderColor: colors.error[200] },
+  errorText: { color: colors.error[700], fontSize: 13 },
+  notice: { color: colors.success[700], fontSize: 13, textAlign: 'center' },
 });
 
 export default QRCodeScreen;
