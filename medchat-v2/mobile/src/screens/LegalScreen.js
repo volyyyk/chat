@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
     marginRight: spacing[2],
     marginTop: spacing[1],
   },
-  linkButton: {
+  linkButton: { minHeight: 44, justifyContent: 'center', paddingVertical: spacing[2],
     padding: spacing[2],
   },
 });
