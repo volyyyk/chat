@@ -107,8 +107,8 @@ class OlmService {
                 throw IllegalStateException("olm: не удалось восстановить аккаунт из secure storage", e)
             }
         } else {
-            check(SecureStore.get(ACCOUNT_READY_ENTRY, OLM_SERVICE) != "1") {
-                "olm: сохранённый аккаунт отсутствует; автоматическое создание запрещено"
+            check(ready == null) {
+                "olm: маркер аккаунта повреждён; автоматическое создание запрещено"
             }
             MedOlmAccount().also { persistAccount(it) }
         }

@@ -88,8 +88,13 @@ object SecureStore {
 
     fun get(key: String, service: String = APP_SERVICE): String? {
         val context = appContext ?: return null
-        val raw = context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
-            .getString(key, null) ?: return null
+        val raw = try {
+            context.getSharedPreferences("medchat." + service, Context.MODE_PRIVATE)
+                .getString(key, null)
+        } catch (e: Exception) {
+            // A wrong SharedPreferences value type is corruption, not absence.
+            return null
+        } ?: return null
         val blob = try {
             Base64.decode(raw, Base64.NO_WRAP)
         } catch (e: IllegalArgumentException) {

@@ -91,8 +91,8 @@ JNA против host-cdylib); полная сборка приложения (X
   JNA загружает libmedchat_core.so по имени.
 - С ноября 2026 (этап 4 ч.3) Gradle-проект в medchat-v2/android: пакет
   app-источников medchat.android импортирует uniffi.medchat_core; обвязка
-  и .so раскладываются в src/main/java/uniffi и src/main/jniLibs (джоба CI
-  android-build, assembleDebug без секретов оператора).
+  и .so раскладываются в src/main/java/uniffi и src/main/jniLibs
+  (джоба CI Android Compose compile only; APK не создаётся).
 - С ноября 2026 компиляция и runtime-smoke гейтятся в CI (джоба
   android-smoke): kotlinc 2.0.21 компилирует обвязку вместе с
   medchat-v2/android/MedchatCoreSmoke.kt (зеркало napi-smoke.js) против
@@ -105,7 +105,9 @@ JNA против host-cdylib); полная сборка приложения (X
   конверты sealForRecipients/openSealed, MedKeyPair/MedSealedMessage;
   bcryptVerify (проверка пароля против серверного хэша).
 - Персистентность: blob от save() — в Android Keystore /
-  EncryptedSharedPreferences; restore(blob) при открытии чата.
+  AES-GCM-шифротекст в SharedPreferences; restore(blob) при открытии чата.
+  В Android manifest allowBackup=false; cleartext HTTP выключен по умолчанию
+  и разрешён только для debug-сборки локального mock-сервера.
 
 ### 3.3 Swift (SwiftUI, этап 3)
 
@@ -149,8 +151,8 @@ JNA против host-cdylib); полная сборка приложения (X
 - medchat-core-xcframework (device aarch64-apple-ios + simulator, со Swift-заголовками) — джоба ios-smoke (этап 3);
 - medchat-core-android (.so arm64-v8a / armeabi-v7a / x86_64 — jniLibs) —
   джоба android-smoke (этап 4);
-- medchat-android-debug-apk (unsigned debug-APK, Compose UI) — джоба
-  android-build (этап 4 ч.3);
+- APK в этой ветке не создаётся: CI ограничен компиляцией Kotlin/Compose
+  (compile-only задача), без assembleDebug и без мобильных бинарных артефактов;
 - ci-logs/*.log — логи падений (метка «=== run <id> job <name>» для сверки
   со свежестью). Артефакты в репо не коммитятся — забирать из Actions.
 
@@ -165,9 +167,9 @@ JNA против host-cdylib); полная сборка приложения (X
 - Этап 4 (Android): с ноября 2026 Kotlin-обвязка компилируется и
   исполняется в CI (джоба android-smoke: runtime-smoke против host-cdylib,
   кросс-компиляция .so через cargo-ndk — артефакт medchat-core-android).
-  Gradle-сборка debug-APK выполняется в CI с ноября 2026 (ч.3, джоба
-  android-build: assembleDebug, unsigned; обвязка и .so — артефакты того
-  же прогона); release-подпись и internal-testing в Play Console —
+  Gradle-проект проходит compile-only проверку Compose/Kotlin в CI
+  (без assembleDebug и без создания APK согласно политике рабочей ветки);
+  release-подпись и internal-testing в Play Console —
   аккаунт оператора.
 - Этап 7: склейка ratchet с клиентским UI — одна реализация ядра,
   у клиентов только transport + storage (см. §1 про секреты буфера); raw X25519-DH для shared secret

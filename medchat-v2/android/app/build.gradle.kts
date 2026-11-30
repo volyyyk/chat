@@ -16,6 +16,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "medchat.android"
         minSdk = 23
         targetSdk = 34
@@ -24,7 +25,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Local NanoHTTPD mock only. Production/release must use HTTPS.
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         release {
+            manifestPlaceholders["usesCleartextTraffic"] = "false"
             isMinifyEnabled = false
         }
     }

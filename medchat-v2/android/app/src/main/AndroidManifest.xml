@@ -7,15 +7,13 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Каркасный клиент: разрешаем HTTP к локальному тестовому серверу
-         (NanoHTTPD, medchat-v2/server-mock-android). Прод-контур работает
-         за nginx/TLS; здесь осознанный компромисс для тестов с телефона. -->
+    <!-- Cleartext is disabled by default and only enabled by the debug build type. -->
     <application
         android:icon="@drawable/ic_medchat_launcher"
         android:roundIcon="@drawable/ic_medchat_launcher"
         android:allowBackup="false"
         android:label="MedChat"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
