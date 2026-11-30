@@ -1,7 +1,8 @@
 // REST-клиент сервера MedChat (зеркало iOS ApiService.swift, контракты —
 // readme_for_AI.md §5):
 //   GET  /health
-//   POST /api/auth/login → { user, accessToken }
+//   POST /api/auth/login → { user, accessToken, refreshToken }
+//   POST /api/auth/refresh → rotates accessToken + refreshToken automatically
 //   GET  /api/auth/me → sanitizeUser
 //   GET  /api/chats?limit=50 → { data: [ { id, chatId, title, ... } ] }
 //   GET  /api/chats/:id/messages?limit=50 → { data: [Message] } (хронология)
@@ -81,6 +82,8 @@ data class UserProfile(
         }
 }
 
+// id — UUID primary key used by all /api/chats/:id/* endpoints.
+// chatId — external/display identifier only; never use it as a REST resource ID.
 data class ChatSummary(
     val id: String,
     val chatId: String,
