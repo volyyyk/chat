@@ -174,14 +174,20 @@ const styles = StyleSheet.create({
   },
   
   sendButton: {
-    padding: spacing[2],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   fileButton: {
     position: 'absolute',
     right: spacing[2],
     bottom: spacing[2],
-    padding: spacing[2],
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.surface.secondary,
     borderRadius: spacing[2],
   },
