@@ -19,8 +19,8 @@
 - app/src/main/java/medchat/android/ApiService.kt — REST-клиент
   (HttpURLConnection + org.json): /health, /api/auth/login,
   /api/auth/me, /api/chats, /api/chats/:id/messages, /api/chats/:id/keys,
-  POST /api/keys. Токен — в SecureStore; refreshToken сознательно не
-  хранится: 401 сбрасывает сессию (onUnauthorized → экран входа).
+  POST /api/keys. Access и refresh tokens сохраняются в SecureStore
+  одним AES-GCM commit; refresh выполняется один раз при 401.
 - .../SecureStore.kt — секреты в Android Keystore (AES-256-GCM под
   мастер-ключом AndroidKeyStore; medchat.app / medchat.e2e /
   medchat.ratchet). Если шифротекст есть, но его нельзя прочитать, состояние
@@ -60,9 +60,9 @@
 - android-build (только main/tags): собирает unsigned debug-APK;
   feature-ветки запускают Android Compose compile only, который
   компилирует Kotlin/Compose sources, не вызывая assembleDebug.
-- HTTP разрешён только в debug manifest для локального тестового сервера;
-  основной manifest не включает usesCleartextTraffic, поэтому release
-  требует HTTPS (Android platform policy).
+- HTTP разрешён только в debug build type через manifest placeholder;
+  default и release конфигурации явно выключают cleartext, поэтому
+  production требует HTTPS (Android platform policy).
 
 ## Локальная сборка (секреты не нужны)
 
@@ -86,8 +86,8 @@
 - minSdk 23: .so собирается с api 21, но SecureStore (KeyGenParameterSpec,
   AES-GCM в AndroidKeyStore) требует API 23+.
 - allowBackup=false: секреты не должны уходить в облачный бэкап.
-- Cleartext HTTP включён только в app/src/debug/AndroidManifest.xml;
-  production/release manifest не разрешает незашифрованный трафик.
+- Cleartext HTTP включается только в debug build type через
+  manifestPlaceholders; release принудительно использует HTTPS.
 - Биометрическая привязка ключа (setUserAuthenticationRequired) не
   настроена — решение оператора после полевых испытаний.
 - JNA тянет рантайм; прямой JNI-порт обвязки — при необходимости,

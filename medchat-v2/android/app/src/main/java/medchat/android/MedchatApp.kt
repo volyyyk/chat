@@ -455,7 +455,7 @@ fun MedchatApp() {
             if (server != null && token != null && savedUserId != null) {
                 val service = ApiService.connect(server)
                 service.token = token
-                service.refreshToken = savedRefreshToken
+                service.refreshToken = savedRefreshToken?.takeIf { it.isNotBlank() }
                 service.onUnauthorized = { resetToLogin() }
                 api = service
                 userId = savedUserId

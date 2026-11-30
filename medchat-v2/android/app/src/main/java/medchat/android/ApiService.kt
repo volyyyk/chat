@@ -131,11 +131,26 @@ class ApiService private constructor(val baseUrl: String) {
         }
 
         fun normalize(raw: String): String {
-            var value = raw.trim()
-            while (value.endsWith("/")) {
-                value = value.dropLast(1)
+            val value = raw.trim()
+            require(value.isNotEmpty()) { "Укажите адрес сервера." }
+            val uri = try {
+                java.net.URI(value)
+            } catch (e: java.net.URISyntaxException) {
+                throw IllegalArgumentException("Некорректный адрес сервера.", e)
             }
-            return value
+            val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT)
+            require(scheme == "https" || scheme == "http") {
+                "Адрес сервера должен начинаться с https:// (или http:// для debug-сервера)."
+            }
+            require(!uri.host.isNullOrBlank()) { "В адресе сервера не найдено имя хоста." }
+            require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null) {
+                "Адрес сервера не должен содержать логин, пароль, параметры или fragment."
+            }
+            require(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") {
+                "Укажите только адрес сервера без пути API."
+            }
+            require(uri.port == -1 || uri.port in 1..65535) { "Некорректный порт сервера." }
+            return uri.toASCIIString().trimEnd('/')
         }
 
         // id в JSON может прийти строкой или числом — нормализуем в String.
@@ -203,7 +218,7 @@ class ApiService private constructor(val baseUrl: String) {
     }
 
     private fun refreshSession(): Boolean {
-        val currentRefreshToken = refreshToken ?: return false
+        val currentRefreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: return false
         return try {
             val (_, json) = doRequest(
                 "/api/auth/refresh",
@@ -216,10 +231,15 @@ class ApiService private constructor(val baseUrl: String) {
                 ApiLog.record("POST /api/auth/refresh -> response has no accessToken")
                 false
             } else {
+                val nextRefreshToken = newRefreshToken.takeIf { it.isNotBlank() } ?: currentRefreshToken
+                // Persist the rotated pair in one commit: after a server-side
+                // refresh the old token may already be invalid.
                 token = newAccessToken
-                if (newRefreshToken.isNotBlank()) refreshToken = newRefreshToken
-                SecureStore.set(newAccessToken, "token")
-                refreshToken?.let { SecureStore.set(it, "refreshToken") }
+                refreshToken = nextRefreshToken
+                check(SecureStore.setAll(mapOf(
+                    "token" to newAccessToken,
+                    "refreshToken" to nextRefreshToken
+                ))) { "Не удалось безопасно сохранить обновлённую сессию на устройстве." }
                 ApiLog.record("POST /api/auth/refresh -> rotated session")
                 true
             }
