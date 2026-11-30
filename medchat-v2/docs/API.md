@@ -851,7 +851,6 @@ Upload file
   "originalFilename": "...",
   "size": 1024,
   "mimeType": "image/jpeg",
-  "url": "http://...",
   "chatId": "...",
   "uploaderId": "...",
   "visibility": "shared",
@@ -882,10 +881,20 @@ Get file details
 }
 ```
 
+#### GET /api/files/:id/url
+Get the authenticated download endpoint
+
+**Response:**
+```json
+{ "url": "/api/files/:id/download" }
+```
+
+The MinIO bucket is private. The returned URL is an application API path, not a public object URL; the subsequent download must include the normal bearer or HttpOnly cookie session and is re-authorized against file ownership/chat membership.
+
 #### GET /api/files/:id/download
 Download file
 
-**Response:** File download
+**Response:** File stream (authorization is checked on every request).
 
 #### DELETE /api/files/:id
 Delete file
