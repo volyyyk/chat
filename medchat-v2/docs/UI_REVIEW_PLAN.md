@@ -200,3 +200,11 @@ The web/mobile lockfile fallback remains a known reproducibility debt; passing C
 - Updated native file downloads to send bearer tokens in Authorization headers rather than query strings.
 - Added regression tests for private bucket policy enforcement, protected file URL generation and denial for another user's file.
 - Existing public bucket policy is removed when the new server starts. Operators should still inspect MinIO bucket policy manually after deployment and rotate any object URLs previously shared outside the app.
+
+
+## Дополнительный аудит очистки файлов — 2026-11-30
+
+- Исправлено некорректное поле результата в `cleanupDoctorFiles` и `cleanupTempFiles`: частичные ошибки удаления MinIO теперь дают `success: false`, а не ложный успех.
+- Добавлены регрессионные тесты на отказ хранилища для обеих процедур. Ошибки остаются перечислены в `errors`, а `deletedCount` отражает только завершённые удаления.
+- Автоматический cleanup runner уже завершает процесс с ненулевым кодом при `success: false` или непустом списке ошибок; теперь его результат корректно отражает частичные сбои.
+- Это исправление не подтверждает выполнение cron/systemd timer в production: расписание и реальный storage остаются ответственностью оператора.
