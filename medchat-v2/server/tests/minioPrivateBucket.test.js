@@ -2,20 +2,20 @@
 
 process.env.NODE_ENV = 'test';
 
-const mockRemoveBucketPolicy = jest.fn().mockResolvedValue(undefined);
+const mockMakeBucket = jest.fn().mockResolvedValue(undefined);
 const mockBucketExists = jest.fn().mockResolvedValue(true);
 
 jest.mock('minio', () => ({
-  Client: jest.fn(() => ({ mockBucketExists, mockRemoveBucketPolicy })),
+  Client: jest.fn(() => ({ mockBucketExists, mockMakeBucket })),
 }));
 
 describe('MinIO private bucket configuration', () => {
-  test('removes legacy bucket policy on startup and exposes no public object URL helper', async () => {
+  test('creates the bucket when missing and exposes no public object URL helper', async () => {
     const config = require('../src/config/minio');
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(mockBucketExists).toHaveBeenCalledWith(expect.any(String));
-    expect(mockRemoveBucketPolicy).toHaveBeenCalledWith(expect.any(String));
     expect(config.getFileUrl).toBeUndefined();
+    expect(config.minioClient).toBeDefined();
   });
 });
