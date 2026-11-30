@@ -569,9 +569,13 @@ E2E-сообщений серверу недоступен (хранится т�
     не отправляются, plaintext-fallback отключён. Приватные ключи
    переведены из AsyncStorage в Keychain/Keystore (expo-secure-store, 3ab5cf6) с
    прозрачной миграцией; AsyncStorage — только fallback на платформах без secure storage.
-6. **AuthContext (mobile)** — тонкий pass-through на authService + стабы
-   verifyClinicCode/checkDoctorVerification (UI ждёт эти методы, реальной серверной
-   проверки кода клиники в мобильном флоу нет — она есть на сервере при register doctor).
+6. **AuthContext (mobile)** — pass-through на authService; access/refresh tokens
+   хранятся через expo-secure-store (Keychain/Android Keystore) с миграцией legacy
+   AsyncStorage и fallback только при недоступности SecureStore. Регистрация врача
+   использует registerDoctor и передаёт category в серверный Doctor profile. Проверка
+   clinicCode выполняется сервером при POST /api/auth/register; старый
+   verifyClinicCode stub оставлен только для обратной совместимости и экран регистрации
+   его больше не вызывает.
 7. **Лаунчер** НЕ поднимает контейнер server из docker-compose — сервер ставится и
    запускается npm'ом напрямую; докер используется только для postgres/redis/minio.
 8. ~~authenticate кладёт `privateKey` в `req.user`~~ — **ИСПРАВЛЕНО в 65ec99c**:
