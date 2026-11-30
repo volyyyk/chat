@@ -1246,12 +1246,12 @@ private fun ChatScreen(
     onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var input by remember { mutableStateOf("") }
-    var pendingSend by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var pendingSend by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
     LaunchedEffect(busy, messages.size) {
         val pending = pendingSend
         if (pending != null && !busy) {
             val delivered = messages.size > pending.second &&
-                messages.any { it.mine && it.text == pending.first }
+                messages.count { it.mine && it.text == pending.first } > pending.third
             if (delivered) input = ""
             pendingSend = null
         }
@@ -1361,7 +1361,7 @@ private fun ChatScreen(
                 onClick = {
                     val message = input.trim()
                     if (message.isNotEmpty() && !busy) {
-                        pendingSend = message to messages.size
+                        pendingSend = Triple(message, messages.size, messages.count { it.mine && it.text == message })
                         onSend(message)
                     }
                 },
