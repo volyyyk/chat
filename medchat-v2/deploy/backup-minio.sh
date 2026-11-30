@@ -4,24 +4,28 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-if [ ! -f .env.prod ]; then
-  echo "Missing deploy/.env.prod" >&2
+if [ ! -f .env.prod ] || [ ! -f .backup.env ]; then
+  echo "Missing deploy/.env.prod or deploy/.backup.env" >&2
   exit 1
 fi
 
 read_env() {
   grep -E "^${1}=" .env.prod | tail -1 | cut -d= -f2-
 }
+read_backup_env() {
+  grep -E "^${1}=" .backup.env | tail -1 | cut -d= -f2-
+}
 
 STAMP="${1:-$(date +%F-%H%M)}"
 WORKDIR="backups/.minio-${STAMP}.work"
 ARCHIVE="backups/minio-${STAMP}.tar.gz"
 ENCRYPTED="${ARCHIVE}.enc"
-MC_IMAGE="${MINIO_MC_IMAGE:-minio/mc:RELEASE.2025-08-13T08-35-41Z}"
+MC_IMAGE="$(read_backup_env MINIO_MC_IMAGE)"
+MC_IMAGE="${MC_IMAGE:-minio/mc:RELEASE.2025-08-13T08-35-41Z}"
 MINIO_BUCKET="$(read_env MINIO_BUCKET)"
 MINIO_BUCKET="${MINIO_BUCKET:-medchat-files}"
-MINIO_BACKUP_PASSPHRASE="$(read_env MINIO_BACKUP_PASSPHRASE)"
-MINIO_BACKUP_HMAC_KEY="$(read_env MINIO_BACKUP_HMAC_KEY)"
+MINIO_BACKUP_PASSPHRASE="$(read_backup_env MINIO_BACKUP_PASSPHRASE)"
+MINIO_BACKUP_HMAC_KEY="$(read_backup_env MINIO_BACKUP_HMAC_KEY)"
 : "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .env.prod}"
 : "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .env.prod}"
 export MINIO_BACKUP_PASSPHRASE
