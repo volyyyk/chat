@@ -231,9 +231,11 @@ class AuthService {
         },
       });
 
-      return response.ok;
+      if (response.ok) return true;
+      if (response.status === 401 || response.status === 403) return false;
+      return null; // temporary server/network condition: keep the saved session
     } catch (err) {
-      return false;
+      return null;
     }
   }
 
