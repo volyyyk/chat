@@ -158,6 +158,35 @@ mod tests {
     }
 
     #[test]
+    fn account_restore_preserves_unconsumed_one_time_keys() {
+        let alice = OlmAccount::new();
+        let mut bob = OlmAccount::new();
+        let bundle = bob.publish_bundle(1);
+        let key = [19u8; 32];
+
+        // Simulate app restart after publishing the bundle but before the
+        // first inbound pre-key message arrives.
+        let restored_bob = OlmAccount::from_pickle(&bob.pickle(&key), &key).unwrap();
+        let mut alice_session = alice
+            .open_outbound(bundle.identity_key, bundle.one_time_keys[0])
+            .unwrap();
+        let first = alice_session.encrypt(b"after bob restart").unwrap();
+
+        let (mut bob_session, plaintext) = restored_bob
+            .accept_inbound(alice.identity_key(), &first)
+            .unwrap();
+        assert_eq!(plaintext, b"after bob restart");
+
+        // The restored account must still enforce single-use semantics.
+        assert!(restored_bob
+            .accept_inbound(alice.identity_key(), &first)
+            .is_err());
+
+        let reply = bob_session.encrypt(b"session survived").unwrap();
+        assert_eq!(alice_session.decrypt(&reply).unwrap(), b"session survived");
+    }
+
+    #[test]
     fn tampered_message_rejected() {
         let (alice, mut bob, mut sa, first) = pair();
         let (mut sb, _) = bob.accept_inbound(alice.identity_key(), &first).unwrap();
