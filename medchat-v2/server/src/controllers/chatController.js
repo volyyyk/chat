@@ -350,11 +350,11 @@ class ChatController {
 
       // E2E: the server must never receive plaintext for envelope messages
       const isE2E = envelope !== undefined && envelope !== null;
-      // E2E_REQUIRED=true: no plaintext fallback for user text/voice/file
-      // messages. Off by default because guest patients join without keys.
+      // Fail closed by default outside tests. A plaintext exception must be
+      // explicitly configured for deployments that still support legacy guests.
       if (
         !isE2E &&
-        process.env.E2E_REQUIRED === 'true' &&
+        isE2ERequired() &&
         ['text', 'audio', 'file', 'image', 'video'].includes(req.body.type || 'text')
       ) {
         throw new AppError(
@@ -388,6 +388,18 @@ class ChatController {
       const doctorUserId = chat.doctor && chat.doctor.userId;
       const patientUserId = chat.patient && chat.patient.userId;
       const receiverId = userId === doctorUserId ? patientUserId : doctorUserId;
+
+      if (isE2E) {
+        const participantIds = [doctorUserId, patientUserId].filter(Boolean).map(String);
+        const missingBoxes = participantIds.filter((participantId) => !envelope.boxes[participantId]);
+        if (missingBoxes.length) {
+          throw new AppError(
+            'E2E envelope must contain ciphertext for every chat participant',
+            400,
+            'E2E_ENVELOPE_INCOMPLETE'
+          );
+        }
+      }
 
       let isPaid = false;
       let isFree = true;
