@@ -6,7 +6,7 @@
  *
  * Запуск из chat/medchat-v2/web:
  *   node scripts/ratchet-core-compat.cjs [путь-к-.node]
- * По умолчанию артефакт ищется в core/ (medchat-core.*.node), затем в core/target/*/.
+ * По умолчанию артефакт ищется в core/ (medchat-core.<platform>.node), затем в core/target.
  */
 "use strict";
 
@@ -108,7 +108,7 @@ function sharedSecret(seed) {
     const reply = await svc.ratchetEncrypt(bobJs, "ответ из браузера");
     await svc.saveSession(reply.state);
     const wire = Buffer.from(reply.wireB64, "base64");
-    assert.equal(wire.length, 52 + Buffer.byteLength("ответ из браузера", "utf8"));
+    assert.equal(wire.length, 40 + 12 + Buffer.byteLength("ответ из браузера", "utf8") + 16);
     assert.equal(aliceRust.decryptWire(wire).toString("utf8"), "ответ из браузера");
 
     const second = wireB64(aliceRust.encrypt(Buffer.from("второй от rust", "utf8")));
