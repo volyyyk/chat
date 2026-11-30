@@ -171,9 +171,17 @@ class ApiService private constructor(val baseUrl: String) {
             return json
         } catch (e: ApiError) {
             ApiLog.record(method + " " + safeLogPath(path) + " -> HTTP " + e.status + ": " + (e.message ?: "?") + " (" + (System.currentTimeMillis() - startedAt) + " ms)")
-            if (authorized && e.status == 401 && !retried && refreshSession()) {
-                ApiLog.record("AUTH refresh succeeded; retrying " + method + " " + safeLogPath(path))
-                return requestInternal(path, method, body, authorized, retried = true)
+            if (authorized && e.status == 401 && !retried) {
+                val refreshed = try {
+                    refreshSession()
+                } catch (refreshError: ApiError) {
+                    ApiLog.record("AUTH refresh temporarily failed: " + (refreshError.message ?: "unknown"))
+                    throw refreshError
+                }
+                if (refreshed) {
+                    ApiLog.record("AUTH refresh succeeded; retrying " + method + " " + safeLogPath(path))
+                    return requestInternal(path, method, body, authorized, retried = true)
+                }
             }
             if (authorized && e.status == 401) {
                 token = null
@@ -214,9 +222,19 @@ class ApiService private constructor(val baseUrl: String) {
                 ApiLog.record("POST /api/auth/refresh -> rotated session")
                 true
             }
-        } catch (error: Exception) {
-            ApiLog.record("POST /api/auth/refresh -> failed: " + (error.message ?: "unknown"))
-            false
+        } catch (error: ApiError) {
+            if (error.status == 401 || error.status == 403) {
+                ApiLog.record("POST /api/auth/refresh -> refresh token rejected")
+                false
+            } else {
+                throw error
+            }
+        } catch (error: java.net.SocketTimeoutException) {
+            throw ApiError(0, "Не удалось обновить сессию: сервер не ответил за 15 секунд.")
+        } catch (error: java.net.ConnectException) {
+            throw ApiError(0, "Не удалось обновить сессию: сервер недоступен.")
+        } catch (error: java.io.IOException) {
+            throw ApiError(0, "Не удалось обновить сессию: " + (error.message ?: "сетевая ошибка"))
         }
     }
 
