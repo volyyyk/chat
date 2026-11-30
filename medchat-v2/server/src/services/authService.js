@@ -77,7 +77,15 @@ class AuthService {
   static async findRefreshToken(token) {
     return models.RefreshToken.findOne({
       where: { token },
-      include: [{ model: models.User, as: 'user' }],
+      include: [{
+        model: models.User,
+        as: 'user',
+        include: [
+          { model: models.Doctor, as: 'doctorProfile' },
+          { model: models.Patient, as: 'patientProfile' },
+          { model: models.Clinic, as: 'clinic' },
+        ],
+      }],
     });
   }
 
