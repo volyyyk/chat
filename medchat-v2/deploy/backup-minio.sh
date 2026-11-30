@@ -27,8 +27,29 @@ MINIO_BUCKET="${MINIO_BUCKET:-medchat-files}"
 MINIO_BACKUP_PASSPHRASE="$(read_backup_env MINIO_BACKUP_PASSPHRASE)"
 MINIO_BACKUP_HMAC_KEY="$(read_backup_env MINIO_BACKUP_HMAC_KEY)"
 : "${MINIO_BACKUP_PASSPHRASE:?Set MINIO_BACKUP_PASSPHRASE in .env.prod}"
-: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .env.prod}"
+: "${MINIO_BACKUP_HMAC_KEY:?Set MINIO_BACKUP_HMAC_KEY in .backup.env}"
+if [[ "$MINIO_BACKUP_PASSPHRASE" == CHANGE_ME* || "${#MINIO_BACKUP_PASSPHRASE}" -lt 32 || "$MINIO_BACKUP_HMAC_KEY" == CHANGE_ME* || "${#MINIO_BACKUP_HMAC_KEY}" -lt 32 ]]; then
+  echo "Replace both backup key placeholders with independent secrets of at least 32 characters" >&2
+  exit 1
+fi
 export MINIO_BACKUP_PASSPHRASE
+
+hmac_sha256() {
+  MINIO_BACKUP_HMAC_KEY="$MINIO_BACKUP_HMAC_KEY" python3 - "$1" <<'PY'
+import hashlib
+import hmac
+import os
+import sys
+
+with open(sys.argv[1], "rb") as source:
+    digest = hmac.new(
+        os.environ["MINIO_BACKUP_HMAC_KEY"].encode("utf-8"),
+        source.read(),
+        hashlib.sha256,
+    )
+print(digest.hexdigest())
+PY
+}
 
 COMPOSE=(docker compose --env-file .env.prod -f docker-compose.prod.yml)
 MINIO_ID="$("${COMPOSE[@]}" ps -q minio)"
@@ -73,8 +94,7 @@ rm -f "$WORKDIR/.incomplete"
 tar -C "$WORKDIR" -czf "$ARCHIVE" .
 openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
   -pass env:MINIO_BACKUP_PASSPHRASE -in "$ARCHIVE" -out "$ENCRYPTED"
-openssl dgst -sha256 -hmac "$MINIO_BACKUP_HMAC_KEY" "$ENCRYPTED" \
-  | awk '{print $2}' > "${ENCRYPTED}.hmac"
+hmac_sha256 "$ENCRYPTED" > "${ENCRYPTED}.hmac"
 
 rm -rf -- "$WORKDIR"
 rm -f -- "$ARCHIVE"
