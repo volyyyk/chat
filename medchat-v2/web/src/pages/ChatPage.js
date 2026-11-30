@@ -172,7 +172,7 @@ const ChatPage = () => {
     participantIdsRef.current = ids;
     setParticipantError("");
     return ids;
-  }, [chatId, user, refreshParticipants]);
+  }, [chatId, user]);
 
   // При сетевой ошибке не используем старый реестр как будто он актуален.
   const refreshKeys = useCallback(async () => {
@@ -246,7 +246,7 @@ const ChatPage = () => {
     } catch (err) {
       setError(err.message);
     }
-  }, [chatId, user]);
+  }, [chatId, user, refreshParticipants]);
 
   // Подгрузить старшую страницу с сервера (курсор — createdAt самого
   // старого загруженного). Препенд + окно, позиция прокрутки — якорем.
