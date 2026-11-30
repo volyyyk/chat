@@ -88,8 +88,14 @@ jobs:
       - name: Validate deployment shell scripts and backup archive safety
         working-directory: medchat-v2/deploy
         run: |
-          bash -n backup.sh backup-minio.sh restore-postgres.sh restore-minio.sh
+          bash -n backup.sh backup-minio.sh restore-postgres.sh restore-minio.sh tests/backup-restore-smoke.sh
           python3 -m unittest discover -s tests -v
+
+      - name: Run isolated PostgreSQL + MinIO backup/restore round-trip
+        working-directory: medchat-v2/deploy
+        env:
+          CI_BACKUP_RESTORE_SMOKE: YES
+        run: bash tests/backup-restore-smoke.sh
 
   refresh-node-lockfiles:
     name: Regenerate and commit web/mobile npm lockfiles
