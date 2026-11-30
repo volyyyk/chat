@@ -473,6 +473,11 @@ export const useChat = (chatId) => {
       setMessages((prev) => prev.map((m) => (m.id === tempId ? finalMessage : m)));
       return finalMessage;
     } catch (err) {
+      logDiagnostic('chat.send.failed', {
+        phase: 'send',
+        reason: err && err.message ? err.message : 'unknown',
+        chatIdSuffix: String(chatId).slice(-6),
+      });
       setError(err.message);
       return null;
     } finally {
