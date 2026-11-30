@@ -153,7 +153,7 @@ class KeyController {
       // published by the previous Olm account could be claimed after this
       // device has replaced its identity key and can no longer decrypt it.
       const result = await models.sequelize.transaction(async (transaction) => {
-        const [key, created] = await models.UserKey.findOrCreate({
+        const [foundKey, created] = await models.UserKey.findOrCreate({
           where: { userId: req.user.id, keyId },
           defaults: {
             userId: req.user.id,
@@ -166,6 +166,16 @@ class KeyController {
           },
           transaction,
         });
+        // Serialize uploads for an existing device. This prevents concurrent
+        // rotations from leaving OTKs associated with a different identity.
+        const key = created
+          ? foundKey
+          : await models.UserKey.findOne({
+              where: { userId: req.user.id, keyId },
+              transaction,
+              lock: transaction.LOCK.UPDATE,
+            });
+        if (!key) throw new AppError('Olm device not found', 404, 'NOT_FOUND');
 
         let identityRotated = false;
         if (!created) {
@@ -246,26 +256,31 @@ class KeyController {
         throw new AppError('User is not a participant of this chat', 403, 'AUTHORIZATION_ERROR');
       }
 
-      const device = await models.UserKey.findOne({
-        where: { userId, keyId, algorithm: 'olm-v1', isActive: true },
-      });
-      if (!device) throw new AppError('Olm device not found', 404, 'NOT_FOUND');
+      const claimed = await models.sequelize.transaction(async (transaction) => {
+        // Lock the device row before the OTK row. Upload/rotation takes locks
+        // in the same order, so a claim can never pair an old identity key
+        // with a one-time key from a newly rotated account.
+        const device = await models.UserKey.findOne({
+          where: { userId, keyId, algorithm: 'olm-v1', isActive: true },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!device) throw new AppError('Olm device not found', 404, 'NOT_FOUND');
 
-      const otk = await models.sequelize.transaction(async (t) => {
         const row = await models.OlmOneTimeKey.findOne({
           where: { userId, keyId, claimedAt: null },
           order: [['createdAt', 'ASC']],
-          transaction: t,
-          lock: t.LOCK.UPDATE,
+          transaction,
+          lock: transaction.LOCK.UPDATE,
         });
         if (!row) return null;
-        await row.update({ claimedAt: new Date() }, { transaction: t });
-        return row;
+        await row.update({ claimedAt: new Date() }, { transaction });
+        return { identityKey: device.publicKey, oneTimeKey: row.publicKey };
       });
-      if (!otk) throw new AppError('No one-time keys left for this device', 409, 'NO_ONE_TIME_KEYS');
+      if (!claimed) throw new AppError('No one-time keys left for this device', 409, 'NO_ONE_TIME_KEYS');
 
       res.json({
-        data: { userId, keyId, identityKey: device.publicKey, oneTimeKey: otk.publicKey },
+        data: { userId, keyId, ...claimed },
       });
     } catch (error) {
       next(error);
