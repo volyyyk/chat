@@ -188,6 +188,39 @@ mod tests {
     }
 
     #[test]
+    fn account_restore_preserves_pending_otk_through_uniffi_api() {
+        let alice = MedOlmAccount::new();
+        let bob = MedOlmAccount::new();
+        let otks = bob.publish_one_time_keys(1);
+        let pickle_key = vec![23u8; 32];
+
+        // Restore before the first pre-key message is received.
+        let restored_bob = MedOlmAccount::from_pickle(
+            bob.pickle(pickle_key.clone()).unwrap(),
+            pickle_key,
+        )
+        .unwrap();
+        let alice_session = alice
+            .open_outbound(bob.identity_key(), otks[..32].to_vec())
+            .unwrap();
+        let first = alice_session.encrypt(b"pending OTK survived".to_vec()).unwrap();
+
+        let inbound = restored_bob
+            .accept_inbound(alice.identity_key(), first.message_type, first.bytes.clone())
+            .unwrap();
+        assert_eq!(inbound.plaintext, b"pending OTK survived");
+        assert!(restored_bob
+            .accept_inbound(alice.identity_key(), first.message_type, first.bytes)
+            .is_err());
+
+        let reply = inbound.session.encrypt(b"restored session works".to_vec()).unwrap();
+        assert_eq!(
+            alice_session.decrypt(reply.message_type, reply.bytes).unwrap(),
+            b"restored session works"
+        );
+    }
+
+    #[test]
     fn bad_arguments_are_rejected() {
         let a = MedOlmAccount::new();
         assert!(matches!(
