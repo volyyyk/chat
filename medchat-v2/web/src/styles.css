@@ -131,7 +131,11 @@ input:focus, select:focus, textarea:focus {
 .btn-danger { color: var(--error); background: #FFF2F1; border-color: #FFD4D2; }
 .btn-small { min-height: 34px; padding: 7px 11px; font-size: 12px; }
 .btn-link { min-height: auto; padding: 0; color: var(--primary); background: transparent; text-decoration: underline; }
-.btn:disabled { opacity: .52; cursor: not-allowed; transform: none; }
+.btn:disabled {
+  opacity: 1; cursor: not-allowed; transform: none;
+  background: var(--surface-soft); color: var(--text-muted);
+  border-color: var(--border); box-shadow: none;
+}
 
 /* Feedback */
 .alert { margin: 14px 0; padding: 12px 15px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; }
