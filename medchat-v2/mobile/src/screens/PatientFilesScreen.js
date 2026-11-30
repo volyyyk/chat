@@ -124,7 +124,7 @@ const PatientFilesScreen = ({ navigation, route }) => {
     try {
       const url = fileService.getDownloadUrl(token, file.id);
       const target = FileSystem.cacheDirectory + (file.originalName || file.name || 'file');
-      const download = await FileSystem.downloadAsync(url, target);
+      const download = await FileSystem.downloadAsync(url, target, { headers: { Authorization: 'Bearer ' + token } });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(download.uri);
       } else {
