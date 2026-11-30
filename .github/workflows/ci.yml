@@ -73,6 +73,7 @@ jobs:
           grep -F 'mc anonymous set none' medchat-v2/deploy/docker-compose.prod.yml
           ! grep -E 'setBucketPolicy|removeBucketPolicy|Principal.*\\*|s3:GetObject' medchat-v2/server/src/config/minio.js
           ! grep -F 'getFileUrl' medchat-v2/server/src/controllers/fileController.js
+          ! grep -F 'getFileUrl' medchat-v2/server/src/config/minio.js
       - name: Validate production nginx syntax
         run: |
           sed 's/server server:3000;/server 127.0.0.1:3000;/' medchat-v2/deploy/nginx/medchat.conf > /tmp/medchat-nginx.conf
