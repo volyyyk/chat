@@ -142,6 +142,17 @@ private data class UiMessage(
     val time: String,
     val isRatchet: Boolean)
 
+// Время сообщения из API приходит в ISO-8601 (UTC), а на экране нужен
+// компактный локальный формат: "dd.MM HH:mm". minSdk 23 — без java.time.
+private fun formatChatTime(iso: String): String = try {
+    val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+    parser.timeZone = java.util.TimeZone.getTimeZone("UTC")
+    val local = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+    parser.parse(iso)?.let { local.format(it) } ?: iso
+} catch (e: Exception) {
+    iso
+}
+
 @Composable
 fun MedchatApp() {
     MaterialTheme(colorScheme = lightColorScheme(
@@ -593,10 +604,10 @@ fun MedchatApp() {
                         uri.path?.trimEnd('/')?.endsWith("/connect") == true &&
                         inviteToken.matches(Regex("^[0-9a-fA-F]{64}$"))
                     if (validInvite) {
-                        runCatching {
-                            appContext.startActivity(Intent(Intent.ACTION_VIEW, uri!!))
-                        }.onFailure {
-                            status = "Не удалось открыть ссылку приглашения."
+                        if (inviteToken.isNotEmpty()) {
+                        guestInviteToken = inviteToken; screen = "guest-join"
+                        status = null
+                        // приглашение открывается в нативном экране гостя, без системного браузера
                         }
                     } else {
                         status = "Нужна полная ссылка MedChat вида https://сайт/connect?token=…"
@@ -1011,7 +1022,7 @@ private fun ModeSelectionScreen(
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        "QR откроет защищённую страницу приглашения в браузере. Там можно проверить врача и подтвердить согласие.",
+                        "QR-код или ссылка откроют гостевой вход в приложении: там видно врача и клинику, согласие и подключение к чату.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary)
                 }
@@ -1463,7 +1474,7 @@ private fun ChatScreen(
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Text(
                                 (if (message.mine) "Вы" else "Собеседник") +
-                                    " · " + message.time +
+                                    " · " + formatChatTime(message.time) +
                                     (if (message.isRatchet) " · ratchet" else ""),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.secondary)
