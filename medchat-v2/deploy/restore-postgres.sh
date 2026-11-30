@@ -2,6 +2,7 @@
 # Restore an encrypted PostgreSQL logical dump after HMAC verification.
 # This overwrites database contents; require an explicit operator confirmation.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")"
 SNAPSHOT="${1:-}"
@@ -75,7 +76,7 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
   -pass env:MINIO_BACKUP_PASSPHRASE -in "$SNAPSHOT" -out "$PLAINTEXT"
 gzip -t "$PLAINTEXT"
 
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U "$DB_USER" "$DB_NAME" < <(gzip -dc "$PLAINTEXT")
+gzip -dc "$PLAINTEXT" | docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U "$DB_USER" "$DB_NAME"
 
 echo "Restored PostgreSQL database $DB_NAME from $SNAPSHOT"
