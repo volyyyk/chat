@@ -175,7 +175,16 @@ jobs:
         if: always()
         run: |
           set -e
-          { echo "=== release run ${GITHUB_RUN_ID} outcome=${{ job.status }} $(date -u) ==="; ls -la; ls -laR dist 2>/dev/null || true; git status --short || true; } >> release-build.log 2>&1 || true
+          {
+            echo "=== release run ${GITHUB_RUN_ID} outcome=${{ job.status }} $(date -u) ==="
+            ls -la
+            if [ -d dist ]; then
+              ls -laR dist
+            else
+              echo "dist/ отсутствует: сборка не дошла до упаковки артефактов"
+            fi
+            git status --short
+          } >> release-build.log 2>&1
           cp release-build.log /tmp/ci-release.log
           git config user.name "ci-reporter"
           git config user.email "ci-reporter@users.noreply.github.com"

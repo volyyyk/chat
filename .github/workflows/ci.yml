@@ -325,9 +325,14 @@ jobs:
       - name: Print server logs on failure
         if: failure()
         run: |
+          set -e
           echo "Smoke test failed. Recent server output:"
-          ls -la logs 2>/dev/null || true
-          tail -n 200 logs/error.log 2>/dev/null || true
+          # Отсутствие logs/ — самостоятельный дефект: smoke-прогон должен
+          # оставлять серверный лог, иначе диагностировать падение нечем.
+          test -d logs || { echo "::error::logs/ не создан — сервер не писал лог во время smoke"; exit 1; }
+          test -f logs/error.log || { echo "::error::logs/error.log отсутствует"; exit 1; }
+          ls -la logs
+          tail -n 200 logs/error.log
 
   web-build:
     name: Web client build (React, статический бандл)
@@ -880,7 +885,13 @@ jobs:
           set -o pipefail
           exec > >(tee -a ../../ci-ios.log) 2>&1
           echo "[ci-ios] swift smoke: start"
-          HEADER=$(ls uniffi-out/swift/*.h | head -n 1 || true)
+          HEADER=""
+          for candidate in uniffi-out/swift/*.h; do
+            if [ -f "$candidate" ]; then
+              HEADER="$candidate"
+              break
+            fi
+          done
           if [ -z "$HEADER" ]; then
             echo "[ci-ios] FAIL: *.h not found in uniffi-out/swift"
             ls -la uniffi-out/swift

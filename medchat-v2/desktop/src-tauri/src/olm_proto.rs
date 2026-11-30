@@ -314,6 +314,12 @@ pub struct Claim {
     pub one_time_key: String,
 }
 
+/// claimId выдаёт сервер: см. `PATCH /api/keys` в validators/key.js —
+/// `^[0-9a-f]{32}$` (128-битный идентификатор в нижнем hex).
+fn is_valid_claim_id(claim_id: &str) -> bool {
+    claim_id.len() == 32 && claim_id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Envelope {
     pub v: u64,
@@ -626,7 +632,7 @@ impl<'a, B: RawKv, K: RawKv> Olm<'a, B, K> {
                         .iter()
                         .find(|c| &c.user_id == uid)
                         .ok_or_else(|| format!("olm: claim for {uid} is missing"))?;
-                    if c.claim_id.len() != 32 || !c.claim_id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+                    if !is_valid_claim_id(&c.claim_id) {
                         return Err(format!("olm: invalid claimId for {uid}"));
                     }
                     if c.identity_key != p.identity_key {
