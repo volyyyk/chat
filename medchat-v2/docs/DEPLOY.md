@@ -12,7 +12,7 @@
 
 ## Требования
 
-- Linux-хост с Docker Engine >= 24 и compose-плагином v2
+- Linux-хост с Docker Engine >= 24, compose-плагином v2, Python 3 и OpenSSL
 - репозиторий medchat-v2 на хосте
 - домен (для TLS; без TLS контур работает на http)
 
@@ -82,9 +82,9 @@ Backup keys хранятся отдельно от `.env.prod`, чтобы он�
     bash ./backup.sh
     # cron: 15 3 * * * cd /path/deploy && bash ./backup.sh >> backups/backup.log 2>&1
 
-Один запуск создаёт зашифрованный PostgreSQL dump `backups/medchat-<дата>.sql.gz.enc` и зашифрованный MinIO snapshot `backups/minio-<дата>.tar.gz.enc`. Для каждого ciphertext создаётся HMAC-SHA256 sidecar; restore-скрипты проверяют его до расшифровки. Используется AES-256-CBC с PBKDF2; HMAC-ключ независим от passphrase. MinIO objects выгружаются временным MinIO Client container. После успешного завершения plaintext-файлы удаляются. Ротация — 14 дней.
+Один запуск создаёт зашифрованный PostgreSQL dump `backups/medchat-<дата>.sql.gz.enc` и зашифрованный MinIO snapshot `backups/minio-<дата>.tar.gz.enc`. Для каждого ciphertext создаётся HMAC-SHA256 sidecar; restore-скрипты проверяют его до расшифровки. Используется AES-256-CBC с PBKDF2; HMAC-ключ независим от passphrase. MinIO objects выгружаются временным MinIO Client container с сохранением доступных метаданных. После успешного завершения plaintext-файлы удаляются. Ротация — 14 дней.
 
-PostgreSQL restore перезаписывает данные БД и требует явного подтверждения:
+PostgreSQL snapshot создаётся с `pg_dump --clean --if-exists`, поэтому restore удаляет и пересоздаёт объекты схемы. PostgreSQL restore перезаписывает данные БД и требует явного подтверждения:
 
     CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дата>.sql.gz.enc
 
