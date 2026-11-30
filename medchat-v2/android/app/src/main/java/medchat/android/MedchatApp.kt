@@ -210,6 +210,7 @@ fun MedchatApp() {
 
         fun createInvite() {
             val service = api ?: return
+            invite = null
             busy = true
             status = null
             Thread {
