@@ -156,6 +156,78 @@ describe('POST /api/auth/login', () => {
 
     expect(res.status).toBe(401);
   });
+  it('issues HttpOnly browser cookies without returning JWTs to JavaScript', async () => {
+    models.User.findOne.mockResolvedValue(buildUser());
+
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .send({ email: 'patient1@medchat.test', password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(res.body.accessToken).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(res.body.user.email).toBe('patient1@medchat.test');
+    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([
+      expect.stringContaining('medchat_access='),
+      expect.stringContaining('medchat_refresh='),
+    ]));
+    expect(res.headers['set-cookie'].every((cookie) => /HttpOnly/i.test(cookie))).toBe(true);
+  });
+
+  it('rejects cookie-authenticated login from an untrusted origin', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'https://attacker.example')
+      .send({ email: 'patient1@medchat.test', password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(models.User.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/auth/refresh cookie transport', () => {
+  it('rotates the HttpOnly refresh cookie and returns the sanitized user', async () => {
+    const tokenRecord = {
+      token: 'old-refresh-token',
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: buildUser(),
+      update: jest.fn().mockResolvedValue([1]),
+    };
+    models.RefreshToken.findOne.mockResolvedValue(tokenRecord);
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .set('Cookie', 'medchat_refresh=old-refresh-token')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe('patient1@medchat.test');
+    expect(res.body.accessToken).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(res.headers['set-cookie']).toEqual(expect.arrayContaining([
+      expect.stringContaining('medchat_access='),
+      expect.stringContaining('medchat_refresh='),
+    ]));
+    expect(tokenRecord.update).toHaveBeenCalledWith(expect.objectContaining({ isRevoked: true }));
+  });
+
+  it('rejects cookie refresh without a trusted Origin', async () => {
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'https://attacker.example')
+      .set('Cookie', 'medchat_refresh=old-refresh-token')
+      .send({});
+
+    expect(res.status).toBe(403);
+    expect(models.RefreshToken.findOne).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/auth/register', () => {
