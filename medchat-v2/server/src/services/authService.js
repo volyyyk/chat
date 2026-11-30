@@ -294,6 +294,14 @@ class AuthService {
       throw new Error('Account is inactive');
     }
 
+    // A pending doctor must not regain a usable session through refresh.
+    if (user.role === 'doctor') {
+      const doctor = await models.Doctor.findOne({ where: { userId: user.id } });
+      if (!doctor || doctor.invitationStatus !== 'accepted') {
+        throw new Error('Doctor account not verified. Please contact clinic administration.');
+      }
+    }
+
     // Generate new tokens
     const tokenPayload = {
       id: user.id,
@@ -314,6 +322,7 @@ class AuthService {
     await this.revokeRefreshToken(refreshToken, 'token_refreshed', user.id);
 
     return {
+      user: this.sanitizeUser(user),
       accessToken: newAccessToken,
       refreshToken: newRefreshToken,
       expiresIn: JWT_EXPIRES_IN,
