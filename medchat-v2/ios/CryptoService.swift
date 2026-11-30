@@ -1,15 +1,7 @@
 import Foundation
 
-// E2E-конверты x25519-box (этап 7): модель та же, что в мобильном клиенте
-// (e2eCryptoService.js) и desktop (e2e_seal/e2e_open в main.rs).
-// Криптография — ядро medchat-core через сгенерированную обвязку
-// (generateKeypair / sealForRecipients / openSealed); wire-формат
-// байт-в-байт совместим с tweetnacl мобильного клиента (контракт-вектор
-// 1ce9516): { v: 1, alg: "x25519-box", epk, nonce, boxes: { [userId]: b64 } }.
-// Приватный ключ живёт ТОЛЬКО в Keychain (сервис medchat.e2e,
-// AfterFirstUnlockThisDeviceOnly) и никогда не покидает устройство;
-// сервер получает один публичный ключ (POST /api/keys, upsert по
-// (userId, keyId)).
+// E2E-конверты x25519-box через medchat-core. Приватный ключ живёт только
+// в Keychain; повреждённая/недоступная запись никогда не заменяется новой.
 
 struct E2EKeyPair {
     let keyId: String
@@ -23,38 +15,53 @@ struct E2EEnvelope {
     let epk: String
     let nonce: String
     let boxes: [String: String]
-    
+
     var json: [String: Any] {
         ["v": v, "alg": alg, "epk": epk, "nonce": nonce, "boxes": boxes]
     }
 }
 
+enum CryptoServiceError: Error {
+    case corruptKeyPair
+    case persistenceFailed
+}
+
 final class CryptoService {
+    private static let identityLock = NSRecursiveLock()
     private let userId: String
-    
+
     init(userId: String) {
         self.userId = userId
     }
-    
-    // Пара ключей устройства: из Keychain или генерация в ядре Rust.
-    // keyId вида ios-<uuid> — как device-* у мобилки и desktop-* у desktop:
-    // уникален в реестре (userId, keyId), upsert при каждом старте.
-    func getOrCreateKeyPair() -> E2EKeyPair? {
+
+    func getOrCreateKeyPair() throws -> E2EKeyPair {
+        Self.identityLock.lock()
+        defer { Self.identityLock.unlock() }
+
         let storageKey = "e2e." + userId
-        if let raw = KeychainStore.get(storageKey, service: KeychainStore.e2eService) {
-            if let pair = Self.decodeRecord(raw) { return pair }
+        if let raw = try KeychainStore.read(storageKey, service: KeychainStore.e2eService) {
+            guard let pair = Self.decodeRecord(raw),
+                  pair.keyId.hasPrefix("ios-"),
+                  let publicKey = Data(base64Encoded: pair.publicKeyB64),
+                  let secretKey = Data(base64Encoded: pair.secretKeyB64),
+                  publicKey.count == 32, secretKey.count == 32 else {
+                throw CryptoServiceError.corruptKeyPair
+            }
+            return pair
         }
+
         let generated = generateKeypair()
-        let keyId = "ios-" + UUID().uuidString.lowercased()
         let pair = E2EKeyPair(
-            keyId: keyId,
+            keyId: "ios-" + UUID().uuidString.lowercased(),
             publicKeyB64: generated.publicKey.base64EncodedString(),
             secretKeyB64: generated.secretKey.base64EncodedString())
-        guard let raw = Self.encodeRecord(pair) else { return nil }
-        guard KeychainStore.set(raw, key: storageKey, service: KeychainStore.e2eService) else { return nil }
+        guard let raw = Self.encodeRecord(pair),
+              KeychainStore.set(raw, key: storageKey, service: KeychainStore.e2eService) else {
+            throw CryptoServiceError.persistenceFailed
+        }
         return pair
     }
-    
+
     private static func encodeRecord(_ pair: E2EKeyPair) -> String? {
         guard let data = try? JSONSerialization.data(withJSONObject: [
             "keyId": pair.keyId,
@@ -62,7 +69,7 @@ final class CryptoService {
             "secretKey": pair.secretKeyB64]) else { return nil }
         return String(data: data, encoding: .utf8)
     }
-    
+
     private static func decodeRecord(_ raw: String) -> E2EKeyPair? {
         guard let data = raw.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: String],
@@ -71,9 +78,7 @@ final class CryptoService {
               let secretKey = object["secretKey"] else { return nil }
         return E2EKeyPair(keyId: keyId, publicKeyB64: publicKey, secretKeyB64: secretKey)
     }
-    
-    // Конверт для отправки: по одному боксу на участника; бокс отправителя
-    // обязателен (сервер валидирует). Порядок боксов = порядок ключей.
+
     func buildEnvelope(plaintext: String, recipients: [(userId: String, publicKeyB64: String)]) -> E2EEnvelope? {
         let keys = recipients.compactMap { Data(base64Encoded: $0.publicKeyB64) }
         guard keys.count == recipients.count, !recipients.isEmpty else { return nil }
@@ -83,15 +88,15 @@ final class CryptoService {
             for (index, recipient) in recipients.enumerated() {
                 boxes[recipient.userId] = sealed.boxes[index].base64EncodedString()
             }
-            return E2EEnvelope(v: 1, alg: "x25519-box", epk: sealed.epk.base64EncodedString(), nonce: sealed.nonce.base64EncodedString(), boxes: boxes)
+            return E2EEnvelope(v: 1, alg: "x25519-box", epk: sealed.epk.base64EncodedString(),
+                               nonce: sealed.nonce.base64EncodedString(), boxes: boxes)
         } catch {
             return nil
         }
     }
-    
-    // Расшифровка входящего конверта приватным ключом из Keychain.
+
     func openEnvelope(_ envelope: E2EEnvelope) -> String? {
-        guard let pair = getOrCreateKeyPair(),
+        guard let pair = try? getOrCreateKeyPair(),
               let box = Data(base64Encoded: envelope.boxes[userId] ?? ""),
               let epk = Data(base64Encoded: envelope.epk),
               let nonce = Data(base64Encoded: envelope.nonce),
@@ -101,8 +106,7 @@ final class CryptoService {
         guard let plain = try? openSealed(sealed: sealed, myPublic: myPublic, mySecret: mySecret) else { return nil }
         return String(data: plain, encoding: .utf8)
     }
-    
-    // Разбор metadata.e2e из сообщения сервера.
+
     static func envelopeFrom(_ raw: [String: Any]?) -> E2EEnvelope? {
         guard let raw, raw["v"] as? Int == 1, raw["alg"] as? String == "x25519-box",
               let epk = raw["epk"] as? String,

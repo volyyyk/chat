@@ -270,7 +270,7 @@ struct ChatView: View {
     // сторона пишет первой — NotInitialized) — nil + честная плашка:
     // уйдёт обычный E2E-конверт, чат не ломается.
     private func ratchetPayload(_ text: String) -> String? {
-        guard let crypto = app.crypto, let pair = crypto.getOrCreateKeyPair(),
+        guard let crypto = app.crypto, let pair = try? crypto.getOrCreateKeyPair(),
               let peer = peerKey() else {
             ratchetNote = "Ratchet: нет ключа собеседника — отправлено обычным E2E-конвертом"
             return nil
@@ -302,7 +302,7 @@ struct ChatView: View {
               let senderKeyId = object["k"] as? String,
               let wireB64 = object["w"] as? String,
               let wire = Data(base64Encoded: wireB64) else { return nil }
-        guard let crypto = app.crypto, let pair = crypto.getOrCreateKeyPair(),
+        guard let crypto = app.crypto, let pair = try? crypto.getOrCreateKeyPair(),
               let remoteKey = chatKeys.first(where: { $0.keyId == senderKeyId }) else {
             return ("🔒 Ratchet-сообщение: нет ключа отправителя в реестре чата", true)
         }

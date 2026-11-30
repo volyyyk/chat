@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum AppStateError: Error, LocalizedError {
+    case secureStorage
+    var errorDescription: String? { "Не удалось безопасно сохранить данные сессии." }
+}
+
 // MedChat iOS — каркас SwiftUI-клиента (этап 3 ч.2 ROADMAP_NATIVE).
 // Зеркалирует desktop-клиент (medchat-v2/desktop/ui/index.html):
 // connect (адрес сервера, GET /health) → login (POST /api/auth/login,
@@ -55,12 +60,16 @@ final class AppState: ObservableObject {
             let profile = try await service.me()
             api = service
             user = profile
-            await ensureE2EKey()
+            try await ensureE2EKey()
             screen = .main
         } catch {
+            service.token = nil
+            KeychainStore.delete("token")
             api = nil
+            user = nil
             crypto = nil
             e2eEnabled = false
+            lastError = "Не удалось восстановить защищённую сессию: " + apiErrorMessage(error)
             screen = .login
         }
     }
@@ -104,14 +113,22 @@ final class AppState: ObservableObject {
         let service = ApiService(baseUrl: server)
         do {
             let profile = try await service.login(email: email, password: password)
-            KeychainStore.set(service.token ?? "", key: "token")
-            KeychainStore.set(email, key: "email")
+            guard KeychainStore.set(service.token ?? "", key: "token"),
+                  KeychainStore.set(email, key: "email") else {
+                throw AppStateError.secureStorage
+            }
             wireUnauthorized(service)
             api = service
             user = profile
-            await ensureE2EKey()
+            try await ensureE2EKey()
             loaderComplete = true
         } catch {
+            service.token = nil
+            KeychainStore.delete("token")
+            api = nil
+            user = nil
+            crypto = nil
+            e2eEnabled = false
             loaderFailed = true
             lastError = "Ошибка входа: " + apiErrorMessage(error)
         }
@@ -120,23 +137,19 @@ final class AppState: ObservableObject {
     // Пара ключей устройства в Keychain + регистрация ПУБЛИЧНОГО ключа
     // (POST /api/keys, upsert по (userId, keyId)). Не зарегистрировалась —
     // E2E отключён, чат работает в plaintext («чат никогда не ломается»).
-    func ensureE2EKey() async {
+    func ensureE2EKey() async throws {
         crypto = nil
         e2eEnabled = false
-        guard let profile = user, let service = api else { return }
+        guard let profile = user, let service = api else { throw AppStateError.secureStorage }
         let cryptoService = CryptoService(userId: profile.id)
-        guard let pair = cryptoService.getOrCreateKeyPair() else { return }
-        do {
-            try await service.registerKey(keyId: pair.keyId, publicKey: pair.publicKeyB64)
-            crypto = cryptoService
-            e2eEnabled = true
-        } catch {
-            crypto = nil
-            e2eEnabled = false
-        }
+        let pair = try cryptoService.getOrCreateKeyPair()
+        try await service.registerKey(keyId: pair.keyId, publicKey: pair.publicKeyB64)
+        crypto = cryptoService
+        e2eEnabled = true
     }
     
     func logout() {
+        api?.token = nil
         KeychainStore.delete("token")
         api = nil
         user = nil
@@ -150,6 +163,7 @@ final class AppState: ObservableObject {
         service.onUnauthorized = { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
+                service.token = nil
                 KeychainStore.delete("token")
                 self.api = nil
                 self.user = nil
