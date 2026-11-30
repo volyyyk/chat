@@ -452,6 +452,24 @@ mod tests {
     }
 
     #[test]
+    fn ratchet_bad_ciphertext_does_not_advance_session() {
+        let bob_kp = generate_keypair();
+        let alice =
+            MedRatchetState::init_initiator(vec![7u8; 32], bob_kp.public_key.clone())
+                .unwrap();
+        let bob =
+            MedRatchetState::init_responder(vec![7u8; 32], bob_kp.public_key, bob_kp.secret_key)
+                .unwrap();
+        let message = alice.encrypt(b"authenticated".to_vec()).unwrap();
+        let wire = ratchet_message_to_wire(message).unwrap();
+        let mut tampered = wire.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0x80;
+        assert!(matches!(bob.decrypt_wire(tampered), Err(MedCryptoError::Aead)));
+        assert_eq!(bob.decrypt_wire(wire).unwrap(), b"authenticated".to_vec());
+    }
+
+    #[test]
     fn ratchet_wire_roundtrip_and_replay() {
         // X25519-пара обязана быть согласована (public = x25519(secret)):
         // фиктивные константы — баг #104/#105-класса, decrypt отвечал Aead.

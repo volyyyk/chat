@@ -166,9 +166,12 @@ const s1 = aliceS.encrypt(Buffer.from('first', 'utf8'));
 const s2 = aliceS.encrypt(Buffer.from('second', 'utf8'));
 const ptS2 = bobS.decrypt(s2.header, s2.nonce, s2.ciphertext);
 assert.ok(ptS2.equals(Buffer.from('second', 'utf8')));
+const badSkipped = Buffer.from(s1.ciphertext);
+badSkipped[0] ^= 0x80;
+assert.throws(() => bobS.decrypt(s1.header, s1.nonce, badSkipped), Error);
 const ptS1 = bobS.decrypt(s1.header, s1.nonce, s1.ciphertext);
 assert.ok(ptS1.equals(Buffer.from('first', 'utf8')));
-ok('skip-store: m2 раньше m1, оба читаются');
+ok('skip-store: tampered packet does not consume skipped key');
 
 assert.throws(() => bobS.decrypt(s2.header, s2.nonce, s2.ciphertext), Error);
 ok('replay отклоняется');
@@ -183,9 +186,16 @@ ok('ratchet: битый nonce — InvalidArg');
 
 const [aliceT, bobT] = ratchetPair(5);
 const t1 = aliceT.encrypt(Buffer.from('tamper me', 'utf8'));
+const validT1 = {
+  header: Buffer.from(t1.header),
+  nonce: Buffer.from(t1.nonce),
+  ciphertext: Buffer.from(t1.ciphertext),
+};
 t1.ciphertext[0] = t1.ciphertext[0] ^ 0xff;
 assert.throws(() => bobT.decrypt(t1.header, t1.nonce, t1.ciphertext), Error);
-ok('tampered ciphertext отклоняется AEAD');
+assert.ok(bobT.decrypt(validT1.header, validT1.nonce, validT1.ciphertext)
+  .equals(Buffer.from('tamper me', 'utf8')));
+ok('tampered ciphertext отклоняется без продвижения ratchet state');
 
 // ---------- save/restore персистентности (feature serde) ----------
 const [aliceP, bobP] = ratchetPair(6);

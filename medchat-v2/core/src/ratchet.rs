@@ -251,6 +251,16 @@ impl RatchetState {
     /// текущего ключа собеседника — выполняется DH-ratchet: оба root и
     /// цепочки перевыводятся, счётчики сбрасываются.
     pub fn decrypt(&mut self, msg: &RatchetMessage) -> Result<Vec<u8>, CoreError> {
+        // A malformed/forged ciphertext must not consume a skipped message key
+        // or advance DH/chain counters. Apply all mutations to a candidate and
+        // commit only after AEAD authentication succeeds.
+        let mut candidate = self.clone();
+        let plaintext = candidate.decrypt_inner(msg)?;
+        *self = candidate;
+        Ok(plaintext)
+    }
+
+    fn decrypt_inner(&mut self, msg: &RatchetMessage) -> Result<Vec<u8>, CoreError> {
         let (dh_pub, pn, n) = parse_header(&msg.header)?;
 
         // 1. Ключ пропущенного сообщения (skip-store): одноразовый,
@@ -436,11 +446,26 @@ mod tests {
     }
 
     #[test]
-    fn tampered_ciphertext_rejected() {
+    fn tampered_ciphertext_rejected_without_advancing_state() {
         let (mut alice, mut bob) = session();
-        let mut m = alice.encrypt(b"integrity").unwrap();
-        m.ciphertext[0] ^= 0xFF;
-        assert_eq!(bob.decrypt(&m), Err(CoreError::Aead));
+        let valid = alice.encrypt(b"integrity").unwrap();
+        let mut tampered = valid.clone();
+        tampered.ciphertext[0] ^= 0xFF;
+        assert_eq!(bob.decrypt(&tampered), Err(CoreError::Aead));
+        assert_eq!(bob.decrypt(&valid).unwrap(), b"integrity".to_vec());
+    }
+
+    #[test]
+    fn tampered_skipped_message_does_not_consume_skip_key() {
+        let (mut alice, mut bob) = session();
+        let first = alice.encrypt(b"first").unwrap();
+        let second = alice.encrypt(b"second").unwrap();
+        assert_eq!(bob.decrypt(&second).unwrap(), b"second".to_vec());
+
+        let mut tampered = first.clone();
+        tampered.ciphertext[0] ^= 0x80;
+        assert_eq!(bob.decrypt(&tampered), Err(CoreError::Aead));
+        assert_eq!(bob.decrypt(&first).unwrap(), b"first".to_vec());
     }
 
     #[test]
