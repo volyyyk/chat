@@ -8,7 +8,7 @@
  */
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { api, setToken } from '../services/api';
+import { api, setToken, setRefreshToken } from '../services/api';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
 
 const GuestConnectPage = () => {
@@ -77,6 +77,7 @@ const GuestConnectPage = () => {
         { auth: false }
       );
       setToken(data.token);
+      setRefreshToken(data.refreshToken);
       localStorage.setItem('userData', JSON.stringify(data.user));
       // Сессия сохраняется сразу: invite одноразовый. Если сеть помешает
       // регистрации ключа, ChatPage повторит её и покажет понятную ошибку,
