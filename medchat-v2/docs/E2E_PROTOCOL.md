@@ -249,5 +249,5 @@ const result = account.acceptInbound(theirIdentity, msgType, bytes);
 
 ### 7.5. Планы
 - Клиентская интеграция (web ChatPage, GuestConnectPage, mobile useChat): не начата, черновики откачены 2026-11-29.
-- UniFFI-обёртка для iOS/Android (этап 2 ROADMAP_NATIVE).
+- Завершить клиентскую интеграцию Olm в iOS/Android (UniFFI binding уже есть): secure-storage persistence, capability negotiation, wire-envelope и runtime round-trip на двух устройствах.
 - Переход на Olm из x25519-box после аудита vodozemac.
