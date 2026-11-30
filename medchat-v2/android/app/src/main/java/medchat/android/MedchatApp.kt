@@ -660,7 +660,7 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
     var hint by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("MedChat", style = MaterialTheme.typography.headlineMedium)
         Text("Адрес сервера (для эмулятора: http://10.0.2.2:3000)")
@@ -722,7 +722,7 @@ private fun ModeSelectionScreen(
     onOpenInvite: (String) -> Unit) {
     var inviteUrl by remember { mutableStateOf("") }
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
@@ -777,7 +777,7 @@ private fun LoginScreen(
     var email by remember { mutableStateOf(SecureStore.get(KEY_EMAIL) ?: "") }
     var password by remember { mutableStateOf("") }
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         OutlinedButton(onClick = onBack, enabled = !busy) { Text("← Назад к выбору роли") }
         Text("Вход для " + if (role == "doctor") "врача" else "пациента",
@@ -824,7 +824,7 @@ private fun ChatsScreen(
     onInvite: () -> Unit,
     onSettings: () -> Unit,
     onOpen: (ChatSummary) -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Чаты", style = MaterialTheme.typography.headlineSmall)
@@ -883,7 +883,7 @@ private fun SettingsScreen(
     onChangeServer: () -> Unit,
     onReset: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onBack) { Text("Назад") }
@@ -923,7 +923,7 @@ private fun InviteScreen(
         }.getOrNull()
     }
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
@@ -1006,7 +1006,7 @@ private fun ChatScreen(
     onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var input by remember { mutableStateOf("") }
-    Column(modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {
         var dragDistance = 0f
         detectHorizontalDragGestures(
             onHorizontalDrag = { _, amount -> dragDistance += amount },
@@ -1061,7 +1061,7 @@ private fun ChatScreen(
                         modifier = Modifier.fillMaxWidth(0.88f),
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (message.mine) Color(0xFFE5F4EE) else Color.White),
+                            containerColor = if (message.mine) Color(0xFFEAF1FF) else Color.White),
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Text(
