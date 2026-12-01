@@ -145,7 +145,7 @@ services:
       # - ./certs:/etc/nginx/certs:ro   # TLS-сертификаты (оператор)
     depends_on:
       server:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   pgdata:

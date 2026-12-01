@@ -130,8 +130,39 @@ systemctl list-timers 'medchat-*'
 
 ## 7. Обновление
 
+Сначала — точка возврата (свежий бэкап и SHA текущей версии):
+
+    git rev-parse HEAD > /tmp/medchat-prev-sha
+    sudo systemctl start medchat-backup.service
+    sudo systemctl start medchat-backup-check.service
+
+Затем сборка, подъём и миграции:
+
     git pull
-    docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+    docker compose --env-file .env.prod -f docker-compose.prod.yml build
+    docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+    docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run db:migrate
+
+Порядок важен: `build` идёт до `up -d`, поэтому старый контейнер обслуживает запросы, пока собирается новый; `nginx` ждёт `condition: service_healthy` сервера, то есть трафик переключается только на процесс, ответивший `/health`. `sequelize-cli` входит в прод-образ (зависимость, не devDependency), поэтому `db:migrate` работает в контейнере, собранном с `--omit=dev`.
+
+### Откат
+
+1. Код — вернуть прошлый коммит и пересобрать:
+
+        git checkout "$(cat /tmp/medchat-prev-sha)"
+        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+        curl -fsS http://127.0.0.1/health
+
+2. Миграции — `npm run db:migrate:undo` только если применённая миграция обратима и откат не теряет данные. Иначе восстанавливаем PostgreSQL и MinIO из бэкапа, снятого перед обновлением:
+
+        cd deploy
+        CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дата>.sql.gz.enc
+        CONFIRM_MINIO_RESTORE=YES bash ./restore-minio.sh backups/minio-<дата>.tar.gz.enc
+        docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+
+3. Проверка после отката: `curl -fsS http://127.0.0.1/health`, вход в веб-клиент, обмен сообщением между двумя устройствами.
+
+В контуре нет реестра образов: `up -d --build` всегда собирает код из рабочего дерева хоста, поэтому версия сервиса = состояние репозитория, а откат образа — это откат коммита (см. §8).
 
 ## 8. Ограничения (честно)
 

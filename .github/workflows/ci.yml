@@ -185,6 +185,13 @@ jobs:
       - name: Build production server image
         run: docker build --pull --file medchat-v2/server/Dockerfile --tag medchat-server-ci medchat-v2/server
 
+      - name: Verify image is non-root, writable and ships migrate CLI
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm medchat-server-ci id -u)" = "1000"
+          docker run --rm medchat-server-ci sh -c 'touch logs/.probe uploads/.probe backups/.probe && rm -f logs/.probe uploads/.probe backups/.probe'
+          docker run --rm medchat-server-ci sh -c 'test -x node_modules/.bin/sequelize-cli'
+
   server-tests:
     name: Server tests (unit + integration)
     runs-on: ubuntu-latest
