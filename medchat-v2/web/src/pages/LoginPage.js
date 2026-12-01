@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../config';
 import LoaderBall from '../components/LoaderBall';
+import ThemeSwitch from '../components/ThemeSwitch';
 
 const LoginPage = () => {
   const { login } = useAuth();
@@ -158,6 +159,7 @@ const LoginPage = () => {
 
   return (
     <div className="auth-page">
+      <ThemeSwitch floating />
       <form className="auth-card" onSubmit={handleSubmit}>
         <h1>MedChat</h1>
         <p className="auth-subtitle">Вход для врачей</p>

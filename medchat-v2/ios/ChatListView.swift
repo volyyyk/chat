@@ -32,6 +32,7 @@ struct ChatListView: View {
             .navigationTitle("MedChat")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
+                    ThemeMenu()
                     Button("Обновить") { Task { await load() } }
                     Button("Выйти") { app.logout() }
                 }

@@ -7,6 +7,7 @@ const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const CryptoService = require('../services/cryptoService');
 const { canAccessChat, getAccessibleChatIds } = require('../utils/chatAccess');
+const { parseMessageWindow, applyMessageWindow, encodeCursor } = require('../utils/messageCursor');
 
 class MessageController {
   /**
@@ -50,13 +51,11 @@ class MessageController {
   static async list(req, res, next) {
     try {
       const { chatId } = req.params;
-      // Длинные чаты: курсор before/after — ISO-8601 createdAt (id-курсоры
-      // убраны: UUID нехронологичен); limit капится 1..100. Единая
-      // семантика с ChatController.getMessages.
-      const { before, after, type } = req.query;
-      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
-      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-      const offset = (page - 1) * limit;
+      // Длинные чаты: keyset-курсор (createdAt+id) и совместимые page/limit.
+      // Единая семантика с ChatController.getMessages.
+      const { type } = req.query;
+      const window = parseMessageWindow(req.query);
+      const Op = models.Sequelize.Op;
 
       const chat = await models.Chat.findByPk(chatId);
       if (!chat) {
@@ -70,33 +69,45 @@ class MessageController {
 
       const where = { chatId };
       if (type) where.type = type;
-      // Битый курсор игнорируется (NaN-проверка), а не роняет запрос 500.
-      const beforeTs = before ? new Date(before) : null;
-      const afterTs = after ? new Date(after) : null;
-      if (beforeTs && !isNaN(beforeTs.getTime())) where.createdAt = { [models.Sequelize.Op.lt]: beforeTs };
-      if (afterTs && !isNaN(afterTs.getTime())) where.createdAt = { [models.Sequelize.Op.gt]: afterTs };
+      // Битый курсор игнорируется, а не роняет запрос 500.
+      applyMessageWindow(where, window, Op);
 
-      const messages = await models.Message.findAndCountAll({
+      const query = {
         where,
         include: [
           { model: models.User, as: 'sender', attributes: ['id', 'firstName', 'lastName', 'avatar'] },
           { model: models.User, as: 'receiver', attributes: ['id', 'firstName', 'lastName', 'avatar'] },
           { model: models.File, as: 'files' },
         ],
-        order: [['createdAt', 'DESC']],
-        offset,
-        limit,
-      });
+        // id в сортировке — тай-брейк для сообщений с одинаковым createdAt.
+        order: [['createdAt', 'DESC'], ['id', 'DESC']],
+        limit: window.keyset ? window.limit + 1 : window.limit,
+      };
+      if (!window.keyset) query.offset = window.offset;
 
-      res.json({
-        data: messages.rows.reverse(), // Return in chronological order
-        pagination: {
-          page,
-          limit,
-          total: messages.count,
-          totalPages: Math.ceil(messages.count / limit),
-        },
-      });
+      const messages = window.keyset
+        ? { rows: await models.Message.findAll(query), count: null }
+        : await models.Message.findAndCountAll(query);
+
+      let rows = messages.rows;
+      let hasMore;
+      if (window.keyset) {
+        hasMore = rows.length > window.limit;
+        if (hasMore) rows = rows.slice(0, window.limit);
+      } else {
+        hasMore = messages.count > window.offset + rows.length;
+      }
+      const ordered = rows.slice().reverse(); // Return in chronological order
+      const nextCursor = encodeCursor(ordered[0]);
+
+      const pagination = { limit: window.limit, hasMore, nextCursor };
+      if (!window.keyset) {
+        pagination.page = window.page;
+        pagination.total = messages.count;
+        pagination.totalPages = Math.ceil(messages.count / window.limit);
+      }
+
+      res.json({ data: ordered, pagination });
     } catch (error) {
       next(error);
     }

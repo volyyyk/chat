@@ -11,6 +11,7 @@ struct ConnectView: View {
     
     var body: some View {
         VStack(spacing: 14) {
+            HStack { Spacer(); ThemeMenu() }
             Text("MedChat").font(.largeTitle.bold())
             Text("Укажите адрес API-сервера MedChat. Соединение проверяется автоматически перед входом.")
                 .font(.footnote)
@@ -46,6 +47,7 @@ struct LoginView: View {
     
     var body: some View {
         VStack(spacing: 14) {
+            HStack { Spacer(); ThemeMenu() }
             Text("Вход").font(.title.bold())
             Text("Сервер: " + app.server).font(.footnote).foregroundColor(.secondary)
             TextField("patient1@medchat.test", text: $email)

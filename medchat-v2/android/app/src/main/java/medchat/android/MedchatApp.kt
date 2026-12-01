@@ -160,7 +160,14 @@ private fun formatChatTime(iso: String): String = try {
 
 @Composable
 fun MedchatApp() {
-    val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+    val themeContext = LocalContext.current
+    var themeMode by remember { mutableStateOf(ThemePreference.read(themeContext)) }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val darkTheme = when (themeMode) {
+        ThemePreference.DARK -> true
+        ThemePreference.LIGHT -> false
+        else -> systemDark
+    }
     val colorScheme = if (darkTheme) androidx.compose.material3.darkColorScheme(
         primary = Color(0xFF4C9BFF),
         onPrimary = Color(0xFF06121F),
@@ -824,6 +831,11 @@ fun MedchatApp() {
             "settings" -> SettingsScreen(
                 email = SecureStore.get(KEY_EMAIL).orEmpty(),
                 server = api?.baseUrl ?: SecureStore.get(KEY_SERVER).orEmpty(),
+                themeMode = themeMode,
+                onThemeChange = { mode ->
+                    ThemePreference.write(themeContext, mode)
+                    themeMode = mode
+                },
                 onBack = { screen = "chats" },
                 onLogout = {
                     api?.clearSession()
@@ -1285,7 +1297,9 @@ private fun SettingsScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
     onChangeServer: () -> Unit,
-    onReset: () -> Unit) {
+    onReset: () -> Unit,
+    themeMode: String = ThemePreference.SYSTEM,
+    onThemeChange: (String) -> Unit = {}) {
     Box(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter) {
@@ -1325,6 +1339,16 @@ private fun SettingsScreen(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Оформление", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    OutlinedButton(onClick = { onThemeChange(ThemePreference.LIGHT) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (themeMode == ThemePreference.LIGHT) "✓ Светлая" else "Светлая")
+                    }
+                    OutlinedButton(onClick = { onThemeChange(ThemePreference.DARK) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (themeMode == ThemePreference.DARK) "✓ Тёмная" else "Тёмная")
+                    }
+                    OutlinedButton(onClick = { onThemeChange(ThemePreference.SYSTEM) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (themeMode == ThemePreference.SYSTEM) "✓ Как в системе" else "Как в системе")
+                    }
                     Text("Аккаунт и данные входа", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                     OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                         Text("Выйти из аккаунта")

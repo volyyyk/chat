@@ -191,8 +191,14 @@ struct MedChatApp: App {
 
 struct RootView: View {
     @EnvironmentObject var app: AppState
-    
+    @AppStorage("themeMode") private var themeMode = ThemeMode.system.rawValue
+
     var body: some View {
+        content
+            .preferredColorScheme(ThemeMode(rawValue: themeMode)?.colorScheme)
+    }
+
+    private var content: some View {
         ZStack {
             switch app.screen {
             case .connect:

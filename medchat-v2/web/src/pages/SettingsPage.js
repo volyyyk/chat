@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { createKeyBackup, restoreKeyBackup } from '../services/keyBackup';
+import ThemeSwitch from '../components/ThemeSwitch';
 
 const SettingsPage = () => {
   const [profile, setProfile] = useState({ firstName: '', lastName: '', middleName: '', specialty: '', qualification: '' });
@@ -310,6 +311,14 @@ const SettingsPage = () => {
           </button>
         </form>
       )}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3>Оформление</h3>
+        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>
+          Светлая или тёмная тема, либо как в системе. Выбор сохраняется на этом устройстве.
+        </p>
+        <ThemeSwitch />
+      </div>
 
       <div className="grid">
         <form className="card" onSubmit={handleSaveProfile}>

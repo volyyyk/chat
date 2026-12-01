@@ -61,9 +61,12 @@ import {
 } from "../services/olmCrypto";
 
 // Olm (olm-v1) работает рядом с x25519-box: алгоритм чата выбирает chooseAlg
-// (olm только если у ВСЕХ участников есть ключ olm-v1). Включается явно:
-// REACT_APP_OLM=1 (по умолчанию выключено, пока мобильный клиент не умеет Olm).
-const OLM_ENABLED = process.env.REACT_APP_OLM === "1";
+// (olm только если у ВСЕХ участников есть ключ olm-v1). В dev-сборке включён
+// по умолчанию, в production — только явным REACT_APP_OLM=1; REACT_APP_OLM=0
+// выключает его и в dev.
+const OLM_ENABLED =
+  process.env.REACT_APP_OLM === "1" ||
+  (process.env.NODE_ENV !== "production" && process.env.REACT_APP_OLM !== "0");
 if (OLM_ENABLED) configureOlm({ api, store: createIndexedDbStore() });
 
 const PAGE_SIZE = 50;

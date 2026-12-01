@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ThemeSwitch from '../components/ThemeSwitch';
 
 const SPECIALTIES = [
   { value: 'therapist', label: 'Терапевт' },
@@ -56,6 +57,7 @@ const RegisterPage = () => {
 
   return (
     <div className="auth-page">
+      <ThemeSwitch floating />
       <form className="auth-card" onSubmit={handleSubmit}>
         <h1>MedChat</h1>
         <p className="auth-subtitle">Регистрация врача</p>

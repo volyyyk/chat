@@ -71,7 +71,6 @@ GitHub Actions (`.github/workflows/ci.yml`) проверяет серверны�
 - [Архитектура](docs/ARCHITECTURE.md)
 - [Чек-лист обновления зависимостей](docs/DEPENDENCY_UPDATE_CHECKLIST.md)
 - [План развёртывания и systemd backup/cleanup timers](docs/DEPLOY.md)
-- [Безопасность](docs/SECURITY.md)
 - [Аудит безопасности v1 vs v2](docs/SECURITY_AUDIT.md)
 - [Соответствие законам РФ](docs/LEGAL.md) — 152-ФЗ, 323-ФЗ, ФСТЭК, ГОСТ
 - [Экономика и налоги](docs/ECONOMICS.md) — тарифы, доли, юнит-экономика, кому выгодно

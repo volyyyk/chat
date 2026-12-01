@@ -4,6 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>MedChat Desktop</title>
+<script>
+  // Тема до отрисовки: без мигания светлой схемой при тёмной настройке.
+  (function () {
+    try {
+      var mode = localStorage.getItem('medchat.theme') || 'system';
+      var dark = mode === 'dark' ||
+        (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    } catch (e) {}
+  })();
+</script>
 <style>
   :root {
     color-scheme: light;
@@ -17,9 +29,9 @@
     --ok: #12805c;
     --err: #b42318;
   }
-  /* Тёмная схема десктопа: те же роли токенов, что в web и Android. */
-  @media (prefers-color-scheme: dark) {
-    :root {
+  /* Тёмная схема десктопа: те же роли токенов, что в web и Android.
+     data-theme ставит переключатель темы (или системная схема). */
+  :root[data-theme="dark"] {
       color-scheme: dark;
       --bg: #0b0b0f;
       --panel: #15151b;
@@ -30,9 +42,12 @@
       --line: #2e2e38;
       --ok: #4cd07d;
       --err: #ff7666;
-    }
   }
   * { box-sizing: border-box; }
+  #theme-switch { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); z-index: 50; }
+  #theme-switch button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; padding: 6px 8px; border-radius: 8px; white-space: nowrap; cursor: pointer; }
+  #theme-switch button:hover { color: var(--ink); }
+  #theme-switch button.active { color: var(--ink); background: var(--bg); }
   html, body { height: 100%; }
   body {
     margin: 0;
@@ -171,6 +186,11 @@
 </style>
 </head>
 <body>
+<div id="theme-switch" role="group" aria-label="Тема оформления">
+  <button type="button" data-theme-mode="light">Светлая</button>
+  <button type="button" data-theme-mode="dark">Тёмная</button>
+  <button type="button" data-theme-mode="system">Как в системе</button>
+</div>
 
 <div id="ball-loader">
   <canvas id="ball-canvas"></canvas>
@@ -1537,6 +1557,33 @@ async function init() {
   if (state.server) show("login");
   else show("connect");
 }
+
+// Тема оформления: светлая, тёмная или как в системе.
+var THEME_KEY = "medchat.theme";
+function readThemeMode() {
+  try { return localStorage.getItem(THEME_KEY) || "system"; } catch (e) { return "system"; }
+}
+function applyTheme(mode) {
+  var dark = mode === "dark" ||
+    (mode !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  document.querySelectorAll("#theme-switch button").forEach(function (btn) {
+    btn.classList.toggle("active", btn.dataset.themeMode === mode);
+    btn.setAttribute("aria-pressed", String(btn.dataset.themeMode === mode));
+  });
+}
+document.querySelectorAll("#theme-switch button").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    var mode = btn.dataset.themeMode;
+    try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
+    applyTheme(mode);
+  });
+});
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+  if (readThemeMode() === "system") applyTheme("system");
+});
+applyTheme(readThemeMode());
 
 init();
 </script>

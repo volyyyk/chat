@@ -10,6 +10,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
+import ThemeSwitch from '../components/ThemeSwitch';
 
 const GuestConnectPage = () => {
   const [searchParams] = useSearchParams();
@@ -106,6 +107,7 @@ const GuestConnectPage = () => {
 
   return (
     <main className="card guest-connect-card" aria-labelledby="guest-connect-title">
+      <ThemeSwitch floating />
       <div className="guest-connect-topbar">
         <button type="button" className="btn btn-ghost guest-back-button" onClick={goBack}>
           <span aria-hidden="true">‹</span> Назад

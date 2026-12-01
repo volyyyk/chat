@@ -4,6 +4,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ThemeSwitch from './ThemeSwitch';
 
 const Layout = ({ children }) => {
   const { user, logout } = useAuth();
@@ -24,6 +25,9 @@ const Layout = ({ children }) => {
           <NavLink to="/files">Файлы</NavLink>
           <NavLink to="/settings">Настройки</NavLink>
         </nav>
+        <div className="sidebar-theme">
+          <ThemeSwitch />
+        </div>
         <div className="sidebar-user">
           <div className="sidebar-user-name">
             {user ? (user.lastName + ' ' + user.firstName) : 'Врач'}

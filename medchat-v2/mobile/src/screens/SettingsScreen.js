@@ -8,6 +8,7 @@ import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, Swi
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../context/ThemeContext';
 import { useNotifications } from '../hooks/useNotifications';
 import { database } from '../services/database';
 import { colors } from '../styles/colors';
@@ -17,6 +18,7 @@ import config from '../config/config';
 
 const SettingsScreen = ({ navigation }) => {
   const { user, logout } = useAuth();
+  const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { settings, configureSettings, getSettings } = useNotifications();
   const [notificationSettings, setNotificationSettings] = useState({
     newMessage: true,
@@ -254,8 +256,7 @@ const SettingsScreen = ({ navigation }) => {
         </View>
 
         {/* User info */}
-        <View style={styles.userInfoContainer}>
-          <View style={styles.userInfo}>
+        <View style={styles.userInfoContainer}>          <View style={styles.userInfo}>
             <View style={styles.userInfoAvatar}>
               <MaterialIcons name="account-circle" size={48} color={colors.primary[600]} />
             </View>
@@ -271,6 +272,38 @@ const SettingsScreen = ({ navigation }) => {
         </View>
 
         {renderSettingItem('person', 'Профиль', 'Управление профилем', handleProfilePress)}
+
+        {/* Appearance: светлая, тёмная или системная тема */}
+        {renderSection('Оформление', (
+          <View style={[cardStyles.cardBase, styles.themeCard]}>
+            <Text style={[textStyles.bodySmall, styles.themeHint]}>
+              Светлая, тёмная или как в системе.
+            </Text>
+            <View style={styles.themeOptions}>
+              {[
+                { value: 'light', label: 'Светлая' },
+                { value: 'dark', label: 'Тёмная' },
+                { value: 'system', label: 'Как в системе' },
+              ].map((option) => (
+                <TouchableOpacity
+                  key={option.value}
+                  style={[styles.themeOption, themeMode === option.value && styles.themeOptionActive]}
+                  onPress={() => setThemeMode(option.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: themeMode === option.value }}
+                >
+                  <Text style={[
+                    textStyles.bodySmall,
+                    styles.themeOptionText,
+                    themeMode === option.value && styles.themeOptionTextActive,
+                  ]}>
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ))}
 
         {/* Notifications section */}
         {renderSection('Уведомления', (
@@ -543,6 +576,37 @@ const styles = StyleSheet.create({
   
   logoutText: {
     color: colors.error[600],
+  },
+  themeCard: {
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  themeHint: {
+    color: colors.text.secondary,
+  },
+  themeOptions: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  themeOption: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border.light,
+    alignItems: 'center',
+    backgroundColor: colors.background.secondary,
+  },
+  themeOptionActive: {
+    borderColor: colors.primary[600],
+    backgroundColor: colors.primary[50],
+  },
+  themeOptionText: {
+    color: colors.text.secondary,
+    fontWeight: '600',
+  },
+  themeOptionTextActive: {
+    color: colors.primary[700],
   },
 });
 

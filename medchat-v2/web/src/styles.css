@@ -33,9 +33,9 @@
 }
 
 /* Тёмная схема: вечерние приёмы и планшеты у койки. Тот же акцент, приглушённые
-   нейтрали, контраст текста не ниже 4.5:1. */
-@media (prefers-color-scheme: dark) {
-  :root {
+   нейтрали, контраст текста не ниже 4.5:1. Атрибут ставит ThemeProvider: либо
+   выбор пользователя, либо системная схема. */
+:root[data-theme="dark"] {
     color-scheme: dark;
     --primary: #6FB0FF;
     --primary-hover: #94C4FF;
@@ -65,9 +65,8 @@
     --shadow-lift: 0 2px 5px rgba(0, 0, 0, .45), 0 22px 60px rgba(0, 0, 0, .55);
     --focus-ring: 0 0 0 4px rgba(76, 155, 255, .35);
   }
-  .sidebar-logo::before { box-shadow: 0 3px 10px rgba(0, 0, 0, .5); }
-  .guest-brand-mark { box-shadow: 0 5px 14px rgba(0, 0, 0, .5); }
-}
+:root[data-theme="dark"] .sidebar-logo::before { box-shadow: 0 3px 10px rgba(0, 0, 0, .5); }
+:root[data-theme="dark"] .guest-brand-mark { box-shadow: 0 5px 14px rgba(0, 0, 0, .5); }
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--bg); }
@@ -340,4 +339,48 @@ input:focus, select:focus, textarea:focus {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+/* Переключатель темы: светлая / тёмная / как в системе */
+.sidebar-theme { padding: 14px 10px 0; }
+.theme-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+.theme-switch-option {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.theme-switch-option:hover { color: var(--text); background: var(--surface); }
+.theme-switch-option.is-active { color: var(--text); background: var(--surface); box-shadow: var(--shadow-card); }
+.theme-switch-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.theme-switch-floating {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 30;
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+@media (max-width: 720px) {
+  .sidebar-theme { display: none; }
+  .theme-switch-floating { top: 10px; right: 10px; }
+  .auth-page { padding-top: 74px; align-items: flex-start; }
+  .theme-switch-floating .theme-switch-option { min-height: 30px; padding: 4px 6px; font-size: 11px; }
 }

@@ -641,7 +641,7 @@ function chatFingerprint(keys) {
 // ---------------------------------------------------------------------------
 // Olm (olm-v1) рядом с x25519-box
 //
-// Включается флагом (по умолчанию ВЫКЛЮЧЕНО, как REACT_APP_OLM в web):
+// В dev-сборке включён по умолчанию, в production — только явным флагом:
 // expo.extra.olm = true в app.json или EXPO_PUBLIC_OLM=1. Нужен нативный
 // модуль medcore-crypto (dev client / prebuild). В Expo Go и на web модуля нет:
 // provider возвращает null, и всё работает на x25519-box без ошибок.
@@ -654,12 +654,16 @@ try {
 } catch (e) {
   ExpoConstants = null;
 }
-const OLM_ENABLED = olmFlag(
-  ExpoConstants && ExpoConstants.expoConfig && ExpoConstants.expoConfig.extra
-    ? ExpoConstants.expoConfig.extra.olm
-    : undefined,
-  typeof process !== 'undefined' && process.env ? process.env.EXPO_PUBLIC_OLM : undefined
-);
+const OLM_ENABLED =
+  olmFlag(
+    ExpoConstants && ExpoConstants.expoConfig && ExpoConstants.expoConfig.extra
+      ? ExpoConstants.expoConfig.extra.olm
+      : undefined,
+    typeof process !== 'undefined' && process.env ? process.env.EXPO_PUBLIC_OLM : undefined
+  ) ||
+  (typeof __DEV__ !== 'undefined' &&
+    __DEV__ === true &&
+    !(typeof process !== 'undefined' && process.env && process.env.EXPO_PUBLIC_OLM === '0'));
 
 const OLM_SECRET_PREFIX = 'olm.secrets.';
 const OLM_STORE_PREFIX = 'olm.store.';
