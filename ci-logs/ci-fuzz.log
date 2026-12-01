@@ -1,9 +1,0 @@
-[1m[92m    Updating[0m crates.io index
-[1m[91merror[0m: failed to select a version for the requirement `napi-build = "^3"`
-candidate versions found which didn't match: 2.6.0, 2.5.0, 2.4.4, ...
-location searched: crates.io index
-required by package `medchat-core v0.1.0 (/home/runner/work/chat/chat/medchat-v2/core)`
-    ... which satisfies path dependency `medchat-core` of package `medchat-core-fuzz v0.0.0 (/home/runner/work/chat/chat/medchat-v2/core/fuzz)`
-help: if you are looking for the prerelease package it needs to be specified explicitly
-    napi-build = { version = "1.1.0-beta.0" }
-Error: failed to build fuzz script: ASAN_OPTIONS="detect_odr_violation=0" RUSTFLAGS=" -Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=4 -Cllvm-args=-sanitizer-coverage-inline-8bit-counters -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares --cfg fuzzing -Cllvm-args=-simplifycfg-branch-fold-threshold=0 -Zsanitizer=address -Cllvm-args=-sanitizer-coverage-stack-depth -Cdebug-assertions -Ccodegen-units=1" "cargo" "build" "--manifest-path" "/home/runner/work/chat/chat/medchat-v2/core/fuzz/Cargo.toml" "--target" "x86_64-unknown-linux-gnu" "--release" "--config" "profile.release.debug=\"line-tables-only\"" "--bin" "open_sealed_fuzz"

@@ -5,3 +5,12 @@ medchat-v2/server/backups/*.enc
 # local-only helper scripts and bridge key
 scripts/.bridge-key
 scripts/host/
+
+# Логи — артефакты прогонов, не исходники. В git остаётся только лог релиза:
+# его коммитит .github/workflows/release.yml.
+*.log
+!ci-logs/ci-release.log
+
+# Состояние инструментов агента и пустой lock корневого package.json без зависимостей
+.mlai/
+/package-lock.json
