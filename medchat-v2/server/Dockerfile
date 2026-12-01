@@ -19,6 +19,11 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
+# libstdc++ нужен нативному bcrypt, собранному из исходников под musl в слое deps:
+# g++ уносит его с собой при apk del, поэтому в runtime ставим отдельно.
+# hadolint ignore=DL3018
+RUN apk add --no-cache libstdc++
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 

@@ -187,10 +187,34 @@ jobs:
 
       - name: Verify image is non-root, writable and ships migrate CLI
         run: |
-          set -euo pipefail
-          test "$(docker run --rm medchat-server-ci id -u)" = "1000"
-          docker run --rm medchat-server-ci sh -c 'touch logs/.probe uploads/.probe backups/.probe && rm -f logs/.probe uploads/.probe backups/.probe'
-          docker run --rm medchat-server-ci sh -c 'test -x node_modules/.bin/sequelize-cli'
+          set -uo pipefail
+          fail=0
+          if ! uid_out=$(docker run --rm medchat-server-ci id -u 2>&1); then
+            echo "docker run failed: $uid_out"
+            echo "::error title=container::image does not start"
+            exit 1
+          fi
+          echo "uid=$uid_out"
+          if [ "$uid_out" != "1000" ]; then
+            echo "::error title=uid::image runs as '$uid_out', expected 1000"
+            fail=1
+          fi
+          if ! probe=$(docker run --rm medchat-server-ci sh -c 'touch logs/.probe uploads/.probe backups/.probe && rm -f logs/.probe uploads/.probe backups/.probe' 2>&1); then
+            echo "$probe"
+            echo "::error title=writable::logs/uploads/backups are not writable by uid 1000"
+            fail=1
+          fi
+          if ! cli=$(docker run --rm medchat-server-ci sh -c 'ls -l node_modules/.bin/sequelize-cli; test -x node_modules/.bin/sequelize-cli' 2>&1); then
+            echo "$cli"
+            echo "::error title=migrate::node_modules/.bin/sequelize-cli missing or not executable"
+            fail=1
+          fi
+          if ! bc=$(docker run --rm medchat-server-ci node -e "require('bcrypt').hash('pin',10).then(()=>console.log('bcrypt ok'))" 2>&1); then
+            echo "$bc"
+            echo "::error title=bcrypt::native bcrypt does not load in the image"
+            fail=1
+          fi
+          exit $fail
 
   server-tests:
     name: Server tests (unit + integration)
