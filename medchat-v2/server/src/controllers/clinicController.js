@@ -7,6 +7,18 @@ const models = require('../models');
 const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
 
+// Payment credentials must never leave the server: any clinic member (not only
+// the admin) can read the clinic record through /clinics/:id.
+const CLINIC_SECRET_FIELDS = ['yooMoneySecretKey', 'tinkoffPassword', 'stripeSecretKey'];
+
+function publicClinicJSON(clinic) {
+  const data = typeof clinic.toJSON === 'function' ? clinic.toJSON() : { ...clinic };
+  for (const field of CLINIC_SECRET_FIELDS) {
+    delete data[field];
+  }
+  return data;
+}
+
 class ClinicController {
   /**
    * Create new clinic
@@ -39,7 +51,7 @@ class ClinicController {
         adminId: userId,
       });
 
-      res.status(201).json(clinic);
+      res.status(201).json(publicClinicJSON(clinic));
     } catch (error) {
       next(error);
     }
@@ -126,7 +138,7 @@ class ClinicController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      res.json(clinic);
+      res.json(publicClinicJSON(clinic));
     } catch (error) {
       next(error);
     }
@@ -174,7 +186,7 @@ class ClinicController {
       });
 
       res.json({
-        data: clinics.rows,
+        data: clinics.rows.map(publicClinicJSON),
         pagination: {
           page,
           limit,
@@ -209,7 +221,7 @@ class ClinicController {
 
       await clinic.update(data);
 
-      res.json(clinic);
+      res.json(publicClinicJSON(clinic));
     } catch (error) {
       next(error);
     }
@@ -506,7 +518,7 @@ class ClinicController {
 
       await clinic.update(updateData);
 
-      res.json(clinic);
+      res.json(publicClinicJSON(clinic));
     } catch (error) {
       next(error);
     }

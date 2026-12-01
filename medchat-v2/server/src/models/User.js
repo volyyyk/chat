@@ -186,6 +186,12 @@ module.exports = (sequelize, DataTypes) => {
       },
     },
     {
+      // Never serialize credentials through an `include: User`: password hashes
+      // and TOTP seeds leaked into clinic/doctor/chat responses before this
+      // scope existed. Auth code opts back in with `.unscoped()`.
+      defaultScope: {
+        attributes: { exclude: ['passwordHash', 'twoFactorSecret', 'privateKey'] },
+      },
       tableName: 'users',
       indexes: [
         {
@@ -321,6 +327,16 @@ module.exports = (sequelize, DataTypes) => {
       as: 'auditLogs',
       onDelete: 'SET NULL',
     });
+  };
+
+  // Defense in depth: `build()` or `.unscoped()` instances must not serialize
+  // credentials either, even though the default scope keeps them out of reads.
+  User.prototype.toJSON = function toJSON() {
+    const data = { ...this.get({ plain: true }) };
+    delete data.passwordHash;
+    delete data.twoFactorSecret;
+    delete data.privateKey;
+    return data;
   };
 
   return User;

@@ -20,6 +20,13 @@ updates:
       cargo-all:
         patterns:
           - "*"
+    ignore:
+      # crypto_box 0.9 / aead 0.5 работают на rand_core 0.6: мажор 0.10 даёт
+      # второй несовместимый trait-набор и ломает сборку (PR #49). Обновлять
+      # вместе с crypto_box, а не отдельным PR.
+      - dependency-name: "rand_core"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: npm
     directory: /medchat-v2/server
@@ -30,6 +37,12 @@ updates:
       npm-server-all:
         patterns:
           - "*"
+    ignore:
+      # @typescript-eslint 8 требует typescript <7; npm ci на PR #47 падает
+      # на peer-конфликте. Вернуться к мажору TS после обновления ESLint.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: github-actions
     directory: /

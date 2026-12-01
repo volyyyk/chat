@@ -201,7 +201,7 @@ class AuthService {
    * @returns {Promise<Object>} Login result with tokens
    */
   static async login(email, password, req) {
-    const user = await models.User.findOne({
+    const user = await models.User.unscoped().findOne({
       where: { email },
       include: [
         { model: models.Doctor, as: 'doctorProfile' },
@@ -439,7 +439,7 @@ class AuthService {
    * @returns {Promise<Object>} Change result
    */
   static async changePassword(userId, currentPassword, newPassword) {
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.unscoped().findByPk(userId);
 
     if (!user) {
       throw new Error('User not found');

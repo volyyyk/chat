@@ -263,6 +263,13 @@ module.exports = (sequelize, DataTypes) => {
       },
     },
     {
+      // Payment credentials stay server-side even when a clinic is included in
+      // another response (login, doctor profile, chat participants).
+      defaultScope: {
+        attributes: {
+          exclude: ['yooMoneySecretKey', 'tinkoffPassword', 'stripeSecretKey'],
+        },
+      },
       tableName: 'clinics',
       indexes: [
         {
@@ -341,6 +348,16 @@ module.exports = (sequelize, DataTypes) => {
       as: 'auditLogs',
       onDelete: 'SET NULL',
     });
+  };
+
+  // Defense in depth: hand-built or `.unscoped()` instances must not serialize
+  // payment credentials either.
+  Clinic.prototype.toJSON = function toJSON() {
+    const data = { ...this.get({ plain: true }) };
+    for (const field of ['yooMoneySecretKey', 'tinkoffPassword', 'stripeSecretKey']) {
+      delete data[field];
+    }
+    return data;
   };
 
   return Clinic;

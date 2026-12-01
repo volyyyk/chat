@@ -368,7 +368,7 @@ class BackupService {
     }
 
     // Verify user password
-    const user = await models.User.findByPk(backup.userId);
+    const user = await models.User.unscoped().findByPk(backup.userId);
     if (!user) {
       throw new AppError('User not found', 404, 'NOT_FOUND');
     }

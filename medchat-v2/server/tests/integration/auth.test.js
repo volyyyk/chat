@@ -20,6 +20,9 @@ jest.mock('../../src/models', () => ({
     findOne: jest.fn(),
     create: jest.fn(),
     findByPk: jest.fn(),
+    unscoped() {
+      return this;
+    },
   },
   Clinic: {
     findOne: jest.fn(),

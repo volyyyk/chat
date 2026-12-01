@@ -31,8 +31,9 @@
 | 3 | `rate-limit-redis` не был в зависимостях, но требовался в `rateLimiter.js` — `MODULE_NOT_FOUND` при старте | Критическая | Исправлено: зависимость добавлена; хранилище создается с fallback на in-memory |
 | 4 | Swagger падал при отсутствии `docs/api.yaml` | Средняя | Исправлено: fail-safe подключение |
 | 5 | `authService.forgotPassword` возвращал ссылку сброса в dev-режиме | Низкая (dev-only) | Принято: только при `NODE_ENV=development`; в продакшене скрыто. Рекомендуется отправка по email |
+| 6 | `include: User`/`include: Clinic` отдавали `passwordHash`, `twoFactorSecret`, `privateKey` и платёжные секреты клиники (`stripeSecretKey`, `tinkoffPassword`, `yooMoneySecretKey`) в ответах профиля врача, клиники и чатов | Критическая | Исправлено: `defaultScope` на моделях `User` и `Clinic`, жёсткий `User.toJSON()`; auth-пути читают секреты через `.unscoped()`; покрыто `tests/userModelScope.test.js` и `tests/clinicSecrets.test.js` |
 
-Автотесты, закрывающие регресс: `tests/errorHandler.test.js` (ответы 4xx/5xx, маскирование сообщения в production, наличие контекста в логах, `wrapAsync`), `tests/integration/auth.test.js` (вход, отказ непроверенному врачу, отсутствие утечки `passwordHash`/`privateKey`, валидация Joi, коды клиник).
+Автотесты, закрывающие регресс: `tests/errorHandler.test.js` (ответы 4xx/5xx, маскирование сообщения в production, наличие контекста в логах, `wrapAsync`), `tests/integration/auth.test.js` (вход, отказ непроверенному врачу, отсутствие утечки `passwordHash`/`privateKey`, валидация Joi, коды клиник), `tests/userModelScope.test.js` и `tests/clinicSecrets.test.js` (сериализация пользователей и клиник не содержит секретов).
 
 ## Остаточные риски и рекомендации
 

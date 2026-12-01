@@ -108,7 +108,7 @@ class UserController {
         currentPassword,
       } = req.body;
 
-      const user = await models.User.findOne({ where: { id: userId } });
+      const user = await models.User.unscoped().findOne({ where: { id: userId } });
 
       if (!user) {
         throw new AppError('User not found', 404, 'NOT_FOUND');
@@ -196,7 +196,7 @@ class UserController {
         throw new AppError('Password must be at least 8 characters long', 400, 'VALIDATION_ERROR');
       }
 
-      const user = await models.User.findOne({ where: { id: userId } });
+      const user = await models.User.unscoped().findOne({ where: { id: userId } });
 
       if (!user) {
         throw new AppError('User not found', 404, 'NOT_FOUND');
