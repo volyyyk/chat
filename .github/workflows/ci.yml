@@ -204,9 +204,9 @@ jobs:
             echo "::error title=writable::logs/uploads/backups are not writable by uid 1000"
             fail=1
           fi
-          if ! cli=$(docker run --rm medchat-server-ci sh -c 'ls -l node_modules/.bin/sequelize-cli; test -x node_modules/.bin/sequelize-cli' 2>&1); then
+          if ! cli=$(docker run --rm medchat-server-ci sh -c 'ls -l node_modules/.bin/ | head -20; ls -l node_modules/.bin/sequelize-cli; readlink -f node_modules/.bin/sequelize-cli; test -x node_modules/.bin/sequelize-cli' 2>&1); then
             echo "$cli"
-            echo "::error title=migrate::node_modules/.bin/sequelize-cli missing or not executable"
+            echo "::error title=migrate::node_modules/.bin/sequelize-cli missing or not executable: $(echo "$cli" | tr '\n' '|' | cut -c1-900)"
             fail=1
           fi
           if ! bc=$(docker run --rm medchat-server-ci node -e "require('bcrypt').hash('pin',10).then(()=>console.log('bcrypt ok'))" 2>&1); then
