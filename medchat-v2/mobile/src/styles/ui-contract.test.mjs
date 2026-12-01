@@ -36,8 +36,8 @@ test('doctor registration uses the doctor endpoint contract and sends specialty 
 });
 
 test('web registration uses the supported endpoint and server category values', () => {
-  const auth = read('../web/src/context/AuthContext.js');
-  const page = read('../web/src/pages/RegisterPage.js');
+  const auth = read('../web/src/context/AuthContext.jsx');
+  const page = read('../web/src/pages/RegisterPage.jsx');
   const route = read('../server/src/routes/auth.js');
   const validator = read('../server/src/validators/auth.js');
   assert.match(auth, /api\.post\('\/api\/auth\/register'/);
@@ -58,7 +58,7 @@ test('QR images fit narrow screens in both mobile clients', () => {
 test('clinic code validation matches the server 4–20 character contract', () => {
   const validators = read('src/utils/validators.js');
   const screen = read('src/screens/DoctorRegisterScreen.js');
-  const web = read('../web/src/pages/RegisterPage.js');
+  const web = read('../web/src/pages/RegisterPage.jsx');
   assert.match(validators, /code\.length >= 4 && code\.length <= 20/);
   assert.match(screen, /maxLength=\{20\}/);
   assert.match(web, /minLength=\{4\} maxLength=\{20\}/);
