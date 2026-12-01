@@ -43,7 +43,7 @@ npm run dev
 
 ```bash
 cd medchat-v2/web
-cp .env.example .env   # REACT_APP_API_URL=https://api.medchat.example
+cp .env.example .env   # VITE_API_URL=https://api.medchat.example
 npm install
 npm start
 ```

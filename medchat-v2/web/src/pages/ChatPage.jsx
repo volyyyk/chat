@@ -62,11 +62,11 @@ import {
 
 // Olm (olm-v1) работает рядом с x25519-box: алгоритм чата выбирает chooseAlg
 // (olm только если у ВСЕХ участников есть ключ olm-v1). В dev-сборке включён
-// по умолчанию, в production — только явным REACT_APP_OLM=1; REACT_APP_OLM=0
+// по умолчанию, в production — только явным VITE_OLM=1; VITE_OLM=0
 // выключает его и в dev.
 const OLM_ENABLED =
-  process.env.REACT_APP_OLM === "1" ||
-  (process.env.NODE_ENV !== "production" && process.env.REACT_APP_OLM !== "0");
+  import.meta.env.VITE_OLM === "1" ||
+  (import.meta.env.DEV && import.meta.env.VITE_OLM !== "0");
 if (OLM_ENABLED) configureOlm({ api, store: createIndexedDbStore() });
 
 const PAGE_SIZE = 50;
@@ -225,7 +225,7 @@ const ChatPage = () => {
       "time=" + new Date().toISOString(),
       "origin=" + window.location.origin,
       "userAgent=" + String(navigator.userAgent || "unknown").slice(0, 180),
-      "appVersion=" + (process.env.REACT_APP_VERSION || "dev"),
+      "appVersion=" + (import.meta.env.VITE_APP_VERSION || "dev"),
       "chat=…" + String(chatId || "").slice(-6),
       "role=" + (user?.role || "unknown"),
       "participantCount=" + participantIdsRef.current.length,

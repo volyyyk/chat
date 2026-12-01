@@ -100,11 +100,11 @@ async function loadWasm(baseUrl, nodePkgPath) {
     process.versions &&
     process.versions.node;
   if (isNode) {
-    const { createRequire } = await import(/* webpackIgnore: true */ "node:module");
-    const { fileURLToPath } = await import(/* webpackIgnore: true */ "node:url");
-    const nodePath = await import(/* webpackIgnore: true */ "node:path");
-    // Не new URL(..., import.meta.url): webpack принял бы это за ассет и искал бы
-    // файл при сборке (pkg-node в git не лежит, сборка CI падала).
+    const { createRequire } = await import(/* @vite-ignore */ "node:module");
+    const { fileURLToPath } = await import(/* @vite-ignore */ "node:url");
+    const nodePath = await import(/* @vite-ignore */ "node:path");
+    // Не new URL(..., import.meta.url): бандлер принял бы это за ассет и искал
+    // бы файл при сборке (pkg-node в git не лежит, сборка CI падала).
     const path =
       nodePkgPath ||
       nodePath.resolve(
@@ -114,7 +114,7 @@ async function loadWasm(baseUrl, nodePkgPath) {
     return createRequire(import.meta.url)(path);
   }
   const base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-  const mod = await import(/* webpackIgnore: true */ base + "medchat_olm_wasm.js");
+  const mod = await import(/* @vite-ignore */ base + "medchat_olm_wasm.js");
   await mod.default({ module_or_path: base + "medchat_olm_wasm_bg.wasm" });
   return mod;
 }

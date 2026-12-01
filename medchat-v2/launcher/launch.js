@@ -280,8 +280,8 @@ async function startWebClient() {
       ...process.env,
       PORT: String(WEB_PORT),
       BROWSER: 'none', // браузер откроет launcher, когда сервер готов
-      REACT_APP_API_URL: SERVER_URL,
-      REACT_APP_WS_URL: SERVER_URL,
+      VITE_API_URL: SERVER_URL,
+      VITE_WS_URL: SERVER_URL,
     },
   });
   recordPid('web', web);

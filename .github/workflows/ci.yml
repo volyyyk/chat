@@ -391,12 +391,11 @@ jobs:
           set -o pipefail
           { node scripts/ratchet-smoke.cjs; } 2>&1 | tee ../../ci-ratchet-smoke.log
 
-      # react-scripts при CI=true роняет сборку на любых ворнингах —
-      # для джобы это не хотим (CI=false), бандл обязан собраться.
-      - name: Build (react-scripts)
+      # Vite: бандл обязан собраться (ворнинги не валят сборку).
+      - name: Build (vite)
         run: |
           set -o pipefail
-          { CI=false npm run build; } 2>&1 | tee ../../ci-web-build.log
+          { npm run build; } 2>&1 | tee ../../ci-web-build.log
 
       - name: Upload CI diagnostic logs
         if: always()

@@ -20,7 +20,7 @@ test('browser API uses credentialed cookie transport and never persists JWTs', (
 });
 
 test('web auth bootstrap restores user only through refresh cookie', () => {
-  const auth = read('src/context/AuthContext.js');
+  const auth = read('src/context/AuthContext.jsx');
   assert.match(auth, /api\.post\(['"]\/api\/auth\/refresh['"]/);
   assert.match(auth, /localStorage\.removeItem\(['"]userData['"]/);
   assert.doesNotMatch(auth, /localStorage\.setItem/);
@@ -28,10 +28,10 @@ test('web auth bootstrap restores user only through refresh cookie', () => {
 
 test('OAuth and guest browser flows do not copy session tokens into JS storage', () => {
   for (const file of [
-    'src/pages/LoginPage.js',
-    'src/pages/VkCallbackPage.js',
-    'src/pages/GuestConnectPage.js',
-    'src/pages/SettingsPage.js',
+    'src/pages/LoginPage.jsx',
+    'src/pages/VkCallbackPage.jsx',
+    'src/pages/GuestConnectPage.jsx',
+    'src/pages/SettingsPage.jsx',
   ]) {
     const source = read(file);
     assert.doesNotMatch(source, /localStorage\.setItem\(['"](?:authToken|refreshToken|userData)/, file);
@@ -40,7 +40,7 @@ test('OAuth and guest browser flows do not copy session tokens into JS storage',
 });
 
 test('Socket.IO and file downloads rely on cookie credentials, not query JWTs', () => {
-  const chat = read('src/pages/ChatPage.js');
+  const chat = read('src/pages/ChatPage.jsx');
   assert.match(chat, /withCredentials:\s*true/);
   assert.doesNotMatch(chat, /\?token=/);
 });

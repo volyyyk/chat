@@ -105,9 +105,8 @@ function waitForHealth(timeoutMs = 60000) {
   });
 }
 
-// A dev server left over from a previous run keeps :3000 bound; spawning a
-// second react-scripts then exits with "Something is already running", which
-// leaves the preview blank. Reuse the live one just like a running API.
+// A dev server left over from a previous run keeps :3000 bound; reuse the live
+// one instead of spawning a second process that would exit.
 function waitForWeb(timeoutMs = 2000) {
   const started = Date.now();
   return new Promise((resolve) => {
@@ -159,14 +158,12 @@ async function main() {
     console.log(`[web] reusing the dev server already listening on ${WEB_ORIGIN}`);
   } else {
     console.log(`[web] starting on port ${WEB_PORT}`);
-    runNpmBin('web', ['react-scripts', 'start'], {
+    runNpmBin('web', ['vite'], {
       cwd: WEB_DIR,
       env: {
         PORT: WEB_PORT,
-        HOST: '0.0.0.0',
         BROWSER: 'none',
-        DANGEROUSLY_DISABLE_HOST_CHECK: 'true',
-        REACT_APP_DEV_API_URL: API_ORIGIN,
+        VITE_DEV_API_URL: API_ORIGIN,
       },
     });
   }

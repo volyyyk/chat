@@ -1170,7 +1170,7 @@ node launch.js clinic|doctor|patient|all   # или без аргумента �
 node stop.js [--docker]                     # остановить процессы (и контейнеры)
 ```
 - Поднимает docker postgres/redis/minio, npm install + seed:test при первом запуске,
-  health-check :3000, web-клиент на :3002 (REACT_APP_API_URL, BROWSER=none),
+  health-check :3000, web-клиент на :3002 (VITE_API_URL, BROWSER=none),
   Expo для пациента, PID-файл `launcher/.run/pids.json`.
 - **Удаление папки безопасно**: `launcher/` — самостоятельный модуль, код проекта на него
   не ссылается. Порядок: `node stop.js` → `rm -rf medchat-v2/launcher` → `docker compose down`
@@ -1199,7 +1199,7 @@ node stop.js [--docker]                     # остановить процес�
   чате; глобальный поиск изолирован по доступным чатам. Сид (seed:test) создаёт
   pg_trgm + GIN-индекс по content (non-fatal warn при отсутствии прав).
 - **web-build** (этап 7, web-клиент): npm install (lock-файла нет — deps
-  управляются вручную) + CI=false react-scripts build в medchat-v2/web;
+  управляются вручную) + npm run build (Vite) в medchat-v2/web;
   статический бандл build/ — артефакт medchat-web-static (релизный ассет
   MedChat-Web-static.zip через workflow Release). E2E-конверты web-клиента
   байт-в-байт совместимы с остальными клиентами (tweetnacl).
