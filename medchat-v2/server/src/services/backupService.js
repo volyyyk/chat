@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
-const archiver = require('archiver');
+// archiver 8 — ESM-only: подключается динамически в createZipBackup
 const extract = require('extract-zip');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
@@ -670,7 +670,9 @@ class BackupService {
     const backupPath = path.join(backupDir, filename);
 
     const output = fs.createWriteStream(backupPath);
-    const archive = archiver('zip');
+    // archiver 8 — ESM-only, поэтому импорт динамический, а API — класс ZipArchive.
+    const { ZipArchive } = await import('archiver');
+    const archive = new ZipArchive();
 
     output.on('close', () => {
       logger.info(`ZIP backup created: ${backupPath}`);
