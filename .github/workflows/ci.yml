@@ -981,11 +981,25 @@ jobs:
             fi
           done
           test -n "$HEADER" || { echo "[ci-ios] FAIL: в uniffi-out/swift нет сгенерированного *.h"; exit 1; }
+          # Гейт держит список файлов руками: новый исходник, забытый в списке,
+          # раньше всплывал только ошибкой «cannot find X in scope». Проверяем,
+          # что каждый ios/*.swift попал в typecheck, кроме одиночных целей.
+          IOS_SOURCES="MedChatApp.swift ApiService.swift KeychainStore.swift CryptoService.swift
+            RatchetService.swift AuthViews.swift ChatListView.swift ChatView.swift
+            LoaderBallView.swift ThemeSetting.swift"
+          for source in ../ios/*.swift; do
+            name="$(basename "$source")"
+            case "$name" in
+              MedchatCoreSmoke.swift) continue ;;  # отдельный smoke-EXE, собирается ниже
+              OlmService.swift) continue ;;        # экспериментальный OLM, пока вне гейта
+            esac
+            case " $IOS_SOURCES " in
+              *" $name "*) ;;
+              *) echo "[ci-ios] FAIL: $name не входит в typecheck-гейт"; exit 1 ;;
+            esac
+          done
           swiftc -typecheck uniffi-out/swift/*.swift \
-              ../ios/MedChatApp.swift ../ios/ApiService.swift ../ios/KeychainStore.swift \
-              ../ios/CryptoService.swift ../ios/RatchetService.swift ../ios/AuthViews.swift \
-              ../ios/ChatListView.swift ../ios/ChatView.swift \
-              ../ios/LoaderBallView.swift ../ios/ThemeSetting.swift \
+              $(printf '../ios/%s ' $IOS_SOURCES) \
               -import-objc-header "$HEADER"
           echo "[ci-ios] typecheck: ok"
 
