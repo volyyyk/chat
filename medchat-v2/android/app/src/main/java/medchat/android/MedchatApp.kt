@@ -489,10 +489,12 @@ fun MedchatApp() {
                             outgoing = payload
                         }
                     }
-                    val recipients = ids.mapNotNull { id ->
-                        byUser[id]?.let { key -> id to key.publicKey }
+                    // Все активные ключи каждого участника, не только последний.
+                    val recipients = ids.flatMap { id ->
+                        keys.filter { it.userId == id && it.publicKey.isNotEmpty() }
+                            .map { E2ERecipient(id, it.keyId, it.publicKey) }
                     }
-                    val envelope = if (recipients.size == ids.size) {
+                    val envelope = if (chatE2E && recipients.isNotEmpty()) {
                         CryptoService(uid).buildEnvelope(outgoing, recipients)
                     } else {
                         null

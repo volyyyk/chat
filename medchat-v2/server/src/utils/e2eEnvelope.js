@@ -12,8 +12,10 @@
  * It only checks shape and sizes; it performs no cryptography.
  */
 
-// E2E envelope sanity limits (defensive; clients send far less)
-const E2E_MAX_BOXES = 10;
+// E2E envelope sanity limits (defensive; clients send far less).
+// Один бокс на устройство ("userId:keyId"), поэтому лимит считается с запасом
+// на несколько устройств у каждого участника.
+const E2E_MAX_BOXES = 64;
 const E2E_MAX_BOX_CHARS = 32 * 1024; // per-recipient ciphertext
 const E2E_MAX_ENVELOPE_CHARS = 256 * 1024;
 

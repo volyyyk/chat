@@ -25,6 +25,11 @@ data class E2EKeyPair(
     val publicKeyB64: String,
     val secretKeyB64: String)
 
+data class E2ERecipient(
+    val userId: String,
+    val keyId: String,
+    val publicKeyB64: String)
+
 data class E2EEnvelope(
     val v: Int,
     val alg: String,
@@ -75,27 +80,36 @@ class CryptoService(private val userId: String) {
 
     // Конверт для отправки: по одному боксу на участника; бокс отправителя
     // обязателен (сервер валидирует). Порядок боксов = порядок ключей.
-    fun buildEnvelope(plaintext: String, recipients: List<Pair<String, String>>): E2EEnvelope? {
+    fun buildEnvelope(plaintext: String, recipients: List<E2ERecipient>): E2EEnvelope? {
         if (recipients.isEmpty()) {
             return null
         }
-        val keys = recipients.map { decode(it.second) ?: return null }
+        val keys = recipients.map { decode(it.publicKeyB64) ?: return null }
         val sealed = try {
             sealForRecipients(plaintext.toByteArray(Charsets.UTF_8), keys)
         } catch (e: MedCryptoException) {
             return null
         }
         val boxes = LinkedHashMap<String, String>()
+        // Бокс на каждое устройство ("userId:keyId") плюс старый boxes[userId]
+        // для клиентов без поддержки нескольких устройств: там самый свежий
+        // ключ (реестр приходит ASC, поэтому последний и есть свежий).
+        val legacyBoxes = LinkedHashMap<String, String>()
         recipients.forEachIndexed { index, recipient ->
-            boxes[recipient.first] = encode(sealed.boxes[index])
+            val box = encode(sealed.boxes[index])
+            if (recipient.keyId.isNotEmpty()) boxes[recipient.userId + ":" + recipient.keyId] = box
+            legacyBoxes[recipient.userId] = box
         }
+        boxes.putAll(legacyBoxes)
         return E2EEnvelope(1, "x25519-box", encode(sealed.epk), encode(sealed.nonce), boxes)
     }
 
     // Расшифровка входящего конверта приватным ключом из Keystore.
     fun openEnvelope(envelope: E2EEnvelope): String? {
         val pair = getOrCreateKeyPair() ?: return null
-        val box = decode(envelope.boxes[userId] ?: return null) ?: return null
+        // Сначала бокс этого устройства, затем старый boxes[userId].
+        val boxB64 = envelope.boxes[userId + ":" + pair.keyId] ?: envelope.boxes[userId] ?: return null
+        val box = decode(boxB64) ?: return null
         val epk = decode(envelope.epk) ?: return null
         val nonce = decode(envelope.nonce) ?: return null
         val mySecret = decode(pair.secretKeyB64) ?: return null

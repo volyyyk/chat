@@ -135,6 +135,46 @@ describe('errorHandler middleware', () => {
     });
   });
 
+  describe('database errors', () => {
+    it('maps a Postgres invalid-uuid error to 400 without echoing SQL', () => {
+      const err = Object.assign(new Error('invalid input syntax for type uuid: "abc"'), {
+        name: 'SequelizeDatabaseError',
+        parent: { code: '22P02' },
+      });
+      const res = mockRes();
+
+      errorHandler(err, mockReq(), res, jest.fn());
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      const body = res.json.mock.calls[0][0];
+      expect(body.code).toBe('VALIDATION_ERROR');
+      expect(body.message).not.toMatch(/uuid|syntax|SELECT|FROM/i);
+    });
+
+    it('maps SequelizeValidationError to 400', () => {
+      const err = Object.assign(new Error('Validation error: username'), { name: 'SequelizeValidationError' });
+      const res = mockRes();
+
+      errorHandler(err, mockReq(), res, jest.fn());
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
+    });
+
+    it('hides driver text for any other database failure', () => {
+      const err = Object.assign(new Error('WHERE parameter "username" has invalid "undefined" value'), {
+        name: 'SequelizeDatabaseError',
+        parent: { code: '42P01' },
+      });
+      const res = mockRes();
+
+      errorHandler(err, mockReq(), res, jest.fn());
+
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json.mock.calls[0][0].message).toBe('Внутренняя ошибка сервера');
+    });
+  });
+
   describe('wrapAsync', () => {
     it('passes errors from rejected async handlers to next()', async () => {
       const failure = new Error('async failure');

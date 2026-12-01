@@ -330,6 +330,11 @@ async function ensureRegisteredKey(userId) {
   return pair;
 }
 
+// Бокс конкретного устройства: "<userId>:<keyId>".
+function deviceBoxKey(userId, keyId) {
+  return String(userId) + ":" + String(keyId);
+}
+
 function encryptForRecipients(plaintext, recipientKeys) {
   if (!plaintext || !Array.isArray(recipientKeys) || recipientKeys.length === 0) {
     return null;
@@ -338,6 +343,9 @@ function encryptForRecipients(plaintext, recipientKeys) {
   const nonce = nacl.randomBytes(nacl.box.nonceLength);
   const messageBytes = utf8Encode(plaintext);
   const boxes = {};
+  // Устаревший вид boxes[userId] для клиентов без поддержки нескольких
+  // устройств: там остаётся бокс самого свежего ключа (реестр идёт ASC).
+  const legacyBoxes = {};
   for (const entry of recipientKeys) {
     if (!entry || !entry.userId || !entry.publicKey) continue;
     let recipientPk;
@@ -348,8 +356,11 @@ function encryptForRecipients(plaintext, recipientKeys) {
     }
     if (recipientPk.length !== nacl.box.publicKeyLength) continue;
     const box = nacl.box(messageBytes, nonce, recipientPk, ephemeral.secretKey);
-    boxes[String(entry.userId)] = bytesToBase64(box);
+    const boxB64 = bytesToBase64(box);
+    if (entry.keyId) boxes[deviceBoxKey(entry.userId, entry.keyId)] = boxB64;
+    legacyBoxes[String(entry.userId)] = boxB64;
   }
+  Object.assign(boxes, legacyBoxes);
   if (Object.keys(boxes).length === 0) {
     return null;
   }
@@ -367,7 +378,11 @@ async function decryptEnvelope(envelope, myUserId) {
   if (!envelope.epk || !envelope.nonce || !envelope.boxes) return null;
   const pair = await getLocalKeyPair(myUserId);
   if (!pair) return null;
-  const boxB64 = envelope.boxes[String(myUserId)];
+  // Сначала бокс этого устройства (keyId), затем старый boxes[userId].
+  const candidates = [];
+  if (pair.keyId) candidates.push(envelope.boxes[deviceBoxKey(myUserId, pair.keyId)]);
+  candidates.push(envelope.boxes[String(myUserId)]);
+  const boxB64 = candidates.find((candidate) => typeof candidate === "string" && candidate);
   if (!boxB64) return null;
   try {
     const boxBytes = base64ToBytes(boxB64);

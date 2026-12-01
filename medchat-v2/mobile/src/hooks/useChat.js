@@ -25,6 +25,7 @@ import {
   ensureRegisteredKey,
   getChatKeys,
   decryptAnyEnvelope,
+  decryptEnvelope,
   ensureOlmRegistered,
   getChatKeysAll,
   planChatEncryption,
@@ -159,10 +160,32 @@ const mapChatListItem = (c, myUser) => {
     specialtyName: (c.doctor && (c.doctor.category || c.doctor.specialtyName)) || '',
     patientLogin: (c.patient && (c.patient.patientNumber || (c.patient.user && fullName(c.patient.user)))) || '',
     patientId: c.patientId,
+    // Конверт последнего сообщения: сервер отдаёт его намеренно, чтобы клиент
+    // мог показать текст в списке, не раскрывая его серверу.
+    lastMessageEnvelope: (c.lastMessage && c.lastMessage.metadata && c.lastMessage.metadata.e2e) || null,
     lastMessage: { content: lastText },
     unreadCount: isDoctor ? (c.unreadCountDoctor || 0) : (c.unreadCountPatient || 0),
     updatedAt: c.lastMessageAt || c.updatedAt,
   };
+};
+
+/**
+ * Превью последнего сообщения расшифровываем локальным ключом устройства
+ * (сервер хранит только конверт). Не вышло — остаётся честная плашка.
+ */
+const decryptChatPreviews = async (items, myUserId) => {
+  if (!myUserId) return items.map(({ lastMessageEnvelope, ...rest }) => rest);
+  return Promise.all(items.map(async ({ lastMessageEnvelope, ...item }) => {
+    if (!lastMessageEnvelope) return item;
+    try {
+      const plain = await decryptEnvelope(lastMessageEnvelope, myUserId);
+      if (plain == null) return item;
+      const fileMsg = parseFileMessageContent(plain);
+      return { ...item, lastMessage: { content: fileMsg ? (fileMsg.text || 'Файл') : plain } };
+    } catch (e) {
+      return item;
+    }
+  }));
 };
 
 /**
@@ -350,12 +373,18 @@ export const useChat = (chatId) => {
         ? 'У собеседника нет зарегистрированного ключа шифрования. Попросите его открыть приложение и войти в этот чат, затем повторите отправку.'
         : E2E_KEY_ERROR);
     }
-    return await encryptWithPlan(text, plan, { chatId, myUserId });
+    return await encryptWithPlan(text, plan, { chatId, myUserId, keys: allKeys });
   }, [chatId, getParticipantUserIds]);
 
   // ---- Load messages (server-first, newest first for the inverted FlatList) ----
   const loadMessages = useCallback(async (reset = true) => {
     if (!chatId) return;
+
+    // Ключ устройства должен быть создан до расшифровки: иначе сообщения
+    // навсегда останутся плашкой «зашифрованное сообщение».
+    if (e2eRegistrationPromiseRef.current) {
+      await e2eRegistrationPromiseRef.current.catch(() => {});
+    }
 
     try {
       setIsLoading(true);
@@ -650,13 +679,17 @@ export const useChat = (chatId) => {
   // ---- Chat list ----
   const getChatList = useCallback(async () => {
     try {
+      if (e2eRegistrationPromiseRef.current) {
+        await e2eRegistrationPromiseRef.current.catch(() => {});
+      }
       const myUser = myUserRef.current || (await getUser());
       const result = await apiFetch('/api/chats?page=1&limit=100');
       if (!result.ok) {
         throw new Error(errText(result, 'Не удалось загрузить чаты'));
       }
       const rows = (result.data && result.data.data) || [];
-      return rows.map((c) => mapChatListItem(c, myUser));
+      const items = rows.map((c) => mapChatListItem(c, myUser));
+      return decryptChatPreviews(items, myUser && myUser.id ? String(myUser.id) : null);
     } catch (err) {
       setError(err.message);
       return [];

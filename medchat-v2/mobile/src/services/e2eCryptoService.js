@@ -382,6 +382,11 @@ async function deactivateKey(token, keyId) {
  *   { v: 1, alg: 'x25519-box', epk, nonce, boxes: { [userId]: base64 } }
  * or null when encryption is not possible (bad input).
  */
+// Бокс конкретного устройства: "<userId>:<keyId>".
+function deviceBoxKey(userId, keyId) {
+  return String(userId) + ':' + String(keyId);
+}
+
 function encryptForRecipients(plaintext, recipientKeys) {
   if (!plaintext || !Array.isArray(recipientKeys) || recipientKeys.length === 0) {
     return null;
@@ -391,6 +396,9 @@ function encryptForRecipients(plaintext, recipientKeys) {
   const nonce = nacl.randomBytes(nacl.box.nonceLength);
   const messageBytes = utf8Encode(plaintext);
   const boxes = {};
+  // Старый вид boxes[userId] для клиентов без поддержки нескольких устройств:
+  // там остаётся бокс самого свежего ключа (реестр приходит ASC).
+  const legacyBoxes = {};
 
   for (const entry of recipientKeys) {
     if (!entry || !entry.userId || !entry.publicKey) continue;
@@ -402,8 +410,11 @@ function encryptForRecipients(plaintext, recipientKeys) {
     }
     if (recipientPk.length !== nacl.box.publicKeyLength) continue;
     const box = nacl.box(messageBytes, nonce, recipientPk, ephemeral.secretKey);
-    boxes[String(entry.userId)] = bytesToBase64(box);
+    const boxB64 = bytesToBase64(box);
+    if (entry.keyId) boxes[deviceBoxKey(entry.userId, entry.keyId)] = boxB64;
+    legacyBoxes[String(entry.userId)] = boxB64;
   }
+  Object.assign(boxes, legacyBoxes);
 
   // At least one usable recipient key is required
   if (Object.keys(boxes).length === 0) {
@@ -431,7 +442,11 @@ async function decryptEnvelope(envelope, myUserId) {
   const pair = await getLocalKeyPair(myUserId);
   if (!pair) return null;
 
-  const boxB64 = envelope.boxes[String(myUserId)];
+  // Сначала бокс этого устройства (userId:keyId), затем старый boxes[userId].
+  const candidates = [];
+  if (pair.keyId) candidates.push(envelope.boxes[deviceBoxKey(myUserId, pair.keyId)]);
+  candidates.push(envelope.boxes[String(myUserId)]);
+  const boxB64 = candidates.find((candidate) => typeof candidate === 'string' && candidate);
   if (!boxB64) return null;
 
   try {
@@ -804,10 +819,25 @@ async function encryptWithPlan(plaintext, plan, ctx) {
       })),
     });
   }
-  return encryptForRecipients(
-    plaintext,
-    plan.participants.map((uid) => ({ userId: uid, publicKey: plan.latest[uid].publicKey }))
-  );
+  // Бокс на каждое активное устройство участника (ctx.keys — весь реестр
+  // чата), иначе второе устройство не прочитает сообщение.
+  const allKeys = Array.isArray(ctx.keys) ? ctx.keys : [];
+  const recipients = [];
+  for (const uid of plan.participants) {
+    const devices = allKeys.filter(
+      (key) =>
+        String(key.userId) === uid &&
+        (key.algorithm || 'x25519-box') === 'x25519-box' &&
+        key.publicKey
+    );
+    const chosen = devices.length
+      ? devices
+      : [{ keyId: plan.latest[uid].keyId, publicKey: plan.latest[uid].publicKey }];
+    for (const key of chosen) {
+      recipients.push({ userId: uid, keyId: key.keyId, publicKey: key.publicKey });
+    }
+  }
+  return encryptForRecipients(plaintext, recipients);
 }
 
 // Кеш реестра ключей чата для расшифровки olm-v1 (нужен identity key отправителя).

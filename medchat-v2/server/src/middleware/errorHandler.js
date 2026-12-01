@@ -52,8 +52,27 @@ const ErrorHandler = {
   },
 
   errorHandler: (err, req, res, next) => {
-    const status = err.status || err.statusCode || 500;
-    const code = err.code || 'INTERNAL_ERROR';
+    let status = err.status || err.statusCode || 500;
+    let code = err.code || 'INTERNAL_ERROR';
+    let message = err.message;
+
+    // Sequelize/Postgres: кривой UUID или число в параметре — это ошибка
+    // клиента (400), а не 500. Сырой текст драйвера наружу не отдаём:
+    // в нём бывают фрагменты SQL и значения запроса.
+    const pgCode = err.parent && err.parent.code;
+    if (pgCode === '22P02' || pgCode === '22003' || pgCode === '22007' || pgCode === '22001') {
+      status = 400;
+      code = 'VALIDATION_ERROR';
+      message = 'Некорректное значение параметра запроса';
+    } else if (err.name === 'SequelizeValidationError') {
+      status = 400;
+      code = 'VALIDATION_ERROR';
+      message = 'Некорректные данные запроса';
+    } else if (err.name === 'SequelizeUniqueConstraintError') {
+      status = 409;
+      code = 'CONFLICT';
+      message = 'Такая запись уже существует';
+    }
 
     // Structured error log with request context
     logger.error('[' + code + '] ' + (err.message || 'Unknown error'), {
@@ -66,13 +85,13 @@ const ErrorHandler = {
       stack: status === 500 ? err.stack : undefined,
     });
 
-    // Never leak stack traces to clients in production
+    // Never leak stack traces or driver messages to clients on 5xx
     const response = {
       success: false,
       message:
-        status >= 500 && process.env.NODE_ENV === 'production'
+        status >= 500 && (process.env.NODE_ENV === 'production' || err.parent)
           ? 'Внутренняя ошибка сервера'
-          : err.message || 'Внутренняя ошибка сервера',
+          : message || 'Внутренняя ошибка сервера',
       code,
     };
 

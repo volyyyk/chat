@@ -647,6 +647,10 @@ jobs:
         run: node --test scripts/e2e-key-storage-contract.test.mjs
         working-directory: medchat-v2/web
 
+      - name: Web E2E multi-device envelope contract tests
+        run: node --test scripts/e2e-multidevice-contract.test.mjs
+        working-directory: medchat-v2/web
+
       - name: Install Mobile test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/mobile
@@ -661,6 +665,10 @@ jobs:
 
       - name: Mobile UI and registration contract tests
         run: npm run test:ui-contract
+        working-directory: medchat-v2/mobile
+
+      - name: Mobile Jest unit tests (multi-device + fail-closed Olm)
+        run: npm test -- --ci --silent
         working-directory: medchat-v2/mobile
 
   fuzz-smoke:

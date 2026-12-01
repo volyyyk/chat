@@ -577,10 +577,21 @@ const ChatPage = () => {
             })),
           });
         } else if (plan.complete) {
-          const recipients = plan.participants.map((uid) => ({
-            userId: uid,
-            publicKey: plan.latest[uid].publicKey,
-          }));
+          // Бокс на КАЖДОЕ активное устройство участника, а не только на его
+          // самый свежий ключ: иначе второе устройство не прочитает сообщение.
+          const recipients = [];
+          for (const uid of plan.participants) {
+            const devices = (freshKeys || []).filter(
+              (key) =>
+                String(key.userId) === String(uid) &&
+                (key.algorithm || "x25519-box") === "x25519-box" &&
+                key.publicKey
+            );
+            const chosen = devices.length ? devices : [plan.latest[uid]];
+            for (const key of chosen) {
+              recipients.push({ userId: uid, keyId: key.keyId, publicKey: key.publicKey });
+            }
+          }
           envelope = encryptForRecipients(outgoingText, recipients);
         }
       }

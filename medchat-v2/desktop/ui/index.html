@@ -1077,6 +1077,18 @@ async function loadChatKeys(id) {
 // активный ключ (реестр отсортирован по createdAt ASC — последний и берём).
 // Шифрование — в ядре Rust (e2e_seal); wire-формат байт-в-байт совместим с
 // мобильным клиентом (tweetnacl): {v:1, alg:"x25519-box", epk, nonce, boxes}.
+// Бокс этого устройства ("userId:keyId"), затем старый boxes[userId].
+function envelopeBoxForMe(env) {
+  if (!env || !env.boxes || !state.user) return null;
+  var uid = String(state.user.id);
+  var keyId = state.e2e && state.e2e.keyId;
+  if (keyId) {
+    var device = env.boxes[uid + ":" + keyId];
+    if (device) return device;
+  }
+  return env.boxes[uid] || null;
+}
+
 async function buildEnvelope(text) {
   var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
   if (!tauri || !state.e2e) return null;
@@ -1085,15 +1097,31 @@ async function buildEnvelope(text) {
   var latest = {};
   state.chatKeys.forEach(function (k) { latest[String(k.userId)] = k; });
   var recipients = [];
+  var deviceKeys = [];
   participants.forEach(function (uid) {
-    var k = latest[uid];
-    if (k && k.publicKey) recipients.push({ userId: uid, publicKey: k.publicKey });
+    // Все активные ключи устройства участника: один бокс на устройство.
+    var devices = state.chatKeys.filter(function (k) {
+      return String(k.userId) === String(uid) && k.publicKey;
+    });
+    if (!devices.length && latest[uid] && latest[uid].publicKey) devices = [latest[uid]];
+    devices.forEach(function (k) {
+      recipients.push({ userId: uid, publicKey: k.publicKey });
+      deviceKeys.push(k);
+    });
   });
-  if (recipients.length !== participants.length) return null;
+  if (participants.some(function (uid) { return !latest[uid] || !latest[uid].publicKey; })) return null;
   try {
     var r = await tauri("e2e_seal", { plaintext: text, recipients: recipients });
     var boxes = {};
-    recipients.forEach(function (rcp, i) { boxes[rcp.userId] = r.boxes[i]; });
+    var legacyBoxes = {};
+    recipients.forEach(function (rcp, i) {
+      var box = r.boxes[i];
+      var key = deviceKeys[i];
+      if (key && key.keyId) boxes[String(rcp.userId) + ":" + key.keyId] = box;
+      legacyBoxes[String(rcp.userId)] = box;
+    });
+    // Старые клиенты ищут boxes[userId]: там самый свежий ключ (реестр ASC).
+    Object.keys(legacyBoxes).forEach(function (uid) { boxes[uid] = legacyBoxes[uid]; });
     return { v: 1, alg: "x25519-box", epk: r.epk, nonce: r.nonce, boxes: boxes };
   } catch (e) {
     return null;
@@ -1302,7 +1330,7 @@ async function decryptWindow(list) {
   }
   var envelopes = envIdx.map(function (i) {
     var env = list[i].metadata.e2e;
-    var myBox = env.boxes && env.boxes[String(state.user.id)];
+    var myBox = envelopeBoxForMe(env);
     return { epk: env.epk, nonce: env.nonce, boxes: myBox ? [myBox] : [] };
   });
   var batch = null;
@@ -1314,7 +1342,7 @@ async function decryptWindow(list) {
   for (var k = 0; k < envIdx.length; k++) {
     var i = envIdx[k];
     var env = list[i].metadata.e2e;
-    var myBox = env.boxes && env.boxes[String(state.user.id)];
+    var myBox = envelopeBoxForMe(env);
     if (batch && batch.ok && batch.ok[k] === true) {
       out[i] = await ratchetUnwrap(batch.texts[k], list[i].senderId);
     } else if (!myBox) {

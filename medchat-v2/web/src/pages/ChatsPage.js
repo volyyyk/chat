@@ -206,6 +206,12 @@ const ChatsPage = () => {
       setChats(rows);
       setPreviews({});
       const myId = user && user.id ? String(user.id) : '';
+      // Ключ устройства обязан существовать ДО расшифровки превью: иначе на
+      // новом браузере список навсегда показывает «зашифрованное сообщение»,
+      // хотя ключ создаётся чуть позже.
+      if (myId) {
+        await ensureRegisteredKey(myId).catch(() => {});
+      }
       decryptPreviews(rows, myId)
         .then((map) => setPreviews(map))
         .catch(() => {});
@@ -218,14 +224,6 @@ const ChatsPage = () => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
-
-  // Свой ключ устройства регистрируем сразу при открытии списка: иначе новые
-  // сообщения шифруются только для старых устройств и здесь не читаются.
-  useEffect(() => {
-    if (user && user.id) {
-      ensureRegisteredKey(user.id).catch(() => {});
-    }
-  }, [user]);
 
   return (
     <div>

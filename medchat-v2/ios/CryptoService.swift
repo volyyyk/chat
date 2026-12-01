@@ -85,14 +85,25 @@ final class CryptoService {
         return E2EKeyPair(keyId: keyId, publicKeyB64: publicKey, secretKeyB64: secretKey)
     }
 
-    func buildEnvelope(plaintext: String, recipients: [(userId: String, publicKeyB64: String)]) -> E2EEnvelope? {
+    func buildEnvelope(plaintext: String, recipients: [(userId: String, keyId: String, publicKeyB64: String)]) -> E2EEnvelope? {
         let keys = recipients.compactMap { Data(base64Encoded: $0.publicKeyB64) }
         guard keys.count == recipients.count, !recipients.isEmpty else { return nil }
         do {
             let sealed = try sealForRecipients(plaintext: Data(plaintext.utf8), recipientPublicKeys: keys)
             var boxes: [String: String] = [:]
+            // Бокс на каждое устройство ("userId:keyId") + старый boxes[userId]
+            // для клиентов без поддержки нескольких устройств (самый свежий
+            // ключ: реестр отсортирован по возрастанию).
+            var legacyBoxes: [String: String] = [:]
             for (index, recipient) in recipients.enumerated() {
-                boxes[recipient.userId] = sealed.boxes[index].base64EncodedString()
+                let box = sealed.boxes[index].base64EncodedString()
+                if !recipient.keyId.isEmpty {
+                    boxes["\(recipient.userId):\(recipient.keyId)"] = box
+                }
+                legacyBoxes[recipient.userId] = box
+            }
+            for (userId, box) in legacyBoxes {
+                boxes[userId] = box
             }
             return E2EEnvelope(v: 1, alg: "x25519-box", epk: sealed.epk.base64EncodedString(),
                                nonce: sealed.nonce.base64EncodedString(), boxes: boxes)
@@ -103,7 +114,9 @@ final class CryptoService {
 
     func openEnvelope(_ envelope: E2EEnvelope) -> String? {
         guard let pair = try? getOrCreateKeyPair(),
-              let box = Data(base64Encoded: envelope.boxes[userId] ?? ""),
+              // Сначала бокс этого устройства, затем старый boxes[userId].
+              let boxB64 = envelope.boxes["\(userId):\(pair.keyId)"] ?? envelope.boxes[userId],
+              let box = Data(base64Encoded: boxB64),
               let epk = Data(base64Encoded: envelope.epk),
               let nonce = Data(base64Encoded: envelope.nonce),
               let mySecret = Data(base64Encoded: pair.secretKeyB64),

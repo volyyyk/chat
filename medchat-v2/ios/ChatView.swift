@@ -323,8 +323,8 @@ struct ChatView: View {
         }
     }
 
-    // Конверт: по боксу на участника (последний активный ключ), бокс
-    // отправителя обязателен — сервер это проверяет.
+    // Конверт: бокс на КАЖДОЕ активное устройство участника (а не только на
+    // последний ключ), иначе второе устройство не прочитает сообщение.
     private func buildEnvelope(_ text: String) -> E2EEnvelope? {
         guard let crypto = app.crypto else { return nil }
         var latest: [String: ApiService.ChatKey] = [:]
@@ -332,13 +332,15 @@ struct ChatView: View {
             latest[key.userId] = key
         }
         let ids = participants()
-        var recipients: [(userId: String, publicKeyB64: String)] = []
+        var recipients: [(userId: String, keyId: String, publicKeyB64: String)] = []
         for userId in ids {
-            if let key = latest[userId] {
-                recipients.append((userId, key.publicKey))
+            let devices = chatKeys.filter { $0.userId == userId && !$0.publicKey.isEmpty }
+            let chosen = devices.isEmpty ? (latest[userId].map { [$0] } ?? []) : devices
+            for key in chosen {
+                recipients.append((userId, key.keyId, key.publicKey))
             }
         }
-        guard recipients.count == ids.count else { return nil }
+        guard ids.allSatisfy({ latest[$0] != nil }) else { return nil }
         return crypto.buildEnvelope(plaintext: text, recipients: recipients)
     }
     

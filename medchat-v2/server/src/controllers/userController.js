@@ -19,11 +19,17 @@ class UserController {
     try {
       const { username } = req.body;
 
-      if (!username) {
+      // Только строка: объект в where Sequelize трактует как набор операторов
+      // (инъекция $ne/$like) и падает в 500 вместо честного 400.
+      if (typeof username !== 'string' || !username.trim()) {
         throw new AppError('Username is required', 400, 'VALIDATION_ERROR');
       }
+      const normalized = username.trim();
+      if (normalized.length > 64) {
+        throw new AppError('Username is too long', 400, 'VALIDATION_ERROR');
+      }
 
-      const user = await models.User.findOne({ where: { username } });
+      const user = await models.User.findOne({ where: { username: normalized } });
 
       res.json({
         success: true,
@@ -41,11 +47,15 @@ class UserController {
     try {
       const { email } = req.body;
 
-      if (!email) {
+      if (typeof email !== 'string' || !email.trim()) {
         throw new AppError('Email is required', 400, 'VALIDATION_ERROR');
       }
+      const normalized = email.trim();
+      if (normalized.length > 254) {
+        throw new AppError('Email is too long', 400, 'VALIDATION_ERROR');
+      }
 
-      const user = await models.User.findOne({ where: { email } });
+      const user = await models.User.findOne({ where: { email: normalized } });
 
       res.json({
         success: true,
