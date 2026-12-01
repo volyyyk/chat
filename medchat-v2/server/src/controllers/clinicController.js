@@ -6,14 +6,6 @@
 const models = require('../models');
 const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
-const { validate } = require('../middleware/validation');
-const {
-  createClinicSchema,
-  updateClinicSchema,
-  listClinicSchema,
-  verifyDoctorSchema,
-  createClinicAdminSchema,
-} = require('../validators/clinic');
 
 class ClinicController {
   /**
@@ -313,7 +305,7 @@ class ClinicController {
   static async inviteDoctor(req, res, next) {
     try {
       const { id } = req.params;
-      const { email, firstName, lastName, specialties, message } = req.body;
+      const { email, firstName, lastName } = req.body;
 
       const clinic = await models.Clinic.findByPk(id);
       if (!clinic) {

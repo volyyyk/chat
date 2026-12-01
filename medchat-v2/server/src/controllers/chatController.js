@@ -24,7 +24,6 @@ class ChatController {
   static async create(req, res, next) {
     try {
       const { doctorId, patientId, clinicId, type, priority, title, settings, fileRetentionDays, createdBy } = req.body;
-      const userId = req.user.id;
 
       // Validate participants
       const doctor = await models.Doctor.findByPk(doctorId, {
@@ -316,7 +315,7 @@ class ChatController {
           { deliveredTo: models.Sequelize.fn('array_append', models.Sequelize.col('delivered_to'), req.user.id) },
           { where: { chatId: id, senderId: { [models.Sequelize.Op.ne]: req.user.id }, deliveredTo: { [models.Sequelize.Op.notContains]: [req.user.id] } } }
         );
-      } catch (e) {
+      } catch {
         // non-fatal
       }
 
@@ -565,7 +564,7 @@ class ChatController {
             senderId: userId,
           });
         }
-      } catch (e) {
+      } catch {
         // Socket.IO not configured - ignore
       }
 
@@ -885,7 +884,7 @@ class ChatController {
           io.to('chat:' + source.id).emit('chatMerged', { mergedIntoChatId: target.id });
           io.to('chat:' + target.id).emit('chatUpdated', { chatId: target.id, mergedFromChatId: source.id });
         }
-      } catch (e) {
+      } catch {
         // Socket.IO not configured - ignore
       }
 

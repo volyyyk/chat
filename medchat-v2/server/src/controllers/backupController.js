@@ -182,7 +182,7 @@ class BackupController {
   static async restore(req, res, next) {
     try {
       const { id } = req.params;
-      const { password, restoreOptions = {} } = req.body;
+      const { password } = req.body;
 
       const backup = await models.Backup.findOne({ where: { id } });
 
