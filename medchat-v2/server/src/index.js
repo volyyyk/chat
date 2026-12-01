@@ -28,6 +28,7 @@ const logger = require('./utils/logger');
 // без списка кросс-доменные запросы запрещены, wildcard '*' не используется.
 const corsConfig = require('./config/corsConfig');
 const authCookie = require('./utils/authCookie');
+const socketAuth = require('./utils/socketAuth');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -99,6 +100,10 @@ const io = new Server(httpServer, {
 });
 
 // Socket.IO middleware for authentication
+// Анонимных подключений нет (аудит безопасности, находка 1): без подписанного
+// токена handshake отклоняется до обработчиков. Публичных комнат на сервере нет.
+io.use(socketAuth.authenticateSocket);
+
 io.use((socket, next) => {
   const socketOrigin = socket.handshake.headers.origin;
   const cookieToken = authCookie.isTrustedOrigin(socketOrigin)
