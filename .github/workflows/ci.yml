@@ -216,7 +216,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json medchat-v2/package.json medchat-v2/package-lock.json medchat-v2/server/package.json medchat-v2/server/package-lock.json medchat-v2/web/package.json medchat-v2/web/package-lock.json medchat-v2/mobile/package.json medchat-v2/mobile/package-lock.json medchat-v2/core/Cargo.toml medchat-v2/core/fuzz/Cargo.toml medchat-v2/core/olm-wasm/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.lock
+          git add package.json medchat-v2/package.json medchat-v2/package-lock.json medchat-v2/server/package.json medchat-v2/server/package-lock.json medchat-v2/web/package.json medchat-v2/web/package-lock.json medchat-v2/mobile/package.json medchat-v2/mobile/package-lock.json medchat-v2/core/Cargo.toml medchat-v2/core/fuzz/Cargo.toml medchat-v2/core/olm-wasm/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.toml
+          git add -f medchat-v2/desktop/src-tauri/Cargo.lock
           git commit -m "build: refresh npm and Cargo dependencies to latest stable"
           git push origin "HEAD:${BRANCH_NAME}"
           gh workflow run ci.yml --ref "${BRANCH_NAME}"
