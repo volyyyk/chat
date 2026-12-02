@@ -1480,7 +1480,6 @@ jobs:
           xcodebuild -workspace medchat-v2/mobile/ios/MedChat.xcworkspace \
             -scheme MedChat \
             -sdk iphonesimulator \
-            -arch arm64 \
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO
 
