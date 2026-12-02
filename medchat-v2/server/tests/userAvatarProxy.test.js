@@ -25,6 +25,12 @@ const { minioClient } = require('../src/config/minio');
 const UserController = require('../src/controllers/userController');
 const { notFound, errorHandler } = require('../src/middleware/errorHandler');
 
+const binaryParser = (response, callback) => {
+  const chunks = [];
+  response.on('data', (chunk) => chunks.push(chunk));
+  response.on('end', () => callback(null, Buffer.concat(chunks)));
+};
+
 const app = express();
 app.get('/api/users/:id/avatar', UserController.getAvatar);
 app.use(notFound);
@@ -48,7 +54,9 @@ describe('private MinIO avatar proxy', () => {
 
   it('streams the stable per-user object without exposing the MinIO endpoint', async () => {
     const response = await request(app)
-      .get('/api/users/00000000-0000-4000-8000-000000000001/avatar');
+      .get('/api/users/00000000-0000-4000-8000-000000000001/avatar')
+      .buffer(true)
+      .parse(binaryParser);
 
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toBe('image/png');
