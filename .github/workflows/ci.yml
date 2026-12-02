@@ -162,6 +162,9 @@ jobs:
       - name: Keep ESLint compatible with the retained Airbnb config
         working-directory: medchat-v2/mobile
         run: npm pkg set 'devDependencies.eslint=^8.57.1'
+      - name: Keep React Hooks plugin compatible with Airbnb peer range
+        working-directory: medchat-v2/mobile
+        run: npm pkg set 'devDependencies.eslint-plugin-react-hooks=^4.6.2'
       - name: Discard obsolete Expo SDK 48 lockfile before resolving SDK 58
         working-directory: medchat-v2/mobile
         run: rm -f package-lock.json
