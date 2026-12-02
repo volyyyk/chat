@@ -8,6 +8,7 @@ const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
 const CryptoService = require('../services/cryptoService');
 const { minioClient, bucketName } = require('../config/minio');
+const fs = require('fs');
 
 function avatarObjectKey(user) {
   if (!user || !user.avatar) return null;
@@ -35,12 +36,13 @@ function avatarObjectKey(user) {
 
 function publicAvatarUrl(req, userId) {
   const configuredBase = process.env.PUBLIC_API_URL;
+  if (process.env.NODE_ENV === 'production' && !configuredBase) {
+    throw new AppError('PUBLIC_API_URL must be configured in production', 500, 'CONFIGURATION_ERROR');
+  }
   const base = configuredBase || `${req.protocol}://${req.get('host')}`;
   const normalizedBase = base.endsWith('/') ? base.slice(0, -1) : base;
   return `${normalizedBase}/api/users/${userId}/avatar`;
 }
-
-const fs = require('fs');
 
 class UserController {
   /**
