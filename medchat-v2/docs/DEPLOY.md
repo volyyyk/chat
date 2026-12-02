@@ -130,7 +130,7 @@ systemctl list-timers 'medchat-*'
 
 ## 6.1 Обновление PostgreSQL 16 → 19 (обязательная миграция данных)
 
-PostgreSQL major releases не совместимы по формату каталога данных. Новый Compose использует отдельный volume `pgdata_v19`; существующий volume PostgreSQL 16 не подключается к серверу 19 и остаётся на диске для отката. **Не удаляйте старый volume и не запускайте `docker compose down -v`.**
+PostgreSQL major releases не совместимы по формату каталога данных. Новый Compose использует отдельный volume `pgdata_v19`; для официального образа PostgreSQL 19 он монтируется в `/var/lib/postgresql`, а фактический `PGDATA` находится в `/var/lib/postgresql/19/docker`. Старый volume PostgreSQL 16 не подключается к серверу 19 и остаётся на диске для отката. **Не монтируйте PostgreSQL 19 в старый путь `/var/lib/postgresql/data`, не удаляйте старый volume и не запускайте `docker compose down -v`.**
 
 **Важно:** backup создаётся на текущем развернутом релизе PostgreSQL 16, до `git pull`/переключения на новую ветку. Выполните этот шаг на старом Compose-файле: новый Compose уже указывает на PostgreSQL 19 и не сможет открыть старый каталог данных.
 
