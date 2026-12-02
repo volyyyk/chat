@@ -67,7 +67,7 @@ const createLegacyAdapter = (database) => {
         const parameters = (Array.isArray(args) ? args : []).map((value) => (
           value === undefined ? null : value
         ));
-        const isRead = /^\\s*(SELECT|PRAGMA|WITH)\\b/i.test(sql);
+        const isRead = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(sql);
         try {
           let result;
           if (isRead) {
