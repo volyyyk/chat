@@ -74,7 +74,11 @@ router.post('/check-username', UserController.checkUsername);
  */
 router.post('/check-email', UserController.checkEmail);
 
-// Authenticated routes
+// Profile avatars are intentionally public profile media, not medical files.
+// The controller streams only the user's avatar object from the private bucket.
+router.get('/:id/avatar', UserController.getAvatar);
+
+// All other user routes require authentication.
 router.use(authenticate());
 
 /**
