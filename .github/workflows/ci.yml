@@ -1222,6 +1222,74 @@ jobs:
           cd android
           ./gradlew :app:compileDebugKotlin --no-daemon
 
+  expo-ios-native-check:
+    name: Expo SDK 58 iOS native module compile (no IPA)
+    runs-on: macos-latest
+    needs: [ios-smoke, uniffi-bindings]
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.14.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Install mobile dependencies from lockfile
+        working-directory: medchat-v2/mobile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download UniFFI Swift bindings
+        uses: actions/download-artifact@v8
+        with:
+          name: medchat-core-uniffi-bindings
+          path: bindings
+
+      - name: Download Rust iOS XCFramework
+        uses: actions/download-artifact@v8
+        with:
+          name: medchat-core-xcframework
+          path: xcframework
+
+      - name: Stage generated Swift bindings and XCFramework
+        run: |
+          set -euo pipefail
+          module="medchat-v2/mobile/modules/medcore-crypto/ios"
+          test -d bindings/swift
+          cp bindings/swift/*.swift "$module/"
+          cp bindings/swift/*.h "$module/"
+          if [ -d xcframework/MedchatCore.xcframework ]; then
+            cp -R xcframework/MedchatCore.xcframework "$module/"
+          else
+            mkdir -p "$module/MedchatCore.xcframework"
+            cp -R xcframework/. "$module/MedchatCore.xcframework/"
+          fi
+          test -d "$module/MedchatCore.xcframework"
+          ls -la "$module"
+
+      - name: Generate clean Expo SDK 58 iOS project
+        working-directory: medchat-v2/mobile
+        run: npx expo prebuild --platform ios --no-install --clean
+
+      - name: Install CocoaPods dependencies
+        run: pod install --project-directory=medchat-v2/mobile/ios
+
+      # Compile the Expo module and app for the simulator. This is a compile
+      # gate only: no archive, signing, IPA or App Store packaging.
+      - name: Compile Expo iOS native module (no IPA)
+        run: |
+          set -o pipefail
+          xcodebuild -workspace medchat-v2/mobile/ios/MedChat.xcworkspace \
+            -scheme MedChat \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            build CODE_SIGNING_ALLOWED=NO
+
   android-smoke:
     name: Android smoke (UniFFI Kotlin, этап 4)
     runs-on: ubuntu-latest
