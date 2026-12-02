@@ -125,6 +125,9 @@ jobs:
       - name: Verify v2 root lockfile
         working-directory: medchat-v2
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit v2 root npm dependencies
+        working-directory: medchat-v2
+        run: npm audit --audit-level=high
       - name: Upgrade server dependencies to latest stable
         working-directory: medchat-v2/server
         run: npx --yes npm-check-updates@latest --upgrade
@@ -137,6 +140,9 @@ jobs:
       - name: Verify server lockfile with clean install
         working-directory: medchat-v2/server
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit server npm dependencies
+        working-directory: medchat-v2/server
+        run: npm audit --audit-level=high
       - name: Upgrade web dependencies to latest stable
         working-directory: medchat-v2/web
         run: npx --yes npm-check-updates@latest --upgrade
@@ -149,6 +155,9 @@ jobs:
       - name: Verify web lockfile with clean install
         working-directory: medchat-v2/web
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit web npm dependencies
+        working-directory: medchat-v2/web
+        run: npm audit --audit-level=high
       - name: Upgrade mobile dependencies to latest stable
         working-directory: medchat-v2/mobile
         run: npx --yes npm-check-updates@latest --upgrade
@@ -185,6 +194,9 @@ jobs:
       - name: Verify mobile lockfile with clean install
         working-directory: medchat-v2/mobile
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit mobile npm dependencies
+        working-directory: medchat-v2/mobile
+        run: npm audit --audit-level=high
       - name: Setup Rust stable for native dependency refresh
         uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-edit dependency upgrader
@@ -856,6 +868,86 @@ jobs:
             **/ci-*.log
           if-no-files-found: ignore
           retention-days: 7
+  postgres-migration-smoke:
+    name: PostgreSQL 16 to 19 dump/restore migration smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Start PostgreSQL 16 source volume
+        run: |
+          set -euo pipefail
+          docker volume create medchat-pg16-source >/dev/null
+          docker run -d --name medchat-pg16 \
+            -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB=medchat \
+            -p 127.0.0.1:5432:5432 \
+            -v medchat-pg16-source:/var/lib/postgresql/data postgres:16-alpine
+          for i in $(seq 1 60); do
+            if docker exec medchat-pg16 pg_isready -U postgres; then exit 0; fi
+            sleep 2
+          done
+          echo "PostgreSQL 16 did not become ready" >&2
+          exit 1
+
+      - name: Seed representative encrypted data
+        run: |
+          set -euo pipefail
+          docker exec -i -e PGPASSWORD=ci-only medchat-pg16 \
+            psql -v ON_ERROR_STOP=1 -U postgres -d medchat <<'SQL'
+          CREATE TABLE migration_probe (
+            id uuid PRIMARY KEY,
+            payload jsonb NOT NULL,
+            ciphertext bytea NOT NULL,
+            created_at timestamptz NOT NULL
+          );
+          INSERT INTO migration_probe VALUES (
+            '00000000-0000-4000-8000-000000000001',
+            '{"state":"migrated"}'::jsonb,
+            decode('01020304', 'hex'),
+            '2026-12-02T00:00:00Z'
+          );
+          SQL
+
+      - name: Dump PostgreSQL 16 database
+        run: |
+          set -euo pipefail
+          docker exec -e PGPASSWORD=ci-only medchat-pg16 \
+            pg_dump -U postgres -d medchat --format=custom \
+            > "$RUNNER_TEMP/medchat-pg16.dump"
+          test -s "$RUNNER_TEMP/medchat-pg16.dump"
+
+      - name: Start PostgreSQL 19 on a separate fresh volume
+        run: |
+          set -euo pipefail
+          docker volume create medchat-pg19-target >/dev/null
+          docker run -d --name medchat-pg19 \
+            -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB=medchat \
+            -p 127.0.0.1:5433:5432 \
+            -v medchat-pg19-target:/var/lib/postgresql/data postgres:19-alpine
+          for i in $(seq 1 60); do
+            if docker exec medchat-pg19 pg_isready -U postgres; then exit 0; fi
+            sleep 2
+          done
+          echo "PostgreSQL 19 did not become ready" >&2
+          exit 1
+
+      - name: Restore and verify data on PostgreSQL 19
+        run: |
+          set -euo pipefail
+          docker cp "$RUNNER_TEMP/medchat-pg16.dump" medchat-pg19:/tmp/medchat-pg16.dump
+          docker exec -e PGPASSWORD=ci-only medchat-pg19 \
+            pg_restore -U postgres -d medchat --no-owner --no-privileges /tmp/medchat-pg16.dump
+          actual="$(docker exec -e PGPASSWORD=ci-only medchat-pg19 \
+            psql -U postgres -d medchat -Atc \
+            "SELECT count(*)::text || '|' || encode(ciphertext,'hex') || '|' || (payload->>'state') FROM migration_probe WHERE id='00000000-0000-4000-8000-000000000001'")"
+          test "$actual" = "1|01020304|migrated"
+
+      - name: Cleanup PostgreSQL migration containers and volumes
+        if: always()
+        run: |
+          docker rm -f medchat-pg16 medchat-pg19 2>/dev/null || true
+          docker volume rm medchat-pg16-source medchat-pg19-target 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/medchat-pg16.dump"
+
   core-audit:
     name: Rust dependency audit (cargo-audit, §4 ROADMAP)
     runs-on: ubuntu-latest
@@ -879,6 +971,26 @@ jobs:
         run: |
           set -o pipefail
           { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; cargo audit; } 2>&1 | tee ../../ci-audit.log
+
+      - name: Generate and audit fuzz dependencies
+        working-directory: medchat-v2/core/fuzz
+        run: |
+          set -o pipefail
+          cargo generate-lockfile
+          { echo "=== fuzz audit $GITHUB_RUN_ID $(date -u) ==="; cargo audit; } 2>&1 | tee ci-audit-fuzz.log
+
+      - name: Generate and audit WASM dependencies
+        working-directory: medchat-v2/core/olm-wasm
+        run: |
+          set -o pipefail
+          cargo generate-lockfile
+          { echo "=== wasm audit $GITHUB_RUN_ID $(date -u) ==="; cargo audit; } 2>&1 | tee ci-audit-wasm.log
+
+      - name: Audit Tauri desktop lockfile
+        working-directory: medchat-v2/desktop/src-tauri
+        run: |
+          set -o pipefail
+          { echo "=== desktop audit $GITHUB_RUN_ID $(date -u) ==="; cargo audit; } 2>&1 | tee ci-audit-desktop.log
 
       - name: Upload CI diagnostic logs
         if: always()
@@ -1313,7 +1425,8 @@ jobs:
         run: npx expo prebuild --platform ios --no-install --clean
 
       - name: Install CocoaPods dependencies
-        run: pod install --project-directory=medchat-v2/mobile/ios
+        working-directory: medchat-v2/mobile
+        run: pod install --project-directory=ios
 
       # Compile the Expo module and app for the simulator. This is a compile
       # gate only: no archive, signing, IPA or App Store packaging.
