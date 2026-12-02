@@ -19,16 +19,36 @@
 - **Готовность к реальным медицинским данным:** 0% — до независимого криптографического аудита, подтверждения fail-closed enforcement во всех релизных клиентах, TLS, проверенных backup/restore и юридической подготовки.
 - **Закрытый тест с друзьями:** возможен только на синтетических данных и с пониманием, что текущие debug-сборки не являются production-релизом.
 
-## Быстрый старт (5 команд)
+## Быстрый старт
+
+Из корня `medchat-v2/` установите все зависимости по lock-файлам:
 
 ```bash
-cd docker && docker compose up -d          # 1. PostgreSQL, Redis, MinIO
-cd ../server
-cp .env.example .env                        # 2. настройте .env
-npm ci                                     # 3. зависимости из lockfile
-npm run seed:test                           # 4. тестовые клиники/врачи/пациенты
-npm run dev                                 # 5. сервер: http://localhost:5000, web: http://localhost:3000
+npm run setup
 ```
+
+Поднимите инфраструктуру и настройте сервер:
+
+```bash
+cd docker && docker compose up -d
+cd ../server
+cp .env.example .env
+npm run seed:test
+cd ..
+npm run dev
+```
+
+Сервер доступен на `http://localhost:5000`, web-клиент — на `http://localhost:3000`. Перед запуском проверьте значения в `server/.env`; для локальной разработки используйте только синтетические данные.
+
+Основные команды из корня `medchat-v2/`:
+
+| Команда | Назначение |
+|---|---|
+| `npm run setup` | Установка root, server, mobile и web зависимостей из lock-файлов |
+| `npm run dev` | Запуск сервера и web-клиента параллельно |
+| `npm run build` | Сборка server, Expo JS bundles (без APK/IPA) и web |
+| `npm run lint` | ESLint для server и mobile |
+| `npm test` | Серверные и мобильные тесты |
 
 Подробная пошаговая инструкция: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Фактическая матрица клиентов и ограничений: [docs/CLIENT_STATUS.md](docs/CLIENT_STATUS.md). Для Windows/Android — [FIRST_TEST_RUN.md](docs/FIRST_TEST_RUN.md); VPS в РФ и установка Docker — [dock/TEST_HOSTING_RU.md](docs/dock/TEST_HOSTING_RU.md).
 
