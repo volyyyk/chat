@@ -15,8 +15,10 @@ UI from `ui/index.html`.
     `windows-native-keyring-store`.
   - Linux Secret Service (GNOME Keyring / compatible providers) through
     `keyring-core` and `zbus-secret-service-keyring-store`.
-- The selected platform store is registered once during application startup;
-  secret values are never written to application files or logs.
+- The selected platform store is initialized lazily on first secret access. If
+  the Linux Secret Service is unavailable or locked, the desktop UI can still
+  start; initialization errors are returned to the caller and retried on the
+  next secure-storage operation. Secret values are never written to files or logs.
 - CI validates Tauri on Linux and builds Linux (`.deb`/AppImage) and Windows
   (NSIS) installers. Release signing and auto-update publication remain
   separate release-operations tasks.
