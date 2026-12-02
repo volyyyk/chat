@@ -1009,6 +1009,16 @@ jobs:
           set -o pipefail
           { echo "=== desktop audit $GITHUB_RUN_ID $(date -u) ==="; cargo audit; } 2>&1 | tee ci-audit-desktop.log
 
+      - name: Trace informational unmaintained crates in desktop dependency graph
+        working-directory: medchat-v2/core
+        run: |
+          set -u
+          for crate in basic-toml chrono bincode zbus_names zvariant zvariant_derive; do
+            echo "===== reverse dependency tree: ${crate} ====="
+            cargo tree --manifest-path ../desktop/src-tauri/Cargo.toml \
+              --target x86_64-unknown-linux-gnu --invert "${crate}" || true
+          done
+
       - name: Upload CI diagnostic logs
         if: always()
         uses: actions/upload-artifact@v7
