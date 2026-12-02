@@ -1215,9 +1215,9 @@ jobs:
         run: |
           set -euo pipefail
           module="modules/medcore-crypto"
-          test -d bindings/kotlin/uniffi
+          test -d ../../bindings/kotlin/uniffi
           mkdir -p "$module/android/src/main/java"
-          cp -R bindings/kotlin/uniffi "$module/android/src/main/java/"
+          cp -R ../../bindings/kotlin/uniffi "$module/android/src/main/java/"
           while IFS= read -r library; do
             case "$library" in
               *aarch64-linux-android*) abi="arm64-v8a" ;;
@@ -1227,7 +1227,7 @@ jobs:
             esac
             mkdir -p "$module/android/src/main/jniLibs/$abi"
             cp "$library" "$module/android/src/main/jniLibs/$abi/libmedchat_core.so"
-          done < <(find android-libs -type f -name libmedchat_core.so)
+          done < <(find ../../android-libs -type f -name libmedchat_core.so)
           test -f "$module/android/src/main/java/uniffi/medchat_core/medchat_core.kt"
           test -f "$module/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so"
           test -f "$module/android/src/main/jniLibs/armeabi-v7a/libmedchat_core.so"
