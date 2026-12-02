@@ -6,7 +6,10 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "medchat.rn"
+      "package": "medchat.rn",
+      "permissions": [
+        "android.permission.ACCESS_LOCAL_NETWORK"
+      ]
     },
     "ios": {
       "bundleIdentifier": "medchat.rn"
