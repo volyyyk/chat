@@ -22,7 +22,7 @@
     "cleanup:files": "node scripts/cleanup-expired-files.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1183.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
     "archiver": "^8.0.0",
     "axios": "^1.21.1",
     "bcrypt": "^6.0.0",
