@@ -92,6 +92,13 @@ describe('private MinIO avatar proxy', () => {
     );
   });
 
+  it('rejects malformed user IDs before querying PostgreSQL', async () => {
+    const response = await request(app).get('/api/users/not-a-uuid/avatar');
+
+    expect(response.status).toBe(404);
+    expect(models.User.findByPk).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when the user has no avatar', async () => {
     models.User.findByPk.mockResolvedValue({ id: '00000000-0000-4000-8000-000000000001', avatar: null });
 
