@@ -28,7 +28,7 @@ await acc.release();
 
 ## Что в git не коммитится
 
-Файлы ниже получают из CI и кладут вручную. Они перечислены в `.gitignore` модуля:
+Файлы ниже не коммитятся (они перечислены в `.gitignore` модуля). CI получает их как артефакты и автоматически раскладывает перед compile-only проверками; для локальной dev-client сборки их по-прежнему нужно получить из соответствующих CI artifacts:
 
 - `android/src/main/jniLibs/<abi>/libmedchat_core.so`
 - `android/src/main/java/uniffi/` (сгенерированный Kotlin)
@@ -78,5 +78,7 @@ node --test src/__tests__/
 ## Статус проверки
 
 - JS-слой: контрактные тесты запускаются через Node 26.14.0 / npm 12.2.3.
-- Kotlin/Swift bindings генерируются CI через UniFFI 0.32.2; Android smoke проверяет `.so` для трёх ABI, iOS smoke проверяет Swift framework.
-- CI не собирает APK и не запускает EAS/Xcode release builds. Нативный Expo dev-client build остаётся отдельной операторской проверкой.
+- Kotlin/Swift bindings генерируются CI через UniFFI 0.32.2.
+- Expo Android compile gate автоматически stages Kotlin bindings и `.so` для arm64-v8a, armeabi-v7a и x86_64, затем выполняет `:app:compileDebugKotlin` на чистом Expo SDK 58 prebuild.
+- Expo iOS compile gate stages Swift bindings и `MedchatCore.xcframework`, выполняет CocoaPods install и Xcode Simulator build.
+- Эти проверки компилируют нативный модуль, но не собирают APK/AAB/IPA и не выполняют release/archive/signing. Полный запуск dev-client на физическом устройстве остаётся отдельной операторской проверкой.
