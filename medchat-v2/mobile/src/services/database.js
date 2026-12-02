@@ -63,37 +63,37 @@ const createLegacyAdapter = (database) => {
 
       await database.withTransactionAsync(async () => {
         for (const statement of statements) {
-        const { sql, args, success, failure } = statement;
-        const parameters = (Array.isArray(args) ? args : []).map((value) => (
-          value === undefined ? null : value
-        ));
-        const isRead = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(sql);
-        try {
-          let result;
-          if (isRead) {
-            const rows = await database.getAllAsync(sql, parameters);
-            result = {
-              insertId: undefined,
-              rowsAffected: 0,
-              rows: toRows(rows),
-            };
-          } else {
-            const write = await database.runAsync(sql, parameters);
-            result = {
-              insertId: write.lastInsertRowId,
-              rowsAffected: write.changes,
-              rows: toRows(),
-            };
+          const { sql, args, success, failure } = statement;
+          const parameters = (Array.isArray(args) ? args : []).map((value) => (
+            value === undefined ? null : value
+          ));
+          const isRead = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(sql);
+          try {
+            let result;
+            if (isRead) {
+              const rows = await database.getAllAsync(sql, parameters);
+              result = {
+                insertId: undefined,
+                rowsAffected: 0,
+                rows: toRows(rows),
+              };
+            } else {
+              const write = await database.runAsync(sql, parameters);
+              result = {
+                insertId: write.lastInsertRowId,
+                rowsAffected: write.changes,
+                rows: toRows(),
+              };
+            }
+            if (typeof success === 'function') success(tx, result);
+          } catch (err) {
+            if (typeof failure === 'function') {
+              const shouldContinue = failure(tx, err);
+              if (shouldContinue !== true) throw err;
+            } else {
+              throw err;
+            }
           }
-          if (typeof success === 'function') success(tx, result);
-        } catch (err) {
-          if (typeof failure === 'function') {
-            const shouldContinue = failure(tx, err);
-            if (shouldContinue !== true) throw err;
-          } else {
-            throw err;
-          }
-        }
         }
       });
       if (typeof onSuccess === 'function') onSuccess();
