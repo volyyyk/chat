@@ -1023,6 +1023,10 @@ jobs:
             cargo tree --manifest-path ../desktop/src-tauri/Cargo.toml \
               --target x86_64-unknown-linux-gnu --invert "${crate}" || true
           done
+          echo "===== reverse dependency tree: chrono (all desktop targets) ====="
+          cargo tree --manifest-path ../desktop/src-tauri/Cargo.toml --target all --invert chrono || true
+          echo "===== reverse dependency tree: basic-toml (core) ====="
+          cargo tree --manifest-path Cargo.toml --invert basic-toml || true
 
       - name: Upload CI diagnostic logs
         if: always()
