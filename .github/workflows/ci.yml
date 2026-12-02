@@ -156,6 +156,15 @@ jobs:
       - name: Pin TypeScript to latest compatible stable
         working-directory: medchat-v2/mobile
         run: npm pkg set 'devDependencies.typescript=^6.0.3'
+      - name: Keep Babel on Expo-compatible stable major
+        working-directory: medchat-v2/mobile
+        run: npm pkg set 'devDependencies.@babel/core=^7.28.5'
+      - name: Keep ESLint compatible with the retained Airbnb config
+        working-directory: medchat-v2/mobile
+        run: npm pkg set 'devDependencies.eslint=^8.57.1'
+      - name: Discard obsolete Expo SDK 48 lockfile before resolving SDK 58
+        working-directory: medchat-v2/mobile
+        run: rm -f package-lock.json
       - name: Bootstrap Expo package and workspace dependencies
         working-directory: medchat-v2/mobile
         run: npm install --ignore-scripts --no-audit --no-fund
