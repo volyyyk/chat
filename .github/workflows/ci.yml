@@ -99,7 +99,7 @@ jobs:
 
   refresh-node-lockfiles:
     name: Refresh all npm and Cargo dependency manifests and locks
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
       actions: write
