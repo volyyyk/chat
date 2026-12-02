@@ -1433,9 +1433,11 @@ jobs:
       - name: Compile Expo iOS native module (no IPA)
         run: |
           set -o pipefail
+          test -f medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a
           xcodebuild -workspace medchat-v2/mobile/ios/MedChat.xcworkspace \
             -scheme MedChat \
             -sdk iphonesimulator \
+            -arch arm64 \
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO
 
