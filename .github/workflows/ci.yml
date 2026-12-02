@@ -1174,6 +1174,54 @@ jobs:
             **/ci-*.log
           if-no-files-found: ignore
           retention-days: 7
+  expo-mobile-native-check:
+    name: Expo SDK 58 native module compile (no APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: medchat-v2/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.14.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Install mobile dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Generate clean Expo SDK 58 Android project
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Setup Java 17 (Expo SDK 58 baseline)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK 37
+        run: |
+          SDKMANAGER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --list --channel=0 > /dev/null
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" "build-tools;37.0.0"
+
+      # Compile Kotlin sources and every autolinked native module, including
+      # medcore-crypto. This deliberately does not assemble an APK or AAB.
+      - name: Compile Expo Android Kotlin sources (no APK)
+        run: |
+          set -o pipefail
+          cd android
+          ./gradlew :app:compileDebugKotlin --no-daemon
+
   android-smoke:
     name: Android smoke (UniFFI Kotlin, этап 4)
     runs-on: ubuntu-latest
