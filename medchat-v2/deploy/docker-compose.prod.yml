@@ -15,7 +15,7 @@ services:
       POSTGRES_USER: ${DB_USER:-medchat}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?заполните DB_PASSWORD в .env.prod}
     volumes:
-      - pgdata_v19:/var/lib/postgresql/data
+      - pgdata_v19:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-medchat} -d ${DB_NAME:-medchat_v2}"]
       interval: 10s
