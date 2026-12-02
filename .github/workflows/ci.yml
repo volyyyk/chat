@@ -684,6 +684,13 @@ jobs:
       # Wire-совместимость браузерного Double Ratchet с ядром: JS-инициатор и
       # JS-ответчик против собранного .node в обе стороны, skip-store, replay.
       - name: Web ⇄ core ratchet wire compatibility
+        env:
+          npm_config_fetch_retries: 5
+          npm_config_fetch_retry_factor: 2
+          npm_config_fetch_retry_mintimeout: 20000
+          npm_config_fetch_retry_maxtimeout: 120000
+          npm_config_fetch_timeout: 300000
+          npm_config_fetch_socket_timeout: 300000
         run: |
           set -o pipefail
           { npm install --prefix ../web --package-lock-only --ignore-scripts --no-audit --no-fund; npm ci --prefix ../web --ignore-scripts --no-audit --no-fund; } 2>&1 | tail -3
@@ -1484,12 +1491,16 @@ jobs:
       - name: Compile Expo iOS native module (no IPA)
         run: |
           set -o pipefail
-          test -f medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a
+          SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a
+          test -f "$SIMULATOR_LIBRARY"
+          lipo -info "$SIMULATOR_LIBRARY"
+          # The CI XCFramework currently ships an Apple Silicon simulator slice.
           xcodebuild -workspace medchat-v2/mobile/ios/MedChat.xcworkspace \
             -scheme MedChat \
             -sdk iphonesimulator \
+            -arch arm64 \
             -destination 'generic/platform=iOS Simulator' \
-            build CODE_SIGNING_ALLOWED=NO
+            build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES
 
   android-smoke:
     name: Android smoke (UniFFI Kotlin, этап 4)

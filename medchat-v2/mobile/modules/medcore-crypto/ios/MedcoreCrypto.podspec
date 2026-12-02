@@ -24,12 +24,17 @@ Pod::Spec.new do |s|
   # This XCFramework contains static libmedchat_core.a slices, not .framework bundles.
   s.vendored_frameworks = 'MedchatCore.xcframework'
 
-  s.pod_target_xcconfig = {
-    'DEFINES_MODULE' => 'YES',
-    'SWIFT_COMPILATION_MODE' => 'wholemodule',
-    # CocoaPods currently emits -lmedchat_core but does not add the static
-    # library slice directory to LIBRARY_SEARCH_PATHS for this custom XCFramework.
+  # CocoaPods emits -lmedchat_core in the consuming app's link command.
+  # Export the XCFramework slice directories to both targets so the linker can
+  # resolve the static library instead of relying on pod-target-only settings.
+  library_search_paths = {
     'LIBRARY_SEARCH_PATHS[sdk=iphoneos*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64" $(inherited)',
     'LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator" $(inherited)'
   }
+
+  s.pod_target_xcconfig = {
+    'DEFINES_MODULE' => 'YES',
+    'SWIFT_COMPILATION_MODE' => 'wholemodule'
+  }.merge(library_search_paths)
+  s.user_target_xcconfig = library_search_paths
 end
