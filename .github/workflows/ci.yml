@@ -150,6 +150,12 @@ jobs:
       - name: Verify web lockfile with clean install
         working-directory: medchat-v2/web
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Upgrade mobile dependencies to latest stable
+        working-directory: medchat-v2/mobile
+        run: npx --yes npm-check-updates@latest --upgrade
+      - name: Pin TypeScript to latest compatible stable
+        working-directory: medchat-v2/mobile
+        run: npm pkg set 'devDependencies.typescript=^6.0.3'
       - name: Bootstrap Expo package and workspace dependencies
         working-directory: medchat-v2/mobile
         run: npm install --ignore-scripts --no-audit --no-fund
