@@ -1,6 +1,6 @@
 # medcore-crypto
 
-Expo-модуль (expo-modules-api, SDK 48): Olm (vodozemac) из `medchat-v2/core` через UniFFI для React Native. Прототип, аудита нет.
+Expo-модуль (expo-modules-api, SDK 58): Olm (vodozemac) из `medchat-v2/core` через UniFFI для React Native. Прототип, аудита нет.
 
 Подключён в `mobile/package.json` как `"medcore-crypto": "file:./modules/medcore-crypto"`.
 
@@ -43,7 +43,7 @@ await acc.release();
    - `armv7-linux-androideabi/release/` -> `android/src/main/jniLibs/armeabi-v7a/`
    - `x86_64-linux-android/release/` -> `android/src/main/jniLibs/x86_64/`
 3. Проверить, что `package` в сгенерированном Kotlin равен `uniffi.medchat_core` (модуль импортирует `uniffi.medchat_core.*`). Если другой, поправить импорты в `MedcoreCryptoModule.kt`.
-4. JNA (`net.java.dev.jna:jna:5.14.0@aar`) подтягивается из `android/build.gradle`.
+4. JNA (`net.java.dev.jna:jna:5.19.1@aar`) подтягивается из `android/build.gradle`.
 
 ## iOS
 
@@ -57,8 +57,8 @@ await acc.release();
 
 ```bash
 cd medchat-v2/mobile
-npm install                       # создаст ссылку node_modules/medcore-crypto
-npx expo prebuild --clean         # генерирует android/ и ios/ (autolinking подхватит модуль)
+npm install                       # npm 12.2.3; создаст ссылку node_modules/medcore-crypto
+npx expo prebuild --clean         # Expo SDK 58         # генерирует android/ и ios/ (autolinking подхватит модуль)
 npx expo run:android              # dev client на Android
 npx expo run:ios                  # dev client на iOS (нужен macOS и Xcode)
 npx expo start --dev-client
@@ -77,6 +77,6 @@ node --test src/__tests__/
 
 ## Статус проверки
 
-- JS-слой: тесты проходят.
-- Kotlin (`MedcoreCryptoModule.kt`) и Swift (`MedcoreCryptoModule.swift`, podspec): не компилировались. Сверены только по исходникам expo-modules-core 1.2.7 и по `core/src/uniffi_olm.rs`.
-- Работа с реальным `.so` и сборка Gradle/Xcode не запускались.
+- JS-слой: контрактные тесты запускаются через Node 26.14.0 / npm 12.2.3.
+- Kotlin/Swift bindings генерируются CI через UniFFI 0.32.2; Android smoke проверяет `.so` для трёх ABI, iOS smoke проверяет Swift framework.
+- CI не собирает APK и не запускает EAS/Xcode release builds. Нативный Expo dev-client build остаётся отдельной операторской проверкой.
