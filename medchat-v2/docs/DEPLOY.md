@@ -65,6 +65,8 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ### Приватность файлов
 
+Production Compose передаёт API явный внутренний endpoint `http://minio:9000`: TLS завершается на внешнем nginx/reverse proxy, а соединение API → MinIO остаётся внутри приватной Docker-сети. Для удалённого MinIO используйте явный `https://` endpoint или `MINIO_USE_SSL=true`. В production `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY` и `MINIO_SECRET_KEY` обязательны; dev-значения `minioadmin` не используются как production fallback.
+
 Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Не включайте public/download policy для медицинского bucket. Загрузка и скачивание идут через авторизованные API routes; endpoint URL не является прямой ссылкой MinIO.
 
 ## 5.1 Веб-сессии и CSRF
