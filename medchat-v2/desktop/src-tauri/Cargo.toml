@@ -37,7 +37,7 @@ bincode = "=1.3.3"
 # слать unpadded); serde/serde_json — запись пары ключей устройства
 # {keyId, publicKey, secretKey} в secure storage (сервис medchat.e2e)
 # и типы аргументов/результатов tauri-команд e2e_*.
-base64 = "0.22"
+base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
