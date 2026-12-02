@@ -31,6 +31,15 @@ function validateProductionSecrets() {
     process.exit(1);
   }
 
+  const publicApiUrl = process.env.PUBLIC_API_URL;
+  if (!publicApiUrl || !publicApiUrl.startsWith('https://')) {
+    logger.error(
+      'FATAL (production): PUBLIC_API_URL должен быть задан как канонический HTTPS origin ' +
+        '(например, https://medchat.example.com). Это необходимо для корректных URL профилей. Запуск прерван.'
+    );
+    process.exit(1);
+  }
+
   if (secret === PLACEHOLDER_JWT_SECRET) {
     logger.error(
       'FATAL (production): JWT_SECRET равен placeholder из .env.example. ' +
