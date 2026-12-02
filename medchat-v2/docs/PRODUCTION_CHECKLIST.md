@@ -16,6 +16,7 @@
 | `JWT_SECRET` | `server/.env.example`, `docker/docker-compose.yml` | Зная его, можно выпустить токен любого пользователя и войти в систему кем угодно. Сервер в production сам откажется стартовать, если секрет короче 32 символов или равен примеру (`server/src/config/productionGuard.js`) |
 | `ENCRYPTION_SECRET` | `server/.env.example` | Данные, шифруемые этим ключом, перестают быть защищёнными |
 | `SESSION_SECRET` | `server/.env.example` | Подмена сессий |
+| `PUBLIC_API_URL` | `deploy/.env.prod.example` | Неверный origin ломает ссылки на аватары; в production обязателен канонический HTTPS origin |
 | Postgres `postgres/postgres` | `docker/docker-compose.yml` (`POSTGRES_PASSWORD`, `DB_PASSWORD`) | Полный доступ ко всей базе |
 | MinIO `minioadmin/minioadmin` | `docker/docker-compose.yml` (`MINIO_ROOT_*`, `MINIO_ACCESS/SECRET_KEY`) | Доступ к загруженным медицинским файлам |
 | pgAdmin `admin/admin` | `docker/docker-compose.yml`, профиль `tools` | Доступ к базе через веб-панель. В проде профиль `tools` лучше вообще не запускать |
@@ -35,6 +36,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 - [ ] `JWT_SECRET` — свой случайный, ≥32 символов, не из репозитория
 - [ ] `ENCRYPTION_SECRET`, `SESSION_SECRET` — свои случайные
+- [ ] `PUBLIC_API_URL=https://ваш-домен` — канонический HTTPS origin без завершающего `/`
 - [ ] Пароль Postgres и ключи MinIO — свои (в compose и в окружении сервера)
 - [ ] Никаких реальных секретов в git: только `.env` (он в `.gitignore`) или секреты окружения контейнера
 
@@ -77,6 +79,7 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 
 - [ ] Сайт открывается по `https://...`, замок в браузере без предупреждений
 - [ ] `TRUST_PROXY=1` задан, лимиты запросов работают корректно
+- [ ] `PUBLIC_API_URL` совпадает с внешним HTTPS origin reverse proxy; аватары отдаются через API, а MinIO bucket остаётся приватным
 - [ ] Порт 3000 закрыт снаружи, наружу смотрит только прокси (80/443)
 
 ## 4. База данных и схема
