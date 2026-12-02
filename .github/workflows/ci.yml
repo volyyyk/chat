@@ -1348,7 +1348,7 @@ jobs:
       - name: Install mobile dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Export Expo Android, iOS and web JS bundles (no native packaging)
+      - name: Export Expo Android and iOS JS bundles (no native packaging)
         run: npm run build
 
       - name: Download UniFFI Kotlin bindings
