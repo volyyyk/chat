@@ -271,9 +271,11 @@ class FileController {
 
       // Set headers
       res.set({
-        'Content-Type': file.mimeType,
-        'Content-Disposition': `inline; filename="${encodeURIComponent(file.originalFilename)}"`,
+        'Content-Type': file.mimeType || 'application/octet-stream',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.originalFilename)}`,
         'Content-Length': file.size,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
       });
 
       // Stream file to response
@@ -653,8 +655,15 @@ class FileController {
         throw new AppError('File has been deleted', 410, 'GONE');
       }
 
-      // Only images and PDFs are previewable in this implementation
-      if (file.fileType !== 'image' && file.mimeType !== 'application/pdf') {
+      // Only passive raster formats and PDFs are previewable. SVG is deliberately
+      // excluded because it can execute script when rendered inline on this origin.
+      const previewableImageTypes = new Set([
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+      ]);
+      if (file.mimeType !== 'application/pdf' && !previewableImageTypes.has(file.mimeType)) {
         throw new AppError('Preview not available for this file type', 415, 'UNSUPPORTED_MEDIA_TYPE');
       }
 
@@ -667,8 +676,11 @@ class FileController {
 
       res.set({
         'Content-Type': file.mimeType || 'application/octet-stream',
-        'Content-Disposition': `inline; filename="${encodeURIComponent(file.originalFilename)}"`,
+        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.originalFilename)}`,
         'Content-Length': file.size,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
       });
       fileStream.pipe(res);
     } catch (error) {
