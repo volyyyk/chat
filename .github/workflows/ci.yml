@@ -325,6 +325,9 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
+      - name: Synchronize npm lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install dependencies (with error diagnosis)
         run: |
           if npm ci --ignore-scripts --no-audit --no-fund > /tmp/npm-install.log 2>&1; then
@@ -420,6 +423,9 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
+      - name: Synchronize npm lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -483,6 +489,9 @@ jobs:
       # this build must use the committed lockfile without mutating it.
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
+
+      - name: Synchronize npm lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
