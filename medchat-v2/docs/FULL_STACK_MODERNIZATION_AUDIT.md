@@ -15,12 +15,12 @@ The repository contains multiple generations of clients and build systems. Every
 | Web | React 19.3, React Router 7, Vite 8.4; Node 22 in CI | CI refreshes direct dependencies and lockfile to latest stable; production build and UI contract tests run on Node 26 |
 | Primary Android | compileSdk/targetSdk 34, Java 17, Kotlin 2.2.20, AGP 8.13.0, Gradle 9.1.0 | **Branch target:** Android 17 API 37.0, targetSdk 37, JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1, NDK r30; runtime ACCESS_LOCAL_NETWORK permission + edge-to-edge safe insets; CI runs compile/unit tests only, no APK |
 | Android ServerMock | Same AGP/Kotlin declarations, independent Gradle project | Aligned to API 37.0, JDK 25, Kotlin 2.4.21, AGP 9.3.1 and Gradle 9.7.1; JSON/JNA updated; compile/unit tests only, no APK |
-| Rust crypto core | Rust edition 2021, declared MSRV 1.88; crypto_box 0.9 and rand_core 0.6 are intentionally coupled | **Branch target:** MSRV 1.89; vodozemac 0.11.2 (security-patched); CI refreshes core/fuzz/WASM manifests and lockfiles; cargo-audit + wasm32 build; preserve the crypto_box/rand_core 0.6 compatibility boundary |
+| Rust crypto core | Rust edition 2021, declared MSRV 1.88; crypto_box 0.9 and rand_core 0.6 are intentionally coupled | **Branch target:** MSRV 1.89; vodozemac 0.11.2 (security-patched); CI refreshes core/fuzz/WASM manifests and lockfiles; cargo-audit covers core, fuzz, WASM and Tauri desktop lockfiles; preserve the crypto_box/rand_core 0.6 compatibility boundary |
 | Tauri desktop | Tauri 2; crate declares Rust 1.77 while core needs 1.88 | **Branch target:** Tauri 2.13.0, Rust MSRV 1.92; Cargo lock generated in CI; new ratchet snapshots use postcard with bincode 1 read fallback for old sessions |
 | Expo/React Native client | Expo 48 / React Native 0.71.8 / React 18; Dependabot explicitly excludes it | **Branch target:** Expo SDK 58 / React Native 0.88 / React 19.3; migrate audio, camera, picker, notifications and FileSystem APIs; modernize the local `medcore-crypto` Android module for AGP 9 and iOS podspec for iOS 16.4 / Swift 5.9; CI runs Expo Doctor plus Android Kotlin and iOS simulator compile gates (no APK/IPA) |
 | Older legacy directories | `medchat/` contains the original Node 18 / RN 0.72 prototype | Explicitly archived and isolated with notices in both legacy READMEs; not part of the active v2 production/runtime matrix, so its old dependency manifests are intentionally not used for current builds |
-| Containers | PostgreSQL 14, Redis 7, nginx 1.27; Node 22 base images | **Branch target:** PostgreSQL 19, Redis 8.12, nginx 1.29, Node 26; PG16→19 gets a new data volume plus explicit backup/restore and rollback procedure |
-| Automation | CI contains Node 22 and Node 20 setup steps; Dependabot covers core, server and Actions only | Node 26.14.0/npm 12.2.3 baseline, latest Actions, automated npm/Cargo lock refresh, Expo Doctor, API 37 Android SDK provisioning, k6 2.4.0, and Dependabot coverage for active npm/Cargo/Gradle/Docker/Actions ecosystems |
+| Containers | PostgreSQL 14, Redis 7, nginx 1.27; Node 22 base images | **Branch target:** PostgreSQL 19, Redis 8.12, nginx 1.29, Node 26; PG16→19 gets a new data volume, explicit backup/restore and rollback procedure, plus a CI dump/restore smoke with JSONB, UUID and bytea verification |
+| Automation | CI contains Node 22 and Node 20 setup steps; Dependabot covers core, server and Actions only | Node 26.14.0/npm 12.2.3 baseline, npm audit for every active npm lockfile, cargo-audit for all active Rust crates, automated npm/Cargo lock refresh, Expo Doctor, API 37 Android SDK provisioning, k6 2.4.0, and Dependabot coverage for active npm/Cargo/Gradle/Docker/Actions ecosystems including the local Expo crypto module and server Dockerfile |
 
 ## Runtime selection
 
@@ -34,12 +34,13 @@ The repository contains multiple generations of clients and build systems. Every
 1. Fresh lockfile generation using the selected runtime/package-manager versions; never hand-edit integrity hashes or resolved package versions.
 2. Clean install from every committed lockfile.
 3. Lint, unit, integration, API smoke, E2E, web production build and UI contracts.
-4. Rust tests, clippy, audit, fuzz smoke, N-API, UniFFI, WASM and shared cryptographic test vectors.
-5. Android primary client and ServerMock Gradle build/test, including generated UniFFI bindings and ABI checks. APK release packaging is not part of this task.
-6. Expo SDK 58 local native module compile on Android and iOS simulator, with generated UniFFI bindings and the Rust XCFramework staged from CI artifacts. No APK, AAB, IPA or App Store archive is produced.
-7. Tauri desktop builds/tests on supported Linux/Windows targets.
-8. Docker Compose validation, production image build, DB/cache/storage smoke tests, backup/restore and container security checks.
-9. Review every CI failure against the final PR head SHA; no merge based on an earlier green run.
+4. Rust tests, clippy, cargo-audit across core/fuzz/WASM/Tauri desktop, fuzz smoke, N-API, UniFFI, WASM and shared cryptographic test vectors.
+5. `npm audit --audit-level=high` for the v2 root, server, web and mobile lockfiles.
+6. Android primary client and ServerMock Gradle build/test, including generated UniFFI bindings and ABI checks. APK release packaging is not part of this task.
+7. Expo SDK 58 local native module compile on Android and iOS simulator, with generated UniFFI bindings and the Rust XCFramework staged from CI artifacts. No APK, AAB, IPA or App Store archive is produced.
+8. Tauri desktop builds/tests on supported Linux/Windows targets.
+9. PostgreSQL 16→19 dump/restore smoke on a separate fresh target volume; Docker Compose validation, production image build, DB/cache/storage smoke tests and container checks.
+10. Review every CI failure against the final PR head SHA; no merge based on an earlier green run.
 
 ## Constraints and safety
 
