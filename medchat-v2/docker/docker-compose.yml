@@ -7,7 +7,7 @@ services:
       POSTGRES_DB: medchat_v2
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      PGDATA: /var/lib/postgresql/data/pgdata
+      PGDATA: /var/lib/postgresql/19/docker
     volumes:
       - postgres_data_v19:/var/lib/postgresql/data
     ports:
