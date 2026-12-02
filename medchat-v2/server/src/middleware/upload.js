@@ -30,7 +30,7 @@ const storage = multer.diskStorage({
 const fileFilter = (req, file, cb) => {
   const allowedTypes = [
     // Images
-    'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
+    'image/jpeg', 'image/png', 'image/gif', 'image/webp',
     // Videos
     'video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo',
     // Audio (m4a/mp4/aac cover voice messages recorded with expo-audio)
