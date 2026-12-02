@@ -16,7 +16,7 @@ The repository contains multiple generations of clients and build systems. Every
 | Primary Android | compileSdk/targetSdk 34, Java 17, Kotlin 2.2.20, AGP 8.13.0, Gradle 9.1.0 | **Branch target:** Android 17 API 37.0, targetSdk 37, JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1, NDK r30; runtime ACCESS_LOCAL_NETWORK permission + edge-to-edge safe insets; CI runs compile/unit tests only, no APK |
 | Android ServerMock | Same AGP/Kotlin declarations, independent Gradle project | Aligned to API 37.0, JDK 25, Kotlin 2.4.21, AGP 9.3.1 and Gradle 9.7.1; JSON/JNA updated; compile/unit tests only, no APK |
 | Rust crypto core | Rust edition 2021, declared MSRV 1.88; crypto_box 0.9 and rand_core 0.6 are intentionally coupled | **Branch target:** MSRV 1.89; vodozemac 0.11.2 (security-patched); CI refreshes core/fuzz/WASM manifests and lockfiles; cargo-audit covers core, fuzz, WASM and Tauri desktop lockfiles; preserve the crypto_box/rand_core 0.6 compatibility boundary |
-| Tauri desktop | Tauri 2; crate declares Rust 1.77 while core needs 1.88 | **Branch target:** Tauri 2.13.0, Rust MSRV 1.92; Cargo lock generated in CI; new ratchet snapshots use postcard with bincode 1 read fallback for old sessions |
+| Tauri desktop | Tauri 2; crate declares Rust 1.77 while core needs 1.88 | **Branch target:** Tauri 2.13.0, Rust MSRV 1.92; explicit `keyring-core` + platform-specific Windows Credential Manager / Linux Secret Service stores; Cargo lock generated in CI; new ratchet snapshots use postcard with bincode 1 read fallback for old sessions |
 | Expo/React Native client | Expo 48 / React Native 0.71.8 / React 18; Dependabot explicitly excludes it | **Branch target:** Expo SDK 58 / React Native 0.88 / React 19.3; migrate audio, camera, picker, notifications and FileSystem APIs; modernize the local `medcore-crypto` Android module for AGP 9 and iOS podspec for iOS 16.4 / Swift 5.9; CI runs Expo Doctor plus Android Kotlin and iOS simulator compile gates (no APK/IPA) |
 | Older legacy directories | `medchat/` contains the original Node 18 / RN 0.72 prototype | Explicitly archived and isolated with notices in both legacy READMEs; not part of the active v2 production/runtime matrix, so its old dependency manifests are intentionally not used for current builds |
 | Containers | PostgreSQL 14, Redis 7, nginx 1.27; Node 22 base images | **Branch target:** PostgreSQL 19, Redis 8.12, nginx 1.29, Node 26; PG16→19 gets a new data volume, explicit backup/restore and rollback procedure, plus a CI dump/restore smoke with JSONB, UUID and bytea verification |
@@ -35,12 +35,20 @@ The repository contains multiple generations of clients and build systems. Every
 2. Clean install from every committed lockfile.
 3. Lint, unit, integration, API smoke, E2E, web production build and UI contracts.
 4. Rust tests, clippy, cargo-audit across core/fuzz/WASM/Tauri desktop, fuzz smoke, N-API, UniFFI, WASM and shared cryptographic test vectors.
-5. `npm audit --audit-level=low` for the v2 root, server, web and mobile lockfiles; the dependency-refresh run reported zero vulnerabilities in all six audit passes.
+5. `npm audit --audit-level=low` for the v2 root, server, web and mobile lockfiles; the dependency-refresh run reported zero vulnerabilities in every npm audit pass.
 6. Android primary client and ServerMock Gradle build/test, including generated UniFFI bindings and ABI checks. APK release packaging is not part of this task.
 7. Expo SDK 58 local native module compile on Android and iOS simulator, with generated UniFFI bindings and the Rust XCFramework staged from CI artifacts. No APK, AAB, IPA or App Store archive is produced.
 8. Tauri desktop builds/tests on supported Linux/Windows targets.
 9. PostgreSQL 16→19 dump/restore smoke on a separate fresh target volume; Docker Compose validation, production image build, DB/cache/storage smoke tests and container checks.
 10. Review every CI failure against the final PR head SHA; no merge based on an earlier green run.
+
+## Security audit findings and accepted compatibility debt
+
+- npm: the current dependency-refresh run reports zero vulnerabilities in each active npm audit pass.
+- Rust: cargo-audit found no known vulnerable Rust dependencies in the active core, fuzz, WASM or desktop lockfiles. It did report informational *unmaintained* advisories: `basic-toml` (RUSTSEC-2026-0374), `chrono` (RUSTSEC-2026-0543), `bincode` (RUSTSEC-2025-0141), and the `zbus_names` / `zvariant` / `zvariant_derive` family (RUSTSEC-2026-0371/-0370/-0372). These are maintenance-status notices, not CVEs or reported exploitable vulnerabilities; no patched releases are currently offered by those advisories.
+- `bincode 1.3.3` is deliberately retained only as a read-only compatibility decoder for existing desktop Ratchet snapshots. New snapshots are always written as postcard. Removing this reader without a migration/retention policy would risk making existing encrypted sessions unreadable.
+- The remaining warnings are transitive dependencies of the platform credential-store / Tauri build graph. CI now prints reverse dependency trees for each affected crate so that upstream replacement paths are visible rather than silently suppressed. Revisit these warnings when upstream releases migrate to maintained replacements (for example, `zbus` 6's integrated modules and `jiff` for chrono).
+- The audit does not blanket-ignore unmaintained advisories. The only explicit RustSec ignore remains the narrowly scoped curve25519-dalek AVX-512 advisory documented in each crate's `.cargo/audit.toml`.
 
 ## Constraints and safety
 
@@ -53,4 +61,4 @@ The repository contains multiple generations of clients and build systems. Every
 
 ## Status
 
-Audit baseline and modernization scope recorded. The generated desktop Cargo.lock resolves vodozemac 0.11.2; the refresh job regenerated npm and Cargo lockfiles and all npm audits reported zero vulnerabilities. The S3-compatible storage adapter now uses AWS SDK v3 while retaining MinIO compatibility. Final-head CI validation remains in progress; this document is not a claim that the modernization is complete.
+Audit baseline and modernization scope recorded. The generated desktop Cargo.lock resolves vodozemac 0.11.2; the refresh job regenerated npm and Cargo lockfiles and all npm audits reported zero vulnerabilities. The S3-compatible storage adapter now uses AWS SDK v3 while retaining MinIO compatibility. RustSec informational unmaintained-dependency findings are explicitly tracked above; reverse dependency trees are emitted by CI. Final-head CI validation remains in progress; this document is not a claim that the modernization is complete.
