@@ -160,8 +160,11 @@ jobs:
         working-directory: medchat-v2/web
         run: npm audit --audit-level=low
       - name: Upgrade mobile dependencies to latest stable
-        working-directory: medchat-v2/mobile
-        run: npx --yes npm-check-updates@latest --upgrade
+        run: |
+          cd medchat-v2/mobile
+          test -f package.json
+          node -e "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8'))"
+          npx --yes npm-check-updates@latest --upgrade --packageFile package.json
       - name: Pin TypeScript to latest compatible stable
         working-directory: medchat-v2/mobile
         run: npm pkg set 'devDependencies.typescript=^6.0.3'
