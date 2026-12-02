@@ -21,7 +21,8 @@ Pod::Spec.new do |s|
   # medchat_coreFFI.modulemap) и MedchatCore.xcframework кладутся в ios/
   # вручную из артефактов CI (см. README.md), в git их нет.
   s.source_files = '*.{h,m,swift}'
-  s.vendored_frameworks = 'MedchatCore.xcframework'
+  # This XCFramework contains static libmedchat_core.a slices, not .framework bundles.
+  s.vendored_libraries = 'MedchatCore.xcframework'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
