@@ -20,15 +20,29 @@ const {
   MINIO_SECRET_KEY,
   MINIO_BUCKET,
   MINIO_REGION,
+  MINIO_USE_SSL,
   NODE_ENV,
 } = process.env;
 
 const port = Number.parseInt(MINIO_PORT || '9000', 10);
-const protocol = NODE_ENV === 'production' ? 'https' : 'http';
+// TLS is opt-in because production Compose terminates TLS at nginx and
+// talks to MinIO over the private Docker network using HTTP. Remote MinIO
+// deployments should set MINIO_ENDPOINT to an explicit https:// URL or
+// MINIO_USE_SSL=true when supplying a hostname only.
+const protocol = MINIO_USE_SSL === 'true' ? 'https' : 'http';
 const configuredEndpoint = MINIO_ENDPOINT || 'localhost';
-const endpoint = configuredEndpoint.includes('://')
-  ? configuredEndpoint
+if (NODE_ENV === 'production' && !MINIO_ENDPOINT) {
+  throw new Error('MINIO_ENDPOINT must be explicitly configured in production');
+}
+const endpoint = /^https?:\\/\\//i.test(configuredEndpoint)
+  ? configuredEndpoint.replace(/\\/+$/, '')
   : `${protocol}://${configuredEndpoint}:${port}`;
+
+const accessKeyId = MINIO_ACCESS_KEY || (NODE_ENV === 'production' ? '' : 'minioadmin');
+const secretAccessKey = MINIO_SECRET_KEY || (NODE_ENV === 'production' ? '' : 'minioadmin');
+if (!accessKeyId || !secretAccessKey) {
+  throw new Error('MINIO_ACCESS_KEY and MINIO_SECRET_KEY are required in production');
+}
 
 const s3Client = new S3Client({
   endpoint,
