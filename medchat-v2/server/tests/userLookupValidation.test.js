@@ -9,6 +9,15 @@ jest.mock('../src/models', () => ({
   User: { findOne: jest.fn() },
 }));
 
+// This controller test exercises request validation only; do not load the
+// production MinIO SDK (which is ESM-aware on Node 26) or initialize storage.
+jest.mock('minio', () => ({
+  Client: jest.fn(() => ({
+    bucketExists: jest.fn().mockResolvedValue(true),
+    makeBucket: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+
 jest.mock('../src/middleware/errorHandler', () => {
   const actual = jest.requireActual('../src/middleware/errorHandler');
   return { ...actual, errorHandler: actual.errorHandler };
