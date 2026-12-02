@@ -1825,7 +1825,19 @@ jobs:
       # Проверяем Kotlin/Compose/HTTP mock server и JVM-тесты изоляции чатов,
       # не собирая APK и не требуя эмулятор.
       - name: Compile ServerMock and run JVM contract tests (no APK)
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle :app:testDebugUnitTest --no-daemon --refresh-dependencies; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle dependency resolution failed (attempt $attempt); retrying after repository backoff"
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "ServerMock Gradle compile/test failed after 3 attempts" >&2
+          exit 1
 
   desktop-check:
     name: Desktop check (Tauri 2 scaffold, этап 5 ROADMAP_NATIVE)
