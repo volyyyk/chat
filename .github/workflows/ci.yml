@@ -192,13 +192,13 @@ jobs:
         run: cargo install cargo-edit --locked
       - name: Upgrade Rust crypto core dependencies
         working-directory: medchat-v2/core
-        run: cargo upgrade --incompatible --exclude rand_core
+        run: cargo upgrade --incompatible --exclude rand_core --exclude vodozemac
       - name: Upgrade Rust fuzz dependencies
         working-directory: medchat-v2/core/fuzz
         run: cargo upgrade --incompatible
       - name: Upgrade Rust WASM dependencies
         working-directory: medchat-v2/core/olm-wasm
-        run: cargo upgrade --incompatible
+        run: cargo upgrade --incompatible --exclude vodozemac
       - name: Upgrade Tauri desktop dependencies
         working-directory: medchat-v2/desktop/src-tauri
         run: cargo upgrade --incompatible --exclude bincode --exclude rand_core
