@@ -1,7 +1,7 @@
 # Dependabot — §4 ROADMAP_NATIVE («Зависимости: cargo audit / cargo deny,
 # Dependabot»): регулярные обновления зависимостей, секретов не требует.
-# Гейт безопасности зависимостей — джоба CI core-audit (cargo-audit
-# против advisory-базы RUSTSEC). ГРУППЫ: один PR на экосистему (все
+# Гейты безопасности — npm audit для активных npm lock-файлов и cargo-audit
+# для core, fuzz, WASM и desktop против advisory-базы RUSTSEC. ГРУППЫ: один PR на экосистему (все
 # обновления сразу) — иначе каждая мелкая правка тянет полный 14-джобовый
 # CI-прогон (урок первого запуска: 20 одиночных PR = переполненная очередь
 # раннеров, прогон main стоял около часа; ci.yml — concurrency-группа).
@@ -127,6 +127,24 @@ updates:
       interval: weekly
     groups:
       cargo-olm-wasm-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: gradle
+    directory: /medchat-v2/mobile/modules/medcore-crypto/android
+    schedule:
+      interval: weekly
+    groups:
+      medcore-crypto-android-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /medchat-v2/server
+    schedule:
+      interval: weekly
+    groups:
+      docker-server-all:
         patterns:
           - "*"
 
