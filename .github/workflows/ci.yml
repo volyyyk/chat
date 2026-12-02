@@ -102,7 +102,6 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
-      actions: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR branch
@@ -205,9 +204,8 @@ jobs:
       - name: Generate reproducible desktop Cargo lockfile
         working-directory: medchat-v2/desktop/src-tauri
         run: cargo generate-lockfile && cargo metadata --locked --format-version 1 > /dev/null
-      - name: Commit lockfile updates and queue clean CI
+      - name: Commit refreshed manifests and lockfiles
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
         run: |
           if [ -z "$(git status --porcelain -- package.json medchat-v2/package.json medchat-v2/package-lock.json medchat-v2/server/package.json medchat-v2/server/package-lock.json medchat-v2/web/package.json medchat-v2/web/package-lock.json medchat-v2/mobile/package.json medchat-v2/mobile/package-lock.json medchat-v2/core/Cargo.toml medchat-v2/core/fuzz/Cargo.toml medchat-v2/core/olm-wasm/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.lock)" ]; then
@@ -220,7 +218,6 @@ jobs:
           git add -f medchat-v2/desktop/src-tauri/Cargo.lock
           git commit -m "build: refresh npm and Cargo dependencies to latest stable"
           git push origin "HEAD:${BRANCH_NAME}"
-          gh workflow run ci.yml --ref "${BRANCH_NAME}"
 
   dev-compose-smoke:
     name: Local Docker Compose smoke (server + web)
