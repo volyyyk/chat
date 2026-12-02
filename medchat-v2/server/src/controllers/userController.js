@@ -487,6 +487,7 @@ class UserController {
    * Upload user avatar
    */
   static async uploadAvatar(req, res, next) {
+    let temporaryFilePath;
     try {
       const userId = req.user.id;
       const user = await models.User.findOne({ where: { id: userId } });
@@ -500,6 +501,7 @@ class UserController {
       if (!file) {
         throw new AppError('No avatar file provided', 400, 'VALIDATION_ERROR');
       }
+      temporaryFilePath = file.path;
 
       // Validate file type
       const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -547,13 +549,6 @@ class UserController {
         }
       }
 
-      // Remove the temp file uploaded by multer
-      try {
-        fs.unlinkSync(file.path);
-      } catch (e) {
-        // non-fatal
-      }
-
       res.json({
         success: true,
         data: { avatarUrl },
@@ -561,6 +556,14 @@ class UserController {
       });
     } catch (error) {
       next(error);
+    } finally {
+      if (temporaryFilePath) {
+        try {
+          fs.unlinkSync(temporaryFilePath);
+        } catch (cleanupError) {
+          // Temporary upload cleanup is best-effort; the primary result wins.
+        }
+      }
     }
   }
 
