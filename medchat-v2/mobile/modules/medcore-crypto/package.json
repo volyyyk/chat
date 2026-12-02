@@ -9,9 +9,6 @@
   "scripts": {
     "test": "node --test src/__tests__/"
   },
-  "peerDependencies": {
-    "expo-modules-core": ">=3.0.0"
-  },
   "packageManager": "npm@12.2.3",
   "engines": {
     "node": ">=26.14.0",
