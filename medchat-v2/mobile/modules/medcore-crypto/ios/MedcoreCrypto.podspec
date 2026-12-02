@@ -22,10 +22,14 @@ Pod::Spec.new do |s|
   # вручную из артефактов CI (см. README.md), в git их нет.
   s.source_files = '*.{h,m,swift}'
   # This XCFramework contains static libmedchat_core.a slices, not .framework bundles.
-  s.vendored_libraries = 'MedchatCore.xcframework'
+  s.vendored_frameworks = 'MedchatCore.xcframework'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
-    'SWIFT_COMPILATION_MODE' => 'wholemodule'
+    'SWIFT_COMPILATION_MODE' => 'wholemodule',
+    # CocoaPods currently emits -lmedchat_core but does not add the static
+    # library slice directory to LIBRARY_SEARCH_PATHS for this custom XCFramework.
+    'LIBRARY_SEARCH_PATHS[sdk=iphoneos*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64" $(inherited)',
+    'LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator" $(inherited)'
   }
 end
