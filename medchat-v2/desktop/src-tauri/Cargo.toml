@@ -41,13 +41,14 @@ base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# Secure storage этапа 5 (ROADMAP «Секреты: Windows Credential Manager /
-# libsecret (GNOME Keyring)»): keyring 4 с единым v1 API на обеих платформах.
-# Feature v1 выбирает нативное хранилище автоматически: Windows Credential
-# Manager на Windows и Secret Service через zbus на Linux. Отключаем
-# неиспользуемые CLI/default features и оставляем только нужный API.
+# Secure storage: depend on keyring-core and only the native stores used by
+# this desktop app. The keyring crate v4 is a demonstration/CLI integration;
+# application developers are expected to select and register their stores.
+[dependencies]
+keyring-core = "1"
+
 [target.'cfg(target_os = "windows")'.dependencies]
-keyring = { version = "4", default-features = false, features = ["v1"] }
+windows-native-keyring-store = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "4", default-features = false, features = ["v1"] }
+zbus-secret-service-keyring-store = { version = "1", default-features = false, features = ["crypto-rust"] }
