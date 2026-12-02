@@ -42,7 +42,7 @@ describe('private MinIO avatar proxy', () => {
       ContentLength: 5,
     });
     minioClient.getObject.mockImplementation((params, callback) => {
-      callback(null, Readable.from(Buffer.from('image')));
+      callback(null, Readable.from([Buffer.from('image')]));
     });
   });
 
