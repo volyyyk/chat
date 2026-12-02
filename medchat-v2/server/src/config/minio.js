@@ -34,8 +34,10 @@ const configuredEndpoint = MINIO_ENDPOINT || 'localhost';
 if (NODE_ENV === 'production' && !MINIO_ENDPOINT) {
   throw new Error('MINIO_ENDPOINT must be explicitly configured in production');
 }
-const endpoint = /^https?:\\/\\//i.test(configuredEndpoint)
-  ? configuredEndpoint.replace(/\\/+$/, '')
+const hasExplicitScheme = configuredEndpoint.startsWith('http://')
+  || configuredEndpoint.startsWith('https://');
+const endpoint = hasExplicitScheme
+  ? configuredEndpoint
   : `${protocol}://${configuredEndpoint}:${port}`;
 
 const accessKeyId = MINIO_ACCESS_KEY || (NODE_ENV === 'production' ? '' : 'minioadmin');
