@@ -42,6 +42,7 @@ const createNoopDatabase = () => ({
 });
 
 const createLegacyAdapter = (database) => {
+  let transactionQueue = Promise.resolve();
   const runTransaction = (callback, onError, onSuccess) => {
     const statements = [];
     const tx = {
@@ -57,9 +58,10 @@ const createLegacyAdapter = (database) => {
       callbackError = err;
     }
 
-    const task = (async () => {
+    const execute = async () => {
       if (callbackError) throw callbackError;
 
+      await database.withTransactionAsync(async () => {
       for (const statement of statements) {
         const { sql, args, success, failure } = statement;
         const parameters = (Array.isArray(args) ? args : []).map((value) => (
@@ -93,8 +95,11 @@ const createLegacyAdapter = (database) => {
           }
         }
       }
+      });
       if (typeof onSuccess === 'function') onSuccess();
-    })();
+    };
+    const task = transactionQueue.then(execute);
+    transactionQueue = task.catch(() => {});
 
     // Legacy callers observe completion through callbacks rather than the
     // returned promise. Route failures to the transaction error callback.
