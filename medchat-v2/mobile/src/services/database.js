@@ -490,7 +490,7 @@ class DatabaseService {
             id, chatId, senderId, senderType, senderName, content, type,
             metadata, encryptedContent, nonce, publicKey, read, sentAt,
             receivedAt, createdAt
-          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           [
             message.id,
             message.chatId,
@@ -587,7 +587,7 @@ class DatabaseService {
             fileType, size, mimeType, url, thumbnailUrl, category, visibility,
             uploaderId, uploaderType, description, tags, autoDelete, deleteAfterDays,
             createdAt, updatedAt
-          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           [
             file.id,
             file.chatId,
