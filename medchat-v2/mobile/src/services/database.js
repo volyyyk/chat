@@ -3,7 +3,7 @@
  * Handles local SQLite database operations
  */
 
-import * as SQLite from 'expo-sqlite';
+import * as SQLite from 'expo-sqlite/legacy';
 
 const DB_NAME = 'medchat.db';
 
