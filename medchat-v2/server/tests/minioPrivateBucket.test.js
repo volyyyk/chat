@@ -40,8 +40,8 @@ describe('private S3-compatible bucket initialization', () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(mockSend).toHaveBeenCalledTimes(2);
-    expect(mockSend.mock.calls[0][0]).toBeInstanceOf(sdk.HeadBucketCommand);
-    expect(mockSend.mock.calls[1][0]).toBeInstanceOf(sdk.CreateBucketCommand);
+    expect(mockSend.mock.calls[0][0].constructor.name).toBe('HeadBucketCommand');
+    expect(mockSend.mock.calls[1][0].constructor.name).toBe('CreateBucketCommand');
     expect(config.getFileUrl).toBeUndefined();
     expect(config.minioClient).toBeDefined();
   });
