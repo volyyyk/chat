@@ -9,9 +9,9 @@ Pod::Spec.new do |s|
   s.description    = package['description']
   s.license        = package['license']
   s.author         = 'MedChat'
-  s.homepage       = 'https://example.invalid/medchat'
-  s.platforms      = { :ios => '13.0' }
-  s.swift_version  = '5.4'
+  s.homepage       = 'https://github.com/volyyyk/chat'
+  s.platforms      = { :ios => '16.4' }
+  s.swift_version  = '5.9'
   s.source         = { git: 'https://example.invalid/medchat.git' }
   s.static_framework = true
 
