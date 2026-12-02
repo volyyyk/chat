@@ -48,7 +48,7 @@ await acc.release();
 ## iOS
 
 1. Из артефакта **medchat-core-uniffi-bindings**: `swift/medchat_core.swift` положить в `ios/`.
-2. Из артефакта **medchat-core-xcframework** (job iOS): `MedchatCore.xcframework` положить в `ios/`. Podspec подключает его через `vendored_frameworks`. Если нужен прямой импорт `medchat_coreFFI`, положить туда же `.h` и `.modulemap` из `swift/`.
+2. Из артефакта **medchat-core-xcframework** (job iOS): `MedchatCore.xcframework` положить в `ios/`. Podspec подключает static-library XCFramework через `vendored_frameworks` и задаёт явные simulator/device `LIBRARY_SEARCH_PATHS`. Если нужен прямой импорт `medchat_coreFFI`, положить туда же `.h` и `.modulemap` из `swift/`.
 3. Сверить имена вариантов `MedOlmError` в `MedcoreCryptoModule.swift` (`.Failed`, `.InvalidArgument`) с реальным `medchat_core.swift`.
 
 ## Prebuild и dev client

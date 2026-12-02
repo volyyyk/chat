@@ -127,7 +127,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit v2 root npm dependencies
         working-directory: medchat-v2
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
       - name: Upgrade server dependencies to latest stable
         working-directory: medchat-v2/server
         run: npx --yes npm-check-updates@latest --upgrade
@@ -142,7 +142,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit server npm dependencies
         working-directory: medchat-v2/server
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
       - name: Upgrade web dependencies to latest stable
         working-directory: medchat-v2/web
         run: npx --yes npm-check-updates@latest --upgrade
@@ -157,7 +157,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit web npm dependencies
         working-directory: medchat-v2/web
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
       - name: Upgrade mobile dependencies to latest stable
         working-directory: medchat-v2/mobile
         run: npx --yes npm-check-updates@latest --upgrade
@@ -196,7 +196,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit mobile npm dependencies
         working-directory: medchat-v2/mobile
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
       - name: Setup Rust stable for native dependency refresh
         uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-edit dependency upgrader

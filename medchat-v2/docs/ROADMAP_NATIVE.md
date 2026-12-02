@@ -32,7 +32,7 @@
 | Поиск по сообщениям | Postgres ILIKE + GIN pg_trgm | **Rust** (Tantivy) при полнотексте | **Дешёвая часть сделана** (pg_trgm + GIN, seed: messages_content_trgm_idx); Tantivy — по нагрузке; E2E-контент серверу не виден (шифротекст) — честное ограничение | Дешёвая оптимизация раньше тяжёлой |
 | iOS-клиент | Expo (JS) | **Swift + SwiftUI** + Rust-ядро (UniFFI) | **Сделано (каркас)**: экраны, ApiService, KeychainStore, CryptoService, RatchetService; джоба ios-smoke (runtime-smoke + typecheck + xcframework); сборка .ipa/TestFlight/APNs — оператор | Требования App Store, производительность, Keychain, нативные push |
 | Android-клиент | Expo (JS, legacy/reference) | **Kotlin + Jetpack Compose** + Rust-ядро (JNI) | **Compose-клиент и CI-проверки есть**: подключение, вход, чаты, E2E, Keystore; APK packaging отключён в CI; все ветки проходят android-smoke + Compose compile/unit tests без сборки APK; физический тест на устройстве — отдельно | Play Store, release-подпись, FCM — оператор |
-| Windows-клиент (exe) | — | **Tauri 2** (Rust), общий UI с Linux | **Сделано (каркас)**: рабочий клиент, ядро path-депом, secure storage (keyring 3); джоба desktop-bundle собирает NSIS .exe; Authenticode/автоапдейт — оператор | ~10–15 МБ вместо Electron-сотен, system webview |
+| Windows-клиент (exe) | — | **Tauri 2** (Rust), общий UI с Linux | **Сделано (каркас)**: рабочий клиент, ядро path-депом, secure storage (keyring 4.2.0); джоба desktop-bundle собирает NSIS .exe; Authenticode/автоапдейт — оператор | ~10–15 МБ вместо Electron-сотен, system webview |
 | Linux Ubuntu-клиент | — | **Tauri 2** → `.deb` + AppImage | **Сделано (каркас)**: та же кодовая база; .deb + AppImage собираются в CI (desktop-bundle); подписи/GPG-репозиторий — оператор | Та же кодовая база, что и Windows |
 | Web-клиент (браузер, клиника/врач) | React, без E2E (недоделан) | React + tweetnacl (браузерный E2E) | **E2E x25519-box работает fail-closed**: без ключа у любого участника отправка блокируется, plaintext-fallback нет; приватный ключ зашифрован в IndexedDB через Web Crypto AES-GCM (wrapping key тоже хранится в IndexedDB — браузерный компромисс); пагинация/окно истории, honest-плашки ratchet; web-build в CI | Врач/клиника на любом ПК без установки desktop-приложения |
 | Серверный API | Node/Express | остаётся Node; горячие пути → napi-rs | **По плану** (чексуммы/сжатие — napi; остальной сервер не тронут, CI зелёный) | Стабильность, экосистема Sequelize |
@@ -296,7 +296,7 @@ windows-latest → NSIS .exe; tauri CLI из npm, артефакты Actions; и
 (Authenticode) и автоапдейт — следующие шаги этапа; что именно требуется
 от оператора (сертификаты, GPG, endpoint автоапдейта, минимальный чек-лист
 релиза) — docs/DESKTOP_RELEASE.md. Секреты Credential
-Manager/libsecret реализованы в каркасе: secure_store (крейт keyring 3:
+Manager/libsecret реализованы в каркасе: secure_store (крейт keyring 4.2.0:
 windows-native / sync-secret-service + crypto-rust), tauri-команды
 ratchet_save/ratchet_load/ratchet_delete + smoke-probe полного цикла
 персистентности (save → restore → продолжение диалога); blob состояния

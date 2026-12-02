@@ -11,7 +11,7 @@ The repository contains multiple generations of clients and build systems. Every
 | Area | Current baseline | Modernization work |
 |---|---|---|
 | Server runtime | Node.js 22 in CI and Docker; `engines >=22.13` | **Branch target:** Node.js 26.14.0 LTS, npm 12.2.3; CI, Docker, engines and packageManager pins updated; native bcrypt/server checks run on Node 26 |
-| Server npm | Express 5, Redis 6 client, bcrypt 6, ESLint 10/Jest 30; `@types/node` still 22 | CI refreshes all direct dependencies to latest stable, pins TypeScript 6.0.3 for the current typescript-eslint peer range, regenerates lockfile; uuid usage moved to `node:crypto` |
+| Server npm | Express 5, Redis 6 client, bcrypt 6, MinIO JS SDK 8, ESLint 10/Jest 30; `@types/node` still 22 | CI refreshes direct dependencies to latest stable, pins TypeScript 6 for the current typescript-eslint peer range, regenerates lockfile; replaces the legacy MinIO SDK (stale `stream-json`/ESM transitive chain) with current `@aws-sdk/client-s3`; uuid usage moved to `node:crypto` |
 | Web | React 19.3, React Router 7, Vite 8.4; Node 22 in CI | CI refreshes direct dependencies and lockfile to latest stable; production build and UI contract tests run on Node 26 |
 | Primary Android | compileSdk/targetSdk 34, Java 17, Kotlin 2.2.20, AGP 8.13.0, Gradle 9.1.0 | **Branch target:** Android 17 API 37.0, targetSdk 37, JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1, NDK r30; runtime ACCESS_LOCAL_NETWORK permission + edge-to-edge safe insets; CI runs compile/unit tests only, no APK |
 | Android ServerMock | Same AGP/Kotlin declarations, independent Gradle project | Aligned to API 37.0, JDK 25, Kotlin 2.4.21, AGP 9.3.1 and Gradle 9.7.1; JSON/JNA updated; compile/unit tests only, no APK |
@@ -35,7 +35,7 @@ The repository contains multiple generations of clients and build systems. Every
 2. Clean install from every committed lockfile.
 3. Lint, unit, integration, API smoke, E2E, web production build and UI contracts.
 4. Rust tests, clippy, cargo-audit across core/fuzz/WASM/Tauri desktop, fuzz smoke, N-API, UniFFI, WASM and shared cryptographic test vectors.
-5. `npm audit --audit-level=high` for the v2 root, server, web and mobile lockfiles.
+5. `npm audit --audit-level=low` for the v2 root, server, web and mobile lockfiles; the dependency-refresh run reported zero vulnerabilities in all six audit passes.
 6. Android primary client and ServerMock Gradle build/test, including generated UniFFI bindings and ABI checks. APK release packaging is not part of this task.
 7. Expo SDK 58 local native module compile on Android and iOS simulator, with generated UniFFI bindings and the Rust XCFramework staged from CI artifacts. No APK, AAB, IPA or App Store archive is produced.
 8. Tauri desktop builds/tests on supported Linux/Windows targets.
@@ -53,4 +53,4 @@ The repository contains multiple generations of clients and build systems. Every
 
 ## Status
 
-Audit baseline and modernization scope recorded. The generated desktop Cargo.lock now resolves vodozemac 0.11.2. Implementation and final-head CI validation remain in progress; this document is not a claim that the modernization is complete.
+Audit baseline and modernization scope recorded. The generated desktop Cargo.lock resolves vodozemac 0.11.2; the refresh job regenerated npm and Cargo lockfiles and all npm audits reported zero vulnerabilities. The S3-compatible storage adapter now uses AWS SDK v3 while retaining MinIO compatibility. Final-head CI validation remains in progress; this document is not a claim that the modernization is complete.
