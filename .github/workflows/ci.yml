@@ -102,6 +102,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
+      actions: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR branch
@@ -218,6 +219,7 @@ jobs:
         run: cargo generate-lockfile && cargo metadata --locked --format-version 1 > /dev/null
       - name: Commit refreshed manifests and lockfiles
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
         run: |
           if [ -z "$(git status --porcelain -- package.json medchat-v2/package.json medchat-v2/package-lock.json medchat-v2/server/package.json medchat-v2/server/package-lock.json medchat-v2/web/package.json medchat-v2/web/package-lock.json medchat-v2/mobile/package.json medchat-v2/mobile/package-lock.json medchat-v2/core/Cargo.toml medchat-v2/core/fuzz/Cargo.toml medchat-v2/core/olm-wasm/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.lock)" ]; then
@@ -230,6 +232,9 @@ jobs:
           git add -f medchat-v2/desktop/src-tauri/Cargo.lock
           git commit -m "build: refresh npm and Cargo dependencies to latest stable"
           git push origin "HEAD:${BRANCH_NAME}"
+          # GITHUB_TOKEN pushes intentionally do not trigger another workflow.
+          # Dispatch a clean CI against the exact commit containing new locks.
+          gh workflow run ci.yml --ref "${BRANCH_NAME}"
 
   dev-compose-smoke:
     name: Local Docker Compose smoke (server + web)
@@ -1848,14 +1853,10 @@ jobs:
           set -o pipefail
           { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; cargo --version; sudo apt-get update; sudo apt-get install -y libwebkit2gtk-4.1-dev; } 2>&1 | tee ../../../ci-desktop.log
 
-      # cargo check гейтит: tauri.conf.json валиден (build.rs tauri-build
-      # валидирует конфиг), дерево tauri 2 резолвится, команды-пробы
-      # core_probe/ratchet_probe/ratchet_storage_probe типо-совместимы
-      # с medchat-core (path-деп Rust -> Rust, default-features = false,
-      # features serde: персистентность RatchetState) и с keyring
-      # (secure storage этапа 5; dbus-secret-service — чистый Rust на
-      # zbus, системных -dev-пакетов не требует). Сборка
-      # установщиков (.deb/AppImage/.exe) — джоба desktop-bundle (этап 5).
+      # cargo check validates tauri.conf.json, the Tauri 2 dependency graph,
+      # core commands and the explicit keyring-core platform-store integration.
+      # The Linux Secret Service store uses pure-Rust zbus; no extra system
+      # development package is required for the credential-store layer.
       - name: Type-check Tauri app + core integration
         run: |
           set -o pipefail
