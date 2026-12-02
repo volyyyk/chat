@@ -1,22 +1,59 @@
 'use strict';
 
-process.env.NODE_ENV = 'test';
+const mockSend = jest.fn();
 
-const mockMakeBucket = jest.fn().mockResolvedValue(undefined);
-const mockBucketExists = jest.fn().mockResolvedValue(false);
+jest.mock('@aws-sdk/client-s3', () => {
+  class Command {
+    constructor(input) { this.input = input; }
+  }
+  return {
+    S3Client: jest.fn(() => ({ send: mockSend })),
+    HeadBucketCommand: class HeadBucketCommand extends Command {},
+    CreateBucketCommand: class CreateBucketCommand extends Command {},
+    PutObjectCommand: class PutObjectCommand extends Command {},
+    GetObjectCommand: class GetObjectCommand extends Command {},
+    DeleteObjectCommand: class DeleteObjectCommand extends Command {},
+    HeadObjectCommand: class HeadObjectCommand extends Command {},
+  };
+});
 
-jest.mock('minio', () => ({
-  Client: jest.fn(() => ({ bucketExists: mockBucketExists, makeBucket: mockMakeBucket })),
-}));
+const sdk = require('@aws-sdk/client-s3');
 
-describe('MinIO private bucket configuration', () => {
-  test('creates the bucket when missing and exposes no public object URL helper', async () => {
-    const config = require('../src/config/minio');
+describe('private S3-compatible bucket initialization', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    mockSend.mockReset();
+  });
+
+  test('creates a private bucket when it does not exist', async () => {
+    mockSend
+      .mockRejectedValueOnce(Object.assign(new Error('missing'), {
+        name: 'NotFound',
+        $metadata: { httpStatusCode: 404 },
+      }))
+      .mockResolvedValueOnce({});
+
+    let config;
+    jest.isolateModules(() => {
+      config = require('../src/config/minio');
+    });
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(mockBucketExists).toHaveBeenCalledWith(expect.any(String));
-    expect(mockMakeBucket).toHaveBeenCalledWith(expect.any(String));
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(mockSend.mock.calls[0][0]).toBeInstanceOf(sdk.HeadBucketCommand);
+    expect(mockSend.mock.calls[1][0]).toBeInstanceOf(sdk.CreateBucketCommand);
     expect(config.getFileUrl).toBeUndefined();
     expect(config.minioClient).toBeDefined();
+  });
+
+  test('does not create a bucket that already exists', async () => {
+    mockSend.mockResolvedValueOnce({});
+    jest.isolateModules(() => {
+      require('../src/config/minio');
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(mockSend.mock.calls[0][0]).toBeInstanceOf(sdk.HeadBucketCommand);
   });
 });
