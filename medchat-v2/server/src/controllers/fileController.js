@@ -680,7 +680,6 @@ class FileController {
         'Content-Length': file.size,
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "sandbox; default-src 'none'",
       });
       fileStream.pipe(res);
     } catch (error) {
