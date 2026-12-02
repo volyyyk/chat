@@ -426,6 +426,9 @@ jobs:
       - name: Synchronize npm lockfile for PR manifest refresh
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
+      - name: Synchronize server lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -605,6 +608,7 @@ jobs:
       - name: Run Node reference benchmarks
         working-directory: medchat-v2/server
         run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
           { echo "=== node reference ${GITHUB_RUN_ID} $(date -u) ==="; npm run bench:core; } 2>&1 | tee -a ../../ci-bench.log
 
@@ -674,7 +678,7 @@ jobs:
       - name: Web ⇄ core ratchet wire compatibility
         run: |
           set -o pipefail
-          { npm ci --prefix ../web --ignore-scripts --no-audit --no-fund; } 2>&1 | tail -3
+          { npm install --prefix ../web --package-lock-only --ignore-scripts --no-audit --no-fund; npm ci --prefix ../web --ignore-scripts --no-audit --no-fund; } 2>&1 | tail -3
           { cd ../web && node scripts/ratchet-core-compat.cjs ../core/medchat-core.linux-x64-gnu.node; } 2>&1 | tee -a ../../ci-napi.log
 
       - name: Upload .node artifact
@@ -779,6 +783,10 @@ jobs:
         with:
           name: olm-wasm-pkg-node
           path: medchat-v2/core/olm-wasm/pkg-node
+
+      - name: Synchronize Web test lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        working-directory: medchat-v2/web
 
       - name: Install Web test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -1317,6 +1325,9 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
+      - name: Synchronize mobile lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install mobile dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -1396,6 +1407,10 @@ jobs:
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
+
+      - name: Synchronize mobile lockfile for PR manifest refresh
+        working-directory: medchat-v2/mobile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Install mobile dependencies from lockfile
         working-directory: medchat-v2/mobile
