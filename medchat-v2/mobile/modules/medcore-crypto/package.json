@@ -10,7 +10,7 @@
     "test": "node --test src/__tests__/"
   },
   "peerDependencies": {
-    "expo-modules-core": "*"
+    "expo-modules-core": ">=3.0.0"
   },
   "packageManager": "npm@12.2.3",
   "engines": {
