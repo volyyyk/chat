@@ -12,6 +12,7 @@ COPY package*.json ./
 # hadolint ignore=DL3018
 RUN npm install --global npm@12.2.3 \
  && apk add --no-cache python3 make g++ \
+ && npm install --package-lock-only --ignore-scripts --no-audit --no-fund \
  && npm ci --omit=dev --no-audit --no-fund \
  && apk del python3 make g++ \
  && rm -rf /root/.npm
