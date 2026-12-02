@@ -62,9 +62,14 @@ The repository contains multiple generations of clients and build systems. Every
 
 ## Status
 
-Audit baseline and modernization scope recorded. The generated desktop Cargo.lock resolves vodozemac 0.11.2; the refresh job regenerated npm and Cargo lockfiles and all four active npm audits reported zero vulnerabilities. The S3-compatible storage adapter uses AWS SDK v3, explicitly targets the private MinIO endpoint, refuses production startup without explicit credentials, and streams profile avatars through a controlled API route while keeping medical files private. Monorepo setup/build/lint/dev scripts were reconciled with the actual child package scripts (including the API/web port collision fix); Expo now exports Android/iOS JS bundles without attempting a web target or native release packaging. RustSec informational unmaintained-dependency findings are explicitly tracked above; reverse dependency trees are emitted by CI.
+The full-stack modernization implementation is in the review branch, based on `main`; the active v2 runtime is the target and the old `medchat/` prototype remains explicitly archived.
 
-The last completed full CI run was on the previous head SHA `98d0dc6457ae6d2bea67b97c54f2a4feccea6b92`: 23 jobs succeeded, ServerMock failed during Maven artifact resolution before Kotlin compilation, the standalone iOS smoke was cancelled, and the Expo iOS compile was skipped because its prerequisite did not complete. The branch now contains a Maven Central mirror fallback, Gradle network timeouts/retries, explicit production MinIO configuration, and the latest script/docs fixes, but those changes have not yet received a fresh full CI run. Do not merge until the exact current head passes every required job, including ServerMock and Expo iOS. This document is not a claim that the modernization is complete.
+The latest completed full validation attempt was workflow run `46943455869` on the pre-fix head `93aff2acf1efdce35af308698713d91e0d2d8cc2`. It completed with 23 successful jobs and two failures that have been investigated:
+
+- **N-API / web-core wire compatibility:** the Rust `.node` artifact built successfully; all 20 N-API smoke checks and the OLM smoke passed. The later web dependency fetch failed with npm `EIDLETIMEOUT` against `registry.npmjs.org:443`. The CI step now configures npm fetch retries and longer network timeouts.
+- **Expo iOS native compile:** Expo prebuild, CocoaPods installation and native module compilation progressed to app linking. The linker could not resolve `libmedchat_core.a` because the XCFramework slice search path was configured only for the pod target, while the app target performs the final link. The podspec now exports the slice search paths to both pod and user targets. The simulator compile gate now explicitly targets arm64, matching the Rust XCFramework's available Apple Silicon simulator slice.
+
+The latest changes still require a fresh full CI run on the exact current PR head. The PR must remain unmerged until the N-API retry and Expo iOS compile pass along with every other required gate. No APK, AAB or IPA is produced by these compile-only checks.
 
 ## Mobile SQLite SDK 58 compatibility
 
