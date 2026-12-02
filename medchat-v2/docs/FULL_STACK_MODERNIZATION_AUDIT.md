@@ -15,18 +15,18 @@ The repository contains multiple generations of clients and build systems. Every
 | Web | React 19.3, React Router 7, Vite 8.4; Node 22 in CI | CI refreshes direct dependencies and lockfile to latest stable; production build and UI contract tests run on Node 26 |
 | Primary Android | compileSdk/targetSdk 34, Java 17, Kotlin 2.2.20, AGP 8.13.0, Gradle 9.1.0 | **Branch target:** Android 17 API 37.0, targetSdk 37, JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1, NDK r30; runtime ACCESS_LOCAL_NETWORK permission + edge-to-edge safe insets; CI runs compile/unit tests only, no APK |
 | Android ServerMock | Same AGP/Kotlin declarations, independent Gradle project | Aligned to API 37.0, JDK 25, Kotlin 2.4.21, AGP 9.3.1 and Gradle 9.7.1; JSON/JNA updated; compile/unit tests only, no APK |
-| Rust crypto core | Rust edition 2021, declared MSRV 1.88; crypto_box 0.9 and rand_core 0.6 are intentionally coupled | CI uses cargo-edit to refresh core, fuzz and WASM manifests to latest stable; intentional crypto_box/rand_core compatibility coupling retained |
+| Rust crypto core | Rust edition 2021, declared MSRV 1.88; crypto_box 0.9 and rand_core 0.6 are intentionally coupled | **Branch target:** MSRV 1.89; vodozemac 0.11.2 (security-patched); CI refreshes core/fuzz/WASM manifests and lockfiles; cargo-audit + wasm32 build; preserve the crypto_box/rand_core 0.6 compatibility boundary |
 | Tauri desktop | Tauri 2; crate declares Rust 1.77 while core needs 1.88 | **Branch target:** Tauri 2.13.0, Rust MSRV 1.92; Cargo lock generated in CI; new ratchet snapshots use postcard with bincode 1 read fallback for old sessions |
-| Expo/React Native client | Expo 48 / React Native 0.71.8 / React 18; Dependabot explicitly excludes it | **Branch target:** Expo SDK 58 / React Native 0.88 / React 19.3; migrate audio, camera, picker, notifications and FileSystem APIs; Expo Doctor and lock refresh in CI |
+| Expo/React Native client | Expo 48 / React Native 0.71.8 / React 18; Dependabot explicitly excludes it | **Branch target:** Expo SDK 58 / React Native 0.88 / React 19.3; migrate audio, camera, picker, notifications and FileSystem APIs; modernize the local `medcore-crypto` Android module for AGP 9 and iOS podspec for iOS 16.4 / Swift 5.9; CI runs Expo Doctor plus Android Kotlin and iOS simulator compile gates (no APK/IPA) |
 | Older legacy directories | `medchat/` contains the original Node 18 / RN 0.72 prototype | Explicitly archived and isolated with notices in both legacy READMEs; not part of the active v2 production/runtime matrix, so its old dependency manifests are intentionally not used for current builds |
 | Containers | PostgreSQL 14, Redis 7, nginx 1.27; Node 22 base images | **Branch target:** PostgreSQL 19, Redis 8.12, nginx 1.29, Node 26; PG16→19 gets a new data volume plus explicit backup/restore and rollback procedure |
-| Automation | CI contains Node 22 and Node 20 setup steps; Dependabot covers core, server and Actions only | Node 26.14.0/npm 12.2.3 baseline, latest Actions, automated npm/Cargo lock refresh, Expo Doctor, API 37 Android SDK provisioning, and Dependabot coverage for active npm/Cargo/Gradle/Docker/Actions ecosystems |
+| Automation | CI contains Node 22 and Node 20 setup steps; Dependabot covers core, server and Actions only | Node 26.14.0/npm 12.2.3 baseline, latest Actions, automated npm/Cargo lock refresh, Expo Doctor, API 37 Android SDK provisioning, k6 2.4.0, and Dependabot coverage for active npm/Cargo/Gradle/Docker/Actions ecosystems |
 
 ## Runtime selection
 
 - Node.js 26 is the Active LTS line as of this audit; Node 27 is Alpha and is not the production target.
 - React Native 0.88 / Expo SDK 58 are the current stable line surfaced by the official release documentation for this audit. Expo packages must be aligned using the Expo SDK compatibility installer rather than arbitrary version bumps.
-- Rust stable is 1.100 at the audit date. CI should follow stable and the declared MSRV should reflect actual dependency requirements.
+- Rust stable is 1.100 at the audit date. CI follows stable; the active core MSRV is 1.89 because patched vodozemac 0.11.2 requires at least that version.
 - Android target: stable Android 17 API 37.0, AGP 9.3.1, Gradle 9.7.1, Kotlin 2.4.21, JDK 25 and NDK r30; these are selected as a compatible set, not independent maxima.
 
 ## Required validation gates
@@ -36,9 +36,10 @@ The repository contains multiple generations of clients and build systems. Every
 3. Lint, unit, integration, API smoke, E2E, web production build and UI contracts.
 4. Rust tests, clippy, audit, fuzz smoke, N-API, UniFFI, WASM and shared cryptographic test vectors.
 5. Android primary client and ServerMock Gradle build/test, including generated UniFFI bindings and ABI checks. APK release packaging is not part of this task.
-6. Tauri desktop builds/tests on supported Linux/Windows targets.
-7. Docker Compose validation, production image build, DB/cache/storage smoke tests, backup/restore and container security checks.
-8. Review every CI failure against the final PR head SHA; no merge based on an earlier green run.
+6. Expo SDK 58 local native module compile on Android and iOS simulator, with generated UniFFI bindings and the Rust XCFramework staged from CI artifacts. No APK, AAB, IPA or App Store archive is produced.
+7. Tauri desktop builds/tests on supported Linux/Windows targets.
+8. Docker Compose validation, production image build, DB/cache/storage smoke tests, backup/restore and container security checks.
+9. Review every CI failure against the final PR head SHA; no merge based on an earlier green run.
 
 ## Constraints and safety
 
@@ -51,4 +52,4 @@ The repository contains multiple generations of clients and build systems. Every
 
 ## Status
 
-Audit baseline recorded. Implementation and CI validation are in progress; this document is not a claim that the modernization is complete.
+Audit baseline and modernization scope recorded. The generated desktop Cargo.lock now resolves vodozemac 0.11.2. Implementation and final-head CI validation remain in progress; this document is not a claim that the modernization is complete.
