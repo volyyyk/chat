@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.homepage       = 'https://github.com/volyyyk/chat'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
-  s.source         = { git: 'https://example.invalid/medchat.git' }
+  s.source         = { git: 'https://github.com/volyyyk/chat.git', branch: 'main' }
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
