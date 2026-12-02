@@ -798,6 +798,10 @@ jobs:
         run: npm run test:ui-contract
         working-directory: medchat-v2/mobile
 
+      - name: Mobile crypto module contract tests (Node ESM)
+        run: npm run test:crypto-contract
+        working-directory: medchat-v2/mobile
+
       - name: Mobile Jest unit tests (multi-device + fail-closed Olm)
         run: npm test -- --ci --silent
         working-directory: medchat-v2/mobile
