@@ -74,6 +74,25 @@ router.post('/check-username', UserController.checkUsername);
  */
 router.post('/check-email', UserController.checkEmail);
 
+/**
+ * @swagger
+ * /api/users/{id}/avatar:
+ *   get:
+ *     summary: Stream a public profile avatar from private object storage
+ *     tags: [Users]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: JPEG, PNG, or WebP profile image
+ *       404:
+ *         description: User or avatar not found
+ */
 // Profile avatars are intentionally public profile media, not medical files.
 // The controller streams only the user's avatar object from the private bucket.
 router.get('/:id/avatar', UserController.getAvatar);
