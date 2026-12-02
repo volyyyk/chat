@@ -2056,6 +2056,9 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
+      - name: Synchronize server lockfile for PR manifest refresh
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
