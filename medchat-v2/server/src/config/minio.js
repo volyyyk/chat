@@ -1,4 +1,14 @@
-const Minio = require('minio');
+'use strict';
+
+const {
+  S3Client,
+  HeadBucketCommand,
+  CreateBucketCommand,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
+} = require('@aws-sdk/client-s3');
 const dotenv = require('dotenv');
 
 dotenv.config();
@@ -9,60 +19,117 @@ const {
   MINIO_ACCESS_KEY,
   MINIO_SECRET_KEY,
   MINIO_BUCKET,
+  MINIO_REGION,
   NODE_ENV,
 } = process.env;
 
-const rawClient = new Minio.Client({
-  endPoint: MINIO_ENDPOINT || 'localhost',
-  port: parseInt(MINIO_PORT) || 9000,
-  useSSL: NODE_ENV === 'production',
-  accessKey: MINIO_ACCESS_KEY || 'minioadmin',
-  secretKey: MINIO_SECRET_KEY || 'minioadmin',
+const port = Number.parseInt(MINIO_PORT || '9000', 10);
+const protocol = NODE_ENV === 'production' ? 'https' : 'http';
+const configuredEndpoint = MINIO_ENDPOINT || 'localhost';
+const endpoint = configuredEndpoint.includes('://')
+  ? configuredEndpoint
+  : `${protocol}://${configuredEndpoint}:${port}`;
+
+const s3Client = new S3Client({
+  endpoint,
+  region: MINIO_REGION || 'us-east-1',
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: MINIO_ACCESS_KEY || 'minioadmin',
+    secretAccessKey: MINIO_SECRET_KEY || 'minioadmin',
+  },
+  maxAttempts: 3,
 });
 
 const bucketName = MINIO_BUCKET || 'medchat-files';
+const isParams = (value) => value && typeof value === 'object' && !Buffer.isBuffer(value);
 
-// Controllers call putObject/getObject/removeObject AWS-SDK style
-// ({ Bucket, Key, ... }, callback); the minio 7.x client expects
-// (bucket, key, ...). Accept both forms here so every caller works.
-const isParams = (a) => a && typeof a === 'object' && !Buffer.isBuffer(a);
-const withCb = (promise, cb) => {
-  if (typeof cb !== 'function') return promise;
-  promise.then((res) => cb(null, res), (err) => cb(err));
+function withCallback(promise, callback, map = (value) => value) {
+  const mapped = promise.then(map);
+  if (typeof callback !== 'function') return mapped;
+  mapped.then((value) => callback(null, value), (error) => callback(error));
   return undefined;
+}
+
+function objectParams(first, rest, operation) {
+  if (isParams(first)) {
+    return { params: first, callback: rest.find((value) => typeof value === 'function') };
+  }
+
+  const [key, bodyOrCallback, contentLength, metadata, trailingCallback] = rest;
+  if (operation === 'put') {
+    return {
+      params: {
+        Bucket: first,
+        Key: key,
+        Body: bodyOrCallback,
+        ContentLength: contentLength,
+        ContentType: metadata && (metadata['Content-Type'] || metadata['content-type']),
+      },
+      callback: [bodyOrCallback, contentLength, metadata, trailingCallback]
+        .find((value) => typeof value === 'function'),
+    };
+  }
+
+  return {
+    params: { Bucket: first, Key: key },
+    callback: [key, bodyOrCallback].find((value) => typeof value === 'function'),
+  };
+}
+
+const minioClient = {
+  async bucketExists(bucket) {
+    try {
+      await s3Client.send(new HeadBucketCommand({ Bucket: bucket }));
+      return true;
+    } catch (error) {
+      if (
+        error?.$metadata?.httpStatusCode === 404
+        || error?.name === 'NotFound'
+        || error?.name === 'NoSuchBucket'
+      ) return false;
+      throw error;
+    }
+  },
+
+  makeBucket(bucket) {
+    return s3Client.send(new CreateBucketCommand({ Bucket: bucket }));
+  },
+
+  putObject(first, ...rest) {
+    const { params, callback } = objectParams(first, rest, 'put');
+    return withCallback(
+      s3Client.send(new PutObjectCommand(params)),
+      callback,
+      (result) => result.ETag,
+    );
+  },
+
+  getObject(first, ...rest) {
+    const { params, callback } = objectParams(first, rest, 'get');
+    return withCallback(
+      s3Client.send(new GetObjectCommand(params)),
+      callback,
+      (result) => result.Body,
+    );
+  },
+
+  removeObject(first, ...rest) {
+    const { params, callback } = objectParams(first, rest, 'delete');
+    return withCallback(s3Client.send(new DeleteObjectCommand(params)), callback, () => undefined);
+  },
+
+  async statObject(bucket, key) {
+    const result = await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return { ...result, size: result.ContentLength };
+  },
 };
-const adapters = {
-  putObject(a, ...rest) {
-    if (!isParams(a)) return rawClient.putObject(a, ...rest);
-    const cb = rest.find((x) => typeof x === 'function');
-    const meta = a.ContentType ? { 'Content-Type': a.ContentType } : {};
-    return withCb(rawClient.putObject(a.Bucket, a.Key, a.Body, a.ContentLength, meta), cb);
-  },
-  getObject(a, ...rest) {
-    if (!isParams(a)) return rawClient.getObject(a, ...rest);
-    const cb = rest.find((x) => typeof x === 'function');
-    return withCb(rawClient.getObject(a.Bucket, a.Key), cb);
-  },
-  removeObject(a, ...rest) {
-    if (!isParams(a)) return rawClient.removeObject(a, ...rest);
-    const cb = rest.find((x) => typeof x === 'function');
-    return withCb(rawClient.removeObject(a.Bucket, a.Key), cb);
-  },
-};
-const minioClient = new Proxy(rawClient, {
-  get(target, prop) {
-    if (adapters[prop]) return adapters[prop];
-    const v = target[prop];
-    return typeof v === 'function' ? v.bind(target) : v;
-  },
-});
 
 // Bucket creation is private by default. Production compose runs the
-// minio-init one-shot service before the API and applies "mc anonymous set none"
-// so legacy public-read policies are removed using the supported MinIO client.
+// minio-init one-shot service before the API and applies "mc anonymous set none".
 async function initializeBucket() {
-  const bucketExists = await minioClient.bucketExists(bucketName);
-  if (!bucketExists) {
+  const exists = await minioClient.bucketExists(bucketName);
+  if (!exists) {
     await minioClient.makeBucket(bucketName);
     console.log(`Created private bucket: ${bucketName}`);
   }
@@ -76,7 +143,6 @@ initializeBucket().catch((error) => {
 module.exports = {
   minioClient,
   bucketName,
-  // File types
   FILE_TYPES: {
     DOCTOR_UPLOAD: 'doctor-upload',
     PATIENT_UPLOAD: 'patient-upload',
@@ -86,5 +152,4 @@ module.exports = {
     AUDIO: 'audio',
     VIDEO: 'video',
   },
-
 };
