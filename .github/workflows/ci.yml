@@ -176,7 +176,7 @@ jobs:
         run: npx expo install --fix
       - name: Install Expo SDK 58 required peer dependencies
         working-directory: medchat-v2/mobile
-        run: npx expo install expo-asset expo-modules-core react-native-worklets
+        run: npx expo install expo-asset react-native-worklets
       - name: Validate Expo SDK compatibility
         working-directory: medchat-v2/mobile
         run: npx --yes expo-doctor
