@@ -201,7 +201,7 @@ jobs:
         run: cargo upgrade --incompatible
       - name: Upgrade Tauri desktop dependencies
         working-directory: medchat-v2/desktop/src-tauri
-        run: cargo upgrade --incompatible --exclude bincode
+        run: cargo upgrade --incompatible --exclude bincode --exclude rand_core
       - name: Generate reproducible desktop Cargo lockfile
         working-directory: medchat-v2/desktop/src-tauri
         run: cargo generate-lockfile && cargo metadata --locked --format-version 1 > /dev/null
