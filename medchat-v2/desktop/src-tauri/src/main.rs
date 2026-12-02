@@ -12,7 +12,7 @@
 // сессии: encrypt -> save (secure storage) -> restore -> продолжение
 // диалога. Secure storage (этап 5): секреты Double Ratchet — ТОЛЬКО
 // системные хранилища (Windows Credential Manager / libsecret = GNOME
-// Keyring) через крейт keyring 3 (см. Cargo.toml). UI — рабочий клиент (ui/index.html): подключение к серверу
+// Keyring) через keyring-core и выбранные платформенные store crates (см. Cargo.toml). UI — рабочий клиент (ui/index.html): подключение к серверу
 // (адрес + GET /health), логин, чаты, чтение и отправка сообщений — REST;
 // пробы ядра — панель «Ядро» в сайдбаре. E2E-конверты (этап 7) — полный
 // клиентский путь: пара X25519 устройства в secure storage (сервис
@@ -77,14 +77,14 @@ fn ratchet_probe() -> Result<String, String> {
 
 // ----- Secure storage (этап 5): Credential Manager / libsecret -----
 
-/// Обёртка над системным secure storage (keyring 3). Сервис фиксированный,
+/// Обёртка над системным secure storage (keyring-core). Сервис фиксированный,
 /// аккаунт — идентификатор сессии/собеседника. Blob состояния Double
 /// Ratchet содержит СЕКРЕТЫ — хранить можно ТОЛЬКО здесь, никогда
 /// в файлах, логах или на сервере. На платформах вне windows/linux
 /// (целевые ОС desktop — их две) команды возвращают явную ошибку.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod secure_store {
-    use keyring::Entry;
+    use keyring_core::Entry;
 
     const SERVICE: &str = "medchat.ratchet";
 
@@ -102,7 +102,7 @@ mod secure_store {
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_secret() {
             Ok(blob) => Ok(Some(blob)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(error) => Err(format!("keyring get: {error}")),
         }
     }
@@ -284,7 +284,7 @@ fn decode_e2e_key_record(blob: &[u8]) -> Result<(E2eKeyRecord, medchat_core::Key
 /// (не пересекается с ratchet-сессиями medchat.ratchet), аккаунт — e2e.<userId>.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod e2e_store {
-    use keyring::Entry;
+    use keyring_core::Entry;
 
     const SERVICE: &str = "medchat.e2e";
 
@@ -302,7 +302,7 @@ mod e2e_store {
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_secret() {
             Ok(blob) => Ok(Some(blob)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(error) => Err(format!("keyring get: {error}")),
         }
     }
@@ -684,21 +684,21 @@ mod olm_store {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     impl RawKv for KeyringKv {
         fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
-            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             match entry.get_secret() {
                 Ok(v) => Ok(Some(v)),
-                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(keyring_core::Error::NoEntry) => Ok(None),
                 Err(e) => Err(format!("keyring get: {e}")),
             }
         }
         fn put(&self, key: &str, value: &[u8]) -> Result<(), String> {
-            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             entry.set_secret(value).map_err(|e| format!("keyring set: {e}"))
         }
         fn delete(&self, key: &str) -> Result<(), String> {
-            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             match entry.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
                 Err(e) => Err(format!("keyring delete: {e}")),
             }
         }
@@ -831,7 +831,26 @@ fn olm_open(
     )
 }
 
+fn initialize_secure_store() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let store = zbus_secret_service_keyring_store::Store::new()
+            .map_err(|error| format!("initialize Linux Secret Service store: {error}"))?;
+        keyring_core::set_default_store(store);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let store = windows_native_keyring_store::Store::new()
+            .map_err(|error| format!("initialize Windows Credential Manager: {error}"))?;
+        keyring_core::set_default_store(store);
+    }
+
+    Ok(())
+}
+
 fn main() {
+    initialize_secure_store().expect("failed to initialize platform secure storage");
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             core_probe,
