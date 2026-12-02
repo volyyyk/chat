@@ -20,8 +20,9 @@
 
     cd medchat-v2/deploy
     cp .env.prod.example .env.prod
-    # заполнить CHANGE_ME: пароли БД, JWT_SECRET (openssl rand -hex 32),
-    # ENCRYPTION_SECRET, SESSION_SECRET, ключи MinIO, шлюзы/SMTP — по необходимости
+    # заполнить CHANGE_ME: PUBLIC_API_URL (канонический HTTPS origin), пароли БД,
+    # JWT_SECRET (openssl rand -hex 32), ENCRYPTION_SECRET, SESSION_SECRET,
+    # ключи MinIO, шлюзы/SMTP — по необходимости
 
 Файл .env.prod живёт только на хосте: в git он не попадает, в образ сервера — тоже (.dockerignore).
 
@@ -65,7 +66,7 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ### Приватность файлов
 
-Production Compose передаёт API явный внутренний endpoint `http://minio:9000`: TLS завершается на внешнем nginx/reverse proxy, а соединение API → MinIO остаётся внутри приватной Docker-сети. Для удалённого MinIO используйте явный `https://` endpoint или `MINIO_USE_SSL=true`. В production `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY` и `MINIO_SECRET_KEY` обязательны; dev-значения `minioadmin` не используются как production fallback.
+Production требует `PUBLIC_API_URL` с каноническим HTTPS origin: он используется для абсолютных URL профилей и должен совпадать с публичным адресом reverse proxy. Production Compose передаёт API явный внутренний endpoint `http://minio:9000`: TLS завершается на внешнем nginx/reverse proxy, а соединение API → MinIO остаётся внутри приватной Docker-сети. Для удалённого MinIO используйте явный `https://` endpoint или `MINIO_USE_SSL=true`. В production `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY` и `MINIO_SECRET_KEY` обязательны; dev-значения `minioadmin` не используются как production fallback.
 
 Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Не включайте public/download policy для медицинского bucket. Загрузка и скачивание идут через авторизованные API routes; endpoint URL не является прямой ссылкой MinIO.
 
