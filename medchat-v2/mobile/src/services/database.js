@@ -62,7 +62,7 @@ const createLegacyAdapter = (database) => {
       if (callbackError) throw callbackError;
 
       await database.withTransactionAsync(async () => {
-      for (const statement of statements) {
+        for (const statement of statements) {
         const { sql, args, success, failure } = statement;
         const parameters = (Array.isArray(args) ? args : []).map((value) => (
           value === undefined ? null : value
@@ -94,7 +94,7 @@ const createLegacyAdapter = (database) => {
             throw err;
           }
         }
-      }
+        }
       });
       if (typeof onSuccess === 'function') onSuccess();
     };
