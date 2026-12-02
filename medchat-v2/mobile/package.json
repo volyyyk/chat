@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "test": "jest",
     "test:ui-contract": "node --test src/styles/ui-contract.test.mjs",
-    "test:contracts": "node --test src/styles/ui-contract.test.mjs src/services/fileAuthContract.test.mjs",
+    "test:contracts": "node --test src/styles/ui-contract.test.mjs src/services/fileAuthContract.test.mjs src/services/databaseSqlContract.test.mjs",
     "test:watch": "jest --watch",
     "prebuild": "expo prebuild",
     "doctor": "expo-doctor",
@@ -86,4 +86,4 @@
     "minimatch": "^11.0.10",
     "glob": "^14.0.6"
   }
-}
+}\n
