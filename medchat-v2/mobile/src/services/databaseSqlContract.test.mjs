@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 
 const databaseSource = readFileSync(
   fileURLToPath(new URL('./database.js', import.meta.url)),
@@ -18,24 +17,15 @@ function findMatching(source, start, opening, closing) {
     const character = source[index];
 
     if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (character === '\\') {
-        escaped = true;
-      } else if (character === quote) {
-        quote = null;
-      }
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === quote) quote = null;
       continue;
     }
 
-    if (character === "'" || character === '"' || character === '`') {
-      quote = character;
-    } else if (character === opening) {
-      depth += 1;
-    } else if (character === closing) {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
+    if (character === "'" || character === '"' || character === '`') quote = character;
+    else if (character === opening) depth += 1;
+    else if (character === closing && --depth === 0) return index;
   }
 
   throw new Error(`Unclosed ${opening} in database service`);
@@ -43,8 +33,8 @@ function findMatching(source, start, opening, closing) {
 
 function splitTopLevel(source) {
   const parts = [];
-  let start = 0;
   const stack = [];
+  let start = 0;
   let quote = null;
   let escaped = false;
 
@@ -52,23 +42,16 @@ function splitTopLevel(source) {
     const character = source[index];
 
     if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (character === '\\') {
-        escaped = true;
-      } else if (character === quote) {
-        quote = null;
-      }
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === quote) quote = null;
       continue;
     }
 
-    if (character === "'" || character === '"' || character === '`') {
-      quote = character;
-    } else if ('([{'.includes(character)) {
-      stack.push(character);
-    } else if (')]}'.includes(character)) {
-      stack.pop();
-    } else if (character === ',' && stack.length === 0) {
+    if (character === "'" || character === '"' || character === '`') quote = character;
+    else if ('([{'.includes(character)) stack.push(character);
+    else if (')]}'.includes(character)) stack.pop();
+    else if (character === ',' && stack.length === 0) {
       parts.push(source.slice(start, index).trim());
       start = index + 1;
     }
@@ -96,22 +79,18 @@ function getExecuteSqlStatements(source) {
       const sql = sqlArgument.slice(1, -1);
       const paramsArgument = args[1] ?? '[]';
       const paramsOpen = paramsArgument.indexOf('[');
+      const paramsClose = paramsOpen === -1
+        ? -1
+        : findMatching(paramsArgument, paramsOpen, '[', ']');
+      const params = paramsClose === -1
+        ? []
+        : splitTopLevel(paramsArgument.slice(paramsOpen + 1, paramsClose));
 
-      if (paramsOpen !== -1) {
-        const paramsClose = findMatching(paramsArgument, paramsOpen, '[', ']');
-        const params = splitTopLevel(paramsArgument.slice(paramsOpen + 1, paramsClose));
-        statements.push({
-          sql: sql.replace(/\\s+/g, ' ').trim(),
-          placeholders: (sql.match(/\\?/g) ?? []).length,
-          parameters: params.length,
-        });
-      } else {
-        statements.push({
-          sql: sql.replace(/\\s+/g, ' ').trim(),
-          placeholders: (sql.match(/\\?/g) ?? []).length,
-          parameters: 0,
-        });
-      }
+      statements.push({
+        sql: sql.replaceAll('\n', ' ').replaceAll('\r', ' ').trim(),
+        placeholders: sql.split('?').length - 1,
+        parameters: params.length,
+      });
     }
 
     cursor = close + 1;
@@ -121,8 +100,8 @@ function getExecuteSqlStatements(source) {
 }
 
 test('mobile SQLite uses the supported Expo SDK 58 entry point', () => {
-  assert.doesNotMatch(databaseSource, /expo-sqlite\\/legacy/);
-  assert.match(databaseSource, /from ['"]expo-sqlite['"]/);
+  assert.equal(databaseSource.includes('expo-sqlite/legacy'), false);
+  assert.equal(databaseSource.includes("from 'expo-sqlite'"), true);
 });
 
 test('every parameterized SQLite statement binds exactly its placeholders', () => {
@@ -140,6 +119,6 @@ test('every parameterized SQLite statement binds exactly its placeholders', () =
     mismatches.map(
       ({ sql, placeholders, parameters }) =>
         `${sql}: ${placeholders} placeholders, ${parameters} parameters`,
-    ).join('\\n'),
+    ).join('\n'),
   );
 });
