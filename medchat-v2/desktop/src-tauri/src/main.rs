@@ -75,6 +75,42 @@ fn ratchet_probe() -> Result<String, String> {
     }
 }
 
+// Initialize the platform credential store lazily. The Linux Secret Service
+// may be unavailable while the desktop UI starts (for example, before a
+// keyring daemon is unlocked); that must not prevent the app from opening.
+// Failed initialization is not cached, so a later secret operation can retry.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn ensure_secure_store() -> Result<(), String> {
+    static READY: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    static INIT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    if READY.get().is_some() {
+        return Ok(());
+    }
+
+    let _guard = INIT_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if READY.get().is_some() {
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let store = zbus_secret_service_keyring_store::Store::new()
+            .map_err(|error| format!("initialize Linux Secret Service store: {error}"))?;
+        keyring_core::set_default_store(store);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let store = windows_native_keyring_store::Store::new()
+            .map_err(|error| format!("initialize Windows Credential Manager: {error}"))?;
+        keyring_core::set_default_store(store);
+    }
+
+    let _ = READY.set(());
+    Ok(())
+}
+
 // ----- Secure storage (этап 5): Credential Manager / libsecret -----
 
 /// Обёртка над системным secure storage (keyring-core). Сервис фиксированный,
@@ -89,16 +125,19 @@ mod secure_store {
     const SERVICE: &str = "medchat.ratchet";
 
     pub fn save(account: &str, blob: &[u8]) -> Result<(), String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.set_secret(blob).map_err(|e| format!("keyring set: {e}"))
     }
 
     pub fn load(account: &str) -> Result<Vec<u8>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.get_secret().map_err(|e| format!("keyring get: {e}"))
     }
 
     pub fn load_optional(account: &str) -> Result<Option<Vec<u8>>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_secret() {
             Ok(blob) => Ok(Some(blob)),
@@ -108,6 +147,7 @@ mod secure_store {
     }
 
     pub fn delete(account: &str) -> Result<(), String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.delete_credential().map_err(|e| format!("keyring delete: {e}"))
     }
@@ -289,16 +329,19 @@ mod e2e_store {
     const SERVICE: &str = "medchat.e2e";
 
     pub fn save(account: &str, blob: &[u8]) -> Result<(), String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.set_secret(blob).map_err(|e| format!("keyring set: {e}"))
     }
 
     pub fn load(account: &str) -> Result<Vec<u8>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.get_secret().map_err(|e| format!("keyring get: {e}"))
     }
 
     pub fn load_optional(account: &str) -> Result<Option<Vec<u8>>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_secret() {
             Ok(blob) => Ok(Some(blob)),
@@ -684,6 +727,7 @@ mod olm_store {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     impl RawKv for KeyringKv {
         fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+            crate::ensure_secure_store()?;
             let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             match entry.get_secret() {
                 Ok(v) => Ok(Some(v)),
@@ -692,10 +736,12 @@ mod olm_store {
             }
         }
         fn put(&self, key: &str, value: &[u8]) -> Result<(), String> {
+            crate::ensure_secure_store()?;
             let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             entry.set_secret(value).map_err(|e| format!("keyring set: {e}"))
         }
         fn delete(&self, key: &str) -> Result<(), String> {
+            crate::ensure_secure_store()?;
             let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             match entry.delete_credential() {
                 Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
@@ -831,26 +877,7 @@ fn olm_open(
     )
 }
 
-fn initialize_secure_store() -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    {
-        let store = zbus_secret_service_keyring_store::Store::new()
-            .map_err(|error| format!("initialize Linux Secret Service store: {error}"))?;
-        keyring_core::set_default_store(store);
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        let store = windows_native_keyring_store::Store::new()
-            .map_err(|error| format!("initialize Windows Credential Manager: {error}"))?;
-        keyring_core::set_default_store(store);
-    }
-
-    Ok(())
-}
-
 fn main() {
-    initialize_secure_store().expect("failed to initialize platform secure storage");
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             core_probe,
