@@ -573,6 +573,11 @@ class UserController {
    */
   static async getAvatar(req, res, next) {
     try {
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!UUID_RE.test(req.params.id)) {
+        throw new AppError('Avatar not found', 404, 'NOT_FOUND');
+      }
+
       const user = await models.User.findByPk(req.params.id, {
         attributes: ['id', 'avatar'],
       });
