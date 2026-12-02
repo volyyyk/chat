@@ -68,7 +68,7 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 Production требует `PUBLIC_API_URL` с каноническим HTTPS origin: он используется для абсолютных URL профилей и должен совпадать с публичным адресом reverse proxy. Production Compose передаёт API явный внутренний endpoint `http://minio:9000`: TLS завершается на внешнем nginx/reverse proxy, а соединение API → MinIO остаётся внутри приватной Docker-сети. Для удалённого MinIO используйте явный `https://` endpoint или `MINIO_USE_SSL=true`. В production `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY` и `MINIO_SECRET_KEY` обязательны; dev-значения `minioadmin` не используются как production fallback.
 
-Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Не включайте public/download policy для медицинского bucket. Загрузка и скачивание идут через авторизованные API routes; endpoint URL не является прямой ссылкой MinIO.
+Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Сам MinIO bucket остаётся приватным: медицинские файлы загружаются и скачиваются только через авторизованные API routes. Профильные аватары — единственное исключение по видимости: они отдаются как публичные изображения через `GET /api/users/:id/avatar`, который проксирует объект из приватного bucket и не раскрывает MinIO endpoint. Не включайте public/download policy для bucket или медицинских файлов.
 
 ## 5.1 Веб-сессии и CSRF
 
