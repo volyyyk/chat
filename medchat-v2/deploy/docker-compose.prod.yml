@@ -113,7 +113,7 @@ services:
       DB_SSL: "false"        # внутри compose-сети TLS нет; для managed-Postgres уберите и верните require
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-      MINIO_ENDPOINT: minio
+      MINIO_ENDPOINT: http://minio:9000
       MINIO_PORT: "9000"
       TRUST_PROXY: "1"       # за nginx: корректные per-IP rate limits (см. src/index.js)
     depends_on:
