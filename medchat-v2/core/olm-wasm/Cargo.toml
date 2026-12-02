@@ -5,18 +5,16 @@ name = "medchat-olm-wasm"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-rust-version = "1.88"
+rust-version = "1.89"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-vodozemac = "0.10.0"
+vodozemac = "0.11.2"
 wasm-bindgen = "0.2"
-# vodozemac 0.10 currently resolves getrandom 0.2 on this target.
-# That line uses the `js` feature (not the newer `wasm_js` backend cfg).
-# Keep the 0.4 alias as well for transitive users of the newer getrandom API.
-getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+# vodozemac 0.11.2 uses getrandom 0.4. The JS backend is enabled explicitly
+# and selected by .cargo/config.toml for wasm32-unknown-unknown.
 getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 
 [profile.release]
