@@ -65,3 +65,16 @@ The repository contains multiple generations of clients and build systems. Every
 Audit baseline and modernization scope recorded. The generated desktop Cargo.lock resolves vodozemac 0.11.2; the refresh job regenerated npm and Cargo lockfiles and all four active npm audits reported zero vulnerabilities. The S3-compatible storage adapter uses AWS SDK v3, explicitly targets the private MinIO endpoint, refuses production startup without explicit credentials, and streams profile avatars through a controlled API route while keeping medical files private. Monorepo setup/build/lint/dev scripts were reconciled with the actual child package scripts (including the API/web port collision fix); Expo now exports Android/iOS JS bundles without attempting a web target or native release packaging. RustSec informational unmaintained-dependency findings are explicitly tracked above; reverse dependency trees are emitted by CI.
 
 The last completed full CI run was on the previous head SHA `98d0dc6457ae6d2bea67b97c54f2a4feccea6b92`: 23 jobs succeeded, ServerMock failed during Maven artifact resolution before Kotlin compilation, the standalone iOS smoke was cancelled, and the Expo iOS compile was skipped because its prerequisite did not complete. The branch now contains a Maven Central mirror fallback, Gradle network timeouts/retries, explicit production MinIO configuration, and the latest script/docs fixes, but those changes have not yet received a fresh full CI run. Do not merge until the exact current head passes every required job, including ServerMock and Expo iOS. This document is not a claim that the modernization is complete.
+
+## Mobile SQLite SDK 58 compatibility
+
+The mobile client now imports the supported `expo-sqlite` entry point and uses its async database API. A compatibility adapter preserves the callback-style service contract used by existing screens without importing the removed `expo-sqlite/legacy` subpath.
+
+- The existing `medchat.db` file and table schema are retained; this change does not reset or migrate user data.
+- Statements are queued in order and executed within async SQLite transactions.
+- Query and write results are mapped to the legacy `rows.item()`, `rows.length`, `insertId`, and `rowsAffected` shape.
+- Undefined bind values are normalized to SQLite `NULL`; SQL values remain parameterized.
+- Contract tests check the supported module entry point and placeholder/parameter counts.
+- `expo-system-ui` is included and configured so `userInterfaceStyle: automatic` works on Android.
+
+The SDK 58 SQLite migration and its native Android/iOS compile gates must pass on the exact PR head before merge. APK/AAB generation remains intentionally excluded.
