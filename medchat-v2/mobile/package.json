@@ -16,7 +16,7 @@
     "prebuild": "expo prebuild",
     "doctor": "expo-doctor",
     "test:crypto-contract": "node --test modules/medcore-crypto/src/__tests__/crypto.test.mjs",
-    "build": "expo export --platform all"
+    "build": "expo export --platform android --output-dir dist/android && expo export --platform ios --output-dir dist/ios"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
