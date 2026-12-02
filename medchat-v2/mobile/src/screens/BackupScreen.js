@@ -155,13 +155,14 @@ const BackupScreen = ({ navigation }) => {
   const handleImport = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-      if (result.type !== 'success') return;
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
       if (!restorePassword) {
         Alert.alert('Пароль', 'Введите пароль от файла копии в поле выше');
         return;
       }
       setIsWorking(true);
-      const importResult = await backupService.importLocal(token, result.uri, result.name, restorePassword);
+      const importResult = await backupService.importLocal(token, asset.uri, asset.name, restorePassword);
       setIsWorking(false);
       if (!importResult.success) {
         Alert.alert('Ошибка', importResult.message);

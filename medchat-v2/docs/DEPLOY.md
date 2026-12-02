@@ -1,6 +1,6 @@
 # DEPLOY: прод-контур MedChat v2 (medchat-v2/deploy/)
 
-> Однонодовый контур: nginx (статика веб-клиента + reverse proxy) + Node-сервер + PostgreSQL 16 + Redis 7 + MinIO — один docker compose. TLS-сертификаты, прод-пароли, платёжные шлюзы, магазины приложений и SMS-гейты (149-ФЗ) — операторские позиции: в репо только примеры и плейсхолдеры.
+> Однонодовый контур: nginx (статика веб-клиента + reverse proxy) + Node-сервер + PostgreSQL 19 + Redis 8.12 + MinIO — один docker compose. TLS-сертификаты, прод-пароли, платёжные шлюзы, магазины приложений и SMS-гейты (149-ФЗ) — операторские позиции: в репо только примеры и плейсхолдеры.
 
 ## Состав
 
@@ -8,7 +8,7 @@
 - nginx/medchat.conf — SPA-статика, /api/ и /socket.io/ (websocket upgrade), /health, закомментированный TLS-блок
 - .env.prod.example — все переменные окружения плейсхолдерами (копировать в .env.prod)
 - backup.sh — PostgreSQL dump + encrypted MinIO snapshot, ротация 14 дней
-- ../server/Dockerfile — образ сервера (node:22-alpine, HEALTHCHECK /health)
+- ../server/Dockerfile — образ сервера (node:26-alpine, HEALTHCHECK /health)
 
 ## Требования
 
@@ -127,6 +127,30 @@ systemctl list-timers 'medchat-*'
 ```
 
 Логи доступны через `journalctl -u medchat-backup.service`, `journalctl -u medchat-backup-check.service` и `journalctl -u medchat-cleanup.service`. Freshness-check проверяет наличие PostgreSQL/MinIO пары, HMAC sidecar-файлов и возраст последнего набора (не старше 36 часов); он не расшифровывает backup и не заменяет staging restore drill. Ошибка oneshot-сервиса видна в systemd/journal и должна быть подключена к внешнему мониторингу хоста.
+
+## 6.1 Обновление PostgreSQL 16 → 19 (обязательная миграция данных)
+
+PostgreSQL major releases не совместимы по формату каталога данных. Новый Compose использует отдельный volume `pgdata_v19`; существующий volume PostgreSQL 16 не подключается к серверу 19 и остаётся на диске для отката. **Не удаляйте старый volume и не запускайте `docker compose down -v`.**
+
+**Важно:** backup создаётся на текущем развернутом релизе PostgreSQL 16, до `git pull`/переключения на новую ветку. Выполните этот шаг на старом Compose-файле: новый Compose уже указывает на PostgreSQL 19 и не сможет открыть старый каталог данных.
+
+Перед обновлением остановите запись в приложение и создайте проверенный backup-набор:
+
+```bash
+cd medchat-v2/deploy
+sudo systemctl stop medchat-cleanup.timer medchat-backup.timer 2>/dev/null || true
+bash ./backup.sh
+```
+
+Затем обновите код/Compose, поднимите только PostgreSQL 19 (он создаст пустой `pgdata_v19`) и восстановите зашифрованный SQL dump в новый volume. Не запускайте `server` до успешного restore:
+
+```bash
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d postgres
+docker compose --env-file .env.prod -f docker-compose.prod.yml ps postgres
+CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дата>.sql.gz.enc
+```
+
+После восстановления проверьте количество пользователей/клиник/чатов, права, индексы и миграции на staging. Затем поднимите остальные сервисы и выполните миграции Sequelize. Старый PG16 volume сохраняйте до завершения периода отката и отдельного подтверждения целостности. Не запускайте новую версию приложения на пустой базе, если restore завершился с ошибкой.
 
 ## 7. Обновление
 

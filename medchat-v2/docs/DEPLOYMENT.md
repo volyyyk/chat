@@ -2,9 +2,9 @@
 
 ## 1. Состав системы
 
-- **server/** — Node.js 22+, Express, Socket.IO, PostgreSQL, Redis, MinIO
-- **web/** — React 18 (кабинет врача для ПК)
-- **mobile/** — React Native / Expo (пациенты и врачи)
+- **server/** — Node.js 26 LTS, Express, Socket.IO, PostgreSQL, Redis, MinIO
+- **web/** — React 19.3 (кабинет врача для ПК)
+- **mobile/** — React Native 0.88 / Expo SDK 58 (пациенты и врачи)
 
 ## 2. Быстрый старт (Docker)
 

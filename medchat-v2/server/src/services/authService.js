@@ -5,8 +5,7 @@
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
-const crypto = require('crypto');
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('node:crypto');
 const models = require('../models');
 
 // Safe logger: never crash auth flows if winston is not loadable
@@ -258,7 +257,7 @@ class AuthService {
     // Create session
     await models.Session.create({
       userId: user.id,
-      sessionId: uuidv4(),
+      sessionId: crypto.randomUUID(),
       token: accessToken,
       ipAddress: req.ip,
       userAgent: req.get('User-Agent'),
@@ -487,7 +486,7 @@ class AuthService {
     });
     await models.Session.create({
       userId: user.id,
-      sessionId: uuidv4(),
+      sessionId: crypto.randomUUID(),
       token: accessToken,
       ipAddress: req && req.ip,
       userAgent: req && req.get ? req.get('User-Agent') : undefined,

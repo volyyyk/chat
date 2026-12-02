@@ -33,7 +33,7 @@ const fileFilter = (req, file, cb) => {
     'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
     // Videos
     'video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo',
-    // Audio (m4a/mp4/aac cover voice messages recorded with expo-av)
+    // Audio (m4a/mp4/aac cover voice messages recorded with expo-audio)
     'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/x-m4a',
     'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/webm',
     // Documents

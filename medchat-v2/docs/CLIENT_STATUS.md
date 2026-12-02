@@ -95,7 +95,7 @@ HTTP-статусы, сетевые ошибки, стадия регистра�
 
 - CI проверяет серверные unit/integration-тесты, E2E smoke, web build,
   Rust core, Android Kotlin smoke/type-check и другие платформенные контракты.
-- Feature CI включает Android Compose compile/build и отдельный debug APK artifact job, а также ServerMock APK для тестового контура. Это unsigned debug/test артефакты, не релизные APK и не готовы к распространению.
+- Feature CI выполняет Android Compose compile/unit tests и ServerMock compile/unit tests. APK packaging jobs удалены; APK в этой ветке не собирается и не публикуется.
 - Release signing, Play Console/TestFlight публикация и проверка на физическом устройстве остаются операторскими/ручными этапами.
 - Успешный CI не заменяет физический тест Android, проверку двух разных аккаунтов,
   независимый аудит криптографии и тест восстановления ключей.

@@ -3,7 +3,7 @@
  * Validates request data using Joi schemas
  */
 
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 
 // Safe logger: a bare `logger.warn` here previously crashed on unknown fields
 // and left the request hanging without a response.

@@ -1,21 +1,22 @@
 # Образ сервера MedChat (прод-контур — ../deploy/DEPLOY.md).
-# Node 22 (server/package.json engines), Alpine. Нативный bcrypt собирается
+# Node 26.14.0 (server/package.json engines), Alpine. Нативный bcrypt собирается
 # с python3/make/g++ в builder-слое (musl-пребилдов нет), в runtime остаётся
 # только prod node_modules. Процесс работает от непривилегированного пользователя.
 
-FROM node:22-alpine AS deps
+FROM node:26.14.0-alpine AS deps
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
 # Версии apk-пакетов не пинним: слой deps одноразовый, build-tools нужны только
 # для bcrypt и удаляются в том же RUN; пиннинг ломается при обновлении alpine-зеркала.
 # hadolint ignore=DL3018
-RUN apk add --no-cache python3 make g++ \
+RUN npm install --global npm@12.2.3 \
+ && apk add --no-cache python3 make g++ \
  && npm ci --omit=dev --no-audit --no-fund \
  && apk del python3 make g++ \
  && rm -rf /root/.npm
 
-FROM node:22-alpine AS runtime
+FROM node:26.14.0-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 

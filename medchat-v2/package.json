@@ -38,5 +38,10 @@
     "telemedicine"
   ],
   "author": "",
-  "license": "MIT"
+  "license": "MIT",
+  "packageManager": "npm@12.2.3",
+  "engines": {
+    "node": ">=26.14.0",
+    "npm": ">=12.2.3"
+  }
 }

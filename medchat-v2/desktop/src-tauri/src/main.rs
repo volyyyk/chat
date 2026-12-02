@@ -23,7 +23,7 @@
 // ratchet_decrypt — ленивая сессия с устройством собеседника (ss из
 // identity-ключей реестра UserKey, роль детерминирована сравнением keyId),
 // wire едет внутри plaintext конверта как {"t":"r1","k":keyId,"w":wire},
-// состояние сессии — bincode в secure storage (medchat.ratchet).
+// состояние сессии — postcard в secure storage (medchat.ratchet); старые bincode-сессии читаются для миграции.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -113,8 +113,22 @@ mod secure_store {
     }
 }
 
-/// Сохранить blob состояния Double Ratchet (bincode, feature serde ядра)
+/// Сохранить blob состояния Double Ratchet (postcard, feature serde ядра)
 /// в системное secure storage. Blob содержит секреты сессии.
+
+/// Serialize new Double Ratchet state using the same postcard format as medchat-core.
+fn encode_ratchet_state(state: &medchat_core::RatchetState) -> Result<Vec<u8>, String> {
+    postcard::to_allocvec(state).map_err(|e| format!("serialize: {e}"))
+}
+
+/// Read postcard snapshots first; fall back to bincode 1 for existing desktop sessions.
+fn decode_ratchet_state(blob: &[u8]) -> Result<medchat_core::RatchetState, String> {
+    if let Ok(state) = postcard::from_bytes(blob) {
+        return Ok(state);
+    }
+    bincode::deserialize(blob).map_err(|e| format!("session parse: {e}"))
+}
+
 #[tauri::command]
 fn ratchet_save(account: String, blob: Vec<u8>) -> Result<(), String> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -176,16 +190,14 @@ fn ratchet_storage_probe() -> Result<String, String> {
             .map_err(|e| format!("encrypt: {e}"))?;
         bob.decrypt(&m1).map_err(|e| format!("decrypt: {e}"))?;
 
-        // «выключение приложения»: состояние -> bincode -> secure storage
-        let blob = bincode::serialize(&alice)
-            .map_err(|e| format!("serialize: {e}"))?;
+        // «выключение приложения»: состояние -> postcard -> secure storage
+        let blob = encode_ratchet_state(&alice)?;
         secure_store::save("probe", &blob)?;
 
-        // «включение»: secure storage -> bincode -> состояние; ключ чистим
+        // «включение»: secure storage -> postcard -> состояние; ключ чистим
         let restored = secure_store::load("probe")?;
         secure_store::delete("probe")?;
-        let mut alice2: RatchetState = bincode::deserialize(&restored)
-            .map_err(|e| format!("deserialize: {e}"))?;
+        let mut alice2: RatchetState = decode_ratchet_state(&restored)?;
 
         // диалог продолжается с восстановленного состояния
         let m2 = alice2
@@ -549,7 +561,7 @@ fn ensure_ratchet_session(
     their_public: &[u8; 32],
 ) -> Result<medchat_core::RatchetState, String> {
     match secure_store::load_optional(account)? {
-        Some(blob) => return bincode::deserialize(&blob).map_err(|e| format!("session parse: {e}")),
+        Some(blob) => return decode_ratchet_state(&blob),
         None => {}
     }
     let ss = medchat_core::x25519_dh(&my.secret_key, their_public);
@@ -592,7 +604,7 @@ fn ratchet_encrypt(
         let msg = state
             .encrypt(plaintext.as_bytes())
             .map_err(|e| format!("ratchet encrypt: {e}"))?;
-        let blob = bincode::serialize(&state).map_err(|e| format!("serialize: {e}"))?;
+        let blob = encode_ratchet_state(&state)?;
         secure_store::save(&account, &blob)?;
         Ok(b64_encode(&msg.to_wire()))
     }
@@ -638,7 +650,7 @@ fn ratchet_decrypt(
         let plain = state
             .decrypt(&parsed)
             .map_err(|e| format!("ratchet decrypt: {e}"))?;
-        let blob = bincode::serialize(&state).map_err(|e| format!("serialize: {e}"))?;
+        let blob = encode_ratchet_state(&state)?;
         secure_store::save(&account, &blob)?;
         String::from_utf8(plain).map_err(|_| "ratchet plaintext не является UTF-8".to_string())
     }
@@ -843,4 +855,22 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+
+#[cfg(test)]
+mod ratchet_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_bincode_state_to_postcard() {
+        let peer = generate_keypair();
+        let state = medchat_core::RatchetState::init_initiator(&[7u8; 32], &peer.public_key);
+        let legacy = bincode::serialize(&state).expect("legacy bincode encoding");
+        let restored = decode_ratchet_state(&legacy).expect("legacy bincode fallback");
+        let current = encode_ratchet_state(&restored).expect("postcard encoding");
+        let mut round_tripped = decode_ratchet_state(&current).expect("postcard decoding");
+        let message = round_tripped.encrypt(b"persistence-migration").expect("ratchet encrypt");
+        assert!(!message.to_wire().is_empty());
+    }
 }

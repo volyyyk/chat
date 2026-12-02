@@ -3,13 +3,13 @@
  * Scan doctor QR code or enter clinic/doctor code manually
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   SafeAreaView, ActivityIndicator,
 } from 'react-native';
 import { Alert } from '../utils/alert';
-import { BarCodeScanner } from 'expo-barcode-scanner';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../hooks/useAuth';
@@ -21,7 +21,7 @@ import { parseTransferQr, receiveTransfer } from '../services/transferService';
 
 const AddChatScreen = ({ navigation }) => {
   const { token, user, applySession } = useAuth();
-  const [hasPermission, setHasPermission] = useState(null);
+  const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [patientLogin, setPatientLogin] = useState('');
@@ -29,13 +29,6 @@ const AddChatScreen = ({ navigation }) => {
   const [pendingCode, setPendingCode] = useState(null);
   const [mode, setMode] = useState('add'); // add | transfer
   const [transferBusy, setTransferBusy] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const { status } = await BarCodeScanner.requestPermissionsAsync();
-      setHasPermission(status === 'granted');
-    })();
-  }, []);
 
   // Create chat from a scanned or manually entered code
   const createChat = async (code) => {
@@ -189,7 +182,7 @@ const AddChatScreen = ({ navigation }) => {
     );
   }
 
-  if (hasPermission === null) {
+  if (!permission) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.primary[600]} />
@@ -197,7 +190,7 @@ const AddChatScreen = ({ navigation }) => {
     );
   }
 
-  if (hasPermission === false) {
+  if (!permission.granted) {
     return (
       <SafeAreaView style={styles.center}>
         <MaterialIcons name="no-photography" size={48} color={colors.error[500]} />
@@ -239,15 +232,26 @@ const AddChatScreen = ({ navigation }) => {
       </View>
 
       <View style={styles.scannerContainer}>
-        <BarCodeScanner
-          onBarCodeScanned={scanned ? undefined : handleBarCodeScanned}
-          style={StyleSheet.absoluteFillObject}
-          barCodeTypes={[BarCodeScanner.Constants.BarCodeType.qr]}
-        />
-        <View style={styles.scannerFrame} />
-        <Text style={[textStyles.bodySmall, styles.scannerHint]}>
-          {mode === 'transfer' ? 'Отсканируйте QR переноса со старого устройства' : 'Наведите камеру на QR-код врача'}
-        </Text>
+        {permission?.granted ? (
+          <>
+            <CameraView
+              onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <View style={styles.scannerFrame} />
+            <Text style={[textStyles.bodySmall, styles.scannerHint]}>
+              {mode === 'transfer' ? 'Отсканируйте QR переноса со старого устройства' : 'Наведите камеру на QR-код врача'}
+            </Text>
+          </>
+        ) : (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing[6] }}>
+            <Text style={[textStyles.bodySmall, styles.scannerHint]}>Для сканирования QR-кода нужен доступ к камере</Text>
+            <TouchableOpacity style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium]} onPress={requestPermission}>
+              <Text style={buttonStyles.buttonPrimaryText}>Разрешить доступ к камере</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {mode === 'add' && (

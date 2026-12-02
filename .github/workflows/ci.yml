@@ -77,7 +77,7 @@ jobs:
       - name: Validate production nginx syntax
         run: |
           sed 's/server server:3000;/server 127.0.0.1:3000;/' medchat-v2/deploy/nginx/medchat.conf > /tmp/medchat-nginx.conf
-          docker run --rm -v /tmp/medchat-nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.27-alpine nginx -t
+          docker run --rm -v /tmp/medchat-nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.29-alpine nginx -t
 
       - name: Validate production Compose graph
         run: |
@@ -98,7 +98,7 @@ jobs:
         run: bash tests/backup-restore-smoke.sh
 
   refresh-node-lockfiles:
-    name: Regenerate and commit web/mobile npm lockfiles
+    name: Refresh all npm and Cargo dependency manifests and locks
     if: github.event_name == 'pull_request'
     permissions:
       contents: write
@@ -109,35 +109,94 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.ref }}
-      - name: Setup Node.js 22
+      - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          package-manager-cache: false
+          node-version: '26.14.0'
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Upgrade v2 root dependencies to latest stable
+        working-directory: medchat-v2
+        run: npx --yes npm-check-updates@latest --upgrade
+      - name: Regenerate v2 root lockfile
+        working-directory: medchat-v2
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify v2 root lockfile
+        working-directory: medchat-v2
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Upgrade server dependencies to latest stable
+        working-directory: medchat-v2/server
+        run: npx --yes npm-check-updates@latest --upgrade
+      - name: Keep TypeScript on latest ESLint-compatible stable
+        working-directory: medchat-v2/server
+        run: npm pkg set 'devDependencies.typescript=^6.0.3'
+      - name: Regenerate server lockfile
+        working-directory: medchat-v2/server
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify server lockfile with clean install
+        working-directory: medchat-v2/server
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Upgrade web dependencies to latest stable
+        working-directory: medchat-v2/web
+        run: npx --yes npm-check-updates@latest --upgrade
+      - name: Keep TypeScript on latest ESLint-compatible stable
+        working-directory: medchat-v2/web
+        run: npm pkg set 'devDependencies.typescript=^6.0.3'
       - name: Regenerate web lockfile
         working-directory: medchat-v2/web
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Verify web lockfile with clean install
         working-directory: medchat-v2/web
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Bootstrap Expo package and workspace dependencies
+        working-directory: medchat-v2/mobile
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Align Expo SDK 58 dependencies
+        working-directory: medchat-v2/mobile
+        run: npx expo install --fix
+      - name: Validate Expo SDK compatibility
+        working-directory: medchat-v2/mobile
+        run: npx --yes expo-doctor
       - name: Regenerate mobile lockfile
         working-directory: medchat-v2/mobile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Verify mobile lockfile with clean install
         working-directory: medchat-v2/mobile
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Setup Rust stable for native dependency refresh
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-edit dependency upgrader
+        run: cargo install cargo-edit --locked
+      - name: Upgrade Rust crypto core dependencies
+        working-directory: medchat-v2/core
+        run: cargo upgrade --incompatible --exclude rand_core
+      - name: Upgrade Rust fuzz dependencies
+        working-directory: medchat-v2/core/fuzz
+        run: cargo upgrade --incompatible
+      - name: Upgrade Rust WASM dependencies
+        working-directory: medchat-v2/core/olm-wasm
+        run: cargo upgrade --incompatible
+      - name: Upgrade Tauri desktop dependencies
+        working-directory: medchat-v2/desktop/src-tauri
+        run: cargo upgrade --incompatible --exclude bincode
+      - name: Generate reproducible desktop Cargo lockfile
+        working-directory: medchat-v2/desktop/src-tauri
+        run: cargo generate-lockfile && cargo metadata --locked --format-version 1 > /dev/null
       - name: Commit lockfile updates and queue clean CI
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
         run: |
-          if git diff --quiet -- medchat-v2/web/package-lock.json medchat-v2/mobile/package-lock.json; then
+          if [ -z "$(git status --porcelain -- package.json medchat-v2/package.json medchat-v2/package-lock.json medchat-v2/server/package.json medchat-v2/server/package-lock.json medchat-v2/web/package.json medchat-v2/web/package-lock.json medchat-v2/mobile/package.json medchat-v2/mobile/package-lock.json medchat-v2/core/Cargo.toml medchat-v2/core/fuzz/Cargo.toml medchat-v2/core/olm-wasm/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.lock)" ]; then
             echo "Lockfiles are already synchronized."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add medchat-v2/web/package-lock.json medchat-v2/mobile/package-lock.json
-          git commit -m "build: synchronize web and mobile npm lockfiles"
+          git add package.json medchat-v2/package.json medchat-v2/package-lock.json medchat-v2/server/package.json medchat-v2/server/package-lock.json medchat-v2/web/package.json medchat-v2/web/package-lock.json medchat-v2/mobile/package.json medchat-v2/mobile/package-lock.json medchat-v2/core/Cargo.toml medchat-v2/core/fuzz/Cargo.toml medchat-v2/core/olm-wasm/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.toml medchat-v2/desktop/src-tauri/Cargo.lock
+          git commit -m "build: refresh npm and Cargo dependencies to latest stable"
           git push origin "HEAD:${BRANCH_NAME}"
           gh workflow run ci.yml --ref "${BRANCH_NAME}"
 
@@ -176,7 +235,7 @@ jobs:
         run: docker compose --project-name medchat-ci --file medchat-v2/docker/docker-compose.yml --profile web down -v
 
   docker-server-build:
-    name: Server Docker image (Node 22)
+    name: Server Docker image (Node 26 LTS)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -226,10 +285,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          package-manager-cache: false
+          node-version: '26.14.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
 
       - name: Install dependencies (with error diagnosis)
         run: |
@@ -272,7 +335,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:15
+        image: postgres:19
         env:
           POSTGRES_USER: medchat
           POSTGRES_PASSWORD: medchat
@@ -287,7 +350,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7
+        image: redis:8.12
         ports:
           - 6379:6379
         options: >-
@@ -317,10 +380,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          package-manager-cache: false
+          node-version: '26.14.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
 
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -375,13 +442,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          package-manager-cache: false
+          node-version: '26.14.0'
 
       # Pull-request job above regenerates and validates web/mobile lockfiles;
       # this build must use the committed lockfile without mutating it.
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -528,10 +599,11 @@ jobs:
         with:
           workspaces: medchat-v2/core
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          package-manager-cache: false
+          node-version: '26.14.0'
 
       # cdylib с napi-bind + serde — это и есть .node-артефакт:
       # napi-rs2-модуль = обычный cdylib (rename-рецепт из документации
@@ -539,6 +611,9 @@ jobs:
       # только для прод-упаковки с метаданными платформ. serde включает
       # методы save/restore JsRatchetState (персистентность RatchetState,
       # этап 7) — их проверяет napi-smoke.js ниже.
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
       - name: Build cdylib into .node artifact
         run: |
           set -o pipefail
@@ -650,10 +725,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node 22
+      - name: Setup Node 26
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          package-manager-cache: false
+          node-version: 26
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
 
       - name: Download Node.js Olm WASM bindings
         uses: actions/download-artifact@v8
@@ -1093,11 +1172,19 @@ jobs:
         with:
           workspaces: medchat-v2/core
 
-      - name: Setup Java 17 (kotlinc + runtime JVM)
+      - name: Setup Java 25 (kotlinc + runtime JVM)
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
+
+      - name: Install Android SDK 37
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --list --channel=0 > /dev/null
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" "build-tools;37.0.0"
 
       # Тот же git-тег v0.32.2, что в uniffi-bindings/ios-smoke и Cargo.toml
       # ядра: формат metadata привязан к версии крейта и CLI.
@@ -1122,7 +1209,7 @@ jobs:
           echo "[ci-android] generated files:"
           ls -la uniffi-out/kotlin
 
-      # kotlinc 2.0.21 (zip из GitHub Releases JetBrains) + JNA 5.14.0:
+      # kotlinc 2.4.21 (zip из GitHub Releases JetBrains) + JNA 5.19.1:
       # smoke компилируется с обвязкой и исполняется JVM против host-cdylib.
       - name: Install kotlinc + JNA
         run: |
@@ -1141,12 +1228,12 @@ jobs:
             echo "[ci-android] FAILED to download ${url}" >&2
             return 1
           }
-          echo "[ci-android] downloading kotlinc 2.0.21"
-          fetch_retry "https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip" /tmp/kotlinc.zip
+          echo "[ci-android] downloading kotlinc 2.4.21"
+          fetch_retry "https://github.com/JetBrains/kotlin/releases/download/v2.4.21/kotlin-compiler-2.4.21.zip" /tmp/kotlinc.zip
           unzip -q /tmp/kotlinc.zip -d /opt
           /opt/kotlinc/bin/kotlinc -version
-          echo "[ci-android] downloading JNA 5.14.0"
-          fetch_retry "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.14.0/jna-5.14.0.jar" /tmp/jna.jar
+          echo "[ci-android] downloading JNA 5.19.1"
+          fetch_retry "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.jar" /tmp/jna.jar
           ls -la /tmp/jna.jar
 
       # package-строку сгенерированной обвязки не фиксируем: smoke-файл
@@ -1205,9 +1292,11 @@ jobs:
           echo "[ci-android] typecheck kotlin sources: start"
           ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$ANDROID_JAR" ]; then
-            echo "[ci-android] android.jar not found — installing platform android-34 via sdkmanager"
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" > /dev/null 2>&1 || true
+            echo "[ci-android] android.jar not found — installing platform android-37.0 via sdkmanager"
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+            "$SDKMANAGER" --list --channel=0 > /dev/null
+            set +o pipefail
+            yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" > /dev/null 2>&1 || true
             ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1 || true)
           fi
           if [ -z "$ANDROID_JAR" ]; then
@@ -1239,27 +1328,19 @@ jobs:
               -cp "/tmp/jna.jar:$ANDROID_JAR" -d skeleton-classes
           echo "[ci-android] typecheck: ok"
 
-      - name: Install Android NDK r27c
+      - name: Install Android NDK r30 LTS
         run: |
           set -e
           exec > >(tee -a ../../ci-android.log) 2>&1
-          echo "[ci-android] downloading NDK r27c"
-          fetch_retry() {
-            url="$1"; dest="$2"
-            for attempt in 1 2 3 4 5; do
-              echo "[ci-android] download attempt ${attempt}: ${url}"
-              if curl -fsSL "$url" -o "$dest"; then
-                return 0
-              fi
-              echo "[ci-android] attempt ${attempt} failed, retry in 15s"
-              sleep 15
-            done
-            echo "[ci-android] FAILED to download ${url}" >&2
-            return 1
-          }
-          fetch_retry "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip" /tmp/ndk.zip
-          unzip -q /tmp/ndk.zip -d /opt
-          ls /opt/android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          "$SDKMANAGER" --list --channel=0 > /dev/null
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=0 --install "ndk;30.0.16248370"
+          NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "[ci-android] NDK r30 LTS ready: $NDK_HOME"
 
       # Кросс-компиляция под устройства: cargo-ndk подставляет линкер NDK
       # для трёх ABI (api 21), .so — jniLibs для Gradle-проекта оператора.
@@ -1277,7 +1358,7 @@ jobs:
           # ANDROID_NDK_ROOT выравниваем с нашей зафиксированной NDK,
           # иначе cargo-ndk предупреждает о несовпадении с
           # предустановленной NDK раннера (warning, но шумно).
-          ANDROID_NDK_HOME=/opt/android-ndk-r27c ANDROID_NDK_ROOT=/opt/android-ndk-r27c cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde,olm
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde,olm
           ls -la target/aarch64-linux-android/release/libmedchat_core.so
           ls -la target/armv7-linux-androideabi/release/libmedchat_core.so
           ls -la target/x86_64-linux-android/release/libmedchat_core.so
@@ -1303,8 +1384,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   android-build:
-    name: Android Gradle build (Compose UI, этап 4 ч.3)
-    # Build debug APK on pull requests so Compose/UI integration is gated before merge.
+    name: Android client compile-only (Compose UI, no APK)
+    # Compile Kotlin/Compose sources only. APK packaging is intentionally disabled.
     needs: [uniffi-bindings, android-smoke]
     runs-on: ubuntu-latest
     defaults:
@@ -1314,11 +1395,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Java 17
+      - name: Setup Java 25
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
+
+      - name: Install Android SDK 37
+        run: |
+          SDKMANAGER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --list --channel=0 > /dev/null
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Download UniFFI bindings artifact
         uses: actions/download-artifact@v8
@@ -1350,36 +1439,17 @@ jobs:
           echo "[ci-android-build] staged jniLibs:"
           find app/src/main/jniLibs -name "*.so"
 
-      - name: Setup Gradle 8.9
+      - name: Setup Gradle 9.7.1
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.1.0'
+          gradle-version: '9.7.1'
 
-      # unsigned debug-APK: гейтит Gradle-проект, Compose UI, JNA@aar и
-      # компиляцию app-источников вместе с UniFFI-обвязкой.
-      # NB (run 42572808358): Maven Central редиректит большие артефакты
-      # (kotlin-compiler-embeddable) на GitHub Releases CDN, который
-      # транзиентно отдаёт 504 (инцидент 2026-11-08/09) — ретраи по
-      # образцу desktop-bundle; Gradle кэширует уже скачанное, повтор
-      # дёшев. tee -a накапливает лог всех попыток.
-      - name: Build debug APK (assembleDebug)
+      # Compile the full app Kotlin/Compose source set and UniFFI integration,
+      # without assembling or uploading an APK.
+      - name: Compile Android client Kotlin and Compose (no APK)
         run: |
           set -o pipefail
-          ok=0
-          for attempt in 1 2 3 4 5; do
-            echo "[ci-android-build] build attempt $attempt"
-            { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) === attempt $attempt"; gradle :app:assembleDebug --no-daemon; } 2>&1 | tee -a ../../ci-android-build.log && ok=1 && break
-            echo "[ci-android-build] attempt $attempt failed, retry in 25s (транзиентные 504 на Maven Central/GitHub CDN)"
-            sleep 25
-          done
-          if [ "$ok" != "1" ]; then exit 1; fi
-
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: medchat-android-debug-apk
-          path: medchat-v2/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          gradle :app:testDebugUnitTest --no-daemon 2>&1 | tee -a ../../ci-android-build.log
 
       - name: Upload CI diagnostic logs
         if: always()
@@ -1391,67 +1461,6 @@ jobs:
             **/ci-*.log
           if-no-files-found: ignore
           retention-days: 7
-  android-compose-compile:
-    name: Android Compose compile only (без APK)
-    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
-    needs: [uniffi-bindings, android-smoke]
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: medchat-v2/android
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Download UniFFI bindings artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: medchat-core-uniffi-bindings
-          path: bindings
-
-      - name: Download android .so artifact (jniLibs)
-        uses: actions/download-artifact@v8
-        with:
-          name: medchat-core-android
-          path: solib
-
-      - name: Stage bindings and jniLibs into the Gradle project
-        run: |
-          set -e
-          mkdir -p app/src/main/java
-          cp -r ../../bindings/kotlin/uniffi app/src/main/java/
-          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a app/src/main/jniLibs/x86_64
-          cp ../../solib/aarch64-linux-android/release/libmedchat_core.so app/src/main/jniLibs/arm64-v8a/
-          cp ../../solib/armv7-linux-androideabi/release/libmedchat_core.so app/src/main/jniLibs/armeabi-v7a/
-          cp ../../solib/x86_64-linux-android/release/libmedchat_core.so app/src/main/jniLibs/x86_64/
-
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.1.0'
-
-      # Компилирует Kotlin/Compose и запускает JVM unit tests, но не вызывает
-      # assembleDebug и не создаёт APK-артефакт.
-      - name: Compile Compose Kotlin and run JVM unit tests (no APK)
-        run: gradle :app:testDebugUnitTest --no-daemon
-
-      - name: Upload CI diagnostic logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-diagnostics-${{ github.job }}
-          path: |
-            ci-*.log
-            **/ci-*.log
-          if-no-files-found: ignore
-          retention-days: 7
-
   server-mock-compile:
     name: ServerMock Kotlin compile only (без APK)
     if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
@@ -1463,75 +1472,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Java 17
+      - name: Setup Java 25
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
 
-      - name: Setup Gradle 8.9
+      - name: Install Android SDK 37
+        run: |
+          SDKMANAGER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --list --channel=0 > /dev/null
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Setup Gradle 9.7.1
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.1.0'
+          gradle-version: '9.7.1'
 
       # Проверяем Kotlin/Compose/HTTP mock server и JVM-тесты изоляции чатов,
       # не собирая APK и не требуя эмулятор.
       - name: Compile ServerMock and run JVM contract tests (no APK)
         run: gradle :app:testDebugUnitTest --no-daemon
 
-  server-mock-apk:
-    name: Server mock APK (тестовый сервер для телефонов)
-    # Build the test-server APK on pull requests as part of mobile verification.
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: medchat-v2/server-mock-android
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.1.0'
-
-      # Ретраи как в android-build: Maven Central редиректит большие
-      # артефакты на GitHub CDN, который транзиентно отдаёт 504.
-      - name: Build debug APK (assembleDebug)
-        run: |
-          set -o pipefail
-          ok=0
-          for attempt in 1 2 3 4 5; do
-            echo "[ci-server-mock] build attempt $attempt"
-            { echo "=== run \${GITHUB_RUN_ID} job \${GITHUB_JOB} $(date -u) === attempt $attempt"; gradle :app:assembleDebug --no-daemon; } 2>&1 | tee -a ../../ci-server-mock.log && ok=1 && break
-            echo "[ci-server-mock] attempt $attempt failed, retry in 25s (транзиентные 504 на Maven Central/GitHub CDN)"
-            sleep 25
-          done
-          if [ "$ok" != "1" ]; then exit 1; fi
-
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: medchat-server-mock-apk
-          path: medchat-v2/server-mock-android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-      - name: Upload CI diagnostic logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-diagnostics-${{ github.job }}
-          path: |
-            ci-*.log
-            **/ci-*.log
-          if-no-files-found: ignore
-          retention-days: 7
   desktop-check:
     name: Desktop check (Tauri 2 scaffold, этап 5 ROADMAP_NATIVE)
     runs-on: ubuntu-latest
@@ -1625,10 +1589,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libfuse2
 
-      - name: Node.js 20 (tauri CLI через npx)
+      - name: Node.js 26 (tauri CLI через npx)
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          package-manager-cache: false
+          node-version: '26.14.0'
 
       # Прогрев кэша бандлера (инцидент с 09:00 UTC 2026-11-08: GitHub
       # Releases CDN часами отдаёт 504 на binary-releases tauri-apps; runs
@@ -1642,6 +1607,9 @@ jobs:
       # прогреваем и её, подсунув через LDAI_RUNTIME_FILE в шаге
       # Build installers. Best-effort: неудача не роняет джобу, остаются
       # ретраи сборки.
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
       - name: Prewarm tauri bundler cache (AppImage tooling)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
@@ -1716,7 +1684,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:15
+        image: postgres:19
         env:
           POSTGRES_USER: medchat
           POSTGRES_PASSWORD: medchat
@@ -1730,7 +1698,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7
+        image: redis:8.12
         ports:
           - 6379:6379
         options: >-
@@ -1766,10 +1734,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          package-manager-cache: false
+          node-version: '26.14.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
 
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund

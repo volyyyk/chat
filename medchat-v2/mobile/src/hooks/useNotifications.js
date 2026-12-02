@@ -11,7 +11,6 @@ import { database } from '../services/database';
 import { getPushToken } from '../services/pushToken';
 import config from '../config/config';
 import * as Notifications from 'expo-notifications';
-import * as Permissions from 'expo-permissions';
 
 /**
  * Custom hook for notifications
@@ -40,7 +39,8 @@ export const useNotifications = () => {
       // Configure notification handling
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
-          shouldShowAlert: true,
+          shouldShowBanner: true,
+          shouldShowList: true,
           shouldPlaySound: true,
           shouldSetBadge: true,
         }),

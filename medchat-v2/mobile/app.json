@@ -10,6 +10,21 @@
     },
     "ios": {
       "bundleIdentifier": "medchat.rn"
-    }
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "MedChat uses the microphone to record voice messages.",
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MedChat uses the camera to scan doctor invitations and QR codes."
+        }
+      ]
+    ]
   }
 }

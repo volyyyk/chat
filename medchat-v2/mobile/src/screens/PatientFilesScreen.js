@@ -11,7 +11,7 @@ import {
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useAuth } from '../hooks/useAuth';
 import { fileService } from '../services/fileService';
@@ -81,7 +81,8 @@ const PatientFilesScreen = ({ navigation, route }) => {
   const handlePickFile = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-      if (result.type !== 'success') return;
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
 
       Alert.alert(
         'Отправить файл',
@@ -94,9 +95,9 @@ const PatientFilesScreen = ({ navigation, route }) => {
               setIsUploading(true);
               const uploadResult = await fileService.upload(
                 token,
-                result.uri,
-                result.name,
-                result.mimeType,
+                asset.uri,
+                asset.name,
+                asset.mimeType,
                 {
                   chatId,
                   type: 'doctor_upload',

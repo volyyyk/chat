@@ -8,14 +8,14 @@ name: medchat-prod
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-medchat_v2}
       POSTGRES_USER: ${DB_USER:-medchat}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?заполните DB_PASSWORD в .env.prod}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata_v19:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-medchat} -d ${DB_NAME:-medchat_v2}"]
       interval: 10s
@@ -24,7 +24,7 @@ services:
     # Порт наружу не пробрасываем: только внутренняя сеть контура.
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.12-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -134,7 +134,7 @@ services:
     # Порт 3000 наружу не пробрасываем: ходит только nginx.
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.29-alpine
     restart: unless-stopped
     ports:
       - "80:80"
@@ -148,7 +148,8 @@ services:
         condition: service_healthy
 
 volumes:
-  pgdata:
+  # PostgreSQL 19 uses a fresh volume; the previous PostgreSQL 16 volume is retained for rollback.
+  pgdata_v19:
   redisdata:
   miniodata:
   minio-mc-config:

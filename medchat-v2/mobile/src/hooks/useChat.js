@@ -38,7 +38,7 @@ import {
   buildFileMessageContent,
   parseFileMessageContent,
 } from '../services/e2eCryptoService';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 
 const E2E_KEY_ERROR = 'У собеседника нет ключа шифрования, сообщение не отправлено';

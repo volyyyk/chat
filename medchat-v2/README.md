@@ -6,10 +6,10 @@
 
 | Компонент | Технологии | Назначение |
 |---|---|---|
-| `server/` | Node.js 22, Express, PostgreSQL, Redis, MinIO, Socket.IO | REST API, WebSocket, файлы, платежи (тестовые), бэкапы |
-| `web/` | React 18 | Рабочее место врача на ПК |
-| `android/` | Kotlin + Jetpack Compose | Основной нативный Android-клиент |
-| `mobile/` | React Native (Expo) | Legacy/reference-клиент; не равен по готовности новым клиентам |
+| `server/` | Node.js 26 LTS, Express, PostgreSQL, Redis, MinIO, Socket.IO | REST API, WebSocket, файлы, платежи (тестовые), бэкапы |
+| `web/` | React 19.3 | Рабочее место врача на ПК |
+| `android/` | Kotlin 2.4 + Jetpack Compose | Основной нативный Android-клиент |
+| `mobile/` | React Native 0.88 (Expo SDK 58) | Активный reference-клиент; SDK и native APIs выровнены с текущим стеком |
 | `docs/` | Markdown | Архитектура, безопасность, законы, инструкция запуска, аудит |
 | `docker/` | Docker Compose | PostgreSQL + Redis + MinIO одной командой |
 
@@ -62,7 +62,7 @@ npm run seed:test     # тестовые данные: клиника, врач,
 npm run test:smoke    # e2e-смоук: сам поднимает сервер на порту 3990 и проверяет все стороны
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) проверяет серверные unit/integration tests и lint, web build, lockfile consistency, E2E smoke, Docker Compose, Android Compose/APK, ServerMock, iOS/UniFFI, Rust core/audit/fuzz/benchmarks и desktop bundles. Debug APK из CI — тестовый неподписанный артефакт, не production release.
+GitHub Actions (`.github/workflows/ci.yml`) проверяет серверные unit/integration tests и lint, web build, lockfile consistency, E2E smoke, Docker Compose, Android Compose/ServerMock compile + unit tests (без APK), iOS/UniFFI, Rust core/audit/fuzz/benchmarks и desktop bundles. APK packaging намеренно отключён в CI; сборка APK выполняется отдельно только по явному запросу.
 
 ## Документация
 

@@ -30,7 +30,7 @@
   возвращает `forbidden` — сервер сам джойнит комнаты только после проверки
   `canAccessChat` по БД. 40 параллельных сообщений без потерь (в smoke-тесте).
   E2E-конверты приходят и через сокет: клиент расшифровывает локально.
-- **Голосовые сообщения и файлы**: запись m4a на Expo-av, загрузка в MinIO (S3),
+- **Голосовые сообщения и файлы**: запись m4a через Expo Audio, загрузка в MinIO (S3),
   MIME-фильтр, файлы врача автоудаляются через 3 дня.
 - **Электронные рецепты**: врач создаёт, «подписывает» (`POST /:id/sign`), пациент
   видит только подписанные; печатная форма HTML со специальностями врача.
@@ -105,7 +105,7 @@ npm run dev           # API на :3000
 
 - **Backend:** API, тестовый баланс, чаты, записи, рецепты, файлы и тестовые сценарии реализованы; реальные платёжные шлюзы и SMS не подключены.
 - **E2E:** X25519/NaCl-конверты используются нативными клиентами; при отсутствии ключа отправка блокируется, plaintext-fallback отключён. Double Ratchet доступен как дополнительный режим. Протокол требует независимого криптографического аудита.
-- **Android:** Kotlin/Compose-клиент проходит CI smoke/type-check; debug APK собирается только для main и релизных тегов. Подпись и Play Console не настроены.
+- **Android:** Kotlin/Compose-клиент проходит CI smoke/type-check; APK не собирается в CI: выполняются только Kotlin/Compose compile и unit tests. Подпись и Play Console не настроены.
 - **iOS:** Swift/UniFFI smoke и xcframework собираются в CI; TestFlight/подписанного IPA пока нет.
 - **Desktop:** Tauri-установщики собираются в CI, но не подписаны; автообновление не настроено.
 - **Инфраструктура:** локальный Compose — тестовый контур; публичного production-хостинга, домена, TLS и расписания резервного копирования ещё нет.
@@ -119,9 +119,9 @@ CI зелёный означает, что автоматические пров
 
 1. **Общее ядро** — контрактные API-сценарии выполнены; RN-клиент оставлен reference, общая криптография и ratchet вынесены в Rust.
 2. **Rust-ядро** (`libmedchat_core`): AES-GCM, хэши, Double Ratchet (прототип +
-   персистентность save/restore, bincode); UniFFI-биндинги для Swift/Kotlin,
+   персистентность save/restore, postcard); UniFFI-биндинги для Swift/Kotlin,
    napi-rs для Node — готовы (гайд подключения — `docs/INTEGRATION_BINDINGS.md`).
-3. **iOS (Swift/SwiftUI)** и **Android (Kotlin/Jetpack Compose)** — каркасы, сервисы и CI smoke готовы; Android debug APK собирается, production-подписи/TestFlight/Play Console — операторские задачи.
+3. **iOS (Swift/SwiftUI)** и **Android (Kotlin/Jetpack Compose)** — каркасы, сервисы и CI smoke готовы; APK packaging отключён в CI и не выполняется в рамках текущей задачи; production-подписи/TestFlight/Play Console — отдельные операторские задачи.
 4. **Desktop**: Tauri 2 (Rust) — Windows `.exe` и Ubuntu `.deb`/AppImage из одной кодовой базы (каркас готов, установщики `.deb`/AppImage/`.exe` собираются в CI; секреты Double Ratchet — в Credential Manager/libsecret; подписи, автоапдейт и чек-лист релиза — гайд medchat-v2/docs/DESKTOP_RELEASE.md). E2E-конверты x25519-box (этап 7) — рабочий клиентский путь: ключ устройства в secure storage (medchat.e2e), шифрование/расшифровка в Rust-ядре, wire-формат байт-в-байт совместим с мобильным клиентом; при неполном покрытии ключами отправка блокируется, plaintext-fallback отключён.
 5. **Серверные горячие пути** на Rust (napi-rs) — начато (этап 6): SHA-256 checksum в medchat-core + napi + серверная обёртка с fallback на node:crypto; чексуммы целостности бэкапов и gzip-сжатие бэкапов (до шифрования, flate2 + честный fallback) подключены, k6-нагрузочный в CI (фиксированный профиль, p95 гейтится); при росте — отдельный websocket-gateway.
 6. **E2E-шифрование**: X25519 + NaCl box для сообщений/файлов/голосовых и Double Ratchet

@@ -5,10 +5,10 @@
 # обновления сразу) — иначе каждая мелкая правка тянет полный 14-джобовый
 # CI-прогон (урок первого запуска: 20 одиночных PR = переполненная очередь
 # раннеров, прогон main стоял около часа; ci.yml — concurrency-группа).
-# RN-мобилка (medchat-v2/mobile) НЕ в конфиге: reference-клиент заморожен
-# (§5 ROADMAP_NATIVE), CI её не покрывает — обновления вручную при
-# возвращении к её разработке. PR Dependabot проходят тот же CI до
-# слияния.
+# Expo-клиент v2 включён в еженедельные обновления и CI validation.
+# Каталог medchat/ — архивный v1-прототип, поэтому его старые манифесты
+# изолированы и не участвуют в активном dependency refresh. PR Dependabot
+# проходят тот же CI до слияния.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -20,13 +20,6 @@ updates:
       cargo-all:
         patterns:
           - "*"
-    ignore:
-      # crypto_box 0.9 / aead 0.5 работают на rand_core 0.6: мажор 0.10 даёт
-      # второй несовместимый trait-набор и ломает сборку (PR #49). Обновлять
-      # вместе с crypto_box, а не отдельным PR.
-      - dependency-name: "rand_core"
-        update-types:
-          - "version-update:semver-major"
 
   - package-ecosystem: npm
     directory: /medchat-v2/server
@@ -37,12 +30,105 @@ updates:
       npm-server-all:
         patterns:
           - "*"
-    ignore:
-      # @typescript-eslint 8 требует typescript <7; npm ci на PR #47 падает
-      # на peer-конфликте. Вернуться к мажору TS после обновления ESLint.
-      - dependency-name: "typescript"
-        update-types:
-          - "version-update:semver-major"
+
+  - package-ecosystem: npm
+    directory: /medchat-v2/web
+    schedule:
+      interval: weekly
+    groups:
+      npm-web-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /medchat-v2/mobile
+    schedule:
+      interval: weekly
+    groups:
+      npm-expo-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: gradle
+    directory: /medchat-v2/android
+    schedule:
+      interval: weekly
+    groups:
+      android-gradle-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: gradle
+    directory: /medchat-v2/server-mock-android
+    schedule:
+      interval: weekly
+    groups:
+      server-mock-gradle-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: cargo
+    directory: /medchat-v2/desktop/src-tauri
+    schedule:
+      interval: weekly
+    groups:
+      desktop-cargo-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /medchat-v2/docker
+    schedule:
+      interval: weekly
+    groups:
+      docker-dev-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /medchat-v2/deploy
+    schedule:
+      interval: weekly
+    groups:
+      docker-prod-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-root-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /medchat-v2
+    schedule:
+      interval: weekly
+    groups:
+      npm-v2-root-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: cargo
+    directory: /medchat-v2/core/fuzz
+    schedule:
+      interval: weekly
+    groups:
+      cargo-fuzz-all:
+        patterns:
+          - "*"
+
+  - package-ecosystem: cargo
+    directory: /medchat-v2/core/olm-wasm
+    schedule:
+      interval: weekly
+    groups:
+      cargo-olm-wasm-all:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /

@@ -6,17 +6,29 @@ Rust, Kotlin, Swift, or Tauri dependency.
 ## Node / npm packages
 
 - [ ] Explain why the dependency changes and identify direct vs transitive updates.
-- [ ] Keep Node at the supported project engine (server: Node 22.13+); verify the CI runtime.
+- [ ] Keep Node at the supported project engine (maintained Node workspaces: Node 26.14+); verify the CI runtime.
 - [ ] Review package peer dependency ranges; do not use `--force` or
       `--legacy-peer-deps` to bypass conflicts.
 - [ ] Check CommonJS/ESM compatibility and native-module install scripts.
 - [ ] Commit the matching `package-lock.json`; verify clean `npm ci` for the
       affected workspace. Never hand-edit resolved versions or integrity hashes.
 - [ ] Review the lockfile diff for unexpected major-version or registry changes.
-- [ ] Run lint, unit/integration tests, web build and the relevant mobile/native
-      compile or APK jobs.
+- [ ] Run lint, unit/integration tests, web build and the relevant mobile/native compile and unit-test jobs (APK packaging is not part of CI).
 - [ ] Review `npm audit` output and document accepted transitive advisories with
       an owner and follow-up; do not silently suppress vulnerabilities.
+
+## React Native / Expo
+
+- [ ] Target the latest stable Expo SDK and its matching React Native/React versions (current branch: SDK 58 / RN 0.88 / React 19.3).
+- [ ] Run `npx expo install --fix` and `npx expo-doctor`; review all SDK migration notes.
+- [ ] Replace removed Expo APIs in application code; do not bypass peer conflicts.
+- [ ] Validate the native module, UniFFI bindings, camera, notifications and file-system APIs.
+
+## Android / Gradle
+
+- [ ] Keep AGP, Gradle, Kotlin, Compose compiler and JDK within their published compatibility matrix.
+- [ ] Verify stable Android API 37.0, targetSdk 37, ACCESS_LOCAL_NETWORK manifest/runtime request, AGP 9.3.1, Gradle 9.7.1, Kotlin 2.4.21, JDK 25, NDK r30 and AndroidX/Compose/JNA dependencies.
+- [ ] Compile/test both the primary client and ServerMock without packaging APKs; verify generated JNI/UniFFI artifacts.
 
 ## Rust / native dependencies
 

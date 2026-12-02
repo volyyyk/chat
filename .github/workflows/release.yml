@@ -1,14 +1,14 @@
 name: Release
 
 # Релизы MedChat: GitHub Release с бинарными ассетами всех платформ
-# (Android APK, тестовый сервер-APK, Linux deb/AppImage, Windows NSIS exe,
-# Web-статика, iOS xcframework, .node-ядро, UniFFI-обвязка, SHA256SUMS) из артефактов
+# (Linux deb/AppImage, Windows NSIS exe, Web-статика, iOS xcframework,
+# .node-ядро, UniFFI-обвязка, SHA256SUMS; Android APK packaging отключён). из артефактов
 # последнего ЗЕЛЁНОГО прогона CI на main. Триггер: пуш в ветку
 # release/<tag> — например release/v2.0.0 — создаёт/обновляет Release
 # с тегом <tag> (target_commitish: main).
 #
-# Честные ограничения (секреты оператора НЕ подключены): Android APK —
-# unsigned debug (adb install), desktop-установщики без Authenticode/GPG
+# Честные ограничения (секреты оператора НЕ подключены): Android APK не
+# создаётся этим pipeline; desktop-установщики без Authenticode/GPG
 # (DESKTOP_RELEASE.md), iOS — MedchatCore.xcframework для сборки .ipa/
 # TestFlight оператором (README_IOS.md): устанавливаемого .ipa в релизе
 # НЕТ — подпись Apple не автоматизируется без секретов. Web — статический
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   release:
-    name: GitHub Release (Android, iOS, Linux, Windows, Web)
+    name: GitHub Release (iOS, Linux, Windows, Web, Rust)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -64,7 +64,7 @@ jobs:
       # Ретраи против транзиентных 5xx на artifact API: релизный прогон #2
       # упал на скачивании web-статика (остальные скачались нормально).
       # gh CLI download с тем же GITHUB_TOKEN; 3 попытки на артефакт.
-      - name: Download CI artifacts (8, с ретраями)
+      - name: Download CI artifacts (6, с ретраями)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -84,14 +84,12 @@ jobs:
             echo "[release] FAILED to download ${name} after 3 attempts" >&2
             return 1
           }
-          dl medchat-android-debug-apk dist/android
           dl medchat-desktop-linux dist/desktop-linux
           dl medchat-desktop-nsis dist/desktop-nsis
           dl medchat-web-static dist/web
           dl medchat-core-xcframework dist/ios
           dl medchat-core-linux-x64-gnu dist/node
           dl medchat-core-uniffi-bindings dist/uniffi
-          dl medchat-server-mock-apk dist/server-mock
           echo "[release] downloaded files:"
           find dist -type f | sort
 
@@ -100,8 +98,6 @@ jobs:
           set -e
           exec > >(tee -a release-build.log) 2>&1
           mkdir -p assets
-          # Android: неподписанный debug-APK (release-подпись — оператор)
-          cp dist/android/*.apk assets/MedChat-Android-debug-unsigned.apk
           # Linux: имена .deb/AppImage от tauri сохраняем (версия продукта внутри)
           # upload-artifact хранит .deb/.AppImage в deb/ appimage/ внутри
           # артефакта — find устойчив к внутренней раскладке
@@ -129,8 +125,6 @@ jobs:
             (cd dist/ios-content && cp -R . "$GITHUB_WORKSPACE/dist/ios/MedchatCore.xcframework/")
             (cd dist/ios && zip -qr "$GITHUB_WORKSPACE/assets/MedChat-iOS-MedchatCore-xcframework.zip" MedchatCore.xcframework)
           fi
-          # Тестовый сервер: лёгкая эмуляция MedChat API для телефонов
-          cp dist/server-mock/*.apk assets/MedChat-ServerMock-Android-debug.apk
           # Ядро: napi-аддон и UniFFI-обвязка (Swift/Kotlin)
           cp dist/node/medchat-core.linux-x64-gnu.node assets/
           (cd dist/uniffi && zip -qr "$GITHUB_WORKSPACE/assets/medchat-core-uniffi-bindings.zip" .)
@@ -145,10 +139,8 @@ jobs:
           target_commitish: main
           name: MedChat ${{ steps.tag.outputs.tag }}
           body: |
-            MedChat — сборки всех платформ из артефактов последнего зелёного прогона CI (main).
+            MedChat — release assets из последнего зелёного прогона CI (main). Android APK packaging намеренно не входит в этот pipeline.
 
-            - Android: MedChat-Android-debug-unsigned.apk — неподписанный debug-APK (adb install; release-подпись и Play Console — оператор, medchat-v2/android/README_ANDROID.md).
-            - Android (тестовый сервер): MedChat-ServerMock-Android-debug.apk — лёгкий тестовый сервер MedChat API (NanoHTTPD) для проверки клиентов с телефона без полноценного бэкенда (medchat-v2/server-mock-android/README.md).
             - Linux: .deb и .AppImage — неподписанные установщики Tauri 2 (подписи/GPG — оператор, medchat-v2/docs/DESKTOP_RELEASE.md).
             - Windows: MedChat-Windows-Setup-unsigned.exe — NSIS-установщик без Authenticode.
             - Web: MedChat-Web-static.zip — статический бандл React-клиента (врачи/клиника; разворачивается за nginx/TLS, адрес API — REACT_APP_API_URL при сборке).

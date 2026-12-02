@@ -7,5 +7,9 @@
     "build": "npm --prefix medchat-v2/web run build",
     "test": "npm --prefix medchat-v2/server test",
     "dev": "node scripts/dev.js"
+  },
+  "engines": {
+    "node": ">=26.14.0",
+    "npm": ">=12.2.3"
   }
 }

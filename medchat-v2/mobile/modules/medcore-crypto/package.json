@@ -11,5 +11,10 @@
   },
   "peerDependencies": {
     "expo-modules-core": "*"
+  },
+  "packageManager": "npm@12.2.3",
+  "engines": {
+    "node": ">=26.14.0",
+    "npm": ">=12.2.3"
   }
 }
