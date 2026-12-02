@@ -6,7 +6,9 @@
 //   1. JWT_SECRET отсутствует или короче 32 символов — падение с инструкцией.
 //      Секрет короче 32 символов перебираем на доверенном железе; 64 hex-
 //      символа (openssl rand -hex 32) — норма.
-//   2. JWT_SECRET равен placeholder из .env.example/docker-compose.yml —
+//   2. PUBLIC_API_URL должен быть задан как канонический HTTPS origin:
+//      он используется для абсолютных URL профилей за reverse proxy.
+//   3. JWT_SECRET равен placeholder из .env.example/docker-compose.yml —
 //      падение: это значение публично в репозитории, с ним любой может
 //      подделывать токены.
 'use strict';
