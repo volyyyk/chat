@@ -288,7 +288,9 @@ app.get('/health', (req, res) => {
 // inner middleware but never calls next(), so every request would hang forever
 // (this exact bug made the smoke test fail with "fetch failed" at GET /api/chats).
 app.use('/api/auth', authRateLimiter, authRoutes);
-app.use('/api/users', authMiddleware.authenticate(), userRoutes);
+// users router exposes username/email checks and profile avatars publicly;
+// all other user routes install their own authenticate() gate internally.
+app.use('/api/users', userRoutes);
 app.use('/api/clinics', authMiddleware.authenticate(), clinicRoutes);
 app.use('/api/doctors', authMiddleware.authenticate(), doctorRoutes);
 app.use('/api/patients', authMiddleware.authenticate(), patientRoutes);
