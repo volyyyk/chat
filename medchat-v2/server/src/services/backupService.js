@@ -8,8 +8,6 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
-// archiver 8 — ESM-only: подключается динамически в createZipBackup
-const extract = require('extract-zip');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { sha256Hex, sha256Verify } = require('../utils/checksum'); // hot-path SHA-256 (этап 6): native .node-аддон, честный fallback node:crypto
