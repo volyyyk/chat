@@ -8,7 +8,7 @@
     "setup:server": "npm --prefix server ci",
     "setup:mobile": "npm --prefix mobile ci",
     "setup:web": "npm --prefix web ci",
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:web\"",
+    "dev": "node ../scripts/dev.js",
     "dev:server": "cd server && npm run dev",
     "dev:web": "cd web && npm run dev",
     "build": "npm run build:server && npm run build:mobile && npm run build:web",
