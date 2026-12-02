@@ -17,8 +17,6 @@ jest.mock('@aws-sdk/client-s3', () => {
   };
 });
 
-const sdk = require('@aws-sdk/client-s3');
-
 describe('private S3-compatible bucket initialization', () => {
   beforeEach(() => {
     jest.resetModules();
