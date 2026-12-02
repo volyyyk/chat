@@ -15,7 +15,8 @@
     "test:watch": "jest --watch",
     "prebuild": "expo prebuild",
     "doctor": "expo-doctor",
-    "test:crypto-contract": "node --test modules/medcore-crypto/src/__tests__/crypto.test.mjs"
+    "test:crypto-contract": "node --test modules/medcore-crypto/src/__tests__/crypto.test.mjs",
+    "build": "expo export --platform all"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
