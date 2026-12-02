@@ -922,7 +922,7 @@ jobs:
           docker run -d --name medchat-pg19 \
             -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB=medchat \
             -p 127.0.0.1:5433:5432 \
-            -v medchat-pg19-target:/var/lib/postgresql/data postgres:19-alpine
+            -v medchat-pg19-target:/var/lib/postgresql postgres:19-alpine
           for i in $(seq 1 60); do
             if docker exec medchat-pg19 pg_isready -U postgres; then exit 0; fi
             sleep 2
@@ -938,7 +938,7 @@ jobs:
             pg_restore -U postgres -d medchat --no-owner --no-privileges /tmp/medchat-pg16.dump
           actual="$(docker exec -e PGPASSWORD=ci-only medchat-pg19 \
             psql -U postgres -d medchat -Atc \
-            "SELECT count(*)::text || '|' || encode(ciphertext,'hex') || '|' || (payload->>'state') FROM migration_probe WHERE id='00000000-0000-4000-8000-000000000001'")"
+            "SELECT count(*)::text || '|' || max(encode(ciphertext,'hex')) || '|' || max(payload->>'state') FROM migration_probe WHERE id='00000000-0000-4000-8000-000000000001'")"
           test "$actual" = "1|01020304|migrated"
 
       - name: Cleanup PostgreSQL migration containers and volumes
