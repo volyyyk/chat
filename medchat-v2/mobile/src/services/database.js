@@ -1,72 +1,153 @@
 /**
  * Database Service
- * Handles local SQLite database operations
+ * Handles local SQLite database operations.
+ *
+ * Expo SDK 58 removed the callback-based expo-sqlite legacy entry point.
+ * This adapter keeps the existing service contract while executing every
+ * statement through the supported async SQLite API. Statements are serialized
+ * in transaction order and bind values are always parameterized.
  */
 
-import * as SQLite from 'expo-sqlite/legacy';
+import * as SQLite from 'expo-sqlite';
 
 const DB_NAME = 'medchat.db';
 
-// expo-sqlite on web relies on window.openDatabase (WebSQL), which current
-// browsers no longer ship, so openDatabase throws and `this.db` stayed null:
-// every `database.*` call then crashed with a TypeError. The client is
-// server-first, so on web the local cache is an empty no-op store instead:
-// every statement succeeds with an empty result set and nothing is persisted.
-const EMPTY_RESULT = {
-  insertId: undefined,
-  rowsAffected: 0,
-  rows: { length: 0, item: () => undefined, _array: [] },
-};
+const toRows = (items = []) => ({
+  length: items.length,
+  item: (index) => items[index],
+  _array: items,
+});
 
 const createNoopDatabase = () => ({
   transaction(callback, onError, onSuccess) {
     const tx = {
       executeSql: (_sql, _args, success) => {
-        if (typeof success === 'function') success(tx, EMPTY_RESULT);
+        if (typeof success === 'function') success(tx, {
+          insertId: undefined,
+          rowsAffected: 0,
+          rows: toRows(),
+        });
       },
     };
     try {
       callback(tx);
+      if (typeof onSuccess === 'function') onSuccess();
     } catch (err) {
       if (typeof onError === 'function') onError(err);
-      return;
     }
-    if (typeof onSuccess === 'function') onSuccess();
   },
   readTransaction(callback, onError, onSuccess) {
     return this.transaction(callback, onError, onSuccess);
   },
 });
 
+const createLegacyAdapter = (database) => {
+  const runTransaction = (callback, onError, onSuccess) => {
+    const statements = [];
+    const tx = {
+      executeSql(sql, args = [], success, failure) {
+        statements.push({ sql, args, success, failure });
+      },
+    };
+
+    let callbackError;
+    try {
+      callback(tx);
+    } catch (err) {
+      callbackError = err;
+    }
+
+    const task = (async () => {
+      if (callbackError) throw callbackError;
+
+      for (const statement of statements) {
+        const { sql, args, success, failure } = statement;
+        const parameters = (Array.isArray(args) ? args : []).map((value) => (
+          value === undefined ? null : value
+        ));
+        const isRead = /^\\s*(SELECT|PRAGMA|WITH)\\b/i.test(sql);
+        try {
+          let result;
+          if (isRead) {
+            const rows = await database.getAllAsync(sql, parameters);
+            result = {
+              insertId: undefined,
+              rowsAffected: 0,
+              rows: toRows(rows),
+            };
+          } else {
+            const write = await database.runAsync(sql, parameters);
+            result = {
+              insertId: write.lastInsertRowId,
+              rowsAffected: write.changes,
+              rows: toRows(),
+            };
+          }
+          if (typeof success === 'function') success(tx, result);
+        } catch (err) {
+          if (typeof failure === 'function') {
+            const shouldContinue = failure(tx, err);
+            if (shouldContinue !== true) throw err;
+          } else {
+            throw err;
+          }
+        }
+      }
+      if (typeof onSuccess === 'function') onSuccess();
+    })();
+
+    // Legacy callers observe completion through callbacks rather than the
+    // returned promise. Route failures to the transaction error callback.
+    task.catch((err) => {
+      if (typeof onError === 'function') onError(err);
+      else console.error('SQLite transaction failed:', err);
+    });
+    return task;
+  };
+
+  return {
+    transaction: runTransaction,
+    readTransaction: runTransaction,
+  };
+};
+
 class DatabaseService {
   constructor() {
     this.db = null;
     this.isInitialized = false;
+    this.initializationPromise = null;
   }
 
   /**
-   * Initialize database
+   * Initialize database once; concurrent callers share the same open.
    */
   async initDatabase() {
-    if (this.isInitialized) return;
+    if (this.isInitialized) return this.db;
+    if (this.initializationPromise) return this.initializationPromise;
 
-    try {
+    this.initializationPromise = (async () => {
       try {
-        this.db = SQLite.openDatabase(DB_NAME);
-      } catch (openErr) {
-        console.warn('SQLite unavailable, local cache disabled:', openErr.message);
-        this.db = createNoopDatabase();
+        try {
+          const nativeDatabase = await SQLite.openDatabaseAsync(DB_NAME);
+          await nativeDatabase.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+          this.db = createLegacyAdapter(nativeDatabase);
+        } catch (openErr) {
+          console.warn('SQLite unavailable, local cache disabled:', openErr.message);
+          this.db = createNoopDatabase();
+        }
+
+        await this.createTables();
+        this.isInitialized = true;
+        console.log('Database initialized');
+        return this.db;
+      } catch (err) {
+        this.initializationPromise = null;
+        console.error('Error initializing database:', err);
+        throw err;
       }
-      
-      // Create tables
-      await this.createTables();
-      
-      this.isInitialized = true;
-      console.log('Database initialized');
-    } catch (err) {
-      console.error('Error initializing database:', err);
-      throw err;
-    }
+    })();
+
+    return this.initializationPromise;
   }
 
   /**
@@ -990,19 +1071,16 @@ export const databaseService = new DatabaseService();
 
 // The screens import the singleton as `database` (e.g. ChatScreen.js,
 // DoctorHomeScreen.js, PatientHomeScreen.js, SettingsScreen.js,
-// PatientSetupScreen.js, hooks/useNotifications.js). That named export
-// previously did not exist, so every `database.*` call crashed at runtime.
+// PatientSetupScreen.js, hooks/useNotifications.js).
 export const database = databaseService;
 
-// App.js calls this at startup. Previously it imported a non-existent
-// `initDatabase` export (undefined -> TypeError), which also skipped font
-// loading in the same try-block.
+// App.js calls this at startup.
 export const initDatabase = async () => {
   await databaseService.initDatabase();
   return databaseService;
 };
 
-// Initialize database on import
+// Initialize database on import. App startup awaits the same promise.
 databaseService.initDatabase().catch(console.error);
 
 // Export for direct use
