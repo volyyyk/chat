@@ -7,8 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# CI runs repository code, including code from pull requests. Keep its token
-# read-only; diagnostics are uploaded as short-lived workflow artifacts.
+# CI defaults to read-only. Only the trusted same-repository dependency refresh
+# job receives scoped write permissions to commit lockfiles and queue clean CI.
 permissions:
   contents: read
 
