@@ -75,6 +75,7 @@ describe('production startup guard', () => {
 
   test('does not enforce production-only variables in development', () => {
     process.env.NODE_ENV = 'development';
+    process.env.APP_ENV = 'development';
     delete process.env.JWT_SECRET;
     delete process.env.PUBLIC_API_URL;
     expect(() => require('../src/config/productionGuard')).not.toThrow();
