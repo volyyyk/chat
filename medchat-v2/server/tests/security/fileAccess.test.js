@@ -138,6 +138,7 @@ describe('File isolation (controllers/fileController.js)', () => {
     const doctor = { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1', patientId: null };
     const patient = { id: 'user-B', role: 'patient', patientId: 'pat-B', doctorId: null };
     const restrictedFile = { ...guestAFile, uploaderId: 'user-A', ownerId: 'pat-A', visibility: 'doctor_only' };
+    models.Chat.findByPk.mockResolvedValue({ ...chatA, patientId: 'pat-B' });
     models.File.findByPk.mockResolvedValue(restrictedFile);
 
     currentUser = doctor;
@@ -153,6 +154,7 @@ describe('File isolation (controllers/fileController.js)', () => {
     const doctor = { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1', patientId: null };
     const patient = { id: 'user-B', role: 'patient', patientId: 'pat-B', doctorId: null };
     const restrictedFile = { ...guestAFile, uploaderId: 'user-A', ownerId: 'pat-A', visibility: 'patient_only' };
+    models.Chat.findByPk.mockResolvedValue({ ...chatA, patientId: 'pat-B' });
     models.File.findByPk.mockResolvedValue(restrictedFile);
 
     currentUser = patient;
