@@ -42,6 +42,7 @@ const rateLimiter = rateLimit({
     // Skip rate limiting for certain paths
     const skipPaths = [
       '/health',
+      '/ready',
       '/api-docs',
       '/static',
     ];
