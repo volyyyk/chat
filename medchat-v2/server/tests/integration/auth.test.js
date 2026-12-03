@@ -5,6 +5,7 @@
  */
 
 process.env.NODE_ENV = 'test';
+process.env.APP_ENV = 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'ci-test-secret';
 process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
 process.env.JWT_REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '30d';
@@ -41,6 +42,7 @@ const bcrypt = require('bcrypt');
 const request = require('supertest');
 const express = require('express');
 const models = require('../../src/models');
+const logger = require('../../src/utils/logger');
 const authRoutes = require('../../src/routes/auth');
 const { notFound, errorHandler } = require('../../src/middleware/errorHandler');
 
@@ -87,6 +89,7 @@ beforeEach(() => {
   models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'TESTCLINIC' });
   models.VerificationToken.create.mockResolvedValue({});
   models.VerificationToken.update.mockResolvedValue([1]);
+  models.PasswordResetToken.create.mockResolvedValue({});
   models.VerificationToken.findOne.mockResolvedValue(null);
 });
 
@@ -401,6 +404,27 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     const created = models.VerificationToken.create.mock.calls[0][0];
     expect(created.type).toBe('phone');
     expect(created.token.split(':').pop()).toBe(res.body.devCode);
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it('does not expose or create SMS codes in staging when no provider is configured', async () => {
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      models.User.findByPk.mockResolvedValue(buildUser({ phone: null }));
+      const res = await request(app)
+        .post('/api/auth/phone/request-code')
+        .set('Authorization', 'Bearer ' + accessToken)
+        .send({ phone: '+79001234567' });
+
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SMS_PROVIDER_NOT_CONFIGURED');
+      expect(res.body.devCode).toBeUndefined();
+      expect(models.VerificationToken.create).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
   });
 
   it('rejects a request when no phone is provided and none is stored (400)', async () => {
@@ -482,6 +506,50 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     expect(models.VerificationToken.findOne).not.toHaveBeenCalled();
   });
 });
+describe('POST /api/auth/forgot-password delivery safety', () => {
+  it('fails closed without email delivery and does not reveal whether an account exists', async () => {
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      models.User.findOne.mockResolvedValue(buildUser());
+      const existing = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'patient1@medchat.test' });
+
+      models.User.findOne.mockResolvedValue(null);
+      const missing = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'ghost@medchat.test' });
+
+      expect(existing.status).toBe(503);
+      expect(missing.status).toBe(503);
+      expect(existing.body).toEqual(missing.body);
+      expect(existing.body.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+      expect(models.PasswordResetToken.create).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+
+  it('returns a reset link only in local development and never logs the token', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.NODE_ENV = 'development';
+    process.env.APP_ENV = 'development';
+    try {
+      models.User.findOne.mockResolvedValue(buildUser());
+      const res = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'patient1@medchat.test' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.resetLink).toMatch(/reset-password\?token=/);
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv || 'test';
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+});
+
 describe('unknown routes', () => {
   it('falls through to the 404 handler with structured JSON', async () => {
     const res = await request(app).get('/api/does-not-exist');
