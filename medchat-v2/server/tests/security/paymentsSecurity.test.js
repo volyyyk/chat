@@ -88,15 +88,19 @@ describe('Server-side price pinning (services/paymentService.js)', () => {
 describe('Production payment method availability', () => {
   const previousNodeEnv = process.env.NODE_ENV;
   const previousTestBalance = process.env.TEST_BALANCE_ENABLED;
+  const previousAppEnv = process.env.APP_ENV;
 
   afterEach(() => {
     process.env.NODE_ENV = previousNodeEnv;
     if (previousTestBalance === undefined) delete process.env.TEST_BALANCE_ENABLED;
     else process.env.TEST_BALANCE_ENABLED = previousTestBalance;
+    if (previousAppEnv === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = previousAppEnv;
   });
 
   test('hides test balance in production by default', async () => {
     process.env.NODE_ENV = 'production';
+    process.env.APP_ENV = 'production';
     delete process.env.TEST_BALANCE_ENABLED;
     const methods = await PaymentService.getPaymentMethods();
     expect(methods.find((method) => method.id === 'test_balance').isAvailable).toBe(false);
@@ -104,6 +108,7 @@ describe('Production payment method availability', () => {
 
   test('exposes test balance in an explicitly opted-in isolated staging environment', async () => {
     process.env.NODE_ENV = 'production';
+    process.env.APP_ENV = 'staging';
     process.env.TEST_BALANCE_ENABLED = 'true';
     const methods = await PaymentService.getPaymentMethods();
     expect(methods.find((method) => method.id === 'test_balance').isAvailable).toBe(true);
