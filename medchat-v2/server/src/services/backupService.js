@@ -586,7 +586,7 @@ class BackupService {
    * @param {string} userId - User ID
    * @returns {Promise<Object>} Import result
    */
-  static async importData(dataType, data, userId) {
+  static async importData(dataType, data, userId, transaction = null) {
     if (dataType === 'contacts') {
       // Legacy backups stored duplicate chat rows under this unsupported type.
       return { created: 0, updated: 0, errors: 0, skipped: true, reason: 'Contacts are not a separate data model; restore chats instead.' };
@@ -605,7 +605,7 @@ class BackupService {
       if (Object.keys(updates).length === 0) {
         return { created: 0, updated: 0, errors: 0, skipped: true };
       }
-      await user.update(updates);
+      await user.update(updates, transaction ? { transaction } : {});
       return { created: 0, updated: 1, errors: 0 };
     }
 
@@ -614,7 +614,7 @@ class BackupService {
       for (const [t, d] of Object.entries(data)) {
         if (t === 'users') continue; // never re-import users blindly
         try {
-          results[t] = await this.importData(t, d, userId);
+          results[t] = await this.importData(t, d, userId, transaction);
         } catch (error) {
           results[t] = { success: false, error: error.message };
         }
@@ -636,14 +636,14 @@ class BackupService {
     for (const item of data) {
       try {
         // Check if item exists
-        const existing = await model.findByPk(item.id);
+        const existing = await model.findByPk(item.id, transaction ? { transaction } : {});
         if (existing) {
-          await existing.update(item);
+          await existing.update(item, transaction ? { transaction } : {});
           results.updated++;
         } else {
           // Set userId for the item
           item.userId = userId;
-          await model.create(item);
+          await model.create(item, transaction ? { transaction } : {});
           results.created++;
         }
       } catch (error) {
