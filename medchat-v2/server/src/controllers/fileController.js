@@ -87,11 +87,24 @@ class FileController {
         'audio/m4a', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/webm',
         'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'text/plain', 'application/json', 'application/xml',
+        'text/plain', 'application/json', 'application/xml', 'application/octet-stream',
         'application/zip', 'application/x-rar-compressed', 'application/x-7z-compressed', 'application/gzip'];
 
       if (!allowedTypes.includes(file.mimetype)) {
         throw new AppError('File type not allowed', 400, 'VALIDATION_ERROR');
+      }
+
+      const e2eFileHeader = req.get('X-MedChat-E2E-File');
+      const isE2EFile = e2eFileHeader === '2' && file.mimetype === 'application/octet-stream';
+      if (process.env.E2E_REQUIRED === 'true' && !isE2EFile) {
+        throw new AppError(
+          'End-to-end encrypted file payloads are required in this environment.',
+          400,
+          'E2E_FILE_REQUIRED'
+        );
+      }
+      if (e2eFileHeader && !isE2EFile) {
+        throw new AppError('Invalid E2E file envelope header or content type.', 400, 'INVALID_E2E_FILE');
       }
 
       // Determine file type
@@ -166,7 +179,7 @@ class FileController {
         messageId: messageId || null,
         visibility: visibility || 'shared',
         category: category || 'document',
-        isEncrypted: true,
+        isEncrypted: isE2EFile,
         autoDelete: retention.autoDelete,
         deleteAfterDays: retention.deleteAfterDays,
         deleteAt: retention.deleteAt,
