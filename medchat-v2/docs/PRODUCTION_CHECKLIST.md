@@ -127,5 +127,6 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 
 - Реальные платёжные шлюзы не интегрированы. В production тестовый баланс выключен; операции пополнения/списания возвращают `TEST_BALANCE_DISABLED`, а неизвестные payment methods — `PAYMENT_PROVIDER_NOT_CONFIGURED`.
 - Payment/SMS/email/backup webhooks закрыты с `503 WEBHOOK_NOT_CONFIGURED` до реализации provider-specific подписи, идемпотентности и обработки событий. `/api/webhooks/test` отключён в production.
+- Прямой JSON-импорт произвольных backup-данных (`POST /api/backups/import`) отключён в production/staging: используйте только восстановление серверного зашифрованного backup с проверкой AES-GCM.
 - SMTP, SMS и push-провайдеры не подключены. Не считать email/SMS/push-доставку работающей до отдельной проверки реального провайдера.
 - До независимого security review и выполнения требований по персональным/медицинским данным использовать только синтетические тестовые данные.
