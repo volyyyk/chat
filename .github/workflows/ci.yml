@@ -75,6 +75,10 @@ jobs:
           grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
           grep -F 'command: ["anonymous", "set", "none"' medchat-v2/deploy/docker-compose.prod.yml
           ! grep -F 'command: ["anonymous", "get"' medchat-v2/deploy/docker-compose.prod.yml
+          grep -F '127.0.0.1:8080:80' medchat-v2/deploy/docker-compose.prod.yml
+          grep -F 'reverse_proxy 127.0.0.1:8080' medchat-v2/deploy/Caddyfile.example
+          grep -F 'TRUST_PROXY=2' medchat-v2/deploy/.env.prod.example
+          grep -F 'TRUST_PROXY must be 1' medchat-v2/server/src/config/productionGuard.js
           grep -F 'backupdata:/app/backups' medchat-v2/deploy/docker-compose.prod.yml
           grep -F 'location = /ready' medchat-v2/deploy/nginx/medchat.conf
           grep -F 'proxy_pass http://medchat_server/ready;' medchat-v2/deploy/nginx/medchat.conf
