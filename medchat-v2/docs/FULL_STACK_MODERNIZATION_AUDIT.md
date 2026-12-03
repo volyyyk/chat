@@ -82,7 +82,9 @@ The previously failing N-API dependency-fetch step and Expo iOS XCFramework link
 
 A manual review found that the production guard accepted HTTPS URLs containing a path, query, or fragment as `PUBLIC_API_URL` and CORS origins. CORS compares browser origins, not arbitrary URLs; accepting paths could produce a configuration that passes startup validation but does not match browser Origin headers. The guard now requires canonical HTTPS origins (scheme + host + optional port, root path only) for `PUBLIC_API_URL` and each configured CORS origin. Legal-policy URLs continue to allow paths. A regression test covers path-bearing API and CORS values.
 
-These follow-up edits were committed after the successful CI head above. **The CI results above do not yet validate the new follow-up commits.** A fresh full run against the current PR head is required before merge.
+The follow-up review also found that refresh-token expiry used `parseInt()` on JWT-style duration strings. This treated values such as `12h` as 12 days and treated staging as development because only `NODE_ENV=production` selected the production TTL. Refresh expiry now uses a strict duration parser, treats staging as production-like, defaults production-like environments to 7 days when unset, and rejects malformed or greater-than-365-day values. Unit tests cover supported units and invalid values.
+
+These follow-up edits were committed after the successful CI head above. **The CI results above do not yet validate the newest follow-up commits.** A fresh full run against the current PR head is required before merge.
 
 ### Remaining work before staging
 
