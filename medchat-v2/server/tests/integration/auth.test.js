@@ -486,7 +486,8 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
   it('rejects a wrong code (400)', async () => {
     models.User.findByPk.mockResolvedValue(buildUser({ phone: '+79001234567' }));
     models.VerificationToken.findOne.mockResolvedValue({
-      token: 'salt:123456',
+      id: 'verification-1',
+      token: hashOneTimeToken('123456', 'phone-verification', 'u-patient-1'),
       expiresAt: new Date(Date.now() + 60000),
       usedAt: null,
       update: jest.fn(),
@@ -567,6 +568,10 @@ describe('POST /api/auth/forgot-password delivery safety', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.resetLink).toMatch(/reset-password\?token=/);
+      const rawToken = new URL(res.body.resetLink).searchParams.get('token');
+      const stored = models.PasswordResetToken.create.mock.calls[0][0].token;
+      expect(stored).toBe(hashOneTimeToken(rawToken, 'password-reset'));
+      expect(stored).not.toBe(rawToken);
       expect(logger.info).not.toHaveBeenCalled();
     } finally {
       process.env.NODE_ENV = previousNodeEnv || 'test';
