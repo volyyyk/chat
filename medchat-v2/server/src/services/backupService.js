@@ -32,6 +32,7 @@ const unlink = promisify(fs.unlink);
 const rename = promisify(fs.rename);
 const readdir = promisify(fs.readdir);
 const stat = promisify(fs.stat);
+const BACKUP_DIR = path.resolve(__dirname, '../../backups');
 
 // New backups use authenticated encryption. Legacy AES-CBC backups remain
 // readable; their historical PBKDF2 work factor is preserved for compatibility.
@@ -48,6 +49,21 @@ const MAX_ITERATIONS = 1000000;
 const KEY_LENGTH = 32;
 
 class BackupService {
+  /**
+   * Resolve only generated backup filenames; database values must never be
+   * allowed to escape the dedicated backup directory.
+   */
+  static getBackupPath(filename) {
+    if (
+      typeof filename !== 'string'
+      || !/^[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:enc|zip)$/i.test(filename)
+      || filename.includes('/') || filename.includes('\\\\')
+    ) {
+      throw new AppError('Invalid backup filename', 400, 'INVALID_BACKUP_FILENAME');
+    }
+    return path.join(BACKUP_DIR, filename);
+  }
+
   /**
    * Generate encryption key from password
    * @param {string} password - Password
@@ -131,7 +147,7 @@ class BackupService {
     }
 
     // Read backup file
-    const backupPath = path.join(__dirname, '../../backups', backup.filename);
+    const backupPath = this.getBackupPath(backup.filename);
     let encryptedData;
     try {
       encryptedData = await readFile(backupPath);
@@ -248,7 +264,7 @@ class BackupService {
 
     // Persist the encrypted file atomically before publishing a completed DB row.
     // A random name avoids collisions between concurrent backup requests.
-    const backupDir = path.join(__dirname, '../../backups');
+    const backupDir = BACKUP_DIR;
     await mkdir(backupDir, { recursive: true });
     const filename = `${userId}_${crypto.randomUUID()}.enc`;
     const tempPath = path.join(backupDir, `.${filename}.tmp`);
