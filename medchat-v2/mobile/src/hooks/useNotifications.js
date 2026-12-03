@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useContext } from 'react';
+import { Platform } from 'react-native';
 import { NotificationContext } from '../context/NotificationContext';
 import { AuthContext } from '../context/AuthContext';
 import { notificationService } from '../services/notificationService';
@@ -46,22 +47,25 @@ export const useNotifications = () => {
         }),
       });
 
-      // Get push notification token
-      const token = await getPushToken();
-      
-      if (token) {
-        // Save token to server
-        await notificationService.registerDevice(token.data);
+      // Register with the authenticated API only when an EAS push token exists.
+      const pushToken = await getPushToken();
+      if (pushToken && authToken) {
+        const result = await notificationService.registerDevice(authToken, {
+          deviceId: pushToken.data,
+          deviceType: Platform.OS,
+          pushToken: pushToken.data,
+        });
+        if (!result.success) throw new Error(result.message || 'Ошибка регистрации устройства');
       }
 
-      return { success: true, hasPermission: true };
+      return { success: true, hasPermission: true, pushConfigured: Boolean(pushToken) };
     } catch (err) {
       setError(err.message);
       return { success: false, message: err.message, hasPermission: false };
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authToken]);
 
   // Check notification permissions
   const checkPermissions = useCallback(async () => {
@@ -76,47 +80,46 @@ export const useNotifications = () => {
   }, []);
 
   // Register device for push notifications
-  const registerDevice = useCallback(async (userId) => {
+  const registerDevice = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
 
-      const token = await getPushToken();
-      
-      if (!token) {
-        throw new Error('Не удалось получить токен устройства');
-      }
+      if (!authToken) throw new Error('Необходима авторизация для регистрации устройства');
+      const pushToken = await getPushToken();
+      if (!pushToken) throw new Error('EAS projectId не настроен: push-токен недоступен');
 
-      const result = await notificationService.registerDevice(token.data, userId);
+      const result = await notificationService.registerDevice(authToken, {
+        deviceId: pushToken.data,
+        deviceType: Platform.OS,
+        pushToken: pushToken.data,
+      });
 
-      if (result.success) {
-        return { success: true, deviceId: result.deviceId };
-      } else {
-        throw new Error(result.message || 'Ошибка регистрации устройства');
-      }
+      if (!result.success) throw new Error(result.message || 'Ошибка регистрации устройства');
+      return { success: true, deviceId: result.deviceId };
     } catch (err) {
       setError(err.message);
       return { success: false, message: err.message };
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authToken]);
 
   // Unregister device
   const unregisterDevice = useCallback(async () => {
     try {
-      const token = await getPushToken();
-      
-      if (token) {
-        await notificationService.unregisterDevice(token.data);
+      if (!authToken) throw new Error('Необходима авторизация для отключения устройства');
+      const pushToken = await getPushToken();
+      if (pushToken) {
+        const result = await notificationService.unregisterDevice(authToken, pushToken.data);
+        if (!result.success) throw new Error(result.message || 'Ошибка отключения устройства');
       }
-
       return { success: true };
     } catch (err) {
       setError(err.message);
       return { success: false, message: err.message };
     }
-  }, []);
+  }, [authToken]);
 
   // Get in-app notifications
   const getNotifications = useCallback(async () => {
@@ -171,7 +174,7 @@ export const useNotifications = () => {
       setError(err.message);
       return false;
     }
-  }, [dispatch]);
+  }, [dispatch, authToken]);
 
   // Mark all notifications as read
   const markAllAsRead = useCallback(async () => {
@@ -193,7 +196,7 @@ export const useNotifications = () => {
       setError(err.message);
       return false;
     }
-  }, [dispatch]);
+  }, [dispatch, authToken]);
 
   // Delete notification
   const deleteNotification = useCallback(async (notificationId) => {
@@ -218,7 +221,7 @@ export const useNotifications = () => {
       setError(err.message);
       return false;
     }
-  }, [dispatch]);
+  }, [dispatch, authToken]);
 
   // Send notification (doctor to patient)
   const sendNotification = useCallback(async (patientLogin, title, body, data = {}) => {
@@ -379,44 +382,7 @@ export const useNotifications = () => {
     initialize();
   }, [checkPermissions, getSettings, getNotifications, authToken]);
 
-  // Listen for push notifications
-  useEffect(() => {
-    const subscription = Notifications.addNotificationReceivedListener((notification) => {
-      // Handle received notification
-      dispatch({
-        type: 'ADD_NOTIFICATION',
-        payload: {
-          id: notification.request.identifier,
-          title: notification.request.content.title,
-          body: notification.request.content.body,
-          data: notification.request.content.data,
-          read: false,
-          createdAt: new Date().toISOString(),
-        },
-      });
 
-      // Save to local database
-      database.saveNotification({
-        id: notification.request.identifier,
-        title: notification.request.content.title,
-        body: notification.request.content.body,
-        data: notification.request.content.data,
-        read: false,
-        createdAt: new Date().toISOString(),
-      });
-    });
-
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      // Handle notification tap
-      const notificationId = response.notification.request.identifier;
-      markAsRead(notificationId);
-    });
-
-    return () => {
-      subscription.remove();
-      responseSubscription.remove();
-    };
-  }, [dispatch, markAsRead]);
 
   return {
     // State
