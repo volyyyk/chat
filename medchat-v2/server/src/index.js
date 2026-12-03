@@ -77,7 +77,7 @@ const guestRoutes = require('./routes/guest');
 
 // Import middleware
 const errorHandler = require('./middleware/errorHandler');
-const { rateLimiter, authRateLimiter } = require('./middleware/rateLimiter');
+const { rateLimiter, authRateLimiter, wsRateLimiter } = require('./middleware/rateLimiter');
 const authMiddleware = require('./middleware/auth');
 const requestLogger = require('./middleware/requestLogger');
 const { parseTrustProxy } = require('./utils/trustProxy');
@@ -155,6 +155,10 @@ io.on('connection', (socket) => {
       if (typeof cb === 'function') cb({ error: 'unauthorized' });
       return;
     }
+    if (!(await wsRateLimiter.track(socket))) {
+      if (typeof cb === 'function') cb({ error: 'rate_limited' });
+      return;
+    }
     try {
       const chat = await resolveChatAccess(socket.user, chatId);
       if (!chat) {
@@ -181,9 +185,10 @@ io.on('connection', (socket) => {
   });
 
   // Handle typing indicator (only relay if the socket actually joined the room)
-  socket.on('typing', (data) => {
+  socket.on('typing', async (data) => {
     const { chatId, isTyping } = data || {};
-    if (socket.user && chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
+    if (!socket.user || !(await wsRateLimiter.track(socket))) return;
+    if (chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
       socket.to('chat:' + chatId).emit('userTyping', {
         userId: socket.user.id,
         isTyping,
@@ -193,9 +198,10 @@ io.on('connection', (socket) => {
   });
 
   // Handle message read (only relay if the socket actually joined the room)
-  socket.on('messageRead', (data) => {
+  socket.on('messageRead', async (data) => {
     const { chatId, messageId } = data || {};
-    if (socket.user && chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
+    if (!socket.user || !(await wsRateLimiter.track(socket))) return;
+    if (chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
       socket.to('chat:' + chatId).emit('messageRead', {
         userId: socket.user.id,
         messageId,
