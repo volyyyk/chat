@@ -30,6 +30,12 @@ describe('production PostgreSQL TLS configuration', () => {
     return Sequelize.mock.calls[0][3];
   }
 
+  test('staging uses the production TLS and connection-pool policy', () => {
+    const config = loadProductionConfig({ NODE_ENV: 'staging' });
+    expect(config.dialectOptions.ssl).toEqual({ require: true, rejectUnauthorized: true });
+    expect(config.pool).toMatchObject({ max: 10, min: 0 });
+  });
+
   test('requires TLS and verifies the certificate by default', () => {
     const config = loadProductionConfig();
     expect(config.dialectOptions.ssl).toEqual({ require: true, rejectUnauthorized: true });
