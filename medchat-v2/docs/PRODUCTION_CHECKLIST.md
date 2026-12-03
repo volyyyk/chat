@@ -115,6 +115,6 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 3. Прокси (раздел 3) + `TRUST_PROXY=1`.
 4. Схема БД — `npm run db:migrate`.
 5. Запуск сервера в `NODE_ENV=production`.
-6. Проверка: `GET /health` отвечает; вход врача и пациента работает; в
+6. Проверка: `GET /health` отвечает как liveness, а `GET /ready` возвращает HTTP 200 только при доступных PostgreSQL, Redis и приватном MinIO bucket; вход врача и пациента работает; в
    консоли браузера нет ошибок CORS; `curl -I https://ваш-домен` показывает
    `strict-transport-security` и `x-content-type-options`.
