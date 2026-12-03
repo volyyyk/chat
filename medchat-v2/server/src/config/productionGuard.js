@@ -2,6 +2,7 @@
 'use strict';
 
 const logger = require('../utils/logger');
+const { getAppEnvironment, isProductionLike } = require('../utils/runtimeEnvironment');
 
 const PLACEHOLDER_JWT_SECRET = 'your-super-secret-jwt-key-change-in-production';
 const PLACEHOLDER_PREFIX = /^(?:CHANGE_ME|change-me|changeme|your-|example|password|secret|minioadmin)/i;
@@ -17,7 +18,7 @@ function isHttpsUrl(value) {
 }
 
 function validateProductionSecrets() {
-  if (process.env.NODE_ENV !== 'production') return;
+  if (!isProductionLike()) return;
 
   const failures = [];
   const requiredSecrets = [
@@ -70,7 +71,7 @@ function validateProductionSecrets() {
     failures.push('PRIVACY_POLICY_URL must be a valid HTTPS URL');
   }
 
-  const appEnv = process.env.APP_ENV || 'production';
+  const appEnv = getAppEnvironment();
   if (!['production', 'staging'].includes(appEnv)) {
     failures.push('APP_ENV must be either production or staging');
   }
