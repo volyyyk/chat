@@ -80,10 +80,7 @@ const sendExpoPush = async (devices, { title, body, data = {}, sound = 'default'
         if (error === 'DeviceNotRegistered') { invalidTokenCount += 1; invalidTokens.push(message.to); }
         if (ticket && ticket.message) errors.push(String(ticket.message).slice(0, 160));
       });
-      if (tickets.length !== batch.length) {
-        failedCount += Math.max(0, batch.length - tickets.length);
-        errors.push('Expo returned an incomplete ticket list');
-      }
+      if (tickets.length !== batch.length) errors.push('Expo returned an incomplete ticket list');
     } catch (error) {
       failedCount += batch.length;
       errors.push(error && error.name === 'TimeoutError' ? 'Expo request timed out' : 'Expo request failed');
