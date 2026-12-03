@@ -9,6 +9,7 @@ import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
 import { getPushToken } from '../services/pushToken';
+import { navigateFromNotification } from '../navigation/navigationRef';
 
 // Display foreground notifications consistently on Android and iOS.
 Notifications.setNotificationHandler({
@@ -83,6 +84,8 @@ export const NotificationProvider = ({ children }) => {
         responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
           handleNotificationResponse(response);
         });
+        const lastResponse = await Notifications.getLastNotificationResponseAsync();
+        if (lastResponse) handleNotificationResponse(lastResponse);
       } catch (err) {
         if (active) console.error('Error configuring push notifications:', err);
       }
@@ -142,26 +145,12 @@ export const NotificationProvider = ({ children }) => {
     const { notification } = response;
     const notificationData = notification.request.content.data;
 
-    // Mark as read
-    markAsRead(notification.request.identifier);
-
-    // Navigate based on notification type
-    switch (notificationData?.type) {
-      case 'message':
-        // Navigate to chat
-        if (notificationData.chatId) {
-          // Navigation would be handled by the app
-        }
-        break;
-      case 'appointment':
-        // Navigate to appointments
-        break;
-      case 'payment':
-        // Navigate to payments
-        break;
-      default:
-        break;
+    // The Expo request identifier is not our database notification ID.
+    // Only mark read when the backend explicitly supplied its own ID.
+    if (notificationData?.notificationId) {
+      markAsRead(notificationData.notificationId);
     }
+    navigateFromNotification(notificationData || {});
   };
 
   // Mark notification as read
