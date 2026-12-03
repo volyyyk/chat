@@ -91,17 +91,15 @@ const wsRateLimiter = {
     try {
       const redis = require('../config/redis');
       const userId = socket && socket.user && socket.user.id;
-      if (!userId || !redis || typeof redis.multi !== 'function') return false;
+      if (!userId || !redis || typeof redis.eval !== 'function') return false;
 
-      // All sockets for the same account share one atomic counter. Using socket.id
-      // would let an attacker bypass the limit by opening multiple connections.
+      // All sockets for the same account share one atomic fixed-window counter.
+      // The Lua script sets the TTL only on the first event in the window.
       const key = 'ws:user:' + userId;
-      const result = await redis
-        .multi()
-        .incr(key)
-        .pExpire(key, wsRateLimiter.windowMs)
-        .exec();
-      const count = Number(result && result[0]);
+      const count = Number(await redis.eval(
+        "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count",
+        { keys: [key], arguments: [String(wsRateLimiter.windowMs)] }
+      ));
       return Number.isFinite(count) && count <= wsRateLimiter.max;
     } catch (err) {
       global.logger
