@@ -144,7 +144,11 @@ describe('File isolation (controllers/fileController.js)', () => {
     process.env.E2E_REQUIRED = 'true';
     const tempPath = require('node:path').join(require('node:os').tmpdir(), 'medchat-e2e-upload-test.tmp');
     require('node:fs').writeFileSync(tempPath, 'x'.repeat(64));
-    minioClient.putObject.mockImplementation((params, callback) => callback(null, 'etag-test'));
+    minioClient.putObject.mockImplementation((params, callback) => {
+      params.Body.once('error', callback);
+      params.Body.once('end', () => callback(null, 'etag-test'));
+      params.Body.resume();
+    });
     models.File.create.mockResolvedValue({ id: 'file-e2e', isEncrypted: true });
     const req = {
       body: { chatId: 'chat-1', visibility: 'shared', type: 'doctor_upload' },
