@@ -36,9 +36,9 @@ describe('production PostgreSQL TLS configuration', () => {
     expect(config.pool).toMatchObject({ max: 10, min: 0 });
   });
 
-  test('allows certificate verification to be disabled only by explicit opt-out', () => {
+  test('keeps certificate verification enabled even if an unsafe opt-out is supplied', () => {
     const config = loadProductionConfig({ DB_SSL_REJECT_UNAUTHORIZED: 'false' });
-    expect(config.dialectOptions.ssl).toEqual({ require: true, rejectUnauthorized: false });
+    expect(config.dialectOptions.ssl).toEqual({ require: true, rejectUnauthorized: true });
   });
 
   test('accepts an explicit private CA bundle without disabling verification', () => {
