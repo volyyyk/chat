@@ -108,27 +108,16 @@ class NotificationService {
         };
       }
 
-      // Get sender info
-      const sender = await models.User.findOne({
-        where: { id: senderId },
-        attributes: ['id', 'username', 'firstName', 'lastName'],
-      });
-
-      const senderName = sender?.firstName && sender?.lastName
-        ? `${sender.firstName} ${sender.lastName}`
-        : sender?.username || 'Unknown';
-
-      // Truncate content for notification
-      const truncatedContent = content.length > 100
-        ? `${content.substring(0, 100)}...`
-        : content;
+      // Keep lock-screen and third-party push content free of message text and identity.
+      const notificationTitle = 'Новое сообщение';
+      const notificationBody = 'Вам поступило новое сообщение в MedChat.';
 
       // Send push notifications
       const pushResult = await this.sendPushNotification(
         recipientIds,
-        `Новое сообщение от ${senderName}`,
-        truncatedContent,
-        { chatId, messageId, senderId },
+        notificationTitle,
+        notificationBody,
+        { type: 'message' },
         { type: 'message' }
       );
 
@@ -137,10 +126,10 @@ class NotificationService {
       for (const recipientId of recipientIds) {
         const notification = await models.Notification.create({
           userId: recipientId,
-          title: `Новое сообщение от ${senderName}`,
-          body: truncatedContent,
+          title: notificationTitle,
+          body: notificationBody,
           type: 'message',
-          data: { chatId, messageId, senderId, content },
+          data: { chatId, messageId },
           // This row is already available in the recipient's in-app inbox.
           // It is not evidence that an external push provider delivered anything.
           status: 'delivered',
@@ -176,11 +165,6 @@ class NotificationService {
     try {
       const appointment = await models.Appointment.findOne({
         where: { id: appointmentId },
-        include: [
-          { model: models.Doctor, attributes: ['id', 'fullName'] },
-          { model: models.Patient, attributes: ['id', 'fullName'] },
-          { model: models.Clinic, attributes: ['id', 'name'] },
-        ],
       });
 
       if (!appointment) {
@@ -193,26 +177,26 @@ class NotificationService {
       // Send to patient
       const patientResult = await this.sendPushNotification(
         [appointment.patientId],
-        'Напоминание о приеме',
-        `У вас запланирован прием у врача ${appointment.Doctor?.fullName || 'Unknown'} в ${new Date(appointment.startTime).toLocaleString('ru-RU')}`,
-        { appointmentId, type: 'appointment_reminder' },
+        'Напоминание о записи',
+        'У вас есть предстоящая запись. Откройте MedChat для подробностей.',
+        { type: 'appointment_reminder' },
         { type: 'appointment' }
       );
 
       // Send to doctor
       const doctorResult = await this.sendPushNotification(
         [appointment.doctorId],
-        'Напоминание о приеме',
-        `У вас запланирован прием с пациентом ${appointment.Patient?.fullName || 'Unknown'} в ${new Date(appointment.startTime).toLocaleString('ru-RU')}`,
-        { appointmentId, type: 'appointment_reminder' },
+        'Напоминание о записи',
+        'У вас есть предстоящая запись. Откройте MedChat для подробностей.',
+        { type: 'appointment_reminder' },
         { type: 'appointment' }
       );
 
       // Save notifications
       const patientNotification = await models.Notification.create({
         userId: appointment.patientId,
-        title: 'Напоминание о приеме',
-        body: `У вас запланирован прием у врача ${appointment.Doctor?.fullName || 'Unknown'}`,
+        title: 'Напоминание о записи',
+        body: 'Откройте MedChat, чтобы посмотреть подробности записи.',
         type: 'appointment',
         data: { appointmentId },
         status: 'delivered',
@@ -221,8 +205,8 @@ class NotificationService {
 
       const doctorNotification = await models.Notification.create({
         userId: appointment.doctorId,
-        title: 'Напоминание о приеме',
-        body: `У вас запланирован прием с пациентом ${appointment.Patient?.fullName || 'Unknown'}`,
+        title: 'Напоминание о записи',
+        body: 'Откройте MedChat, чтобы посмотреть подробности записи.',
         type: 'appointment',
         data: { appointmentId },
         status: 'delivered',
@@ -275,9 +259,9 @@ class NotificationService {
       // Send push notification
       const pushResult = await this.sendPushNotification(
         [userId],
-        title,
-        body,
-        { transactionId, amount, currency, type },
+        'Обновление по операции',
+        'В MedChat есть обновление по вашей операции.',
+        { type: 'payment' },
         { type: 'payment' }
       );
 
@@ -328,9 +312,9 @@ class NotificationService {
       // Send push notification
       const pushResult = await this.sendPushNotification(
         [userId],
-        title,
-        body,
-        { backupId, status },
+        'Обновление резервного копирования',
+        'Статус резервного копирования изменился.',
+        { type: 'backup' },
         { type: 'backup' }
       );
 
