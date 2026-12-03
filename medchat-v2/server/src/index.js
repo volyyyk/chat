@@ -7,8 +7,8 @@ require('dotenv').config();
 // SECURITY: production-only validation of secrets (JWT length/placeholder).
 // No-op in test/development — see src/config/productionGuard.js.
 require('./config/productionGuard');
-require('./config/database'); // Initialize database connection
-require('./config/redis'); // Initialize Redis connection
+const sequelize = require('./config/database'); // Initialize database connection
+const redisClient = require('./config/redis'); // Initialize Redis connection
 
 const fs = require('fs');
 const path = require('path');
@@ -29,6 +29,8 @@ const logger = require('./utils/logger');
 const corsConfig = require('./config/corsConfig');
 const authCookie = require('./utils/authCookie');
 const socketAuth = require('./utils/socketAuth');
+const { minioClient, bucketName } = require('./config/minio');
+const { checkReadiness } = require('./services/readinessService');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -277,9 +279,26 @@ try {
   logger.warn('Swagger UI disabled: ' + err.message);
 }
 
-// Health check
+// Liveness: the process and HTTP event loop are alive.
 app.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Readiness: only receive traffic when all mandatory data dependencies work.
+app.get('/ready', async (req, res) => {
+  const result = await checkReadiness({
+    sequelize,
+    redisClient,
+    minioClient,
+    bucketName,
+  });
+  res.set('Cache-Control', 'no-store');
+  res.status(result.ready ? 200 : 503).json({
+    status: result.ready ? 'ready' : 'not_ready',
+    timestamp: new Date().toISOString(),
+    checks: result.checks,
+  });
 });
 
 // API Routes
@@ -328,22 +347,45 @@ httpServer.listen(PORT, () => {
   logger.info('Environment: ' + (process.env.NODE_ENV || 'development'));
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received. Shutting down gracefully...');
-  httpServer.close(() => {
-    logger.info('Server closed.');
-    process.exit(0);
-  });
-});
+// Graceful shutdown: close HTTP/Socket.IO first, then shared dependencies.
+let shutdownPromise;
+async function shutdown(signal) {
+  if (shutdownPromise) return shutdownPromise;
 
-process.on('SIGINT', () => {
-  logger.info('SIGINT received. Shutting down gracefully...');
-  httpServer.close(() => {
-    logger.info('Server closed.');
-    process.exit(0);
-  });
-});
+  logger.info(`${signal} received. Shutting down gracefully...`);
+  const forceExit = setTimeout(() => {
+    logger.error('Graceful shutdown timed out; forcing process exit.');
+    process.exit(1);
+  }, 15000);
+  if (typeof forceExit.unref === 'function') forceExit.unref();
+
+  shutdownPromise = (async () => {
+    try {
+      await new Promise((resolve) => io.close(resolve));
+      const results = await Promise.allSettled([
+        redisClient.isOpen ? redisClient.quit() : Promise.resolve(),
+        sequelize.close(),
+      ]);
+      const failures = results.filter((result) => result.status === 'rejected');
+      if (failures.length) {
+        failures.forEach((failure) => logger.error('Dependency shutdown failed:', failure.reason));
+        process.exitCode = 1;
+      } else {
+        logger.info('HTTP, Socket.IO, Redis and PostgreSQL connections closed.');
+      }
+    } catch (error) {
+      logger.error('Graceful shutdown failed:', { message: error.message, stack: error.stack });
+      process.exitCode = 1;
+    } finally {
+      clearTimeout(forceExit);
+    }
+  })();
+
+  return shutdownPromise;
+}
+
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.on('SIGINT', () => { void shutdown('SIGINT'); });
 
 // Handle unhandled promise rejections
 process.on('unhandledRejection', (err) => {
