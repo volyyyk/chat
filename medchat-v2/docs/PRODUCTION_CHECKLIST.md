@@ -109,7 +109,7 @@ CORS_ORIGINS=https://medchat.example.com
 
 1. Секреты из раздела 1 — в окружение прод-сервера.
 2. `CORS_ORIGINS` — ваши домены.
-3. Прокси (раздел 3) + `TRUST_PROXY=1`.
+3. Прокси (раздел 3) + `TRUST_PROXY=2` для внешнего Caddy/Cloudflare и nginx.
 4. Compose автоматически применяет миграции через одноразовый `migrate` service до старта API.
 5. Запуск сервера в `NODE_ENV=production`; nginx ждёт `/ready`.
 6. Проверка: `GET /health` отвечает как liveness, а `GET /ready` возвращает HTTP 200 только при доступных PostgreSQL, Redis и приватном MinIO bucket; вход врача и пациента работает; в
