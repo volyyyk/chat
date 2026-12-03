@@ -133,6 +133,10 @@ class FileController {
       if (e2eFileHeader && !isE2EFile) {
         throw new AppError('Invalid E2E file envelope header or content type.', 400, 'INVALID_E2E_FILE');
       }
+      // NaCl secretbox wire format: 24-byte nonce + ciphertext + 16-byte MAC.
+      if (isE2EFile && file.size <= 40) {
+        throw new AppError('E2E file payload is too small to contain a valid authenticated envelope.', 400, 'INVALID_E2E_FILE');
+      }
 
       // Determine file type
       let fileType;
