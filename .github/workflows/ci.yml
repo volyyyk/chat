@@ -599,6 +599,15 @@ jobs:
       - name: Setup Rust (stable)
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.14.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
@@ -617,9 +626,14 @@ jobs:
       - name: Run Node reference benchmarks
         working-directory: medchat-v2/server
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
-          { echo "=== node reference ${GITHUB_RUN_ID} $(date -u) ==="; npm run bench:core; } 2>&1 | tee -a ../../ci-bench.log
+          set -euo pipefail
+          npm config set fetch-retries 5
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+          npm config set fetch-timeout 300000
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
+          npm ci --ignore-scripts --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
+          { echo "=== node reference ${GITHUB_RUN_ID} $(date -u) ==="; node --version; npm --version; npm run bench:core; } 2>&1 | tee -a ../../ci-bench.log
 
       # Лог бенчмарков публикуется ВСЕГДА (не только при падении): числа
       # нужны для сверки DoD из репозитория. [skip ci] — пуш GITHUB_TOKEN
