@@ -96,7 +96,7 @@ const sendExpoPush = async (devices, { title, body, data = {}, sound = 'default'
     sentCount,
     failedCount,
     invalidTokenCount,
-    invalidTokens,
+    ...(invalidTokens.length ? { invalidTokens } : {}),
     message: errors[0] || (failedCount ? 'Some push notifications failed' : 'Push notifications accepted by Expo'),
   };
 };
