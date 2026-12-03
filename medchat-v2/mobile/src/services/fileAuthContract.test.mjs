@@ -13,5 +13,8 @@ test('mobile file URLs never contain bearer tokens', () => {
 
 test('native file downloads send Authorization as a request header', () => {
   const screen = read('../screens/PatientFilesScreen.js');
-  assert.match(screen, /downloadAsync\(url, target, \{ headers: \{ Authorization: 'Bearer ' \+ token \} \}\)/);
+  const crypto = read('./e2eCryptoService.js');
+
+  assert.match(screen, /fetchAndDecryptFile\([\s\S]*?\{ Authorization: 'Bearer ' \+ token \}/);
+  assert.match(crypto, /fetch\(fileUrl, \{ headers: headers \|\| \{\} \}\)/);
 });
