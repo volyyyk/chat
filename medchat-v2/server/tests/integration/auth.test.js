@@ -426,6 +426,25 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
       process.env.APP_ENV = previousAppEnv || 'test';
     }
   });
+  
+  it('does not generate or log email verification tokens in staging without a provider', async () => {
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      models.User.findByPk.mockResolvedValue(buildUser({ emailVerified: false }));
+      const res = await request(app)
+        .post('/api/auth/resend-verification')
+        .set('Authorization', 'Bearer ' + accessToken);
+
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+      expect(models.VerificationToken.create).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+
 
   it('rejects a request when no phone is provided and none is stored (400)', async () => {
     models.User.findByPk.mockResolvedValue(buildUser({ phone: null }));
