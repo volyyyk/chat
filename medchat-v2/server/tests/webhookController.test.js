@@ -23,6 +23,7 @@ describe('webhook fail-closed behavior', () => {
     ['email', WebhookController.handleEmailWebhook],
     ['backup', WebhookController.handleBackupWebhook],
   ])('returns WEBHOOK_NOT_CONFIGURED for %s until a provider adapter exists', async (_name, handler) => {
+    expect(_name).toBeTruthy();
     const { res, next } = await invoke(handler);
     expect(next).toHaveBeenCalledTimes(1);
     expect(next.mock.calls[0][0]).toMatchObject({
