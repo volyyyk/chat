@@ -30,7 +30,7 @@ docker compose up -d
 | MINIO_ENDPOINT/ACCESS_KEY/SECRET | Хранилище файлов |
 | CORS_ORIGIN | Разрешенные источники (web-кабинет, мобильные) |
 | FILE_TTL_DAYS | Автоудаление файлов врача (по умолчанию 3) |
-| TEST_BALANCE_ENABLED | Тестовый баланс платежей (true до подключения эквайринга) |
+| TEST_BALANCE_ENABLED | Только для dev или изолированного staging; в production обязательно `false` |
 
 ## 4. Запуск без Docker
 
@@ -72,7 +72,4 @@ npm start
 
 ## 7. Отключение тестового баланса
 
-Платежи сейчас работают на тестовом балансе
-(TEST_BALANCE_ENABLED=true). Для подключения реальных платежей
-замените реализацию paymentService на gateway-адаптер и добавьте
-webhook-обработчик (маршрут /api/webhooks уже подготовлен).
+Реальные платёжные шлюзы не интегрированы. Тестовый баланс разрешён в development и в изолированном staging с `NODE_ENV=production`, `APP_ENV=staging`, `TEST_BALANCE_ENABLED=true` и только синтетическими данными. В production оставляйте `TEST_BALANCE_ENABLED=false`. До реализации provider-specific подписи, идемпотентности и обработки событий платёжные webhooks возвращают `503 WEBHOOK_NOT_CONFIGURED`.
