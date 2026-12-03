@@ -187,16 +187,26 @@ describe('File isolation (controllers/fileController.js)', () => {
     }
   });
 
-  test('список файлов не отдаёт чужие shared-файлы', async () => {
+  test('список файлов ограничивает видимость ролью участника и исключает public в E2E', async () => {
+    const previous = process.env.E2E_REQUIRED;
+    process.env.E2E_REQUIRED = 'true';
     currentUser = guestB;
     models.ChatParticipant.findAll.mockResolvedValue([{ chatId: 'chat-own-1' }]);
     models.Chat.findAll.mockResolvedValue([]);
     models.File.findAndCountAll.mockResolvedValue({ rows: [], count: 0 });
-    const res = await request(fileApp).get('/api/files');
-    expect(res.status).toBe(200);
-    const where = JSON.stringify(models.File.findAndCountAll.mock.calls[0][0].where);
-    expect(where).not.toContain('"shared"');
-    expect(where).toContain('chat-own-1');
+    try {
+      const res = await request(fileApp).get('/api/files');
+      expect(res.status).toBe(200);
+      const where = JSON.stringify(models.File.findAndCountAll.mock.calls[0][0].where);
+      expect(where).toContain('"shared"');
+      expect(where).toContain('"patient_only"');
+      expect(where).not.toContain('"doctor_only"');
+      expect(where).not.toContain('"public"');
+      expect(where).toContain('chat-own-1');
+    } finally {
+      if (previous === undefined) delete process.env.E2E_REQUIRED;
+      else process.env.E2E_REQUIRED = previous;
+    }
   });
 });
 
