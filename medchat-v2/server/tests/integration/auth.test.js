@@ -34,7 +34,7 @@ jest.mock('../../src/models', () => ({
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   Sequelize: { Op: { gt: '$gt' } },
   Session: { create: jest.fn(), destroy: jest.fn() },
-  PasswordResetToken: { create: jest.fn(), findOne: jest.fn() },
+  PasswordResetToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   VerificationToken: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() },
 }));
 
@@ -43,6 +43,7 @@ const request = require('supertest');
 const express = require('express');
 const models = require('../../src/models');
 const logger = require('../../src/utils/logger');
+const { hashOneTimeToken } = require('../../src/utils/oneTimeToken');
 const authRoutes = require('../../src/routes/auth');
 const { notFound, errorHandler } = require('../../src/middleware/errorHandler');
 
@@ -90,6 +91,7 @@ beforeEach(() => {
   models.VerificationToken.create.mockResolvedValue({});
   models.VerificationToken.update.mockResolvedValue([1]);
   models.PasswordResetToken.create.mockResolvedValue({});
+  models.PasswordResetToken.update.mockResolvedValue([1]);
   models.VerificationToken.findOne.mockResolvedValue(null);
 });
 
@@ -403,7 +405,9 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     expect(models.VerificationToken.create).toHaveBeenCalledTimes(1);
     const created = models.VerificationToken.create.mock.calls[0][0];
     expect(created.type).toBe('phone');
-    expect(created.token.split(':').pop()).toBe(res.body.devCode);
+    expect(created.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(created.token).toBe(hashOneTimeToken(res.body.devCode, 'phone-verification', user.id));
+    expect(created.token).not.toContain(res.body.devCode);
     expect(logger.info).not.toHaveBeenCalled();
   });
 
@@ -462,7 +466,8 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     const user = buildUser({ phone: '+79001234567' });
     models.User.findByPk.mockResolvedValue(user);
     models.VerificationToken.findOne.mockResolvedValue({
-      token: 'salt:123456',
+      id: 'verification-1',
+      token: hashOneTimeToken('123456', 'phone-verification', 'u-patient-1'),
       expiresAt: new Date(Date.now() + 60000),
       usedAt: null,
       update: jest.fn(),
@@ -498,7 +503,8 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
   it('rejects an expired code (400)', async () => {
     models.User.findByPk.mockResolvedValue(buildUser({ phone: '+79001234567' }));
     models.VerificationToken.findOne.mockResolvedValue({
-      token: 'salt:123456',
+      id: 'verification-1',
+      token: hashOneTimeToken('123456', 'phone-verification', 'u-patient-1'),
       expiresAt: new Date(Date.now() - 60000),
       usedAt: null,
       update: jest.fn(),
