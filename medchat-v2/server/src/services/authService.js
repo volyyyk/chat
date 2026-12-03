@@ -7,6 +7,8 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const crypto = require('node:crypto');
 const models = require('../models');
+const { parseDurationMs } = require('../utils/parseDuration');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 // Safe logger: never crash auth flows if winston is not loadable
 let logger;
@@ -20,7 +22,7 @@ try {
   };
 }
 
-const { JWT_SECRET, JWT_REFRESH_EXPIRES_IN, NODE_ENV } = process.env;
+const { JWT_SECRET, JWT_REFRESH_EXPIRES_IN } = process.env;
 // jwt.sign падает на expiresIn: undefined; дефолт как в .env.example
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
 
@@ -53,11 +55,10 @@ class AuthService {
    */
   static async generateRefreshToken(user) {
     const token = crypto.randomBytes(64).toString('hex');
-    const expiresAt = new Date();
-
-    // Set expiration based on environment
-    const expiresIn = NODE_ENV === 'production' ? JWT_REFRESH_EXPIRES_IN : '30d';
-    expiresAt.setDate(expiresAt.getDate() + parseInt(expiresIn));
+    // Staging follows production session policy. Parse the full duration
+    // (for example 12h or 7d); parseInt("12h") would silently mean 12 days.
+    const expiresIn = isProductionLike() ? (JWT_REFRESH_EXPIRES_IN || '7d') : '30d';
+    const expiresAt = new Date(Date.now() + parseDurationMs(expiresIn));
 
     await models.RefreshToken.create({
       token,
