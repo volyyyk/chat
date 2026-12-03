@@ -36,7 +36,10 @@ const sendExpoPush = async (devices, { title, body, data = {}, sound = 'default'
     to: device.pushToken,
     title: String(title || 'MedChat').slice(0, MAX_TITLE_LENGTH),
     body: String(body || '').slice(0, MAX_BODY_LENGTH),
-    data: data && typeof data === 'object' && !Array.isArray(data) ? data : {},
+    // Keep push payloads privacy-safe; never forward message text or arbitrary metadata.
+    data: data && typeof data.type === 'string'
+      ? { type: data.type.slice(0, 64) }
+      : {},
     sound,
     priority: 'high',
     channelId: 'default',
