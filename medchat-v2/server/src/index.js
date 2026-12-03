@@ -106,29 +106,7 @@ const io = new Server(httpServer, {
 // токена handshake отклоняется до обработчиков. Публичных комнат на сервере нет.
 io.use(socketAuth.authenticateSocket);
 
-io.use((socket, next) => {
-  const socketOrigin = socket.handshake.headers.origin;
-  const cookieToken = authCookie.isTrustedOrigin(socketOrigin)
-    ? authCookie.getAccessToken({ headers: socket.handshake.headers })
-    : null;
-  const token = socket.handshake.auth.token
-    || socket.handshake.headers.authorization?.split(' ')[1]
-    || cookieToken;
-  if (token) {
-    // Verify JWT token
-    const authService = require('./services/authService');
-    try {
-      const decoded = authService.verifyToken(token);
-      socket.user = decoded;
-      next();
-    } catch (err) {
-      next(new Error('Authentication error'));
-    }
-  } else {
-    // Allow connection without token for public rooms
-    next();
-  }
-});
+// socketAuth.authenticateSocket is the single source of truth for handshake auth.
 
 // Socket.IO connection handler
 io.on('connection', (socket) => {
