@@ -29,6 +29,7 @@ const mkdir = promisify(fs.mkdir);
 const writeFile = promisify(fs.writeFile);
 const readFile = promisify(fs.readFile);
 const unlink = promisify(fs.unlink);
+const rename = promisify(fs.rename);
 const readdir = promisify(fs.readdir);
 const stat = promisify(fs.stat);
 
@@ -241,45 +242,64 @@ class BackupService {
     // Encrypt data
     const encryptedData = this.encrypt(dataBuffer, key, iv);
 
-    // Create backup record
-    const backup = await models.Backup.create({
-      userId,
-      name,
-      description,
-      filename: `${userId}_${Date.now()}.${format === 'zip' ? 'zip' : 'enc'}`,
-      size: encryptedData.length,
-      dataTypes: types,
-      format,
-      encrypted: true,
-      status: 'completed',
-      metadata: {
-        salt: salt.toString('hex'),
-        iv: iv.toString('hex'),
-        algorithm: ALGORITHM,
-        kdf: 'pbkdf2-sha256',
-        iterations: ITERATIONS,
-        // Бэкап сжат gzip ДО шифрования (этап 6): restore видит флаг
-        // и разжимает после расшифровки; старые бэкапы без флага —
-        // читаются как раньше (обратная совместимость).
-        compressed: true,
-        // SHA-256 шифротекста (этап 6): фиксируется при создании бэкапа,
-        // сверяется в restoreBackup/verifyBackupPassword до расшифровки.
-        checksum: sha256Hex(encryptedData),
-      },
-    });
-
-    // Save encrypted data
+    // Persist the encrypted file atomically before publishing a completed DB row.
+    // A random name avoids collisions between concurrent backup requests.
     const backupDir = path.join(__dirname, '../../backups');
     await mkdir(backupDir, { recursive: true });
+    const filename = `${userId}_${crypto.randomUUID()}.enc`;
+    const tempPath = path.join(backupDir, `.${filename}.tmp`);
+    const backupPath = path.join(backupDir, filename);
+    let tempCreated = false;
+    let finalCreated = false;
 
-    const backupPath = path.join(backupDir, backup.filename);
-    await writeFile(backupPath, encryptedData);
+    try {
+      // Restrict backup files to the service account; never inherit a permissive umask.
+      await writeFile(tempPath, encryptedData, { flag: 'wx', mode: 0o600 });
+      tempCreated = true;
+      await rename(tempPath, backupPath);
+      tempCreated = false;
+      finalCreated = true;
 
-    return {
-      success: true,
-      backup,
-      path: backupPath,
-    };
+      const backup = await models.Backup.create({
+        userId,
+        name,
+        description,
+        filename,
+        size: encryptedData.length,
+        dataTypes: types,
+        format,
+        encrypted: true,
+        status: 'completed',
+        metadata: {
+          salt: salt.toString('hex'),
+          iv: iv.toString('hex'),
+          algorithm: ALGORITHM,
+          kdf: 'pbkdf2-sha256',
+          iterations: ITERATIONS,
+          compressed: true,
+          checksum: sha256Hex(encryptedData),
+        },
+      });
+
+      return {
+        success: true,
+        backup,
+        path: backupPath,
+      };
+    } catch (error) {
+      // Do not leave orphaned ciphertext or an incomplete temporary file.
+      if (tempCreated) {
+        try { await unlink(tempPath); } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') logger.error('Failed to clean temporary backup:', cleanupError);
+        }
+      }
+      if (finalCreated) {
+        try { await unlink(backupPath); } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') logger.error('Failed to clean orphaned backup:', cleanupError);
+        }
+      }
+      throw error;
+    }
   }
 
   /**
