@@ -6,8 +6,6 @@ jest.mock('../src/utils/logger', () => ({
   info: jest.fn(),
 }));
 
-const logger = require('../src/utils/logger');
-
 describe('production startup guard', () => {
   const originalEnv = { ...process.env };
   let exitSpy;
@@ -53,7 +51,7 @@ describe('production startup guard', () => {
   test('fails closed when E2E_REQUIRED is not explicitly enabled', () => {
     process.env.E2E_REQUIRED = 'false';
     expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('E2E_REQUIRED=true'));
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('E2E_REQUIRED=true'));
   });
 
   test('rejects placeholder encryption and storage credentials', () => {
@@ -85,6 +83,6 @@ describe('production startup guard', () => {
   test('warns when test balance is explicitly enabled in production', () => {
     process.env.TEST_BALANCE_ENABLED = 'true';
     require('../src/config/productionGuard');
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('TEST_BALANCE_ENABLED=true'));
+    expect(require('../src/utils/logger').warn).toHaveBeenCalledWith(expect.stringContaining('TEST_BALANCE_ENABLED=true'));
   });
 });
