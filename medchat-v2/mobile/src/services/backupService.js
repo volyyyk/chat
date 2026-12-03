@@ -10,7 +10,7 @@ class BackupService {
    * Create encrypted cloud backup
    * @param {string} password - User password used to encrypt the backup
    */
-  static async create(token, password, dataTypes = ['all'], type = 'manual') {
+  static async create(token, password, confirmPassword, dataTypes = ['all'], type = 'manual') {
     try {
       const response = await fetch(API_BASE_URL + '/api/backups', {
         method: 'POST',
@@ -22,6 +22,7 @@ class BackupService {
           name: type === 'auto' ? 'Автоматическая резервная копия' : 'Резервная копия',
           description: 'Зашифрованная резервная копия MedChat',
           password,
+          confirmPassword,
           dataTypes,
           format: 'json',
         }),
