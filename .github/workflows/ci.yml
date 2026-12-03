@@ -73,6 +73,10 @@ jobs:
           grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
           grep -F 'command: ["anonymous", "set", "none"' medchat-v2/deploy/docker-compose.prod.yml
           ! grep -F 'command: ["anonymous", "get"' medchat-v2/deploy/docker-compose.prod.yml
+          grep -F 'backupdata:/app/backups' medchat-v2/deploy/docker-compose.prod.yml
+          grep -F 'location = /ready' medchat-v2/deploy/nginx/medchat.conf
+          grep -F 'proxy_pass http://medchat_server/ready;' medchat-v2/deploy/nginx/medchat.conf
+          grep -F 'client_max_body_size 55m;' medchat-v2/deploy/nginx/medchat.conf
           ! grep -E 'setBucketPolicy|removeBucketPolicy|Principal.*\\*|s3:GetObject' medchat-v2/server/src/config/minio.js
           ! grep -F 'getFileUrl' medchat-v2/server/src/controllers/fileController.js
           ! grep -F 'getFileUrl' medchat-v2/server/src/config/minio.js
