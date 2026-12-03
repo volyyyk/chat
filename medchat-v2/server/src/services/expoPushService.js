@@ -1,7 +1,7 @@
 'use strict';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-const EXPO_TOKEN_PATTERN = /^(Expo|Exponent)PushToken\\[[A-Za-z0-9_-]+\\]$/;
+const EXPO_TOKEN_PATTERN = /^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/;
 const MAX_BATCH_SIZE = 100;
 const MAX_TITLE_LENGTH = 200;
 const MAX_BODY_LENGTH = 1000;
