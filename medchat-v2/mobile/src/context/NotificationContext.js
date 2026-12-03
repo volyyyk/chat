@@ -30,6 +30,7 @@ export const NotificationProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [settings, setSettings] = useState({});
+  const [hasPermission, setHasPermission] = useState(false);
 
   // Request notification permissions
   useEffect(() => {
@@ -45,6 +46,7 @@ export const NotificationProvider = ({ children }) => {
           });
         }
         const { status } = await Notifications.requestPermissionsAsync();
+        setHasPermission(status === 'granted');
         if (status !== 'granted') {
           console.warn('Notification permissions not granted');
         }
@@ -58,7 +60,7 @@ export const NotificationProvider = ({ children }) => {
 
   // Configure push notifications. The effect owns and cleans up both listeners.
   useEffect(() => {
-    if (!user || !token) return undefined;
+    if (!user || !token || !hasPermission) return undefined;
 
     let active = true;
     let receivedSubscription = null;
@@ -98,7 +100,7 @@ export const NotificationProvider = ({ children }) => {
       receivedSubscription?.remove();
       responseSubscription?.remove();
     };
-  }, [user, token]);
+  }, [user, token, hasPermission]);
 
   // Load notifications
   useEffect(() => {
