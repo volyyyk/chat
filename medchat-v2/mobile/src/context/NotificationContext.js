@@ -10,6 +10,16 @@ import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
 import { getPushToken } from '../services/pushToken';
 
+// Display foreground notifications consistently on Android and iOS.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
 export const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
@@ -24,6 +34,15 @@ export const NotificationProvider = ({ children }) => {
   useEffect(() => {
     const requestPermissions = async () => {
       try {
+        if (Platform.OS === 'android') {
+          await Notifications.setNotificationChannelAsync('default', {
+            name: 'Основные уведомления',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#2563EB',
+            sound: 'default',
+          });
+        }
         const { status } = await Notifications.requestPermissionsAsync();
         if (status !== 'granted') {
           console.warn('Notification permissions not granted');
