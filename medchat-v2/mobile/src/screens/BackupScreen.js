@@ -282,10 +282,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing[3],
   },
   actionButton: { alignItems: 'center' },
-  rowButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[2] },
-  halfButton: { flex: 1, alignItems: 'center' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  switchLabel: { color: colors.text.primary, flex: 1, marginRight: spacing[2] },
   switchNote: { color: colors.text.tertiary, marginTop: spacing[2] },
   listTitle: { color: colors.text.primary, marginVertical: spacing[3] },
   backupItem: {
