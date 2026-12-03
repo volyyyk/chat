@@ -37,6 +37,27 @@ function validateProductionSecrets() {
     }
   }
 
+  const redisUrl = process.env.REDIS_URL;
+  if (redisUrl) {
+    try {
+      const parsedRedisUrl = new URL(redisUrl);
+      if (parsedRedisUrl.protocol !== 'rediss:') {
+        failures.push('REDIS_URL must use rediss:// in production');
+      }
+      const redisPassword = decodeURIComponent(parsedRedisUrl.password || '');
+      if (!redisPassword || redisPassword.length < 16 || PLACEHOLDER_PREFIX.test(redisPassword)) {
+        failures.push('REDIS_URL must contain a non-placeholder Redis password of at least 16 characters');
+      }
+    } catch {
+      failures.push('REDIS_URL must be a valid rediss:// URL');
+    }
+  } else {
+    const redisPassword = process.env.REDIS_PASSWORD;
+    if (!redisPassword || redisPassword.length < 32 || PLACEHOLDER_PREFIX.test(redisPassword)) {
+      failures.push('REDIS_PASSWORD must be a non-placeholder secret of at least 32 characters');
+    }
+  }
+
   const jwtSecret = process.env.JWT_SECRET;
   if (jwtSecret === PLACEHOLDER_JWT_SECRET) {
     failures.push('JWT_SECRET must not use the public repository placeholder');
