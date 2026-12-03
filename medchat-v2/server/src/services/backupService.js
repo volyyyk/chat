@@ -199,7 +199,11 @@ class BackupService {
     const { key, iv } = await this.generateKey(password, salt);
 
     // Collect data based on dataTypes
-    const backupData = {};
+    const backupData = {
+      // Keep the selected data types at the top level for restoreBackup.
+      // The same list is also recorded in encrypted metadata for auditing.
+      dataTypes: types,
+    };
 
     // Always include user info
     backupData.user = this.sanitizeUser(user);
@@ -370,7 +374,11 @@ class BackupService {
 
     // Restore data
     const restoreResults = {};
-    const types = Array.isArray(backupData.dataTypes) ? backupData.dataTypes : [];
+    // New backups store dataTypes at the root; older format-2 backups stored
+    // the list only inside metadata, so retain that fallback for compatibility.
+    const types = Array.isArray(backupData.dataTypes)
+      ? backupData.dataTypes
+      : (Array.isArray(backupData.metadata?.dataTypes) ? backupData.metadata.dataTypes : []);
     for (const dataType of types) {
       if (backupData[dataType]) {
         try {
