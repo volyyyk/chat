@@ -83,6 +83,23 @@ describe('production startup guard', () => {
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('MINIO_SECRET_KEY'));
   });
 
+  test('requires canonical HTTPS origins without paths, queries or fragments', () => {
+    process.env.PUBLIC_API_URL = 'https://medchat.example.test/api';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
+      expect.stringContaining('PUBLIC_API_URL must be a valid HTTPS URL')
+    );
+
+    jest.resetModules();
+    exitSpy.mockClear();
+    process.env.PUBLIC_API_URL = 'https://medchat.example.test';
+    process.env.CORS_ORIGINS = 'https://medchat.example.test/path';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
+      expect.stringContaining('CORS_ORIGINS must contain exact HTTPS origins')
+    );
+  });
+
   test('rejects wildcard CORS, insecure cookies and HTTP legal URLs', () => {
     process.env.CORS_ORIGINS = '*';
     process.env.AUTH_COOKIE_SECURE = 'false';
