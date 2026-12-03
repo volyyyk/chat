@@ -1,57 +1,90 @@
-// Производственный guard: валидация секретов при старте в NODE_ENV=production.
-// В test/development — no-op: поведение разработки и тестов не меняется.
-// Подключается в src/index.js сразу после dotenv (до других конфигов).
-//
-// Проверки:
-//   1. JWT_SECRET отсутствует или короче 32 символов — падение с инструкцией.
-//      Секрет короче 32 символов перебираем на доверенном железе; 64 hex-
-//      символа (openssl rand -hex 32) — норма.
-//   2. PUBLIC_API_URL должен быть задан как канонический HTTPS origin:
-//      он используется для абсолютных URL профилей за reverse proxy.
-//   3. JWT_SECRET равен placeholder из .env.example/docker-compose.yml —
-//      падение: это значение публично в репозитории, с ним любой может
-//      подделывать токены.
+// Production startup guard. Development and test environments remain unaffected.
 'use strict';
 
 const logger = require('../utils/logger');
 
-// Значение из .env.example и docker-compose.yml (держать в синхроне с ними).
 const PLACEHOLDER_JWT_SECRET = 'your-super-secret-jwt-key-change-in-production';
+const PLACEHOLDER_PREFIX = /^(?:CHANGE_ME|change-me|changeme|your-|example|password|secret|minioadmin)/i;
+
+function isHttpsUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 
 function validateProductionSecrets() {
   if (process.env.NODE_ENV !== 'production') return;
 
-  const secret = process.env.JWT_SECRET;
+  const failures = [];
+  const requiredSecrets = [
+    ['JWT_SECRET', 32],
+    ['ENCRYPTION_SECRET', 32],
+    ['SESSION_SECRET', 32],
+    ['DB_PASSWORD', 16],
+    ['MINIO_ACCESS_KEY', 8],
+    ['MINIO_SECRET_KEY', 16],
+  ];
 
-  if (!secret || secret.length < 32) {
-    logger.error(
-      'FATAL (production): JWT_SECRET отсутствует или короче 32 символов. ' +
-        'Сгенерируйте сильный секрет (openssl rand -hex 32 или ' +
-        "node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\") " +
-        'и задайте его в окружении сервера. Запуск прерван.'
-    );
-    process.exit(1);
+  for (const [name, minLength] of requiredSecrets) {
+    const value = process.env[name];
+    if (!value || value.length < minLength || PLACEHOLDER_PREFIX.test(value)) {
+      failures.push(`${name} must be a non-placeholder secret of at least ${minLength} characters`);
+    }
+  }
+
+  const jwtSecret = process.env.JWT_SECRET;
+  if (jwtSecret === PLACEHOLDER_JWT_SECRET) {
+    failures.push('JWT_SECRET must not use the public repository placeholder');
   }
 
   const publicApiUrl = process.env.PUBLIC_API_URL;
-  if (!publicApiUrl || !publicApiUrl.startsWith('https://')) {
-    logger.error(
-      'FATAL (production): PUBLIC_API_URL должен быть задан как канонический HTTPS origin ' +
-        '(например, https://medchat.example.com). Это необходимо для корректных URL профилей. Запуск прерван.'
-    );
+  if (!isHttpsUrl(publicApiUrl)) {
+    failures.push('PUBLIC_API_URL must be a valid HTTPS URL');
+  }
+
+  const corsOrigins = (process.env.CORS_ORIGINS || process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (!corsOrigins.length || corsOrigins.some((origin) => origin.includes('*') || !isHttpsUrl(origin))) {
+    failures.push('CORS_ORIGINS must contain exact HTTPS origins and must not contain wildcards');
+  }
+
+  if (process.env.E2E_REQUIRED !== 'true') {
+    failures.push('E2E_REQUIRED=true is mandatory in production');
+  }
+  if (process.env.AUTH_COOKIE_SECURE !== 'true') {
+    failures.push('AUTH_COOKIE_SECURE=true is mandatory in production');
+  }
+  if (process.env.TRUST_PROXY !== '1') {
+    failures.push('TRUST_PROXY=1 is required behind the production reverse proxy');
+  }
+  if (!isHttpsUrl(process.env.TERMS_OF_SERVICE_URL)) {
+    failures.push('TERMS_OF_SERVICE_URL must be a valid HTTPS URL');
+  }
+  if (!isHttpsUrl(process.env.PRIVACY_POLICY_URL)) {
+    failures.push('PRIVACY_POLICY_URL must be a valid HTTPS URL');
+  }
+
+  if (failures.length) {
+    failures.forEach((failure) => logger.error(`FATAL (production): ${failure}`));
+    logger.error('Production configuration is incomplete. Server startup aborted.');
     process.exit(1);
   }
 
-  if (secret === PLACEHOLDER_JWT_SECRET) {
-    logger.error(
-      'FATAL (production): JWT_SECRET равен placeholder из .env.example. ' +
-        'Это значение публично — под ним любой может подделать токены. ' +
-        'Сгенерируйте свой секрет (openssl rand -hex 32). Запуск прерван.'
-    );
-    process.exit(1);
+  if (process.env.TEST_BALANCE_ENABLED === 'true') {
+    logger.warn('TEST_BALANCE_ENABLED=true: use synthetic data only; never expose this environment to real users or funds.');
   }
 }
 
 validateProductionSecrets();
 
-module.exports = { validateProductionSecrets, PLACEHOLDER_JWT_SECRET };
+module.exports = {
+  validateProductionSecrets,
+  PLACEHOLDER_JWT_SECRET,
+  isHttpsUrl,
+};
