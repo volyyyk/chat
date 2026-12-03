@@ -49,7 +49,7 @@ describe('Redis connection configuration', () => {
   test('uses TLS with certificate verification for a rediss:// URL', () => {
     load({ REDIS_URL: 'rediss://user:secret-long-enough@redis.example.test:6380', REDIS_PASSWORD: 'CHANGE_ME_should_not_override_url_auth' });
     expect(redisLibrary.createClient).toHaveBeenCalledWith({
-      url: 'rediss://user:secret@redis.example.test:6380',
+      url: 'rediss://user:secret-long-enough@redis.example.test:6380',
       socket: { tls: true, rejectUnauthorized: true },
     });
   });
