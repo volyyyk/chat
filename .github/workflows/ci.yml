@@ -703,6 +703,8 @@ jobs:
         with:
           package-manager-cache: false
           node-version: '26.14.0'
+          cache: npm
+          cache-dependency-path: medchat-v2/web/package-lock.json
 
       # cdylib с napi-bind + serde — это и есть .node-артефакт:
       # napi-rs2-модуль = обычный cdylib (rename-рецепт из документации
@@ -732,7 +734,7 @@ jobs:
       # JS-ответчик против собранного .node в обе стороны, skip-store, replay.
       - name: Web ⇄ core ratchet wire compatibility
         env:
-          npm_config_fetch_retries: 5
+          npm_config_fetch_retries: 8
           npm_config_fetch_retry_factor: 2
           npm_config_fetch_retry_mintimeout: 20000
           npm_config_fetch_retry_maxtimeout: 120000
@@ -740,7 +742,7 @@ jobs:
           npm_config_fetch_socket_timeout: 300000
         run: |
           set -o pipefail
-          { npm install --prefix ../web --package-lock-only --ignore-scripts --no-audit --no-fund; npm ci --prefix ../web --ignore-scripts --no-audit --no-fund; } 2>&1 | tail -3
+          npm ci --prefix ../web --prefer-offline --ignore-scripts --no-audit --no-fund
           { cd ../web && node scripts/ratchet-core-compat.cjs ../core/medchat-core.linux-x64-gnu.node; } 2>&1 | tee -a ../../ci-napi.log
 
       - name: Upload .node artifact
