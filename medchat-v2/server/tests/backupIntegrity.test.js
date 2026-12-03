@@ -129,6 +129,20 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     expect(record.update).toHaveBeenCalled();
   });
 
+  test('unencrypted ZIP backups are rejected in production', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await expect(BackupService.createZipBackup('user-1', ['chats'])).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'BACKUP_FORMAT_DISABLED',
+      });
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
+  });
+
   test('legacy AES-CBC backup without algorithm metadata remains restorable', async () => {
     const record = await makeBackup('int-legacy-cbc.enc', { legacy: true });
     models.Backup.findByPk.mockResolvedValue(record);
