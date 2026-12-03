@@ -5,6 +5,7 @@
 
 const crypto = require('crypto');
 const { AppError } = require('../middleware/errorHandler');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 class WebhookController {
   /**
@@ -115,7 +116,7 @@ class WebhookController {
    * Handle test webhook
    */
   static async handleTestWebhook(req, res, next) {
-    if (process.env.NODE_ENV === 'production') {
+    if (isProductionLike()) {
       return next(new AppError('Test webhook is disabled in production.', 404, 'NOT_FOUND'));
     }
 
