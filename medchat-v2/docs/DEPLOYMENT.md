@@ -25,7 +25,7 @@ docker compose up -d
 | Переменная | Назначение |
 |---|---|
 | DATABASE_URL | Подключение PostgreSQL (только РФ-хостинг) |
-| REDIS_URL | Кэш, rate limiting |
+| REDIS_URL | Кэш, rate limiting; для managed Redis используйте `rediss://` с проверкой TLS-сертификата |
 | JWT_SECRET, JWT_REFRESH_SECRET | Секреты токенов (min 32 символа) |
 | MINIO_ENDPOINT/ACCESS_KEY/SECRET | Хранилище файлов |
 | CORS_ORIGIN | Разрешенные источники (web-кабинет, мобильные) |
@@ -58,7 +58,7 @@ npm start
 - ежедневные резервные копии PostgreSQL + MinIO с шифрованием;
 - мониторинг: uptime + журнал Winston (ротация 10 МБ × 5 файлов);
 - rate limiting уже включен (express-rate-limit + Redis);
-- health check: GET /health для балансировщика.
+- liveness: GET /health; readiness для балансировщика: GET /ready (проверяет PostgreSQL, Redis и MinIO).
 
 ## 6. Регуляторные шаги (обязательны перед боевым запуском)
 
