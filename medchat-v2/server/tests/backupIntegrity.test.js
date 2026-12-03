@@ -110,12 +110,8 @@ describe('backup path validation', () => {
   });
 
   test('rejects traversal and path separators from database filenames', () => {
-    expect(() => BackupService.getBackupPath('../outside.enc')).toThrow(
-      expect.objectContaining({ code: 'INVALID_BACKUP_FILENAME' })
-    );
-    expect(() => BackupService.getBackupPath('user-1\\\\outside.enc')).toThrow(
-      expect.objectContaining({ code: 'INVALID_BACKUP_FILENAME' })
-    );
+    expect(() => BackupService.getBackupPath('../outside.enc')).toThrow('Invalid backup filename');
+    expect(() => BackupService.getBackupPath('user-1\\\\outside.enc')).toThrow('Invalid backup filename');
   });
 });
 
