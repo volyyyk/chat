@@ -101,6 +101,34 @@ describe('private S3-compatible bucket initialization', () => {
     }
   });
 
+  test('staging requires an explicit endpoint and non-default credentials', () => {
+    const original = {
+      NODE_ENV: process.env.NODE_ENV,
+      APP_ENV: process.env.APP_ENV,
+      MINIO_ENDPOINT: process.env.MINIO_ENDPOINT,
+      MINIO_ACCESS_KEY: process.env.MINIO_ACCESS_KEY,
+      MINIO_SECRET_KEY: process.env.MINIO_SECRET_KEY,
+    };
+    process.env.NODE_ENV = 'staging';
+    process.env.APP_ENV = 'staging';
+    process.env.MINIO_ENDPOINT = 'http://minio:9000';
+    delete process.env.MINIO_ACCESS_KEY;
+    delete process.env.MINIO_SECRET_KEY;
+
+    try {
+      jest.isolateModules(() => {
+        expect(() => require('../src/config/minio')).toThrow(
+          'MINIO_ACCESS_KEY and MINIO_SECRET_KEY are required in production',
+        );
+      });
+    } finally {
+      for (const [key, value] of Object.entries(original)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test('does not create a bucket that already exists', async () => {
     mockSend.mockResolvedValueOnce({});
     jest.isolateModules(() => {
