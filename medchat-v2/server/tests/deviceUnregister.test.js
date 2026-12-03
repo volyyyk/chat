@@ -1,12 +1,13 @@
 'use strict';
 
 jest.mock('../src/models', () => ({
-  Device: { update: jest.fn() },
+  Device: { update: jest.fn(), findOrCreate: jest.fn() },
 }));
 
 const express = require('express');
 const request = require('supertest');
 const models = require('../src/models');
+const { Op } = require('sequelize');
 const devicesRouter = require('../src/routes/devices');
 
 const app = express();
@@ -15,6 +16,31 @@ app.use((req, res, next) => {
   next();
 });
 app.use('/api/devices', devicesRouter);
+
+describe('POST /api/devices account ownership', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('deactivates the same push token for any previous account before registration', async () => {
+    const device = { id: 'device-row-1', update: jest.fn() };
+    models.Device.update.mockResolvedValue([1]);
+    models.Device.findOrCreate.mockResolvedValue([device, false]);
+
+    const response = await request(app).post('/api/devices').send({
+      deviceId: 'expo-token-1',
+      deviceType: 'android',
+      pushToken: 'expo-token-1',
+    });
+
+    expect(response.status).toBe(200);
+    expect(models.Device.update).toHaveBeenCalledWith(
+      { isActive: false, pushToken: null },
+      { where: { pushToken: 'expo-token-1', userId: { [Op.ne]: 'user-1' } } }
+    );
+    expect(models.Device.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: 'user-1', deviceId: 'expo-token-1' },
+    }));
+  });
+});
 
 describe('DELETE /api/devices/:deviceId', () => {
   beforeEach(() => jest.clearAllMocks());
