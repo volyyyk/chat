@@ -105,6 +105,9 @@ CORS_ORIGINS=https://medchat.example.com
 - Проверка `JWT_SECRET` при старте: в production секрет короче 32 символов
   или равный примеру из репозитория останавливает запуск с понятной ошибкой.
 - Auth rate limiter учитывает Express mount path (`/api/auth` внутри middleware видит `/login`); при ошибке Redis лимитер не пропускает запросы.
+- Request logger не записывает значения query-параметров, route params или тела запросов; небезопасный `X-Request-ID` заменяется серверным UUID.
+- Обычные JSON/URL-encoded запросы ограничены 1 МБ/64 КБ; большие файлы должны идти через отдельный multipart upload route.
+- OTP и password-reset token сохраняются только как HMAC-SHA256 digest; повторное применение одноразового кода/ссылки блокируется атомарным условным UPDATE.
 - Reset/email/SMS verification tokens и OTP не записываются в логи и не возвращаются в staging/production; без провайдера production-like endpoints отвечают явным `503 *_PROVIDER_NOT_CONFIGURED`.
 - Внешние push payloads не содержат текста переписки, ФИО, времени приёма, сумм или идентификаторов операций; подробности доступны только внутри авторизованного приложения.
 
