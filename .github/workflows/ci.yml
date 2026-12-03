@@ -2212,3 +2212,62 @@ jobs:
             **/ci-*.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # Configure this single stable check as required in the protect-main ruleset.
+  release-gate:
+    name: Release gate
+    if: always()
+    needs:
+      - ops-config-checks
+      - refresh-node-lockfiles
+      - dev-compose-smoke
+      - docker-server-build
+      - server-tests
+      - e2e-smoke
+      - web-build
+      - core-tests
+      - core-bench
+      - napi-build
+      - olm-wasm
+      - olm-client-tests
+      - fuzz-smoke
+      - postgres-migration-smoke
+      - core-audit
+      - uniffi-bindings
+      - ios-smoke
+      - expo-mobile-native-check
+      - expo-ios-native-check
+      - android-smoke
+      - android-build
+      - server-mock-compile
+      - desktop-check
+      - desktop-bundle
+      - k6-load
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all release checks to pass
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          optional_skipped = {"refresh-node-lockfiles"}
+          failures = []
+          for job_name, details in needs.items():
+              result = details.get("result")
+              if result == "success":
+                  continue
+              if result == "skipped" and job_name in optional_skipped:
+                  continue
+              failures.append(f"{job_name}: {result}")
+
+          if failures:
+              print("Release gate failed: " + "; ".join(failures), file=sys.stderr)
+              sys.exit(1)
+
+          print("Release gate passed: all required CI jobs succeeded.")
+          PY
