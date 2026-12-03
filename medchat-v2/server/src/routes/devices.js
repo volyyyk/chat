@@ -5,6 +5,7 @@
 
 const express = require('express');
 const models = require('../models');
+const { Op } = require('sequelize');
 
 const router = express.Router();
 
@@ -25,6 +26,15 @@ router.post('/', async (req, res, next) => {
       isActive: true,
       lastActiveAt: new Date(),
     };
+    // A physical push token belongs to one active account at a time.
+    // Prevent notifications for a previous account after a shared-device switch.
+    if (values.pushToken) {
+      await models.Device.update(
+        { isActive: false, pushToken: null },
+        { where: { pushToken: values.pushToken, userId: { [Op.ne]: req.user.id } } }
+      );
+    }
+
     // One row per (user, device): re-registering updates the push token.
     const [device, created] = await models.Device.findOrCreate({
       where: { userId: req.user.id, deviceId },
