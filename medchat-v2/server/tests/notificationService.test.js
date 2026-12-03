@@ -139,7 +139,7 @@ describe('in-app notification delivery status', () => {
     const result = await NotificationService.sendBackupNotification('user-1', 'backup-1', 'completed');
 
     expect(result.success).toBe(true);
-    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: true, sentCount: 0 }));
     expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
       status: 'delivered',
       deliveredAt: expect.any(Date),
