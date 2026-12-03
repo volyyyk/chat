@@ -49,8 +49,8 @@ async function makeBackup(filename, options = {}) {
     corrupt = false,
     compressed = false,
     legacy = false,
-    dataTypes = [],
-    data = {},
+    dataTypes = ['chats'],
+    data = { chats: [] },
   } = options;
   const salt = crypto.randomBytes(32);
   const iterations = legacy ? 100000 : 600000;
@@ -150,7 +150,7 @@ describe('backup data type scoping', () => {
     expect(update).toHaveBeenCalledWith({
       notificationSettings: { push: true },
       backupSettings: { automatic: true },
-    });
+    }, {});
   });
 
   test('legacy contacts data is skipped instead of failing the whole restore', async () => {
@@ -276,6 +276,7 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     const record = await makeBackup('int-ok.enc');
     models.Backup.findByPk.mockResolvedValue(record);
     models.User.findByPk.mockResolvedValue({ id: 'user-1' });
+    jest.spyOn(BackupService, 'importData').mockResolvedValue({ created: 0, updated: 0, errors: 0 });
     const res = await BackupService.restoreBackup(record.id, PASSWORD);
     expect(res.success).toBe(true);
     expect(record.update).toHaveBeenCalled();
@@ -289,7 +290,10 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
       code: 'INTEGRITY_ERROR',
     });
     expect(record.update).not.toHaveBeenCalled();
-    expect(activeTransaction.rollback).toHaveBeenCalledTimes(1);
+    // Integrity is checked before opening a transaction; corrupt ciphertext
+    // must fail fast without acquiring database resources.
+    expect(models.sequelize.transaction).not.toHaveBeenCalled();
+    expect(activeTransaction.rollback).not.toHaveBeenCalled();
     expect(activeTransaction.commit).not.toHaveBeenCalled();
   });
 
@@ -297,6 +301,7 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     const record = await makeBackup('int-legacy.enc', { withChecksum: false });
     models.Backup.findByPk.mockResolvedValue(record);
     models.User.findByPk.mockResolvedValue({ id: 'user-1' });
+    jest.spyOn(BackupService, 'importData').mockResolvedValue({ created: 0, updated: 0, errors: 0 });
     const res = await BackupService.restoreBackup(record.id, PASSWORD);
     expect(res.success).toBe(true);
   });
@@ -305,6 +310,7 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     const record = await makeBackup('int-gzip.enc', { compressed: true });
     models.Backup.findByPk.mockResolvedValue(record);
     models.User.findByPk.mockResolvedValue({ id: 'user-1' });
+    jest.spyOn(BackupService, 'importData').mockResolvedValue({ created: 0, updated: 0, errors: 0 });
     const res = await BackupService.restoreBackup(record.id, PASSWORD);
     expect(res.success).toBe(true);
     expect(record.update).toHaveBeenCalled();
@@ -345,6 +351,7 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     const record = await makeBackup('int-legacy-cbc.enc', { legacy: true, dataTypes: ['chats'], data: { chats: [] } });
     models.Backup.findByPk.mockResolvedValue(record);
     models.User.findByPk.mockResolvedValue({ id: 'user-1' });
+    jest.spyOn(BackupService, 'importData').mockResolvedValue({ created: 0, updated: 0, errors: 0 });
     const res = await BackupService.restoreBackup(record.id, PASSWORD);
     expect(res.success).toBe(true);
   });
