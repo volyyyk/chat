@@ -62,7 +62,7 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ## 5. TLS (оператор)
 
-Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \\n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
 
 ### Приватность файлов
 
@@ -170,7 +170,7 @@ CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дат�
     docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
     docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run db:migrate
 
-Порядок важен: `build` идёт до `up -d`, поэтому старый контейнер обслуживает запросы, пока собирается новый; `nginx` ждёт `condition: service_healthy` сервера, то есть трафик переключается только на процесс, ответивший `/health`. `sequelize-cli` входит в прод-образ (зависимость, не devDependency), поэтому `db:migrate` работает в контейнере, собранном с `--omit=dev`.
+Порядок важен: `build` идёт до `up -d`, поэтому старый контейнер обслуживает запросы, пока собирается новый; `nginx` ждёт `condition: service_healthy` сервера, то есть трафик переключается только на процесс, ответивший `/ready` (PostgreSQL, Redis и MinIO доступны). `sequelize-cli` входит в прод-образ (зависимость, не devDependency), поэтому `db:migrate` работает в контейнере, собранном с `--omit=dev`.
 
 ### Откат
 
@@ -196,4 +196,4 @@ CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дат�
 - Один хост: нет K8s/кластера, вертикальное масштабирование — по мере надобности.
 - PostgreSQL/MinIO без репликации: бэкапы — единственная защита от потери данных.
 - TLS, прод-пароли, подписи приложений, SMS-гейт — оператор; в репо только плейсхолдеры.
-- Живность контура: /health проверяет связку nginx -> server.
+- Liveness контура: /health проверяет связку nginx -> server; /ready дополнительно проверяет PostgreSQL, Redis и MinIO.
