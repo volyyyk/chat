@@ -106,14 +106,7 @@ const FilesPage = () => {
                 <td>{file.createdAt ? new Date(file.createdAt).toLocaleString('ru-RU') : ''}</td>
                 <td>{file.expiresAt ? new Date(file.expiresAt).toLocaleDateString('ru-RU') : '—'}</td>
                 <td>
-                  {file.isEncrypted ? (
-                    <span className="muted">Откройте в мобильном чате</span>
-                  ) : (
-                    <a className="btn btn-secondary btn-small" style={{ display: 'inline-block' }}
-                       href={api.getDownloadUrl('/api/files/' + file.id + '/download')} target="_blank" rel="noreferrer">
-                      Скачать
-                    </a>
-                  )}{' '}
+                  <span className="muted">Просмотр и скачивание — в мобильном защищённом чате</span>{' '}
                   <button className="btn btn-secondary btn-small" style={{ color: 'var(--error)' }} onClick={() => handleDelete(file)}>
                     Удалить
                   </button>
