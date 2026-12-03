@@ -406,6 +406,17 @@ class BackupService {
         : (Array.isArray(backupData.metadata?.dataTypes)
           ? backupData.metadata.dataTypes
           : (Array.isArray(backup.dataTypes) ? backup.dataTypes : []));
+      if (types.length === 0) {
+        throw new AppError('Backup does not contain a restorable data type list.', 422, 'INVALID_BACKUP_FORMAT');
+      }
+      const missingDataTypes = types.filter((dataType) => !Object.prototype.hasOwnProperty.call(backupData, dataType));
+      if (missingDataTypes.length > 0) {
+        throw new AppError(
+          `Backup payload is missing selected data types: ${missingDataTypes.join(', ')}`,
+          422,
+          'INVALID_BACKUP_FORMAT'
+        );
+      }
       for (const dataType of types) {
         if (backupData[dataType]) {
           try {
