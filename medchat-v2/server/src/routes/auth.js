@@ -526,9 +526,11 @@ router.post('/resend-verification', authenticate(), async (req, res, next) => {
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: SMS code sent (devCode is returned outside production)
+ *         description: SMS code is exposed only in development/test; staging and production require a configured provider
  *       400:
  *         description: No phone number provided
+ *       503:
+ *         description: SMS provider is not configured
  */
 router.post('/phone/request-code', authenticate(), validate(phoneRequestSchema), async (req, res, next) => {
   try {
