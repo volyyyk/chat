@@ -11,6 +11,12 @@ test('mobile file URLs never contain bearer tokens', () => {
   assert.doesNotMatch(service, /\?token=/);
 });
 
+test('multipart uploads let fetch generate the boundary header', () => {
+  const service = read('./fileService.js');
+  assert.match(service, /method: 'POST'[\\s\\S]*?body: formData/);
+  assert.doesNotMatch(service, /['"]Content-Type['"]\\s*:\\s*['"]multipart\\/form-data['"]/);
+});
+
 test('native file downloads send Authorization as a request header', () => {
   const screen = read('../screens/PatientFilesScreen.js');
   const crypto = read('./e2eCryptoService.js');
