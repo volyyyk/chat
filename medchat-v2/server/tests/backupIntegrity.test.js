@@ -151,6 +151,24 @@ describe('backup data type scoping', () => {
   });
 });
 
+describe('backup path validation', () => {
+  test('accepts generated encrypted backup names inside the private directory', () => {
+    expect(BackupService.getBackupPath('user-1_123e4567-e89b-12d3-a456-426614174000.enc'))
+      .toBe(path.join(BACKUP_DIR, 'user-1_123e4567-e89b-12d3-a456-426614174000.enc'));
+  });
+
+  test.each([
+    '../outside.enc',
+    'user-1_..\\\\outside.enc',
+    'user-1_backup.txt',
+    '',
+  ])('rejects unsafe backup filename: %s', (filename) => {
+    expect(() => BackupService.getBackupPath(filename)).toThrow(expect.objectContaining({
+      code: 'INVALID_BACKUP_FILENAME',
+    }));
+  });
+});
+
 describe('backup import security', () => {
   test('rejects generic JSON imports in production-like environments', async () => {
     const previousNodeEnv = process.env.NODE_ENV;
