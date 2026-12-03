@@ -11,6 +11,7 @@ const { authenticate } = require('../middleware/auth');
 const crypto = require('crypto');
 const authCookie = require('../utils/authCookie');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
+const { hashOneTimeToken, safeHexEqual } = require('../utils/oneTimeToken');
 const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, refreshTokenSchema, phoneRequestSchema, phoneVerifySchema } = require('../validators/auth');
 
 function rejectUntrustedCookieRequest(req, res) {
@@ -567,10 +568,10 @@ router.post('/phone/request-code', authenticate(), validate(phoneRequestSchema),
       { where: { userId: user.id, type: 'phone', usedAt: null } }
     );
 
-    // Одноразовый код: 6 цифр, срок жизни 10 минут. Токен = hex-соль:код,
-    // чтобы код не хранился в БД в открытом виде как отдельное поле.
+    // Одноразовый код: 6 цифр, срок жизни 10 минут. В БД сохраняется только
+    // HMAC digest, привязанный к пользователю; сам OTP не раскрывается при dump БД.
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-    const token = `${crypto.randomBytes(16).toString("hex")}:${code}`;
+    const token = hashOneTimeToken(code, 'phone-verification', user.id);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await models.VerificationToken.create({
@@ -620,16 +621,32 @@ router.post('/phone/verify', authenticate(), validate(phoneVerifySchema), async 
       return res.status(400).json({ error: 'Verification code not found or already used' });
     }
 
-    const expected = verificationToken.token.split(':').pop();
-    if (expected !== String(code)) {
+    const expected = hashOneTimeToken(code, 'phone-verification', userId);
+    if (!safeHexEqual(verificationToken.token, expected)) {
       return res.status(400).json({ error: 'Invalid verification code' });
     }
 
-    if (verificationToken.expiresAt < new Date()) {
+    const consumedAt = new Date();
+    if (verificationToken.expiresAt < consumedAt) {
       return res.status(400).json({ error: 'Verification code has expired' });
     }
 
-    await verificationToken.update({ usedAt: new Date() });
+    // Atomically claim the code so concurrent requests cannot reuse it.
+    const [consumedRows] = await models.VerificationToken.update(
+      { usedAt: consumedAt },
+      {
+        where: {
+          id: verificationToken.id,
+          userId,
+          type: 'phone',
+          usedAt: null,
+          expiresAt: { [models.Sequelize.Op.gt]: consumedAt },
+        },
+      }
+    );
+    if (consumedRows !== 1) {
+      return res.status(400).json({ error: 'Verification code is invalid, expired, or already used' });
+    }
 
     const user = await models.User.findByPk(userId);
     if (!user) {
