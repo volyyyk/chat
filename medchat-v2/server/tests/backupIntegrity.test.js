@@ -16,7 +16,7 @@ jest.mock('../src/models', () => ({
   Chat: {},
   Message: {},
   Backup: { findByPk: jest.fn(), create: jest.fn(), findAll: jest.fn(), count: jest.fn() },
-  sequelize: { query: jest.fn() },
+  sequelize: { query: jest.fn(), transaction: jest.fn() },
 }));
 jest.mock('../src/utils/logger', () => ({
   error: jest.fn(),
@@ -33,6 +33,15 @@ const models = require('../src/models');
 const PASSWORD = 'Backup!Integrity123';
 const BACKUP_DIR = path.join(__dirname, '..', 'backups');
 const createdFiles = [];
+let activeTransaction;
+
+beforeEach(() => {
+  activeTransaction = {
+    commit: jest.fn().mockResolvedValue(undefined),
+    rollback: jest.fn().mockResolvedValue(undefined),
+  };
+  models.sequelize.transaction.mockResolvedValue(activeTransaction);
+});
 
 async function makeBackup(filename, options = {}) {
   const {
@@ -240,7 +249,9 @@ describe('backup persistence', () => {
 
     expect(restored.success).toBe(true);
     expect(importSpy).toHaveBeenCalledTimes(1);
-    expect(importSpy).toHaveBeenCalledWith('chats', [{ id: 'chat-1' }], 'user-1');
+    expect(importSpy).toHaveBeenCalledWith('chats', [{ id: 'chat-1' }], 'user-1', activeTransaction);
+    expect(activeTransaction.commit).toHaveBeenCalledTimes(1);
+    expect(activeTransaction.rollback).not.toHaveBeenCalled();
   });
 
   test('removes ciphertext if the database record cannot be committed', async () => {
@@ -278,6 +289,8 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
       code: 'INTEGRITY_ERROR',
     });
     expect(record.update).not.toHaveBeenCalled();
+    expect(activeTransaction.rollback).toHaveBeenCalledTimes(1);
+    expect(activeTransaction.commit).not.toHaveBeenCalled();
   });
 
   test('старый бэкап без чексуммы — проверка пропускается, restore работает', async () => {
