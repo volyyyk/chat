@@ -17,6 +17,8 @@ describe('production startup guard', () => {
     ENCRYPTION_SECRET: 'b'.repeat(64),
     SESSION_SECRET: 'c'.repeat(64),
     DB_PASSWORD: 'database-password-long-enough',
+    REDIS_PASSWORD: 'redis-password-long-enough-for-production',
+    REDIS_URL: '',
     MINIO_ACCESS_KEY: 'medchat-prod',
     MINIO_SECRET_KEY: 'minio-secret-long-enough',
     PUBLIC_API_URL: 'https://medchat.example.test',
@@ -45,6 +47,23 @@ describe('production startup guard', () => {
   });
 
   test('accepts a complete production configuration', () => {
+    expect(() => require('../src/config/productionGuard')).not.toThrow();
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  test('rejects missing or weak Redis credentials', () => {
+    process.env.REDIS_PASSWORD = '';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('REDIS_PASSWORD'));
+  });
+
+  test('requires TLS and a strong password for managed Redis URLs', () => {
+    process.env.REDIS_URL = 'redis://user:strong-password-long-enough@redis.example.test:6379';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('REDIS_URL must use rediss://'));
+
+    jest.resetModules();
+    process.env.REDIS_URL = 'rediss://user:strong-password-long-enough@redis.example.test:6380';
     expect(() => require('../src/config/productionGuard')).not.toThrow();
     expect(exitSpy).not.toHaveBeenCalled();
   });
