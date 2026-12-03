@@ -113,6 +113,7 @@ jobs:
           assert services['migrate']['restart'] == 'no'
           assert services['server']['depends_on']['migrate']['condition'] == 'service_completed_successfully'
           assert services['nginx']['depends_on']['server']['condition'] == 'service_healthy'
+          assert services['nginx']['healthcheck']['test'][0] == 'CMD-SHELL'
           print('Compose migration/readiness startup gates are valid')
           PY
           rm medchat-v2/deploy/.env.prod
