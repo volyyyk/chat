@@ -39,6 +39,7 @@ const GuestController = require('../../src/controllers/guestController');
 const { notFound, errorHandler } = require('../../src/middleware/errorHandler');
 
 let currentUser = null;
+const originalE2ERequired = process.env.E2E_REQUIRED;
 
 const fileApp = express();
 fileApp.use(express.json());
@@ -76,9 +77,15 @@ const guestA = { id: 'user-A', role: 'patient', patientId: 'pat-A', doctorId: nu
 const guestB = { id: 'user-B', role: 'patient', patientId: 'pat-B', doctorId: null };
 
 beforeEach(() => {
+  process.env.E2E_REQUIRED = 'false';
   jest.clearAllMocks();
   models.Chat.findByPk.mockResolvedValue(chatA);
   models.ChatParticipant.findOne.mockResolvedValue(null);
+});
+
+afterAll(() => {
+  if (originalE2ERequired === undefined) delete process.env.E2E_REQUIRED;
+  else process.env.E2E_REQUIRED = originalE2ERequired;
 });
 
 describe('File isolation (controllers/fileController.js)', () => {
