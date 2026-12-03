@@ -330,6 +330,24 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     }
   });
 
+  test('unencrypted ZIP backups are rejected in isolated staging too', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.NODE_ENV = 'production';
+    process.env.APP_ENV = 'staging';
+    try {
+      await expect(BackupService.createZipBackup('user-1', ['chats'])).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'BACKUP_FORMAT_DISABLED',
+      });
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousAppEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = previousAppEnv;
+    }
+  });
+
   test('reports a partial restore instead of marking the backup as restored', async () => {
     const record = await makeBackup('int-partial-restore.enc', {
       dataTypes: ['chats'],
