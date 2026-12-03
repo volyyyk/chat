@@ -82,13 +82,13 @@ class BalanceService {
   /**
    * Deposit to user balance (test balance only)
    */
-  static async deposit(userId, amount, currency = 'RUB', description = 'Test deposit') {
+  static async deposit(userId, amount, currency = 'RUB', description = 'Test deposit', options = {}) {
     this.assertTestBalanceEnabled();
     if (!(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
 
-    return models.sequelize.transaction(async (t) => {
+    const run = async (t) => {
       const balance = await this.getOrCreateBalance(userId, currency, t);
 
       const balanceBefore = Number(balance.amount);
@@ -130,7 +130,11 @@ class BalanceService {
         },
         transaction,
       };
-    });
+    };
+
+    // Reuse a caller's transaction for atomic workflows such as refunds.
+    if (options.transaction) return run(options.transaction);
+    return models.sequelize.transaction(run);
   }
 
   /**
