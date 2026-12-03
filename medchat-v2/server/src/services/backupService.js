@@ -552,7 +552,7 @@ class BackupService {
       return models.Chat.findAll({ where: { id: ids } });
     }
 
-    const model = models[dataType.charAt(0).toUpperCase() + dataType.slice(1)];
+    const model = models[dataType === 'files' ? 'File' : (dataType.charAt(0).toUpperCase() + dataType.slice(1))];
     if (!model) {
       throw new Error(`Model ${dataType} not found`);
     }
@@ -610,7 +610,7 @@ class BackupService {
       return results;
     }
 
-    const model = models[dataType.charAt(0).toUpperCase() + dataType.slice(1)];
+    const model = models[dataType === 'files' ? 'File' : (dataType.charAt(0).toUpperCase() + dataType.slice(1))];
     if (!model) {
       throw new Error(`Model ${dataType} not found`);
     }
