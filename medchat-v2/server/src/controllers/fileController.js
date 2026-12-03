@@ -52,12 +52,16 @@ async function canAccessFile(user, file) {
   if (!user || !file) return false;
   if (user.role === 'system_admin') return true;
   if (isFileOwner(user, file)) return true;
-  if (file.visibility === 'public') return true;
-  if (file.chatId) {
-    const chat = await models.Chat.findByPk(file.chatId);
-    return chat ? canAccessChat(user, chat) : false;
-  }
-  return false;
+  if (file.visibility === 'public') return process.env.E2E_REQUIRED !== 'true';
+  if (!file.chatId) return false;
+
+  const chat = await models.Chat.findByPk(file.chatId);
+  if (!chat || !(await canAccessChat(user, chat))) return false;
+
+  if (file.visibility === 'doctor_only') return user.role === 'doctor';
+  if (file.visibility === 'patient_only') return user.role === 'patient';
+  if (file.visibility === 'private') return false;
+  return file.visibility === 'shared';
 }
 
 class FileController {
@@ -72,6 +76,9 @@ class FileController {
     let uploadedStoragePath = null;
     try {
       const { chatId, messageId, type, category, description, tags, visibility, autoDelete, deleteAfterDays } = req.body;
+      if (process.env.E2E_REQUIRED === 'true' && visibility === 'public') {
+        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
+      }
       const retention = parseFileRetention(autoDelete, deleteAfterDays);
       const userId = req.user.id;
 
@@ -283,6 +290,9 @@ class FileController {
       if (!file) {
         throw new AppError('File not found', 404, 'NOT_FOUND');
       }
+      if (process.env.E2E_REQUIRED === 'true' && req.body.visibility === 'public') {
+        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
+      }
 
       const allowed = await canAccessFile(req.user, file);
       if (!allowed) {
@@ -359,12 +369,22 @@ class FileController {
       if (req.user.role !== 'system_admin') {
         const accessibleChatIds = await getAccessibleChatIds(req.user);
         const ownerIds = [req.user.id, req.user.doctorId, req.user.patientId].filter(Boolean);
-        where[models.Sequelize.Op.or] = [
+        const roleVisibleChatScopes = ['shared'];
+        if (req.user.role === 'doctor') roleVisibleChatScopes.push('doctor_only');
+        if (req.user.role === 'patient') roleVisibleChatScopes.push('patient_only');
+
+        const visibleScopes = [
           { ownerId: ownerIds },
           { uploaderId: req.user.id },
-          { visibility: 'public' },
-          { chatId: { [models.Sequelize.Op.in]: accessibleChatIds } },
+          {
+            chatId: { [models.Sequelize.Op.in]: accessibleChatIds },
+            visibility: { [models.Sequelize.Op.in]: roleVisibleChatScopes },
+          },
         ];
+        if (process.env.E2E_REQUIRED !== 'true') {
+          visibleScopes.push({ visibility: 'public' });
+        }
+        where[models.Sequelize.Op.or] = visibleScopes;
       }
 
       const files = await models.File.findAndCountAll({
