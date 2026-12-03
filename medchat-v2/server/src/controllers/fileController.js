@@ -57,6 +57,9 @@ class FileController {
    * @param {Object} res - Response object
    */
   static async upload(req, res, next) {
+    // If object storage succeeds but the SQL metadata write fails, remove the
+    // unreferenced object so retries do not leak private medical files.
+    let uploadedStoragePath = null;
     try {
       const { chatId, messageId, type, category, description, tags, visibility, autoDelete, deleteAfterDays } = req.body;
       const retention = parseFileRetention(autoDelete, deleteAfterDays);
@@ -120,6 +123,7 @@ class FileController {
           else resolve({ etag, key: storagePath });
         });
       });
+      uploadedStoragePath = storagePath;
 
       // Get file dimensions for images/videos
       let width, height, duration;
@@ -179,8 +183,19 @@ class FileController {
         // non-fatal
       }
 
+      // The SQL row now owns the object; do not remove it in the error path.
+      uploadedStoragePath = null;
       res.status(201).json(fileRecord);
     } catch (error) {
+      if (uploadedStoragePath) {
+        try {
+          await minioClient.removeObject({ Bucket: bucketName, Key: uploadedStoragePath });
+        } catch (cleanupError) {
+          // Keep the original request failure as the primary error.
+          console.error('Failed to remove orphaned uploaded object:', cleanupError.message);
+        }
+      }
+
       // Clean up temporary file on error
       const tmp = req.file || (req.files && req.files[0]);
       if (tmp && tmp.path) {
