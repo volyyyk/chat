@@ -22,6 +22,7 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 const BackupService = require('../src/services/backupService');
+const BackupController = require('../src/controllers/backupController');
 const { sha256Hex } = require('../src/utils/checksum');
 const { gzipCompress } = require('../src/utils/compress');
 const models = require('../src/models');
@@ -90,6 +91,38 @@ afterEach(() => {
   }
   createdFiles.length = 0;
   jest.clearAllMocks();
+});
+
+describe('backup import security', () => {
+  test('rejects generic JSON imports in production-like environments', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.NODE_ENV = 'production';
+    process.env.APP_ENV = 'production';
+    const importSpy = jest.spyOn(BackupService, 'importData');
+    const req = {
+      body: { dataType: 'chats', data: [{ id: 'another-users-chat', title: 'tampered' }] },
+      user: { id: 'user-1', role: 'patient' },
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+
+    try {
+      await BackupController.import(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({
+        statusCode: 403,
+        code: 'BACKUP_IMPORT_DISABLED',
+      }));
+      expect(importSpy).not.toHaveBeenCalled();
+      expect(res.status).not.toHaveBeenCalled();
+    } finally {
+      importSpy.mockRestore();
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousAppEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = previousAppEnv;
+    }
+  });
 });
 
 describe('backup persistence', () => {
