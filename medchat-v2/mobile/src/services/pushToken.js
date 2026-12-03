@@ -15,7 +15,8 @@ export const getPushToken = async () => {
 
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ||
-    Constants.easConfig?.projectId;
+    Constants.easConfig?.projectId ||
+    process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 
   if (!projectId) return null;
 
