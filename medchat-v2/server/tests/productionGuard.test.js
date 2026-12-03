@@ -23,7 +23,7 @@ describe('production startup guard', () => {
     CORS_ORIGINS: 'https://medchat.example.test',
     E2E_REQUIRED: 'true',
     AUTH_COOKIE_SECURE: 'true',
-    TRUST_PROXY: '1',
+    TRUST_PROXY: '2',
     TERMS_OF_SERVICE_URL: 'https://medchat.example.test/terms',
     PRIVACY_POLICY_URL: 'https://medchat.example.test/privacy',
     TEST_BALANCE_ENABLED: 'false',
@@ -71,6 +71,18 @@ describe('production startup guard', () => {
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('CORS_ORIGINS'));
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('AUTH_COOKIE_SECURE'));
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('TERMS_OF_SERVICE_URL'));
+  });
+
+  test('accepts one or two explicitly trusted proxy hops and rejects unsafe values', () => {
+    process.env.TRUST_PROXY = '1';
+    expect(() => require('../src/config/productionGuard')).not.toThrow();
+
+    jest.resetModules();
+    process.env.TRUST_PROXY = '3';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
+      expect.stringContaining('TRUST_PROXY must be 1 or 2')
+    );
   });
 
   test('rejects disabled certificate verification for managed PostgreSQL', () => {
