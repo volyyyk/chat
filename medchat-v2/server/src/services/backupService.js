@@ -31,8 +31,6 @@ const writeFile = promisify(fs.writeFile);
 const readFile = promisify(fs.readFile);
 const unlink = promisify(fs.unlink);
 const rename = promisify(fs.rename);
-const readdir = promisify(fs.readdir);
-const stat = promisify(fs.stat);
 const BACKUP_DIR = path.resolve(__dirname, '../../backups');
 
 function hasImportFailures(result) {
@@ -783,12 +781,25 @@ class BackupService {
     const dataBuffer = Buffer.from(jsonData, 'utf8');
     const encryptedData = this.encrypt(dataBuffer, key, iv);
 
-    // Create backup file
-    const filename = `backup_${userId}_${Date.now()}.enc`;
-    const backupDir = path.join(__dirname, '../../backups');
-    await mkdir(backupDir, { recursive: true });
-    const backupPath = path.join(backupDir, filename);
-    await writeFile(backupPath, encryptedData);
+    // Persist the encrypted helper file atomically with owner-only permissions.
+    const filename = `backup_${userId}_${crypto.randomUUID()}.enc`;
+    await mkdir(BACKUP_DIR, { recursive: true });
+    const backupPath = this.getBackupPath(filename);
+    const tempPath = path.join(BACKUP_DIR, `.${filename}.tmp`);
+    let tempCreated = false;
+    try {
+      await writeFile(tempPath, encryptedData, { flag: 'wx', mode: 0o600 });
+      tempCreated = true;
+      await rename(tempPath, backupPath);
+      tempCreated = false;
+    } catch (error) {
+      if (tempCreated) {
+        try { await unlink(tempPath); } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') logger.error('Failed to clean temporary encrypted backup:', cleanupError);
+        }
+      }
+      throw error;
+    }
 
     return {
       filename,
@@ -816,13 +827,13 @@ class BackupService {
         'BACKUP_FORMAT_DISABLED'
       );
     }
-    const backupDir = path.join(__dirname, '../../backups');
+    const backupDir = BACKUP_DIR;
     await mkdir(backupDir, { recursive: true });
 
-    const filename = `backup_${userId}_${Date.now()}.zip`;
-    const backupPath = path.join(backupDir, filename);
+    const filename = `backup_${userId}_${crypto.randomUUID()}.zip`;
+    const backupPath = this.getBackupPath(filename);
 
-    const output = fs.createWriteStream(backupPath);
+    const output = fs.createWriteStream(backupPath, { flags: 'wx', mode: 0o600 });
     // archiver 8 — ESM-only, поэтому импорт динамический, а API — класс ZipArchive.
     const { ZipArchive } = await import('archiver');
     const archive = new ZipArchive();
