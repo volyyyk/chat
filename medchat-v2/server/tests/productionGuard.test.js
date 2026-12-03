@@ -59,8 +59,8 @@ describe('production startup guard', () => {
     process.env.ENCRYPTION_SECRET = 'CHANGE_ME_openssl_rand_hex_32';
     process.env.MINIO_SECRET_KEY = 'CHANGE_ME_minio_secret_key';
     expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('ENCRYPTION_SECRET'));
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('MINIO_SECRET_KEY'));
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('ENCRYPTION_SECRET'));
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('MINIO_SECRET_KEY'));
   });
 
   test('rejects wildcard CORS, insecure cookies and HTTP legal URLs', () => {
@@ -68,9 +68,9 @@ describe('production startup guard', () => {
     process.env.AUTH_COOKIE_SECURE = 'false';
     process.env.TERMS_OF_SERVICE_URL = 'http://localhost/terms';
     expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('CORS_ORIGINS'));
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('AUTH_COOKIE_SECURE'));
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('TERMS_OF_SERVICE_URL'));
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('CORS_ORIGINS'));
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('AUTH_COOKIE_SECURE'));
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('TERMS_OF_SERVICE_URL'));
   });
 
   test('does not enforce production-only variables in development', () => {
