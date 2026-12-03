@@ -11,6 +11,7 @@ const { Op } = require('sequelize');
 const devicesRouter = require('../src/routes/devices');
 
 const app = express();
+app.use(express.json());
 app.use((req, res, next) => {
   req.user = { id: 'user-1' };
   next();
