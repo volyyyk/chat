@@ -20,7 +20,6 @@ const FilesPage = () => {
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -49,35 +48,6 @@ const FilesPage = () => {
     return copy;
   };
 
-  const handleUpload = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    if (!window.confirm(
-      'Файлы, загруженные врачом, хранятся на сервере 3 дня, затем автоматически удаляются. Продолжить?'
-    )) {
-      e.target.value = '';
-      return;
-    }
-    setIsUploading(true);
-    setError('');
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      if (chatId) formData.append('chatId', chatId);
-      formData.append('type', 'doctor_upload');
-      formData.append('autoDelete', 'true');
-      formData.append('deleteAfterDays', '3');
-      await api.upload('/api/files/upload', formData);
-      setNotice('Файл загружен');
-      load();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setIsUploading(false);
-      e.target.value = '';
-    }
-  };
-
   const handleDelete = async (file) => {
     if (!window.confirm('Удалить файл ' + (file.originalName || file.name) + '?')) return;
     try {
@@ -95,7 +65,9 @@ const FilesPage = () => {
       {notice && <div className="alert alert-success">{notice}</div>}
 
       <div className="alert alert-warning">
-        Внимание: загруженные врачом файлы автоматически удаляются через 3 дня.
+        Веб-клиент пока не поддерживает безопасную E2E-загрузку и расшифровку файлов.
+        Для отправки и открытия медицинских вложений используйте мобильный клиент.
+        Веб-загрузка отключена, чтобы не передавать файлы серверу в открытом виде.
       </div>
 
       <div className="file-toolbar">
@@ -108,10 +80,9 @@ const FilesPage = () => {
         <button className="btn btn-secondary" onClick={() => setSortBy(sortBy === 'time' ? 'name' : 'time')}>
           Сортировка: {sortBy === 'time' ? 'по времени' : 'по названию'}
         </button>
-        <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
-          {isUploading ? 'Загрузка...' : 'Загрузить файл'}
-          <input type="file" style={{ display: 'none' }} onChange={handleUpload} />
-        </label>
+        <button className="btn btn-secondary" type="button" disabled title="E2E-загрузка файлов в веб-клиенте ещё не реализована">
+          Загрузка недоступна в веб-клиенте
+        </button>
       </div>
 
       <div className="card">
@@ -129,16 +100,20 @@ const FilesPage = () => {
           <tbody>
             {sorted().map((file) => (
               <tr key={file.id}>
-                <td>{file.originalName || file.name}</td>
+                <td>{file.isEncrypted ? 'Зашифрованный файл' : (file.originalFilename || file.originalName || file.name)}</td>
                 <td>{formatSize(file.size)}</td>
                 <td>{file.category || '—'}</td>
                 <td>{file.createdAt ? new Date(file.createdAt).toLocaleString('ru-RU') : ''}</td>
                 <td>{file.expiresAt ? new Date(file.expiresAt).toLocaleDateString('ru-RU') : '—'}</td>
                 <td>
-                  <a className="btn btn-secondary btn-small" style={{ display: 'inline-block' }}
-                     href={api.getDownloadUrl('/api/files/' + file.id + '/download')} target="_blank" rel="noreferrer">
-                    Скачать
-                  </a>{' '}
+                  {file.isEncrypted ? (
+                    <span className="muted">Откройте в мобильном чате</span>
+                  ) : (
+                    <a className="btn btn-secondary btn-small" style={{ display: 'inline-block' }}
+                       href={api.getDownloadUrl('/api/files/' + file.id + '/download')} target="_blank" rel="noreferrer">
+                      Скачать
+                    </a>
+                  )}{' '}
                   <button className="btn btn-secondary btn-small" style={{ color: 'var(--error)' }} onClick={() => handleDelete(file)}>
                     Удалить
                   </button>
