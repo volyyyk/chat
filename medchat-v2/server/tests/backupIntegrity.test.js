@@ -342,7 +342,7 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
   });
 
   test('legacy AES-CBC backup without algorithm metadata remains restorable', async () => {
-    const record = await makeBackup('int-legacy-cbc.enc', { legacy: true });
+    const record = await makeBackup('int-legacy-cbc.enc', { legacy: true, dataTypes: ['chats'], data: { chats: [] } });
     models.Backup.findByPk.mockResolvedValue(record);
     models.User.findByPk.mockResolvedValue({ id: 'user-1' });
     const res = await BackupService.restoreBackup(record.id, PASSWORD);
