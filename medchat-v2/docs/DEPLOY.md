@@ -216,7 +216,7 @@ CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дат�
         CONFIRM_MINIO_RESTORE=YES bash ./restore-minio.sh backups/minio-<дата>.tar.gz.enc
         docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
 
-3. Проверка после отката: `curl -fsS http://127.0.0.1/health`, вход в веб-клиент, обмен сообщением между двумя устройствами.
+3. Проверка после отката: `curl -fsS http://127.0.0.1:8080/health`, вход в веб-клиент, обмен сообщением между двумя устройствами.
 
 В контуре нет реестра образов: `up -d --build` всегда собирает код из рабочего дерева хоста, поэтому версия сервиса = состояние репозитория, а откат образа — это откат коммита (см. §8).
 
