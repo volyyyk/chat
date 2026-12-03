@@ -14,6 +14,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useAuth } from '../hooks/useAuth';
+import { useChat } from '../hooks/useChat';
+import { fetchAndDecryptFile, bytesToBase64 } from '../services/e2eCryptoService';
 import { fileService } from '../services/fileService';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
@@ -39,6 +41,7 @@ const formatDate = (iso) => {
 const PatientFilesScreen = ({ navigation, route }) => {
   const { chatId, patientId, patientName } = route.params || {};
   const { token } = useAuth();
+  const { sendFile, messages } = useChat(chatId);
   const [files, setFiles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
@@ -64,10 +67,15 @@ const PatientFilesScreen = ({ navigation, route }) => {
     loadFiles();
   }, [loadFiles]);
 
+  const getDisplayName = (file) => {
+    const linkedMessage = messages.find((message) => message.file && message.file.id === file.id && message.fileKey);
+    return linkedMessage?.content || file.originalFilename || file.originalName || file.name || 'Файл';
+  };
+
   const sortedFiles = () => {
     const copy = [...files];
     if (sortBy === 'name') {
-      copy.sort((a, b) => (a.originalName || a.name || '').localeCompare(b.originalName || b.name || '', 'ru'));
+      copy.sort((a, b) => getDisplayName(a).localeCompare(getDisplayName(b), 'ru'));
     } else {
       copy.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
@@ -80,59 +88,79 @@ const PatientFilesScreen = ({ navigation, route }) => {
 
   const handlePickFile = async () => {
     try {
+      if (!chatId) {
+        Alert.alert('Нужен защищённый чат', 'Чтобы передать медицинский файл, откройте файлы из защищённого чата пациента.');
+        return;
+      }
       const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
 
       Alert.alert(
         'Отправить файл',
-        'Файлы, загруженные врачом, хранятся на сервере 3 дня, затем автоматически удаляются. Продолжить?',
+        'Файл будет зашифрован на устройстве и доступен участникам защищённого чата. Срок хранения — 3 дня. Продолжить?',
         [
           { text: 'Отмена', style: 'cancel' },
           {
             text: 'Отправить',
             onPress: async () => {
               setIsUploading(true);
-              const uploadResult = await fileService.upload(
-                token,
-                asset.uri,
-                asset.name,
-                asset.mimeType,
-                {
-                  chatId,
+              try {
+                const sent = await sendFile({
+                  uri: asset.uri,
+                  name: asset.name || 'file',
+                  type: asset.mimeType || 'application/octet-stream',
+                  size: asset.size || 0,
+                }, {
                   type: 'doctor_upload',
+                  category: 'document',
+                  visibility: 'shared',
                   autoDelete: true,
                   deleteAfterDays: 3,
-                  visibility: 'doctor_only',
+                });
+                if (!sent) {
+                  Alert.alert('Ошибка', 'Не удалось отправить файл. Проверьте E2E-ключи участников чата и повторите попытку.');
+                  return;
                 }
-              );
-              setIsUploading(false);
-              if (!uploadResult.success) {
-                Alert.alert('Ошибка', uploadResult.message);
-                return;
+                await loadFiles();
+              } finally {
+                setIsUploading(false);
               }
-              loadFiles();
             },
           },
         ]
       );
     } catch (err) {
+      setIsUploading(false);
       Alert.alert('Ошибка', err.message);
     }
   };
 
   const handleDownload = async (file) => {
     try {
-      const url = fileService.getDownloadUrl(file.id);
-      const target = FileSystem.cacheDirectory + (file.originalName || file.name || 'file');
-      const download = await FileSystem.downloadAsync(url, target, { headers: { Authorization: 'Bearer ' + token } });
+      const linkedMessage = messages.find((message) => message.file && message.file.id === file.id && message.fileKey);
+      if (!linkedMessage || !linkedMessage.fileKey) {
+        throw new Error('Не найден ключ E2E. Убедитесь, что сообщение с файлом загружено и доступно на этом устройстве.');
+      }
+      const payload = await fetchAndDecryptFile(
+        fileService.getDownloadUrl(file.id),
+        linkedMessage.fileKey,
+        { Authorization: 'Bearer ' + token }
+      );
+      if (!payload) throw new Error('Файл не удалось расшифровать: данные повреждены или ключ недоступен.');
+
+      const originalName = getDisplayName(file).replace(/[\\/:*?"<>|]/g, '_');
+      const target = FileSystem.cacheDirectory + Date.now() + '-' + originalName;
+      await FileSystem.writeAsStringAsync(target, bytesToBase64(payload), {
+        encoding: FileSystem.EncodingType.Base64,
+      });
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(download.uri);
+        await Sharing.shareAsync(target);
       } else {
-        Alert.alert('Готово', 'Файл скачан: ' + download.uri);
+        Alert.alert('Готово', 'Файл расшифрован и сохранён: ' + target);
       }
     } catch (err) {
-      Alert.alert('Ошибка', 'Не удалось скачать файл');
+      Alert.alert('Ошибка', err.message || 'Не удалось скачать и расшифровать файл');
     }
   };
 
@@ -159,7 +187,7 @@ const PatientFilesScreen = ({ navigation, route }) => {
       <MaterialIcons name="description" size={28} color={colors.primary[600]} />
       <View style={styles.fileInfo}>
         <Text style={[textStyles.bodySmall, styles.fileName]} numberOfLines={1}>
-          {item.originalName || item.name}
+          {getDisplayName(item)}
         </Text>
         <Text style={[textStyles.caption, styles.fileMeta]}>
           {formatSize(item.size)} · {formatDate(item.createdAt)}
