@@ -134,6 +134,50 @@ describe('File isolation (controllers/fileController.js)', () => {
     expect(res.status).toBe(200);
   });
 
+  test('doctor_only file is visible to the chat doctor but not a non-owner patient', async () => {
+    const doctor = { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1', patientId: null };
+    const patient = { id: 'user-B', role: 'patient', patientId: 'pat-B', doctorId: null };
+    const restrictedFile = { ...guestAFile, uploaderId: 'user-A', ownerId: 'pat-A', visibility: 'doctor_only' };
+    models.File.findByPk.mockResolvedValue(restrictedFile);
+
+    currentUser = doctor;
+    const doctorResponse = await request(fileApp).get('/api/files/f-1');
+    expect(doctorResponse.status).toBe(200);
+
+    currentUser = patient;
+    const patientResponse = await request(fileApp).get('/api/files/f-1');
+    expect(patientResponse.status).toBe(403);
+  });
+
+  test('patient_only file is visible to the chat patient but not a non-owner doctor', async () => {
+    const doctor = { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1', patientId: null };
+    const patient = { id: 'user-B', role: 'patient', patientId: 'pat-B', doctorId: null };
+    const restrictedFile = { ...guestAFile, uploaderId: 'user-A', ownerId: 'pat-A', visibility: 'patient_only' };
+    models.File.findByPk.mockResolvedValue(restrictedFile);
+
+    currentUser = patient;
+    const patientResponse = await request(fileApp).get('/api/files/f-1');
+    expect(patientResponse.status).toBe(200);
+
+    currentUser = doctor;
+    const doctorResponse = await request(fileApp).get('/api/files/f-1');
+    expect(doctorResponse.status).toBe(403);
+  });
+
+  test('E2E-protected environments do not expose public files', async () => {
+    const previous = process.env.E2E_REQUIRED;
+    process.env.E2E_REQUIRED = 'true';
+    currentUser = guestB;
+    models.File.findByPk.mockResolvedValue({ ...guestAFile, chatId: null, visibility: 'public' });
+    try {
+      const response = await request(fileApp).get('/api/files/f-1');
+      expect(response.status).toBe(403);
+    } finally {
+      if (previous === undefined) delete process.env.E2E_REQUIRED;
+      else process.env.E2E_REQUIRED = previous;
+    }
+  });
+
   test('список файлов не отдаёт чужие shared-файлы', async () => {
     currentUser = guestB;
     models.ChatParticipant.findAll.mockResolvedValue([{ chatId: 'chat-own-1' }]);
