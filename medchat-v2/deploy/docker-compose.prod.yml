@@ -114,6 +114,9 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+    volumes:
+      # User-requested encrypted backups must survive container replacement.
+      - backupdata:/app/backups
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/ready"]
       interval: 30s
@@ -142,3 +145,4 @@ volumes:
   redisdata:
   miniodata:
   minio-mc-config:
+  backupdata:
