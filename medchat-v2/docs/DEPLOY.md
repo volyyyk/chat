@@ -4,7 +4,7 @@
 
 ## Состав
 
-- docker-compose.prod.yml — postgres / redis / minio / server / nginx, dependency-aware readiness, healthcheck-и, named-тома
+- docker-compose.prod.yml — postgres / redis / minio / one-shot migrations / server / nginx, dependency-aware readiness, healthcheck-и, named-тома
 - nginx/medchat.conf — SPA-статика, /api/ и /socket.io/ (websocket upgrade), /health, закомментированный TLS-блок
 - .env.prod.example — все переменные окружения плейсхолдерами (копировать в .env.prod)
 - backup.sh — PostgreSQL dump + encrypted MinIO snapshot, ротация 14 дней
@@ -46,11 +46,7 @@
     cd medchat-v2/deploy
     docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 
-Порядок: сначала поднимаются postgres/redis/minio (healthcheck-и), затем server, затем nginx.
-Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json. Серверный readiness не станет зелёным при недоступной БД, Redis или отсутствующем bucket. Бакет создаётся сервисом `minio-init` автоматически; вручную создавать его не требуется.
-Миграция `0002-olm-otk-claim-idempotency` добавляет receipt-поля и unique index для
-retry-safe Olm OTK claim. Примените миграции до обновления сервера, который требует
-`claimId` в запросах `/olm-claim`.
+Порядок запуска управляется Compose: сначала PostgreSQL/Redis/MinIO проходят healthcheck-и, затем `minio-init` закрывает bucket для анонимного доступа, а одноразовый сервис `migrate` выполняет `npm run db:migrate`. Только после успешного завершения миграций стартует API; nginx ждёт успешный `/ready`. Если миграция завершается ошибкой, API и nginx не запускаются — исправьте причину, не обходите gate. Вручную запускать миграции после старта не нужно. Это также гарантирует применение `0002-olm-otk-claim-idempotency` до версии сервера, которая требует `claimId` в запросах `/olm-claim`.
 
 ## 4. Проверка
 
@@ -59,12 +55,13 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
-Production file transfer is E2E-only: mobile chat encrypts attachments before upload and decrypts them on the recipient device. The web Files page is currently read-only for encrypted attachments and disables upload/download rather than sending medical files in plaintext. Do not re-enable web upload until it implements the same E2E envelope/key flow.\n\nПосле настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
+Production file transfer is E2E-only: mobile chat encrypts attachments before upload and decrypts them on the recipient device. The web Files page is currently read-only for encrypted attachments and disables upload/download rather than sending medical files in plaintext. Do not re-enable web upload until it implements the same E2E envelope/key flow.
+
+После настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
 
 ## 5. TLS (оператор)
 
-Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как 
-). `DB_SSL_REJECT_UNAUTHORIZED=false` запрещён production guard: для частного CA передавайте `DB_SSL_CA`, не отключая проверку сертификата. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto` (nginx сохраняет только `http`/`https` и передаёт его API/Socket.IO для Secure cookies). Закройте прямой доступ к origin и разрешите его только доверенному proxy/tunnel, иначе клиент сможет подделать forwarded-заголовки. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA; переносы строк можно записать как `\\n`. `DB_SSL_REJECT_UNAUTHORIZED=false` запрещён production guard: для частного CA передавайте `DB_SSL_CA`, не отключая проверку сертификата. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto` (nginx сохраняет только `http`/`https` и передаёт его API/Socket.IO для Secure cookies). Закройте прямой доступ к origin и разрешите его только доверенному proxy/tunnel, иначе клиент сможет подделать forwarded-заголовки. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
 
 ### Приватность файлов
 
@@ -167,14 +164,13 @@ CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дат�
     sudo systemctl start medchat-backup.service
     sudo systemctl start medchat-backup-check.service
 
-Затем сборка, подъём и миграции:
+Затем сборка и запуск:
 
     git pull
     docker compose --env-file .env.prod -f docker-compose.prod.yml build
     docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
-    docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T server npm run db:migrate
 
-Порядок важен: `build` идёт до `up -d`, поэтому старый контейнер обслуживает запросы, пока собирается новый; `nginx` ждёт `condition: service_healthy` сервера, то есть трафик переключается только на процесс, ответивший `/ready` (PostgreSQL, Redis и MinIO доступны). `sequelize-cli` входит в прод-образ (зависимость, не devDependency), поэтому `db:migrate` работает в контейнере, собранном с `--omit=dev`.
+`up -d` запускает одноразовый `migrate` на том же production-образе и не стартует новый API, пока `sequelize-cli db:migrate` не завершится успешно. После этого API проходит `/ready`, и только затем nginx становится healthy. На одном хосте обновление может вызвать короткое окно недоступности; не рассчитывайте на zero-downtime deploy. При ошибке миграции проверьте `docker compose ... logs migrate`, исправьте миграцию и повторите запуск. Не запускайте сервер вручную в обход зависимости.
 
 ### Откат
 
