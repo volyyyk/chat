@@ -41,7 +41,9 @@ class AuthService {
    * @returns {Object} Decoded payload
    */
   static verifyToken(token) {
-    return jwt.verify(token, JWT_SECRET);
+    // Pin the only algorithm used by generateToken; do not let socket or
+    // service-level verification drift from the stricter HTTP middleware.
+    return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
   }
 
   /**
