@@ -27,6 +27,7 @@ describe('test-balance production safety', () => {
     ['transfer', () => BalanceService.transfer('user-1', 'user-2', 100)],
     ['reserve', () => BalanceService.reserve('user-1', 100, 'RUB', 'test-reference')],
   ])('blocks %s in production unless explicitly enabled', async (_name, operation) => {
+    expect(_name).toBeTruthy();
     await expect(operation()).rejects.toMatchObject({
       statusCode: 503,
       code: 'TEST_BALANCE_DISABLED',
