@@ -308,9 +308,12 @@ class BackupService {
       }
     }
 
-    // Get salt and iv from metadata
+    // Get salt from metadata. The nonce is stored in the authenticated
+    // envelope; legacy CBC backups carry their IV as the first 16 bytes.
+    if (!backup.metadata || !backup.metadata.salt) {
+      throw new AppError('Backup encryption metadata is missing', 422, 'INVALID_BACKUP_FORMAT');
+    }
     const salt = Buffer.from(backup.metadata.salt, 'hex');
-    const iv = Buffer.from(backup.metadata.iv, 'hex');
 
     // Generate key
     const iterations = Number(backup.metadata.iterations) || LEGACY_ITERATIONS;
