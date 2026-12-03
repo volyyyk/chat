@@ -332,6 +332,8 @@ class AuthService {
       email: user.email,
       role: user.role,
       clinicId: user.clinicId,
+      doctorId: user.doctorProfile?.id,
+      patientId: user.patientProfile?.id,
     };
 
     const newAccessToken = this.generateToken(tokenPayload);
