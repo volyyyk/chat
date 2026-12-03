@@ -100,7 +100,7 @@ describe('File isolation (controllers/fileController.js)', () => {
     const req = {
       body: { visibility: 'shared' },
       user: { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1' },
-      file: { path: tempPath, size: 18, originalname: 'payload.bin', mimetype: 'application/octet-stream' },
+      file: { path: tempPath, size: 64, originalname: 'payload.bin', mimetype: 'application/octet-stream' },
       get: (name) => (name.toLowerCase() === 'x-medchat-e2e-file' ? '2' : undefined),
     };
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
@@ -143,7 +143,7 @@ describe('File isolation (controllers/fileController.js)', () => {
     const previous = process.env.E2E_REQUIRED;
     process.env.E2E_REQUIRED = 'true';
     const tempPath = require('node:path').join(require('node:os').tmpdir(), 'medchat-e2e-upload-test.tmp');
-    require('node:fs').writeFileSync(tempPath, 'ciphertext payload');
+    require('node:fs').writeFileSync(tempPath, 'x'.repeat(64));
     minioClient.putObject.mockImplementation((params, callback) => callback(null, 'etag-test'));
     models.File.create.mockResolvedValue({ id: 'file-e2e', isEncrypted: true });
     const req = {
