@@ -28,6 +28,40 @@ describe('NotificationService provider delivery contracts', () => {
     expect(models.Notification.create).not.toHaveBeenCalled();
   });
 
+  test('loads only active recipient devices and deactivates expired Expo tokens', async () => {
+    const expiredToken = 'ExpoPushToken[expired_device]';
+    models.Device.findAll.mockResolvedValue([
+      { id: 'device-1', userId: 'user-1', deviceId: expiredToken, pushToken: expiredToken, deviceType: 'android' },
+    ]);
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ status: 'error', details: { error: 'DeviceNotRegistered' } }] }),
+    });
+
+    try {
+      const result = await NotificationService.sendPushNotification(
+        ['user-1'], 'Новое сообщение', 'Откройте MedChat', { type: 'message' }
+      );
+      expect(models.Device.findAll).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ isActive: true }),
+      }));
+      expect(models.Device.update).toHaveBeenCalledWith(
+        expect.objectContaining({ isActive: false, pushToken: null }),
+        expect.any(Object)
+      );
+      expect(result).toEqual(expect.objectContaining({
+        success: false,
+        sentCount: 0,
+        failedCount: 1,
+        invalidTokenCount: 1,
+      }));
+      expect(JSON.stringify(result)).not.toContain(expiredToken);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   test('does not claim email or SMS delivery without providers', async () => {
     const email = await NotificationService.sendEmail(['user-1'], 'subject', '<p>body</p>');
     const sms = await NotificationService.sendSMS(['+10000000000'], 'message');
