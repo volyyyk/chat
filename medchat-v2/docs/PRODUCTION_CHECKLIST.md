@@ -97,7 +97,7 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
   `DB_SSL=false` — только когда postgres стоит в закрытой внутренней сети.
 
 - [ ] Схема поднята миграцией (или осознанно выбран sync — это отдельное решение)
-- [ ] `DB_SSL` соответствует окружению
+- [ ] `DB_SSL` соответствует окружению; при `DB_SSL=true` проверка сертификата обязательна (`DB_SSL_REJECT_UNAUTHORIZED=false` запрещён, для private CA используйте `DB_SSL_CA`)
 - [ ] `DB_POOL_MAX` и `DB_POOL_MIN` рассчитаны из лимита соединений managed PostgreSQL и количества реплик (production default: 10 / 0)
 - [ ] `APP_ENV=production` и `TEST_BALANCE_ENABLED=false`; тестовый баланс разрешать только при `NODE_ENV=production`, `APP_ENV=staging` с синтетическими пользователями
 - [ ] `E2E_REQUIRED=true`, `AUTH_COOKIE_SECURE=true`, `TRUST_PROXY=1`; production guard проверяет обязательные секреты и HTTPS legal URLs
