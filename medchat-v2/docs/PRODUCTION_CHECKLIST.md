@@ -63,22 +63,16 @@ CORS_ORIGINS=https://medchat.example.com
 
 ## 3. HTTPS (TLS) и reverse proxy
 
-Готовый пример — `docker/Caddyfile.example` (Caddy сам получает и продлевает
-сертификат Let's Encrypt). Кратко:
+Готовый production-пример — `deploy/Caddyfile.example`. Production Compose публикует nginx только на `127.0.0.1:8080`; Caddy на хосте принимает публичные 80/443, автоматически получает сертификат Let's Encrypt и проксирует сайт, API и WebSocket на loopback origin.
 
-1. Домен указывает A-записью на сервер; порты 80 и 443 открыты.
-2. Скопировать `docker/Caddyfile.example` в `docker/Caddyfile`, заменить
-   домен на свой, запустить контейнер caddy (команда в шапке файла).
-3. Серверу задать `TRUST_PROXY=1` — тогда он считает IP клиента от прокси
-   (без этого лимиты запросов считаются по адресу прокси и ломаются для
-   всех сразу).
-4. После проверки закрыть порт 3000 наружу (оставить только 80/443).
+Для временного staging без домена можно использовать `cloudflared tunnel --url http://127.0.0.1:8080`: он выдаст временный HTTPS URL. Укажите его в `PUBLIC_API_URL` и `CORS_ORIGINS`, перезапустите API и используйте тот же адрес в `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_WS_URL` мобильного клиента. URL временный; тестируйте только на синтетических данных.
 
-Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) и
-`X-Content-Type-Options: nosniff` — их можно не задавать в приложении.
-
+Схема прокси:
+- `TRUST_PROXY=2` — внешний Caddy/Cloudflare Tunnel плюс внутренний nginx;
+- `TRUST_PROXY=1` — только nginx, если он сам завершает публичный TLS;
+- порт 8080 не должен быть доступен извне.
 - [ ] Сайт открывается по `https://...`, замок в браузере без предупреждений
-- [ ] `TRUST_PROXY=1` задан, лимиты запросов работают корректно
+- [ ] `TRUST_PROXY` соответствует числу доверенных proxy hop-ов (обычно `2`), лимиты запросов работают корректно
 - [ ] `PUBLIC_API_URL` совпадает с внешним HTTPS origin reverse proxy; аватары отдаются через API, а MinIO bucket остаётся приватным
 - [ ] Порт 3000 закрыт снаружи, наружу смотрит только прокси (80/443)
 
@@ -100,7 +94,7 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 - [ ] `DB_SSL` соответствует окружению; при `DB_SSL=true` проверка сертификата обязательна (`DB_SSL_REJECT_UNAUTHORIZED=false` запрещён, для private CA используйте `DB_SSL_CA`)
 - [ ] `DB_POOL_MAX` и `DB_POOL_MIN` рассчитаны из лимита соединений managed PostgreSQL и количества реплик (production default: 10 / 0)
 - [ ] `APP_ENV=production` и `TEST_BALANCE_ENABLED=false`; тестовый баланс разрешать только при `NODE_ENV=production`, `APP_ENV=staging` с синтетическими пользователями
-- [ ] `E2E_REQUIRED=true`, `AUTH_COOKIE_SECURE=true`, `TRUST_PROXY=1`; production guard проверяет обязательные секреты и HTTPS legal URLs
+- [ ] `E2E_REQUIRED=true`, `AUTH_COOKIE_SECURE=true`, `TRUST_PROXY=2` при внешнем proxy + nginx; production guard проверяет обязательные секреты и HTTPS legal URLs
 
 ## 5. Что уже включено «из коробки»
 
@@ -116,8 +110,8 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 1. Секреты из раздела 1 — в окружение прод-сервера.
 2. `CORS_ORIGINS` — ваши домены.
 3. Прокси (раздел 3) + `TRUST_PROXY=1`.
-4. Схема БД — `npm run db:migrate`.
-5. Запуск сервера в `NODE_ENV=production`.
+4. Compose автоматически применяет миграции через одноразовый `migrate` service до старта API.
+5. Запуск сервера в `NODE_ENV=production`; nginx ждёт `/ready`.
 6. Проверка: `GET /health` отвечает как liveness, а `GET /ready` возвращает HTTP 200 только при доступных PostgreSQL, Redis и приватном MinIO bucket; вход врача и пациента работает; в
    консоли браузера нет ошибок CORS; `curl -I https://ваш-домен` показывает
    `strict-transport-security` и `x-content-type-options`.
