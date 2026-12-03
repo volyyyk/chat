@@ -203,7 +203,9 @@ export const NotificationProvider = ({ children }) => {
   // Send test notification
   const sendTestNotification = async () => {
     try {
-      await notificationService.sendTestNotification(token);
+      const result = await notificationService.sendTestNotification(token);
+      if (!result?.success) throw new Error(result?.message || 'Не удалось отправить тестовое уведомление');
+      return result;
     } catch (err) {
       console.error('Error sending test notification:', err);
       setError(err.message);
