@@ -61,6 +61,16 @@ describe('refresh-token rotation concurrency protection', () => {
         status: 'active',
         doctorProfile: { id: 'doctor-1', invitationStatus: 'accepted' },
         patientProfile: { id: 'patient-1' },
+        toJSON() {
+          return {
+            id: 'user-1',
+            email: 'test@example.test',
+            role: 'doctor',
+            clinicId: 'clinic-1',
+            doctorProfile: { id: 'doctor-1', invitationStatus: 'accepted' },
+            patientProfile: { id: 'patient-1' },
+          };
+        },
       },
     });
     models.Doctor.findOne.mockResolvedValue({ invitationStatus: 'accepted' });
