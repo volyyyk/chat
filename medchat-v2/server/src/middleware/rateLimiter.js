@@ -37,7 +37,7 @@ const rateLimiter = rateLimit({
   // v8: опция называется limit (max - устаревший алиас v7)
   limit: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 300, // 300 requests per window
   store: createRedisStore(),
-  passOnStoreError: true, // serve requests even if Redis is temporarily down
+  passOnStoreError: false, // serve requests even if Redis is temporarily down
   skip: (req) => {
     // Skip rate limiting for certain paths
     const skipPaths = [
@@ -70,11 +70,9 @@ const authRateLimiter = rateLimit({
   ...baseOptions,
   limit: parseInt(process.env.RATE_LIMIT_AUTH_MAX) || 10, // 10 login attempts per window
   store: createRedisStore(),
-  passOnStoreError: true,
-  skip: (req) => {
-    // Only limit auth endpoints themselves
-    return !req.path.startsWith('/api/auth');
-  },
+  passOnStoreError: false,
+  // Mounted at /api/auth: Express strips that mount prefix from req.path.
+  // Do not path-skip here; /login and /register must always be rate limited.
   handler: (req, res) => {
     res.status(429).json({
       error: {
