@@ -62,14 +62,41 @@ The repository contains multiple generations of clients and build systems. Every
 
 ## Status
 
-The full-stack modernization implementation is in the review branch, based on `main`; the active v2 runtime is the target and the old `medchat/` prototype remains explicitly archived.
+### Verified CI baseline (2026-12-03)
 
-The latest completed full validation attempt was workflow run `46943455869` on the pre-fix head `93aff2acf1efdce35af308698713d91e0d2d8cc2`. It completed with 23 successful jobs and two failures that have been investigated:
+The full-stack modernization PR is open and remains based directly on `main`:
 
-- **N-API / web-core wire compatibility:** the Rust `.node` artifact built successfully; all 20 N-API smoke checks and the OLM smoke passed. The later web dependency fetch failed with npm `EIDLETIMEOUT` against `registry.npmjs.org:443`. The CI step now configures npm fetch retries and longer network timeouts.
-- **Expo iOS native compile:** Expo prebuild, CocoaPods installation and native module compilation progressed to app linking. The linker could not resolve `libmedchat_core.a` because the XCFramework slice search path was configured only for the pod target, while the app target performs the final link. The podspec now exports the slice search paths to both pod and user targets. The simulator compile gate now explicitly targets arm64, matching the Rust XCFramework's available Apple Silicon simulator slice.
+- PR: [#57](https://github.com/volyyyk/chat/pull/57)
+- Branch: `chore/full-stack-modernization-2026-12`
+- Base SHA: `69bff66aa18a239db02203cb6d5e855b5ab589a7`
+- Last fully validated PR head before the follow-up hardening edits: `050815056f01ad15453dff068f0be48aa63c4506`
+- Main CI workflow run: `47080661084` — **26/26 jobs successful**
+- Separate Olm core workflow run: `47080661078` — **1/1 job successful**
+- PR state at that verification: open, not merged, mergeable; no submitted reviews or inline review threads.
 
-The latest changes still require a fresh full CI run on the exact current PR head. The PR must remain unmerged until the N-API retry and Expo iOS compile pass along with every other required gate. No APK, AAB or IPA is produced by these compile-only checks.
+The successful main CI jobs covered PostgreSQL 16→19 dump/restore smoke, deployment scripts/CSP/nginx, Rust fuzz smoke and dependency audit, npm/Cargo lock refresh, ServerMock Kotlin compile, desktop checks and installers, UniFFI generation, WASM, N-API, server tests, E2E smoke, local Docker Compose, server image, web build, k6 load smoke, Rust core/benchmarks, Android smoke and compile-only, Expo SDK 58 Android/iOS native module compile-only, and Olm web/mobile tests. The separate workflow passed vodozemac Olm unit tests. No APK, AAB or IPA was produced.
+
+The previously failing N-API dependency-fetch step and Expo iOS XCFramework link step both passed in this successful run. The historical failures belong to the earlier run `46943455869` on pre-fix SHA `93aff2acf1efdce35af308698713d91e0d2d8cc2`; they are not current failures.
+
+### Follow-up hardening found during pre-deployment review
+
+A manual review found that the production guard accepted HTTPS URLs containing a path, query, or fragment as `PUBLIC_API_URL` and CORS origins. CORS compares browser origins, not arbitrary URLs; accepting paths could produce a configuration that passes startup validation but does not match browser Origin headers. The guard now requires canonical HTTPS origins (scheme + host + optional port, root path only) for `PUBLIC_API_URL` and each configured CORS origin. Legal-policy URLs continue to allow paths. A regression test covers path-bearing API and CORS values.
+
+These follow-up edits were committed after the successful CI head above. **The CI results above do not yet validate the new follow-up commits.** A fresh full run against the current PR head is required before merge.
+
+### Remaining work before staging
+
+The following cannot be proven by repository CI alone and must remain open until performed:
+
+1. Re-run the complete CI on the latest PR head, including the new canonical-origin regression test.
+2. Run a clean, reproducible local validation from the branch: lockfile-based installs, server/mobile/web tests, lint/build, Docker Compose config validation and production-image build.
+3. Complete an independent security review of authentication/session lifecycle, authorization boundaries, Socket.IO room membership, file access, E2E key lifecycle, payment/webhook fail-closed behavior, backup/restore and secrets handling.
+4. Verify all migrations from an empty database and from the supported prior schema; test restore into a separate disposable PostgreSQL volume. Never test destructive restore against real user data.
+5. Complete a staging rehearsal using synthetic users and files: registration/login, doctor/patient roles, chat/message delivery, attachments, reconnect/offline behavior, backup/restore, readiness/liveness, logs and graceful shutdown.
+6. Confirm the real hosting choices and operator-owned values: domain/TLS, secret generation/storage, firewall, reverse proxy hop count, backup destination/retention, monitoring/alert delivery and recovery access.
+7. Keep payment, SMS, SMTP and push delivery explicitly marked unavailable until provider integrations and end-to-end delivery tests exist. Do not accept real money or real medical/personal data before independent security and legal review.
+
+Do not merge PR #57 or describe the application as production-ready until the latest-head CI and the applicable staging/recovery gates above are complete.
 
 ## Mobile SQLite SDK 58 compatibility
 
