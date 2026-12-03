@@ -68,6 +68,8 @@ jobs:
         run: |
           grep -F "script-src 'self' https://telegram.org;" medchat-v2/deploy/nginx/medchat.conf
           grep -F 'Strict-Transport-Security' medchat-v2/deploy/nginx/medchat.conf
+          grep -F 'map $http_x_forwarded_proto $medchat_forwarded_proto' medchat-v2/deploy/nginx/medchat.conf
+          grep -F 'proxy_set_header X-Forwarded-Proto $medchat_forwarded_proto;' medchat-v2/deploy/nginx/medchat.conf
           ! grep -E "script-src[^;]*unsafe-(inline|eval)" medchat-v2/deploy/nginx/medchat.conf
           grep -F '.backup.env' medchat-v2/.gitignore
           grep -F 'MINIO_BACKUP_HMAC_KEY' medchat-v2/deploy/.backup.env.example
