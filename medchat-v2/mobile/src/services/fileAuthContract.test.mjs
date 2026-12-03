@@ -18,6 +18,19 @@ test('mobile release builds can target the deployed API without source edits', (
   assert.ok(config.includes("process.env.EXPO_PUBLIC_TEST_BALANCE_ENABLED === 'true'"));
 });
 
+test('backup UI only exposes implemented cloud backup actions', () => {
+  const screen = read('../screens/BackupScreen.js');
+  const service = read('./backupService.js');
+  assert.ok(screen.includes('AES-256-GCM'));
+  assert.ok(screen.includes('Пароль аккаунта'));
+  assert.equal(screen.includes('Импорт из файла'), false);
+  assert.equal(screen.includes('Экспорт на устройство'), false);
+  assert.equal(screen.includes('Автоматическое копирование пока не включено'), true);
+  assert.ok(service.includes('permanent: true'));
+  assert.ok(service.includes("name: type === 'auto'"));
+  assert.equal(service.includes('?token='), false);
+});
+
 test('multipart uploads let fetch generate the boundary header', () => {
   const service = read('./fileService.js');
   assert.ok(service.includes("method: 'POST'"));
