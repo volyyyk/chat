@@ -54,7 +54,8 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ## 4. Проверка
 
-    curl -f http://127.0.0.1/health          # liveness через nginx\n    curl -f http://127.0.0.1/ready           # readiness: PostgreSQL + Redis + MinIO
+    curl -f http://127.0.0.1/health          # liveness через nginx
+    curl -f http://127.0.0.1/ready           # readiness: PostgreSQL + Redis + MinIO
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
@@ -62,7 +63,8 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
 
 ## 5. TLS (оператор)
 
-Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как \n). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA (переносы строк можно записать как 
+). DB_SSL_REJECT_UNAUTHORIZED=false — только документированное временное исключение. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
 
 ### Приватность файлов
 
@@ -78,7 +80,9 @@ Production Compose запускает `minio-init` до API: он создаёт
 
 ## 6. Бэкапы PostgreSQL + MinIO
 
-Файлы пользовательских backup-ов приложения хранятся в отдельном named volume `backupdata` и переживают пересоздание контейнера. Инфраструктурные PostgreSQL/MinIO snapshots остаются отдельной процедурой ниже.\n\nBackup keys хранятся отдельно от `.env.prod`, чтобы они не попадали в environment контейнера приложения:
+Файлы пользовательских backup-ов приложения хранятся в отдельном named volume `backupdata` и переживают пересоздание контейнера. Инфраструктурные PostgreSQL/MinIO snapshots остаются отдельной процедурой ниже.
+
+Backup keys хранятся отдельно от `.env.prod`, чтобы они не попадали в environment контейнера приложения:
 
     cp .backup.env.example .backup.env
     chmod 600 .backup.env
