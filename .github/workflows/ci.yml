@@ -98,6 +98,18 @@ jobs:
         run: |
           cp medchat-v2/deploy/.env.prod.example medchat-v2/deploy/.env.prod
           docker compose --env-file medchat-v2/deploy/.env.prod -f medchat-v2/deploy/docker-compose.prod.yml config --quiet
+          docker compose --env-file medchat-v2/deploy/.env.prod -f medchat-v2/deploy/docker-compose.prod.yml config --format json > /tmp/medchat-compose.json
+          python3 - <<'PY'
+          import json
+          with open('/tmp/medchat-compose.json', encoding='utf-8') as source:
+              config = json.load(source)
+          services = config['services']
+          assert services['migrate']['command'] == ['npm', 'run', 'db:migrate']
+          assert services['migrate']['restart'] == 'no'
+          assert services['server']['depends_on']['migrate']['condition'] == 'service_completed_successfully'
+          assert services['nginx']['depends_on']['server']['condition'] == 'service_healthy'
+          print('Compose migration/readiness startup gates are valid')
+          PY
           rm medchat-v2/deploy/.env.prod
 
       - name: Validate deployment shell scripts and backup archive safety
