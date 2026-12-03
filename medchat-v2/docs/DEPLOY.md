@@ -59,7 +59,7 @@ retry-safe Olm OTK claim. Примените миграции до обновл�
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
-После настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
+Production file transfer is E2E-only: mobile chat encrypts attachments before upload and decrypts them on the recipient device. The web Files page is currently read-only for encrypted attachments and disables upload/download rather than sending medical files in plaintext. Do not re-enable web upload until it implements the same E2E envelope/key flow.\n\nПосле настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
 
 ## 5. TLS (оператор)
 
