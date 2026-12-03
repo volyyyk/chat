@@ -290,10 +290,6 @@ class FileController {
       if (!file) {
         throw new AppError('File not found', 404, 'NOT_FOUND');
       }
-      if (process.env.E2E_REQUIRED === 'true' && req.body.visibility === 'public') {
-        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
-      }
-
       const allowed = await canAccessFile(req.user, file);
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
@@ -426,6 +422,9 @@ class FileController {
       const file = await models.File.findByPk(id);
       if (!file) {
         throw new AppError('File not found', 404, 'NOT_FOUND');
+      }
+      if (process.env.E2E_REQUIRED === 'true' && visibility === 'public') {
+        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
       }
 
       // Check access (owner or system admin)
