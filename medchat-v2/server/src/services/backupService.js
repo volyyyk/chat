@@ -12,6 +12,7 @@ const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { sha256Hex, sha256Verify } = require('../utils/checksum'); // hot-path SHA-256 (этап 6): native .node-аддон, честный fallback node:crypto
 const { gzipCompress, gzipDecompress } = require('../utils/compress'); // hot-path gzip (этап 6): сжатие ДО шифрования, честный fallback node:zlib
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 // Safe logger: never crash this service if winston is not loadable
 let logger;
@@ -808,7 +809,7 @@ class BackupService {
    * @returns {Promise<Object>} ZIP file
    */
   static async createZipBackup(userId, dataTypes) {
-    if (process.env.NODE_ENV === 'production') {
+    if (isProductionLike()) {
       throw new AppError(
         'Unencrypted ZIP backups are disabled in production; use a password-protected backup.',
         403,
