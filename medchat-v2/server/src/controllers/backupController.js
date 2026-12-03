@@ -14,18 +14,16 @@
  */
 
 const models = require('../models');
-const path = require('path');
 const fs = require('fs');
 const { Op } = require('sequelize');
 const { AppError } = require('../middleware/errorHandler');
 const BackupService = require('../services/backupService');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
 
-const BACKUP_DIR = path.join(__dirname, '../../backups');
 
 const isSystemAdmin = (req) => req.user.role === 'system_admin';
 
-const backupFilePath = (backup) => path.join(BACKUP_DIR, backup.filename);
+const backupFilePath = (backup) => BackupService.getBackupPath(backup.filename);
 
 class BackupController {
   /**
