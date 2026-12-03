@@ -47,6 +47,7 @@ describe('test-balance production safety', () => {
 
   test('keeps test balance available in development and automated tests', async () => {
     process.env.NODE_ENV = 'test';
+    process.env.APP_ENV = 'test';
     models.sequelize.transaction.mockResolvedValue({ started: true });
 
     await expect(BalanceService.deposit('user-1', 100)).resolves.toEqual({ started: true });
