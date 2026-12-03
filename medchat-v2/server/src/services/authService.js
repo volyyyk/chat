@@ -99,16 +99,24 @@ class AuthService {
    * @returns {Promise<Object>} Updated token
    */
   static async revokeRefreshToken(token, reason = 'user_request', revokedBy = null) {
-    const refreshToken = await models.RefreshToken.findOne({ where: { token } });
-    if (refreshToken) {
-      return refreshToken.update({
+    // Consume a refresh token with one conditional SQL update. A read-then-
+    // update sequence permits two concurrent refresh requests to both succeed.
+    const [affectedRows] = await models.RefreshToken.update(
+      {
         isRevoked: true,
         revokedAt: new Date(),
         revokedBy,
         revocationReason: reason,
-      });
-    }
-    return null;
+      },
+      {
+        where: {
+          token,
+          isRevoked: false,
+          expiresAt: { [models.Sequelize.Op.gt]: new Date() },
+        },
+      }
+    );
+    return affectedRows === 1;
   }
 
   /**
@@ -312,7 +320,13 @@ class AuthService {
       }
     }
 
-    // Generate new tokens
+    // Atomically consume the old token before issuing a replacement. If a
+    // parallel request already consumed it, this request must not mint tokens.
+    const consumed = await this.revokeRefreshToken(refreshToken, 'token_refreshed', user.id);
+    if (!consumed) {
+      throw new Error('Refresh token has already been used, revoked, or expired');
+    }
+
     const tokenPayload = {
       id: user.id,
       email: user.email,
@@ -327,9 +341,6 @@ class AuthService {
       ipAddress: req.ip,
       userAgent: req.get('User-Agent'),
     });
-
-    // Revoke old refresh token
-    await this.revokeRefreshToken(refreshToken, 'token_refreshed', user.id);
 
     return {
       user: this.sanitizeUser(user),
