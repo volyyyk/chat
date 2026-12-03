@@ -82,6 +82,7 @@ jobs:
           grep -F 'backupdata:/app/backups' medchat-v2/deploy/docker-compose.prod.yml
           grep -F 'location = /ready' medchat-v2/deploy/nginx/medchat.conf
           grep -F 'proxy_pass http://medchat_server/ready;' medchat-v2/deploy/nginx/medchat.conf
+          grep -F 'Permissions-Policy "camera=(self), microphone=(self), geolocation=()"' medchat-v2/deploy/nginx/medchat.conf
           grep -F 'client_max_body_size 55m;' medchat-v2/deploy/nginx/medchat.conf
           grep -F "'application/octet-stream'" medchat-v2/server/src/middleware/upload.js
           grep -F "X-MedChat-E2E-File" medchat-v2/server/src/controllers/fileController.js
