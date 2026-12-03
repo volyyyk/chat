@@ -1,17 +1,15 @@
 /**
  * Backup Screen
- * Encrypted cloud backup with password + local export/import
+ * Password-protected cloud backups
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet,
-  SafeAreaView, ActivityIndicator, Switch, RefreshControl,
+  SafeAreaView, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
-import * as Sharing from 'expo-sharing';
 import { useAuth } from '../hooks/useAuth';
 import { backupService } from '../services/backupService';
 import { colors } from '../styles/colors';
@@ -32,20 +30,17 @@ const BackupScreen = ({ navigation }) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [restorePassword, setRestorePassword] = useState('');
+  const [accountPassword, setAccountPassword] = useState('');
   const [backups, setBackups] = useState([]);
-  const [settings, setSettings] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [listResult, settingsResult] = await Promise.all([
-        backupService.list(token),
-        backupService.getSettings(token),
-      ]);
+      const listResult = await backupService.list(token);
       if (listResult.success) setBackups(listResult.backups);
-      if (settingsResult.success) setSettings(settingsResult.settings);
+      else Alert.alert('Ошибка', listResult.message || 'Не удалось загрузить резервные копии');
     } finally {
       setIsLoading(false);
     }
@@ -115,70 +110,28 @@ const BackupScreen = ({ navigation }) => {
   };
 
   const handleDelete = (backup) => {
-    Alert.alert('Удалить копию?', 'Копия будет удалена безвозвратно.', [
+    if (!accountPassword) {
+      Alert.alert('Пароль аккаунта', 'Введите пароль аккаунта в поле ниже для окончательного удаления копии');
+      return;
+    }
+    Alert.alert('Удалить копию?', 'Файл и запись будут удалены без возможности восстановления.', [
       { text: 'Отмена', style: 'cancel' },
       {
         text: 'Удалить',
         style: 'destructive',
         onPress: async () => {
-          const result = await backupService.remove(token, backup.id, restorePassword);
+          setIsWorking(true);
+          const result = await backupService.remove(token, backup.id, accountPassword);
+          setIsWorking(false);
           if (!result.success) {
             Alert.alert('Ошибка', result.message);
             return;
           }
+          setAccountPassword('');
           loadAll();
         },
       },
     ]);
-  };
-
-  const handleExport = async () => {
-    if (!validatePassword()) return;
-    setIsWorking(true);
-    const result = await backupService.exportLocal(token, password);
-    setIsWorking(false);
-    if (!result.success || !result.downloadUrl) {
-      Alert.alert('Ошибка', result.message || 'Не удалось экспортировать');
-      return;
-    }
-    try {
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(result.downloadUrl);
-      } else {
-        Alert.alert('Готово', 'Файл сохранен: ' + result.downloadUrl);
-      }
-    } catch (err) {
-      Alert.alert('Ошибка', 'Не удалось сохранить файл');
-    }
-  };
-
-  const handleImport = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      if (!restorePassword) {
-        Alert.alert('Пароль', 'Введите пароль от файла копии в поле выше');
-        return;
-      }
-      setIsWorking(true);
-      const importResult = await backupService.importLocal(token, asset.uri, asset.name, restorePassword);
-      setIsWorking(false);
-      if (!importResult.success) {
-        Alert.alert('Ошибка', importResult.message);
-        return;
-      }
-      Alert.alert('Готово', 'Данные импортированы');
-      loadAll();
-    } catch (err) {
-      Alert.alert('Ошибка', err.message);
-    }
-  };
-
-  const handleAutoBackupToggle = async (value) => {
-    const updated = { ...(settings || {}), autoBackup: value };
-    setSettings(updated);
-    await backupService.updateSettings(token, { autoBackup: value });
   };
 
   const renderItem = ({ item }) => (
@@ -188,7 +141,7 @@ const BackupScreen = ({ navigation }) => {
           Копия от {formatDate(item.createdAt)}
         </Text>
         <Text style={[textStyles.caption, styles.backupMeta]}>
-          {item.type === 'auto' ? 'Автоматическая' : 'Ручная'} · {item.status || 'completed'}
+          {item.name || 'Резервная копия'} · {item.status || 'completed'}
         </Text>
       </View>
       <TouchableOpacity style={styles.backupAction} onPress={() => handleRestore(item)}>
@@ -230,9 +183,9 @@ const BackupScreen = ({ navigation }) => {
             <View>
               <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
                 <Text style={[textStyles.bodySmall, styles.paragraph]}>
-                  Копия шифруется вашим паролем по схеме XChaCha20-Poly1305.
-                  Без пароля восстановить данные невозможно. Пароль не
-                  передается на сервер в открытом виде.
+                  Копия шифруется на сервере с помощью AES-256-GCM.
+                  Пароль передаётся только по HTTPS, используется для получения
+                  ключа и не сохраняется. Без него восстановить данные невозможно.
                 </Text>
 
                 <Text style={[textStyles.bodySmall, styles.label]}>Пароль для новой копии</Text>
@@ -262,42 +215,17 @@ const BackupScreen = ({ navigation }) => {
                   <Text style={buttonStyles.buttonPrimaryText}>Создать облачную копию</Text>
                 </TouchableOpacity>
 
-                <View style={styles.rowButtons}>
-                  <TouchableOpacity
-                    style={[buttonStyles.buttonSecondary, buttonStyles.buttonMedium, styles.halfButton]}
-                    onPress={handleExport}
-                    disabled={isWorking}
-                  >
-                    <Text style={buttonStyles.buttonSecondaryText}>Экспорт на устройство</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[buttonStyles.buttonSecondary, buttonStyles.buttonMedium, styles.halfButton]}
-                    onPress={handleImport}
-                    disabled={isWorking}
-                  >
-                    <Text style={buttonStyles.buttonSecondaryText}>Импорт из файла</Text>
-                  </TouchableOpacity>
-                </View>
+
               </View>
 
               <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
-                <View style={styles.switchRow}>
-                  <Text style={[textStyles.bodySmall, styles.switchLabel]}>
-                    Автоматическое копирование
-                  </Text>
-                  <Switch
-                    value={!!(settings && settings.autoBackup)}
-                    onValueChange={handleAutoBackupToggle}
-                    trackColor={{ false: colors.border.primary, true: colors.primary[600] }}
-                  />
-                </View>
                 <Text style={[textStyles.caption, styles.switchNote]}>
-                  Пароль авточастых копий совпадает с паролем последней ручной копии
+                  Автоматическое резервное копирование пока не включено. Создавайте копии вручную и периодически проверяйте восстановление.
                 </Text>
               </View>
 
               <Text style={[textStyles.bodySmall, styles.label]}>
-                Пароль существующей копии (для восстановления и импорта)
+                Пароль существующей копии (для восстановления)
               </Text>
               <TextInput
                 style={styles.input}
@@ -305,6 +233,16 @@ const BackupScreen = ({ navigation }) => {
                 placeholderTextColor={colors.text.tertiary}
                 value={restorePassword}
                 onChangeText={setRestorePassword}
+                secureTextEntry
+              />
+
+              <Text style={[textStyles.bodySmall, styles.label]}>Пароль аккаунта (для окончательного удаления копии)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Пароль аккаунта"
+                placeholderTextColor={colors.text.tertiary}
+                value={accountPassword}
+                onChangeText={setAccountPassword}
                 secureTextEntry
               />
 
