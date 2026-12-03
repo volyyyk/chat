@@ -25,7 +25,7 @@ test('backup UI only exposes implemented cloud backup actions', () => {
   assert.ok(screen.includes('Пароль аккаунта'));
   assert.equal(screen.includes('Импорт из файла'), false);
   assert.equal(screen.includes('Экспорт на устройство'), false);
-  assert.equal(screen.includes('Автоматическое копирование пока не включено'), true);
+  assert.match(screen, /Автоматическое резервное копирование пока не включено/);
   assert.ok(service.includes('permanent: true'));
   assert.ok(service.includes('confirmPassword'));
   assert.ok(service.includes("name: type === 'auto'"));
