@@ -106,7 +106,7 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 
 - `helmet()` — базовые защитные заголовки.
 - Глобальный и отдельный лимит на авторизацию (`express-rate-limit`).
-- `E2E_REQUIRED=true` — сервер не принимает незашифрованные сообщения
+- `E2E_REQUIRED=true` — сервер не принимает незашифрованные сообщения и file uploads без `X-MedChat-E2E-File: 2` + `application/octet-stream`; plaintext file reads также блокируются. Mobile chat encrypts/decrypts attachments. Web FilesPage intentionally disables upload/download until web E2E file-key handling is implemented.
   (кроме тестового окружения).
 - Проверка `JWT_SECRET` при старте: в production секрет короче 32 символов
   или равный примеру из репозитория останавливает запуск с понятной ошибкой.
