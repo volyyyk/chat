@@ -17,6 +17,16 @@ function isHttpsUrl(value) {
   }
 }
 
+function isHttpsOrigin(value) {
+  if (!isHttpsUrl(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.pathname === '/' && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 function validateProductionSecrets() {
   if (!isProductionLike()) return;
 
@@ -64,7 +74,7 @@ function validateProductionSecrets() {
   }
 
   const publicApiUrl = process.env.PUBLIC_API_URL;
-  if (!isHttpsUrl(publicApiUrl)) {
+  if (!isHttpsOrigin(publicApiUrl)) {
     failures.push('PUBLIC_API_URL must be a valid HTTPS URL');
   }
 
@@ -72,7 +82,7 @@ function validateProductionSecrets() {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
-  if (!corsOrigins.length || corsOrigins.some((origin) => origin.includes('*') || !isHttpsUrl(origin))) {
+  if (!corsOrigins.length || corsOrigins.some((origin) => origin.includes('*') || !isHttpsOrigin(origin))) {
     failures.push('CORS_ORIGINS must contain exact HTTPS origins and must not contain wildcards');
   }
 
@@ -121,4 +131,5 @@ module.exports = {
   validateProductionSecrets,
   PLACEHOLDER_JWT_SECRET,
   isHttpsUrl,
+  isHttpsOrigin,
 };
