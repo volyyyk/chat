@@ -5,6 +5,8 @@
  */
 
 const models = require('../models');
+const { Op } = require('sequelize');
+const { sendExpoPush } = require('./expoPushService');
 
 class NotificationService {
   /**
@@ -16,15 +18,50 @@ class NotificationService {
    * @param {Object} options - Notification options
    * @returns {Promise<Object>} - Notification result
    */
-  static async sendPushNotification(userIds) {
-    const recipientCount = Array.isArray(userIds) ? userIds.length : (userIds ? 1 : 0);
-    return {
-      success: false,
-      configured: false,
-      message: 'Push provider is not configured; no push notification was sent',
-      sentCount: 0,
-      recipientCount,
-    };
+  static async sendPushNotification(userIds, title, body, data = {}, options = {}) {
+    const recipientIds = [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(
+      (id) => typeof id === 'string' && id.length > 0
+    ))];
+    if (!recipientIds.length) {
+      return { success: false, configured: true, sentCount: 0, failedCount: 0, recipientCount: 0, message: 'No recipients' };
+    }
+
+    try {
+      const devices = await models.Device.findAll({
+        where: { userId: { [Op.in]: recipientIds }, isActive: true },
+        attributes: ['id', 'userId', 'deviceId', 'deviceType', 'pushToken'],
+      });
+      const result = await sendExpoPush(devices, {
+        title,
+        body,
+        data: data && typeof data === 'object' ? data : {},
+        sound: options.sound === false ? null : 'default',
+      });
+
+      if (result.invalidTokens && result.invalidTokens.length) {
+        await models.Device.update(
+          { isActive: false, pushToken: null, lastActiveAt: new Date() },
+          { where: { pushToken: { [Op.in]: result.invalidTokens } } }
+        );
+      }
+
+      const { invalidTokens, ...publicResult } = result;
+      return {
+        ...publicResult,
+        recipientCount: recipientIds.length,
+        deviceCount: devices.length,
+      };
+    } catch (error) {
+      console.error('Push delivery failed:', error && error.message);
+      return {
+        success: false,
+        configured: true,
+        sentCount: 0,
+        failedCount: 0,
+        recipientCount: recipientIds.length,
+        message: 'Push delivery failed',
+      };
+    }
   }
 
   /**
