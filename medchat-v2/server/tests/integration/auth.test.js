@@ -577,13 +577,15 @@ describe('POST /api/auth/forgot-password delivery safety', () => {
 
 describe('POST /api/auth/reset-password', () => {
   const rawToken = 'a'.repeat(64);
+  let resetUser;
 
   beforeEach(() => {
+    resetUser = buildUser({ id: 'u-reset', email: 'reset@medchat.test' });
     models.PasswordResetToken.findOne.mockResolvedValue({
       id: 'reset-token-1',
       expiresAt: new Date(Date.now() + 60_000),
       usedAt: null,
-      user: buildUser({ id: 'u-reset', email: 'reset@medchat.test' }),
+      user: resetUser,
     });
     models.PasswordResetToken.update.mockResolvedValue([1]);
     models.RefreshToken.update.mockResolvedValue([1]);
@@ -612,15 +614,13 @@ describe('POST /api/auth/reset-password', () => {
 
   it('rejects a token already consumed by a concurrent request', async () => {
     models.PasswordResetToken.update.mockResolvedValue([0]);
-    const user = models.PasswordResetToken.findOne.mock.results[0]?.value?.user;
-
     const response = await request(app)
       .post('/api/auth/reset-password')
       .send({ token: rawToken, newPassword: 'NewPass1234!' });
 
     expect(response.status).toBe(400);
     expect(response.body.error).toContain('already been used');
-    expect(user.update).not.toHaveBeenCalled();
+    expect(resetUser.update).not.toHaveBeenCalled();
   });
 });
 
