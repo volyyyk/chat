@@ -18,7 +18,7 @@ class BalanceService {
   static assertTestBalanceEnabled() {
     if (!isTestBalanceEnabled()) {
       throw new AppError(
-        'Test balance is disabled in production until a real payment provider is configured.',
+        'Test balance is disabled for this environment; enable it only in isolated staging with synthetic data.',
         503,
         'TEST_BALANCE_DISABLED'
       );
