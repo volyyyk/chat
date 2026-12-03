@@ -32,11 +32,18 @@ const unlink = promisify(fs.unlink);
 const readdir = promisify(fs.readdir);
 const stat = promisify(fs.stat);
 
-// Encryption settings
-const ALGORITHM = 'aes-256-cbc';
-const IV_LENGTH = 16;
+// New backups use authenticated encryption. Legacy AES-CBC backups remain
+// readable; their historical PBKDF2 work factor is preserved for compatibility.
+const ALGORITHM = 'aes-256-gcm';
+const LEGACY_ALGORITHM = 'aes-256-cbc';
+const MAGIC = Buffer.from('MCB2');
+const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
+const LEGACY_IV_LENGTH = 16;
 const SALT_LENGTH = 32;
-const ITERATIONS = 100000;
+const ITERATIONS = 600000;
+const LEGACY_ITERATIONS = 100000;
+const MAX_ITERATIONS = 1000000;
 const KEY_LENGTH = 32;
 
 class BackupService {
@@ -46,12 +53,12 @@ class BackupService {
    * @param {Buffer} salt - Salt
    * @returns {Promise<{key: Buffer, iv: Buffer}>} Encryption key and IV
    */
-  static async generateKey(password, salt) {
+  static async generateKey(password, salt, iterations = ITERATIONS) {
     return new Promise((resolve, reject) => {
       crypto.pbkdf2(
         password,
         salt,
-        ITERATIONS,
+        iterations,
         KEY_LENGTH,
         'sha256',
         (err, key) => {
@@ -71,8 +78,9 @@ class BackupService {
    */
   static encrypt(data, key, iv) {
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-    const encrypted = Buffer.concat([iv, cipher.update(data), cipher.final()]);
-    return encrypted;
+    const ciphertext = Buffer.concat([cipher.update(data), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return Buffer.concat([MAGIC, iv, authTag, ciphertext]);
   }
 
   /**
@@ -81,11 +89,33 @@ class BackupService {
    * @param {Buffer} key - Encryption key
    * @returns {Buffer} Decrypted data
    */
-  static decrypt(encryptedData, key) {
-    const iv = encryptedData.slice(0, IV_LENGTH);
-    const data = encryptedData.slice(IV_LENGTH);
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    return Buffer.concat([decipher.update(data), decipher.final()]);
+  static decrypt(encryptedData, key, algorithm = LEGACY_ALGORITHM) {
+    if (algorithm === ALGORITHM) {
+      const headerLength = MAGIC.length + IV_LENGTH + AUTH_TAG_LENGTH;
+      if (
+        encryptedData.length < headerLength
+        || !encryptedData.subarray(0, MAGIC.length).equals(MAGIC)
+      ) {
+        throw new Error('Invalid authenticated backup envelope');
+      }
+      const ivStart = MAGIC.length;
+      const authTagStart = ivStart + IV_LENGTH;
+      const ciphertextStart = authTagStart + AUTH_TAG_LENGTH;
+      const iv = encryptedData.subarray(ivStart, authTagStart);
+      const authTag = encryptedData.subarray(authTagStart, ciphertextStart);
+      const ciphertext = encryptedData.subarray(ciphertextStart);
+      const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+      decipher.setAuthTag(authTag);
+      return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    }
+
+    if (algorithm !== LEGACY_ALGORITHM || encryptedData.length < LEGACY_IV_LENGTH) {
+      throw new Error('Unsupported backup encryption format');
+    }
+    const iv = encryptedData.subarray(0, LEGACY_IV_LENGTH);
+    const ciphertext = encryptedData.subarray(LEGACY_IV_LENGTH);
+    const decipher = crypto.createDecipheriv(LEGACY_ALGORITHM, key, iv);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   }
 
   /**
@@ -124,14 +154,18 @@ class BackupService {
 
     let key;
     try {
-      const generated = await this.generateKey(password, salt);
+      const iterations = Number(backup.metadata.iterations) || LEGACY_ITERATIONS;
+      if (!Number.isSafeInteger(iterations) || iterations < LEGACY_ITERATIONS || iterations > MAX_ITERATIONS) {
+        return { valid: false };
+      }
+      const generated = await this.generateKey(password, salt, iterations);
       key = generated.key;
     } catch (error) {
       return { valid: false };
     }
 
     try {
-      this.decrypt(encryptedData, key);
+      this.decrypt(encryptedData, key, backup.metadata.algorithm || LEGACY_ALGORITHM);
       return { valid: true };
     } catch (error) {
       return { valid: false };
@@ -181,7 +215,7 @@ class BackupService {
 
     // Add metadata
     backupData.metadata = {
-      version: '1.0',
+      version: '2.0',
       createdAt: new Date().toISOString(),
       userId,
       name,
@@ -190,11 +224,13 @@ class BackupService {
       format,
       salt: salt.toString('hex'),
       iv: iv.toString('hex'),
+      algorithm: ALGORITHM,
+      kdf: 'pbkdf2-sha256',
+      iterations: ITERATIONS,
     };
 
-    // Serialize and compress (этап 6): сжатие ДО шифрования — AES-CBC
-    // шифротекст не сжимается, порядок строгий: JSON → gzip → AES.
-    // Флаг metadata.compressed фиксирует формат для restore.
+    // Compress before authenticated encryption: JSON → gzip → AES-256-GCM.
+    // The GCM tag authenticates the ciphertext before decompression or parsing.
     const jsonData = JSON.stringify(backupData, null, 2);
     const dataBuffer = gzipCompress(Buffer.from(jsonData, 'utf8'));
 
@@ -215,6 +251,9 @@ class BackupService {
       metadata: {
         salt: salt.toString('hex'),
         iv: iv.toString('hex'),
+        algorithm: ALGORITHM,
+        kdf: 'pbkdf2-sha256',
+        iterations: ITERATIONS,
         // Бэкап сжат gzip ДО шифрования (этап 6): restore видит флаг
         // и разжимает после расшифровки; старые бэкапы без флага —
         // читаются как раньше (обратная совместимость).
@@ -274,12 +313,17 @@ class BackupService {
     const iv = Buffer.from(backup.metadata.iv, 'hex');
 
     // Generate key
-    const { key } = await this.generateKey(password, salt);
+    const iterations = Number(backup.metadata.iterations) || LEGACY_ITERATIONS;
+    if (!Number.isSafeInteger(iterations) || iterations < LEGACY_ITERATIONS || iterations > MAX_ITERATIONS) {
+      throw new AppError('Unsupported backup key derivation parameters', 422, 'INVALID_BACKUP_FORMAT');
+    }
+    const { key } = await this.generateKey(password, salt, iterations);
 
-    // Decrypt data
+    // Decrypt data. New backups use AES-GCM; metadata-less historical backups
+    // are decoded with the legacy AES-CBC reader.
     let decryptedData;
     try {
-      decryptedData = this.decrypt(encryptedData, key);
+      decryptedData = this.decrypt(encryptedData, key, backup.metadata.algorithm || LEGACY_ALGORITHM);
     } catch (error) {
       throw new AppError('Invalid password', 401, 'AUTHENTICATION_ERROR');
     }
@@ -651,6 +695,9 @@ class BackupService {
       size: encryptedData.length,
       salt: salt.toString('hex'),
       iv: iv.toString('hex'),
+      algorithm: ALGORITHM,
+      kdf: 'pbkdf2-sha256',
+      iterations: ITERATIONS,
     };
   }
 
