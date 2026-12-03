@@ -85,6 +85,31 @@ describe('Server-side price pinning (services/paymentService.js)', () => {
   });
 });
 
+describe('Production payment method availability', () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousTestBalance = process.env.TEST_BALANCE_ENABLED;
+
+  afterEach(() => {
+    process.env.NODE_ENV = previousNodeEnv;
+    if (previousTestBalance === undefined) delete process.env.TEST_BALANCE_ENABLED;
+    else process.env.TEST_BALANCE_ENABLED = previousTestBalance;
+  });
+
+  test('hides test balance in production by default', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.TEST_BALANCE_ENABLED;
+    const methods = await PaymentService.getPaymentMethods();
+    expect(methods.find((method) => method.id === 'test_balance').isAvailable).toBe(false);
+  });
+
+  test('exposes test balance in an explicitly opted-in isolated staging environment', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.TEST_BALANCE_ENABLED = 'true';
+    const methods = await PaymentService.getPaymentMethods();
+    expect(methods.find((method) => method.id === 'test_balance').isAvailable).toBe(true);
+  });
+});
+
 describe('Payment schema validation', () => {
   test('rejects zero, negative, string amounts and invalid types', () => {
     expect(processPaymentSchema.validate({ type: 'message', amount: 0 }).error).toBeTruthy();
