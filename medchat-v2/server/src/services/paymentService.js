@@ -351,12 +351,14 @@ class PaymentService {
    * Get payment methods
    */
   static async getPaymentMethods() {
+    const testBalanceEnabled = process.env.NODE_ENV !== 'production'
+      || process.env.TEST_BALANCE_ENABLED === 'true';
     return [
       {
         id: 'test_balance',
         name: 'Test Balance',
-        description: 'Use test balance for development',
-        isAvailable: true,
+        description: 'Use test balance for development or isolated staging',
+        isAvailable: testBalanceEnabled,
         isTest: true,
       },
       {
