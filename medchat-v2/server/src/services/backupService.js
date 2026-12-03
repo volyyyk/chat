@@ -56,8 +56,8 @@ class BackupService {
   static getBackupPath(filename) {
     if (
       typeof filename !== 'string'
-      || !/^[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:enc|zip)$/i.test(filename)
-      || filename.includes('/') || filename.includes('\\\\')
+      || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:enc|zip)$/i.test(filename)
+      || filename.includes('/') || filename.includes('\\')
     ) {
       throw new AppError('Invalid backup filename', 400, 'INVALID_BACKUP_FILENAME');
     }
