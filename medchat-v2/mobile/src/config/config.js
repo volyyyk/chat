@@ -15,7 +15,10 @@ try {
 const expoExtra = (Constants && Constants.expoConfig && Constants.expoConfig.extra) || {};
 const expoHostUri = Constants && Constants.expoConfig && Constants.expoConfig.hostUri;
 const devHost = expoHostUri ? String(expoHostUri).split(':')[0] : 'localhost';
-const DEV_API_URL = expoExtra.apiUrl || `http://${devHost}:3000`;
+const normalizeBaseUrl = (value) => (value ? String(value).replace(/\\/+$/, '') : value);
+const API_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL || expoExtra.apiUrl);
+const WS_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_WS_URL || expoExtra.wsUrl || API_URL_OVERRIDE);
+const DEV_API_URL = API_URL_OVERRIDE || `http://${devHost}:3000`;
 
 // Development configuration (local server)
 const DEV_CONFIG = {
@@ -28,8 +31,8 @@ const DEV_CONFIG = {
 
 // Production configuration (replace with your production server)
 const PROD_CONFIG = {
-  API_BASE_URL: 'https://api.medchat.ru',
-  WS_BASE_URL: 'https://api.medchat.ru',
+  API_BASE_URL: API_URL_OVERRIDE || 'https://api.medchat.ru',
+  WS_BASE_URL: WS_URL_OVERRIDE || 'https://api.medchat.ru',
   MINIO_ENDPOINT: 'storage.medchat.ru',
   MINIO_PORT: 443,
   MINIO_USE_SSL: true,
@@ -37,8 +40,8 @@ const PROD_CONFIG = {
 
 // Staging configuration
 const STAGING_CONFIG = {
-  API_BASE_URL: 'https://staging-api.medchat.ru',
-  WS_BASE_URL: 'https://staging-api.medchat.ru',
+  API_BASE_URL: API_URL_OVERRIDE || 'https://staging-api.medchat.ru',
+  WS_BASE_URL: WS_URL_OVERRIDE || 'https://staging-api.medchat.ru',
   MINIO_ENDPOINT: 'staging-storage.medchat.ru',
   MINIO_PORT: 443,
   MINIO_USE_SSL: true,
@@ -98,7 +101,9 @@ const config = {
   NOTIFICATION_TITLE: 'MedChat',
 
   // Payment settings (test mode)
-  TEST_BALANCE_ENABLED: true,
+  // The server is authoritative; hide test-only UI in production by default.
+  TEST_BALANCE_ENABLED: process.env.EXPO_PUBLIC_TEST_BALANCE_ENABLED === 'true'
+    || !['production', 'staging'].includes((process.env.NODE_ENV || 'development').toLowerCase()),
   MESSAGE_COST_RUB: 50, // 50 RUB per message after free period
   FREE_MESSAGE_DAYS: 30, // Free messages for 30 days after appointment
   DOCTOR_SHARE_PERCENT: 80, // 80% to doctor (matches server)
