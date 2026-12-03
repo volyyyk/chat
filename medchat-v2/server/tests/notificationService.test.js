@@ -15,7 +15,11 @@ const models = require('../src/models');
 const NotificationService = require('../src/services/notificationService');
 
 describe('NotificationService provider delivery contracts', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.Device.findAll.mockResolvedValue([]);
+    models.Device.update.mockResolvedValue([0]);
+  });
 
   test('does not claim push notifications were sent when no device token exists', async () => {
     const result = await NotificationService.sendPushNotification(['user-1'], 'title', 'private body');
@@ -112,6 +116,8 @@ describe('NotificationService provider delivery contracts', () => {
 describe('in-app notification delivery status', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    models.Device.findAll.mockResolvedValue([]);
+    models.Device.update.mockResolvedValue([0]);
     models.Notification.create.mockImplementation(async (record) => ({ id: 'inbox-1', ...record }));
   });
 
