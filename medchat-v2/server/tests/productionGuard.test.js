@@ -1,0 +1,90 @@
+'use strict';
+
+jest.mock('../src/utils/logger', () => ({
+  error: jest.fn(),
+  warn: jest.fn(),
+  info: jest.fn(),
+}));
+
+const logger = require('../src/utils/logger');
+
+describe('production startup guard', () => {
+  const originalEnv = { ...process.env };
+  let exitSpy;
+
+  const validProductionEnv = {
+    NODE_ENV: 'production',
+    JWT_SECRET: 'a'.repeat(64),
+    ENCRYPTION_SECRET: 'b'.repeat(64),
+    SESSION_SECRET: 'c'.repeat(64),
+    DB_PASSWORD: 'database-password-long-enough',
+    MINIO_ACCESS_KEY: 'medchat-prod',
+    MINIO_SECRET_KEY: 'minio-secret-long-enough',
+    PUBLIC_API_URL: 'https://medchat.example.test',
+    CORS_ORIGINS: 'https://medchat.example.test',
+    E2E_REQUIRED: 'true',
+    AUTH_COOKIE_SECURE: 'true',
+    TRUST_PROXY: '1',
+    TERMS_OF_SERVICE_URL: 'https://medchat.example.test/terms',
+    PRIVACY_POLICY_URL: 'https://medchat.example.test/privacy',
+    TEST_BALANCE_ENABLED: 'false',
+  };
+
+  beforeEach(() => {
+    jest.resetModules();
+    jest.clearAllMocks();
+    process.env = { ...originalEnv, ...validProductionEnv };
+    exitSpy = jest.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`process.exit(${code})`);
+    });
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+    jest.resetModules();
+  });
+
+  test('accepts a complete production configuration', () => {
+    expect(() => require('../src/config/productionGuard')).not.toThrow();
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  test('fails closed when E2E_REQUIRED is not explicitly enabled', () => {
+    process.env.E2E_REQUIRED = 'false';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('E2E_REQUIRED=true'));
+  });
+
+  test('rejects placeholder encryption and storage credentials', () => {
+    process.env.ENCRYPTION_SECRET = 'CHANGE_ME_openssl_rand_hex_32';
+    process.env.MINIO_SECRET_KEY = 'CHANGE_ME_minio_secret_key';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('ENCRYPTION_SECRET'));
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('MINIO_SECRET_KEY'));
+  });
+
+  test('rejects wildcard CORS, insecure cookies and HTTP legal URLs', () => {
+    process.env.CORS_ORIGINS = '*';
+    process.env.AUTH_COOKIE_SECURE = 'false';
+    process.env.TERMS_OF_SERVICE_URL = 'http://localhost/terms';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('CORS_ORIGINS'));
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('AUTH_COOKIE_SECURE'));
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('TERMS_OF_SERVICE_URL'));
+  });
+
+  test('does not enforce production-only variables in development', () => {
+    process.env.NODE_ENV = 'development';
+    delete process.env.JWT_SECRET;
+    delete process.env.PUBLIC_API_URL;
+    expect(() => require('../src/config/productionGuard')).not.toThrow();
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  test('warns when test balance is explicitly enabled in production', () => {
+    process.env.TEST_BALANCE_ENABLED = 'true';
+    require('../src/config/productionGuard');
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('TEST_BALANCE_ENABLED=true'));
+  });
+});
