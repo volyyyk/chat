@@ -5,6 +5,16 @@ dotenv.config();
 
 const { DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, DB_DIALECT, NODE_ENV, DB_SSL } = process.env;
 
+const parsePoolSize = (value, fallback, minimum = 0) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed >= minimum ? parsed : fallback;
+};
+const productionPoolMax = Math.max(1, parsePoolSize(process.env.DB_POOL_MAX, 10, 1));
+const productionPoolMin = Math.min(
+  productionPoolMax,
+  parsePoolSize(process.env.DB_POOL_MIN, 0, 0),
+);
+
 const databaseConfig = {
   development: {
     username: DB_USER || 'postgres',
@@ -85,9 +95,11 @@ const databaseConfig = {
       },
     },
     logging: false,
+    // Keep defaults conservative for a single small instance and allow
+    // operators to budget connections across multiple app replicas.
     pool: {
-      max: 50,
-      min: 10,
+      max: productionPoolMax,
+      min: productionPoolMin,
       acquire: 30000,
       idle: 10000,
     },
