@@ -104,6 +104,9 @@ CORS_ORIGINS=https://medchat.example.com
   (кроме тестового окружения).
 - Проверка `JWT_SECRET` при старте: в production секрет короче 32 символов
   или равный примеру из репозитория останавливает запуск с понятной ошибкой.
+- Auth rate limiter учитывает Express mount path (`/api/auth` внутри middleware видит `/login`); при ошибке Redis лимитер не пропускает запросы.
+- Reset/email/SMS verification tokens и OTP не записываются в логи и не возвращаются в staging/production; без провайдера production-like endpoints отвечают явным `503 *_PROVIDER_NOT_CONFIGURED`.
+- Внешние push payloads не содержат текста переписки, ФИО, времени приёма, сумм или идентификаторов операций; подробности доступны только внутри авторизованного приложения.
 
 ## 6. Порядок запуска (кратко)
 
@@ -139,6 +142,14 @@ CORS_ORIGINS=https://medchat.example.com
 - [ ] Проверить Android/ServerMock compile и unit tests; Expo Doctor, Expo Android/iOS native compile gates; не собирать релизные APK/AAB/IPA на этом этапе.
 - [ ] Проверить web production build, server tests, integration/E2E, Docker image и Compose config.
 - [ ] Убедиться, что в PR нет открытых критических review threads и что все изменения документированы.
+
+### Email, SMS и push для тестового контура
+
+- [ ] Выбран email-провайдер: Brevo/Mailtrap SMTP для реальной тестовой доставки либо Cloudflare Email Sending для заранее подтверждённых тестовых адресов.
+- [ ] Для домена настроены SPF, DKIM и DMARC; SMTP/API credentials хранятся только в secrets/secret manager, не в git.
+- [ ] SMS Trial проверен только на заранее подтверждённых тестовых номерах; лимиты, страна регистрации, шаблоны и срок trial зафиксированы.
+- [ ] Expo projectId добавлен в app config; настроены FCM credentials для Android и APNs key для iOS; push проверен на физических устройствах.
+- [ ] Для push/SMS/email используется нейтральный текст без PHI/PII; согласие пользователя и настройки каналов проверены.
 
 ### Локальная инфраструктура
 
