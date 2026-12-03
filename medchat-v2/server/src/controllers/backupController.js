@@ -19,6 +19,7 @@ const fs = require('fs');
 const { Op } = require('sequelize');
 const { AppError } = require('../middleware/errorHandler');
 const BackupService = require('../services/backupService');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 const BACKUP_DIR = path.join(__dirname, '../../backups');
 
@@ -317,6 +318,17 @@ class BackupController {
    */
   static async import(req, res, next) {
     try {
+      // The legacy JSON importer performs generic model updates and is not
+      // sufficiently scoped for real-user data. Production restores must use
+      // a server-created, authenticated encrypted backup instead.
+      if (isProductionLike()) {
+        throw new AppError(
+          'Direct JSON backup import is disabled in production-like environments; restore a verified encrypted backup instead.',
+          403,
+          'BACKUP_IMPORT_DISABLED'
+        );
+      }
+
       const { dataType, data } = req.body;
 
       const userId = req.user.id;
