@@ -638,6 +638,17 @@ export const useChat = (chatId) => {
         },
       });
 
+      if (!message) {
+        // The ciphertext is useless without the E2E-wrapped file key in its
+        // chat message. Remove the uploaded object if message delivery failed.
+        try {
+          await apiFetch(`/api/files/${record.id}`, { method: 'DELETE' });
+        } catch (cleanupError) {
+          console.warn('Failed to clean file after message-send failure:', cleanupError.message);
+        }
+        throw new Error('Файл загружен, но защищённое сообщение не отправлено. Повторите попытку.');
+      }
+
       // Refresh the files panel
       loadFiles();
       return message;
@@ -651,7 +662,7 @@ export const useChat = (chatId) => {
       setIsSending(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId, sendMessage, loadFiles, getE2ERecipientKeys]);
+  }, [chatId, sendMessage, loadFiles, getE2ERecipientKeys, apiFetch]);
 
   // ---- Mark messages as read ----
   const markMessagesAsRead = useCallback(async () => {
