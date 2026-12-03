@@ -76,25 +76,14 @@ services:
     volumes:
       - minio-mc-config:/tmp/.mc
 
-  minio-init-private:
+  minio-init:
     image: ${MINIO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
     restart: "no"
     depends_on:
       minio-init-bucket:
         condition: service_completed_successfully
+    # Keep the medical-file bucket private. Do not grant anonymous read access.
     command: ["anonymous", "set", "none", "local/${MINIO_BUCKET:-medchat-files}"]
-    environment:
-      MC_CONFIG_DIR: /tmp/.mc
-    volumes:
-      - minio-mc-config:/tmp/.mc
-
-  minio-init:
-    image: ${MINIO_MC_IMAGE:-docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
-    restart: "no"
-    depends_on:
-      minio-init-private:
-        condition: service_completed_successfully
-    command: ["anonymous", "get", "local/${MINIO_BUCKET:-medchat-files}"]
     environment:
       MC_CONFIG_DIR: /tmp/.mc
     volumes:
