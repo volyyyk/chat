@@ -1,26 +1,36 @@
 /**
  * Request Logger Middleware
- * Logs incoming requests for debugging and monitoring
+ * Logs request metadata without recording query values, route parameters,
+ * request bodies, or other values that may contain authentication material.
  */
 
-const { randomUUID: uuidv4 } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
+
+function getRequestId(headerValue) {
+  // Accept only a short, printable correlation ID. Never copy arbitrary input
+  // into logs or response headers (log/header injection).
+  if (typeof headerValue === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(headerValue)) {
+    return headerValue;
+  }
+  return randomUUID();
+}
 
 function requestLogger(req, res, next) {
   const start = Date.now();
-  const requestId = req.headers['x-request-id'] || uuidv4();
+  const requestId = getRequestId(req.headers && req.headers['x-request-id']);
 
-  // Set request ID
   req.requestId = requestId;
   res.set('X-Request-ID', requestId);
 
-  // Log request
+  // Query values and params are intentionally excluded. Password-reset links,
+  // OAuth codes, invite tokens and future sensitive parameters must not leak
+  // into application logs. Request bodies are never logged here either.
   const logData = {
     requestId,
     timestamp: new Date().toISOString(),
     method: req.method,
     path: req.path,
-    query: req.query,
-    params: req.params,
+    queryKeys: Object.keys(req.query || {}).sort(),
     ip: req.ip,
     userAgent: req.get('User-Agent'),
     userId: req.user?.id,
@@ -30,14 +40,12 @@ function requestLogger(req, res, next) {
 
   logger.info('Incoming Request', logData);
 
-  // Log response
   res.on('finish', () => {
-    const duration = Date.now() - start;
     const responseLog = {
       requestId,
       statusCode: res.statusCode,
       statusMessage: res.statusMessage,
-      duration: `${duration}ms`,
+      duration: `${Date.now() - start}ms`,
       timestamp: new Date().toISOString(),
     };
 
@@ -49,10 +57,9 @@ function requestLogger(req, res, next) {
   });
 
   res.on('close', () => {
-    const duration = Date.now() - start;
     logger.warn('Request Closed', {
       requestId,
-      duration: `${duration}ms`,
+      duration: `${Date.now() - start}ms`,
       timestamp: new Date().toISOString(),
     });
   });
