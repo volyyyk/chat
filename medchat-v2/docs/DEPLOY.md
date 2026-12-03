@@ -43,6 +43,16 @@
 
 Или возьмите готовый артефакт релиза MedChat-Web-static.zip (GitHub Releases) и распакуйте его в deploy/web/.
 
+## 2.1 Мобильный клиент: адрес staging/production API
+
+В мобильный bundle нельзя зашивать адрес сервера вручную в исходниках. Перед локальным Expo/EAS build задайте публичные переменные (они попадут в клиентское приложение, поэтому здесь не должно быть секретов):
+
+    cd medchat-v2/mobile
+    cp .env.example .env.local
+    # задайте EXPO_PUBLIC_API_URL и EXPO_PUBLIC_WS_URL на один HTTPS origin API
+
+Для тестового релиза используйте адрес вашего staging-сервера или временный HTTPS URL туннеля. В изолированном staging с синтетическими пользователями можно отдельно задать EXPO_PUBLIC_TEST_BALANCE_ENABLED=true, только если на сервере также установлено APP_ENV=staging и TEST_BALANCE_ENABLED=true. Для production оставьте оба флага выключенными. app.json и package.json синхронизированы на версию 2.0.1; Android versionCode и iOS buildNumber нужно увеличивать для каждого следующего store build.
+
 ## 3. Запуск
 
     cd medchat-v2/deploy
