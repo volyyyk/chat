@@ -99,6 +99,8 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 - [ ] Схема поднята миграцией (или осознанно выбран sync — это отдельное решение)
 - [ ] `DB_SSL` соответствует окружению
 - [ ] `DB_POOL_MAX` и `DB_POOL_MIN` рассчитаны из лимита соединений managed PostgreSQL и количества реплик (production default: 10 / 0)
+- [ ] `TEST_BALANCE_ENABLED=false`; тестовый баланс разрешать только в изолированном staging с синтетическими пользователями
+- [ ] `E2E_REQUIRED=true`, `AUTH_COOKIE_SECURE=true`, `TRUST_PROXY=1`; production guard проверяет обязательные секреты и HTTPS legal URLs
 
 ## 5. Что уже включено «из коробки»
 
@@ -119,3 +121,11 @@ Caddy добавляет заголовки `Strict-Transport-Security` (HSTS) �
 6. Проверка: `GET /health` отвечает как liveness, а `GET /ready` возвращает HTTP 200 только при доступных PostgreSQL, Redis и приватном MinIO bucket; вход врача и пациента работает; в
    консоли браузера нет ошибок CORS; `curl -I https://ваш-домен` показывает
    `strict-transport-security` и `x-content-type-options`.
+
+
+## Ограничения текущего релиза
+
+- Реальные платёжные шлюзы не интегрированы. В production тестовый баланс выключен; операции пополнения/списания возвращают `TEST_BALANCE_DISABLED`, а неизвестные payment methods — `PAYMENT_PROVIDER_NOT_CONFIGURED`.
+- Payment/SMS/email/backup webhooks закрыты с `503 WEBHOOK_NOT_CONFIGURED` до реализации provider-specific подписи, идемпотентности и обработки событий. `/api/webhooks/test` отключён в production.
+- SMTP, SMS и push-провайдеры не подключены. Не считать email/SMS/push-доставку работающей до отдельной проверки реального провайдера.
+- До независимого security review и выполнения требований по персональным/медицинским данным использовать только синтетические тестовые данные.
