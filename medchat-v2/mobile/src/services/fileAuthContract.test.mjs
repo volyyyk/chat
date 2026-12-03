@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const here = new URL('.', import.meta.url);
 const read = (relative) => fs.readFileSync(new URL(relative, here), 'utf8');
+
+test('mobile runtime config parses as valid JavaScript', () => {
+  const configPath = new URL('../config/config.js', here);
+  const result = spawnSync(process.execPath, ['--check', configPath.pathname], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout || 'config.js syntax check failed');
+});
 
 test('mobile file URLs never contain bearer tokens', () => {
   const service = read('./fileService.js');
