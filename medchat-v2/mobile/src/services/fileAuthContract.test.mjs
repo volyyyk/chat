@@ -11,6 +11,13 @@ test('mobile file URLs never contain bearer tokens', () => {
   assert.doesNotMatch(service, /\?token=/);
 });
 
+test('mobile release builds can target the deployed API without source edits', () => {
+  const config = read('../config/config.js');
+  assert.ok(config.includes('process.env.EXPO_PUBLIC_API_URL'));
+  assert.ok(config.includes('process.env.EXPO_PUBLIC_WS_URL'));
+  assert.ok(config.includes("process.env.EXPO_PUBLIC_TEST_BALANCE_ENABLED === 'true'"));
+});
+
 test('multipart uploads let fetch generate the boundary header', () => {
   const service = read('./fileService.js');
   assert.ok(service.includes("method: 'POST'"));
