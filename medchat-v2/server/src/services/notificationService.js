@@ -73,7 +73,7 @@ class NotificationService {
    * @param {string} content - Message content
    * @returns {Promise<Object>} - Notification result
    */
-  static async sendMessageNotification(chatId, messageId, senderId, content) {
+  static async sendMessageNotification(chatId, messageId, senderId) {
     try {
       // Get chat participants
       const chat = await models.Chat.findOne({
