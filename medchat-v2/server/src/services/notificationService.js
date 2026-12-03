@@ -26,11 +26,13 @@ class NotificationService {
       return { success: false, configured: true, sentCount: 0, failedCount: 0, recipientCount: 0, message: 'No recipients' };
     }
 
+    let deviceCount = 0;
     try {
       const devices = await models.Device.findAll({
         where: { userId: { [Op.in]: recipientIds }, isActive: true },
         attributes: ['id', 'userId', 'deviceId', 'deviceType', 'pushToken'],
       });
+      deviceCount = devices.length;
       const result = await sendExpoPush(devices, {
         title,
         body,
@@ -57,8 +59,9 @@ class NotificationService {
         success: false,
         configured: true,
         sentCount: 0,
-        failedCount: 0,
+        failedCount: deviceCount,
         recipientCount: recipientIds.length,
+        deviceCount,
         message: 'Push delivery failed',
       };
     }
