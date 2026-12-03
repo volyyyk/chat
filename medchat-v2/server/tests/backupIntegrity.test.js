@@ -12,6 +12,9 @@ const crypto = require('crypto');
 
 jest.mock('../src/models', () => ({
   User: { findByPk: jest.fn() },
+  File: { findAll: jest.fn() },
+  Chat: {},
+  Message: {},
   Backup: { findByPk: jest.fn(), create: jest.fn(), findAll: jest.fn(), count: jest.fn() },
   sequelize: { query: jest.fn() },
 }));
@@ -91,6 +94,42 @@ afterEach(() => {
   }
   createdFiles.length = 0;
   jest.clearAllMocks();
+});
+
+describe('backup data type scoping', () => {
+  test('exports files by uploaderId rather than the nonexistent userId column', async () => {
+    models.File.findAll.mockResolvedValue([{ toJSON: () => ({ id: 'file-1', uploaderId: 'user-1' }) }]);
+
+    const result = await BackupService.exportData('files', 'user-1');
+
+    expect(models.File.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: { uploaderId: 'user-1' },
+    }));
+    expect(result).toEqual([{ id: 'file-1', uploaderId: 'user-1' }]);
+  });
+
+  test('restores only supported user settings fields', async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    models.User.findByPk.mockResolvedValue({ update });
+
+    const result = await BackupService.importData('settings', {
+      notificationSettings: { push: true },
+      backupSettings: { automatic: true },
+      role: 'system_admin',
+    }, 'user-1');
+
+    expect(result).toEqual({ created: 0, updated: 1, errors: 0 });
+    expect(update).toHaveBeenCalledWith({
+      notificationSettings: { push: true },
+      backupSettings: { automatic: true },
+    });
+  });
+
+  test('legacy contacts data is skipped instead of failing the whole restore', async () => {
+    const result = await BackupService.importData('contacts', [{ id: 'legacy-chat' }], 'user-1');
+    expect(result.skipped).toBe(true);
+    expect(result.errors).toBe(0);
+  });
 });
 
 describe('backup import security', () => {
