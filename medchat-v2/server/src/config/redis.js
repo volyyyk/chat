@@ -20,7 +20,8 @@ const tlsEnabled = REDIS_TLS === 'true' || Boolean(REDIS_URL && REDIS_URL.starts
 const url = REDIS_URL || `${tlsEnabled ? 'rediss' : 'redis'}://${REDIS_HOST || 'localhost'}:${REDIS_PORT || 6379}`;
 
 const clientOptions = { url };
-if (REDIS_PASSWORD) clientOptions.password = REDIS_PASSWORD;
+// When credentials are embedded in REDIS_URL, let node-redis parse them.
+if (REDIS_PASSWORD && !REDIS_URL) clientOptions.password = REDIS_PASSWORD;
 if (tlsEnabled) {
   clientOptions.socket = {
     tls: true,
