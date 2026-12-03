@@ -158,6 +158,33 @@ describe('backup persistence', () => {
     expect(models.Backup.create).toHaveBeenCalledTimes(1);
   });
 
+  test('a newly created encrypted backup restores the exact selected data types', async () => {
+    models.Backup.create.mockImplementation(async (record) => ({ id: 'backup-roundtrip', ...record }));
+    const created = await BackupService.createBackup(
+      'user-1',
+      'Round-trip test',
+      null,
+      PASSWORD,
+      ['chats']
+    );
+    createdFiles.push(path.basename(created.path));
+
+    const record = {
+      ...created.backup,
+      user: { id: 'user-1' },
+      restoreCount: 0,
+      update: jest.fn(),
+    };
+    models.Backup.findByPk.mockResolvedValue(record);
+    const importSpy = jest.spyOn(BackupService, 'importData').mockResolvedValue({ created: 1 });
+
+    const restored = await BackupService.restoreBackup(record.id, PASSWORD);
+
+    expect(restored.success).toBe(true);
+    expect(importSpy).toHaveBeenCalledTimes(1);
+    expect(importSpy).toHaveBeenCalledWith('chats', [{ id: 'chat-1' }], 'user-1');
+  });
+
   test('removes ciphertext if the database record cannot be committed', async () => {
     const before = new Set(fs.readdirSync(BACKUP_DIR));
     models.Backup.create.mockRejectedValue(new Error('database unavailable'));
