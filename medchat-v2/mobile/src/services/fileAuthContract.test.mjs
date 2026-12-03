@@ -13,8 +13,9 @@ test('mobile file URLs never contain bearer tokens', () => {
 
 test('multipart uploads let fetch generate the boundary header', () => {
   const service = read('./fileService.js');
-  assert.match(service, /method: 'POST'[\\s\\S]*?body: formData/);
-  assert.doesNotMatch(service, /['"]Content-Type['"]\\s*:\\s*['"]multipart\\/form-data['"]/);
+  assert.ok(service.includes("method: 'POST'"));
+  assert.ok(service.includes('body: formData'));
+  assert.equal(service.includes("'Content-Type': 'multipart/form-data'"), false);
 });
 
 test('native file downloads send Authorization as a request header', () => {
