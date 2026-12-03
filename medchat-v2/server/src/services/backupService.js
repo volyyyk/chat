@@ -394,49 +394,61 @@ class BackupService {
       throw new AppError('User not found', 404, 'NOT_FOUND');
     }
 
-    // Restore data
-    const restoreResults = {};
-    // Prefer the root list when present, then the metadata list used by
-    // the current format, and finally the database record for older exports.
-    const types = Array.isArray(backupData.dataTypes)
-      ? backupData.dataTypes
-      : (Array.isArray(backupData.metadata?.dataTypes)
-        ? backupData.metadata.dataTypes
-        : (Array.isArray(backup.dataTypes) ? backup.dataTypes : []));
-    for (const dataType of types) {
-      if (backupData[dataType]) {
-        try {
-          restoreResults[dataType] = await this.importData(dataType, backupData[dataType], user.id);
-        } catch (error) {
-          logger.error(`Error importing ${dataType}:`, error);
-          restoreResults[dataType] = { success: false, error: error.message };
+    // Restore all selected data types in one SQL transaction. A partial
+    // restore must never leave a half-updated account while reporting failure.
+    const transaction = await models.sequelize.transaction();
+    try {
+      const restoreResults = {};
+      // Prefer the root list when present, then the metadata list used by
+      // the current format, and finally the database record for older exports.
+      const types = Array.isArray(backupData.dataTypes)
+        ? backupData.dataTypes
+        : (Array.isArray(backupData.metadata?.dataTypes)
+          ? backupData.metadata.dataTypes
+          : (Array.isArray(backup.dataTypes) ? backup.dataTypes : []));
+      for (const dataType of types) {
+        if (backupData[dataType]) {
+          try {
+            restoreResults[dataType] = await this.importData(dataType, backupData[dataType], user.id, transaction);
+          } catch (error) {
+            logger.error(`Error importing ${dataType}:`, error);
+            restoreResults[dataType] = { success: false, error: error.message };
+          }
         }
       }
+
+      const failedDataTypes = Object.entries(restoreResults)
+        .filter(([, result]) => hasImportFailures(result))
+        .map(([dataType]) => dataType);
+      if (failedDataTypes.length > 0) {
+        throw new AppError(
+          `Backup restore was incomplete. Failed data types: ${failedDataTypes.join(', ')}`,
+          422,
+          'BACKUP_RESTORE_PARTIAL',
+          { failedDataTypes }
+        );
+      }
+
+      // Update backup status in the same transaction as restored records.
+      await backup.update({
+        restoredAt: new Date(),
+        restoreCount: (backup.restoreCount || 0) + 1,
+      }, { transaction });
+      await transaction.commit();
+
+      return {
+        success: true,
+        backup,
+        restoreResults,
+      };
+    } catch (error) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackError) {
+        logger.error('Backup restore transaction rollback failed:', rollbackError);
+      }
+      throw error;
     }
-
-    const failedDataTypes = Object.entries(restoreResults)
-      .filter(([, result]) => hasImportFailures(result))
-      .map(([dataType]) => dataType);
-    if (failedDataTypes.length > 0) {
-      throw new AppError(
-        `Backup restore was incomplete. Failed data types: ${failedDataTypes.join(', ')}`,
-        422,
-        'BACKUP_RESTORE_PARTIAL',
-        { failedDataTypes }
-      );
-    }
-
-    // Update backup status only after every selected data type was restored.
-    await backup.update({
-      restoredAt: new Date(),
-      restoreCount: (backup.restoreCount || 0) + 1,
-    });
-
-    return {
-      success: true,
-      backup,
-      restoreResults,
-    };
   }
 
   /**
