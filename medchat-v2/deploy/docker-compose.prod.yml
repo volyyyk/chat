@@ -92,9 +92,8 @@ services:
   # Apply all pending Sequelize migrations before the API can become healthy.
   # A failed migration prevents server startup and therefore prevents nginx traffic.
   migrate:
+    # Reuse the image built by the server service; do not build a second copy.
     image: medchat-server:local
-    build:
-      context: ../server
     restart: "no"
     env_file:
       - .env.prod
