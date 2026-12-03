@@ -17,6 +17,7 @@ describe('runtime environment policy', () => {
     expect(isProductionLike({ APP_ENV: 'production', NODE_ENV: 'development' })).toBe(true);
     expect(isProductionLike({ APP_ENV: 'staging', NODE_ENV: 'production' })).toBe(true);
     expect(isProductionLike({ NODE_ENV: 'production' })).toBe(true);
+    expect(isProductionLike({ NODE_ENV: 'production', APP_ENV: 'development' })).toBe(true);
   });
 
   test('allows test balance only in development, tests or explicitly opted-in staging', () => {
@@ -26,5 +27,6 @@ describe('runtime environment policy', () => {
     expect(isTestBalanceEnabled({ APP_ENV: 'staging', TEST_BALANCE_ENABLED: 'false' })).toBe(false);
     expect(isTestBalanceEnabled({ APP_ENV: 'production', TEST_BALANCE_ENABLED: 'true' })).toBe(false);
     expect(isTestBalanceEnabled({ NODE_ENV: 'production' })).toBe(false);
+    expect(isTestBalanceEnabled({ NODE_ENV: 'production', APP_ENV: 'development', TEST_BALANCE_ENABLED: 'true' })).toBe(false);
   });
 });
