@@ -46,6 +46,7 @@ const sendExpoPush = async (devices, { title, body, data = {}, sound = 'default'
   let failedCount = 0;
   let invalidTokenCount = 0;
   const errors = [];
+  const invalidTokens = [];
 
   for (const batch of chunks(messages, MAX_BATCH_SIZE)) {
     try {
@@ -76,7 +77,7 @@ const sendExpoPush = async (devices, { title, body, data = {}, sound = 'default'
         }
         failedCount += 1;
         const error = ticket && ticket.details && ticket.details.error;
-        if (error === 'DeviceNotRegistered') invalidTokenCount += 1;
+        if (error === 'DeviceNotRegistered') { invalidTokenCount += 1; invalidTokens.push(message.to); }
         if (ticket && ticket.message) errors.push(String(ticket.message).slice(0, 160));
       });
       if (tickets.length !== batch.length) {
@@ -95,6 +96,7 @@ const sendExpoPush = async (devices, { title, body, data = {}, sound = 'default'
     sentCount,
     failedCount,
     invalidTokenCount,
+    invalidTokens,
     message: errors[0] || (failedCount ? 'Some push notifications failed' : 'Push notifications accepted by Expo'),
   };
 };
