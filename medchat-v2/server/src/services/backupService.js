@@ -341,7 +341,7 @@ class BackupService {
     }
 
     // Read backup file
-    const backupPath = path.join(__dirname, '../../backups', backup.filename);
+    const backupPath = this.getBackupPath(backup.filename);
     let encryptedData;
     try {
       encryptedData = await readFile(backupPath);
@@ -493,7 +493,7 @@ class BackupService {
     }
 
     // Delete backup file
-    const backupPath = path.join(__dirname, '../../backups', backup.filename);
+    const backupPath = this.getBackupPath(backup.filename);
     try {
       await unlink(backupPath);
     } catch (error) {
