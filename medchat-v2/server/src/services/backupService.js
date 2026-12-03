@@ -209,7 +209,11 @@ class BackupService {
         backupData[dataType] = await this.exportData(dataType, userId);
       } catch (error) {
         logger.error(`Error exporting ${dataType}:`, error);
-        // Continue with other data types
+        throw new AppError(
+          `Backup export failed for data type: ${dataType}`,
+          500,
+          'BACKUP_EXPORT_FAILED'
+        );
       }
     }
 
@@ -711,6 +715,13 @@ class BackupService {
    * @returns {Promise<Object>} ZIP file
    */
   static async createZipBackup(userId, dataTypes) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new AppError(
+        'Unencrypted ZIP backups are disabled in production; use a password-protected backup.',
+        403,
+        'BACKUP_FORMAT_DISABLED'
+      );
+    }
     const backupDir = path.join(__dirname, '../../backups');
     await mkdir(backupDir, { recursive: true });
 
