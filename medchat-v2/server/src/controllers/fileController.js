@@ -264,6 +264,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       // Increment download count
       await file.update({
@@ -347,6 +348,7 @@ class FileController {
       const offset = (page - 1) * limit;
 
       const where = {};
+      if (process.env.E2E_REQUIRED === 'true') where.isEncrypted = true;
 
       if (chatId) where.chatId = chatId;
       if (messageId) where.messageId = messageId;
@@ -512,6 +514,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       // Never expose raw MinIO object URLs. The private bucket is only
       // readable through this authenticated, per-file authorization route.
@@ -539,6 +542,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       res.json({
         id: file.id,
@@ -772,6 +776,7 @@ class FileController {
       }
 
       const where = { ownerType: 'doctor', ownerId: doctorId };
+      if (process.env.E2E_REQUIRED === 'true') where.isEncrypted = true;
       if (chatId) where.chatId = chatId;
       if (patientId) where.patientId = patientId;
 
