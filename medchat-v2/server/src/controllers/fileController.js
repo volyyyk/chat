@@ -813,16 +813,54 @@ class FileController {
         throw new AppError('Patient not found', 404, 'NOT_FOUND');
       }
 
+      const where = { ownerType: 'patient', ownerId: patientId };
       if (req.user.role === 'patient') {
         const isSelf = patient.userId === req.user.id ||
           String(req.user.patientId || '') === String(patientId);
         if (!isSelf) {
           throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
         }
+        if (chatId) where.chatId = chatId;
+      } else if (req.user.role === 'doctor' || req.user.role === 'clinic_admin') {
+        let doctorIds = [];
+        if (req.user.role === 'doctor') {
+          if (!req.user.doctorId) {
+            throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+          }
+          doctorIds = [req.user.doctorId];
+        } else {
+          if (!req.user.clinicId) {
+            throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+          }
+          const doctors = await models.Doctor.findAll({
+            where: { clinicId: req.user.clinicId },
+            attributes: ['id'],
+          });
+          doctorIds = doctors.map((doctor) => doctor.id);
+        }
+
+        if (doctorIds.length === 0) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+
+        // Staff may list only files attached to chats they actually serve.
+        const chats = await models.Chat.findAll({
+          where: {
+            patientId,
+            doctorId: { [models.Sequelize.Op.in]: doctorIds },
+          },
+          attributes: ['id'],
+        });
+        const accessibleChatIds = chats.map((chat) => chat.id);
+        if (accessibleChatIds.length === 0 || (chatId && !accessibleChatIds.includes(chatId))) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        where.chatId = chatId || { [models.Sequelize.Op.in]: accessibleChatIds };
+      } else if (req.user.role !== 'system_admin') {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      const where = { ownerType: 'patient', ownerId: patientId };
-      if (chatId) where.chatId = chatId;
+      if (process.env.E2E_REQUIRED === 'true') where.isEncrypted = true;
 
       const files = await models.File.findAndCountAll({
         where,
