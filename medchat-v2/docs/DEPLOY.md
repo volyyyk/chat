@@ -33,7 +33,9 @@
     cd medchat-v2/web
     npm ci
     npm run build
-    mkdir -p ../deploy/web && cp -r build/* ../deploy/web/
+    rm -rf ../deploy/web
+    mkdir -p ../deploy/web
+    cp -a dist/. ../deploy/web/
 
 Если API вынесен на отдельный origin, задайте HTTPS/WSS адреса именно в команде сборки:
 
