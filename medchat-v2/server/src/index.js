@@ -239,8 +239,14 @@ app.use(rateLimiter);
 app.use(requestLogger);
 
 // Body parsing
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Keep ordinary API payloads small to limit memory-exhaustion attacks. File uploads
+// use the dedicated multipart route and are not parsed by these body parsers.
+app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
+app.use(express.urlencoded({
+  limit: process.env.URLENCODED_BODY_LIMIT || '64kb',
+  extended: true,
+  parameterLimit: 100,
+}));
 
 // Morgan logging (only in development)
 if (process.env.NODE_ENV === 'development') {
