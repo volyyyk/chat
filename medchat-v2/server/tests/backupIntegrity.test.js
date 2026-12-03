@@ -31,14 +31,38 @@ const BACKUP_DIR = path.join(__dirname, '..', 'backups');
 const createdFiles = [];
 
 async function makeBackup(filename, options = {}) {
-  const { withChecksum = true, corrupt = false, compressed = false } = options;
+  const {
+    withChecksum = true,
+    corrupt = false,
+    compressed = false,
+    legacy = false,
+  } = options;
   const salt = crypto.randomBytes(32);
-  const { key, iv } = await BackupService.generateKey(PASSWORD, salt);
+  const iterations = legacy ? 100000 : 600000;
+  const { key, iv: nonce } = await BackupService.generateKey(PASSWORD, salt, iterations);
   let payload = Buffer.from(JSON.stringify({ version: '1.0', dataTypes: [] }), 'utf8');
   if (compressed) payload = gzipCompress(payload);
-  let encrypted = BackupService.encrypt(payload, key, iv);
+
+  let encrypted;
+  let metadata = { salt: salt.toString('hex') };
+  if (legacy) {
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
+    encrypted = Buffer.concat([iv, cipher.update(payload), cipher.final()]);
+    // No algorithm/iteration fields: this is the historical metadata shape.
+  } else {
+    encrypted = BackupService.encrypt(payload, key, nonce);
+    metadata = {
+      ...metadata,
+      iv: nonce.toString('hex'),
+      algorithm: 'aes-256-gcm',
+      kdf: 'pbkdf2-sha256',
+      iterations,
+    };
+  }
+
   // чексумма фиксируется ДО порчи: metadata.checksum описывает эталонный
-  // шифротекст, а битый файл обязан разойтись с ним (сценарий этапа 6)
+  // шифротекст, а битый файл обязан разойтись с ним.
   const checksum = withChecksum ? sha256Hex(encrypted) : null;
   if (corrupt) {
     encrypted = Buffer.from(encrypted);
@@ -47,10 +71,6 @@ async function makeBackup(filename, options = {}) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   fs.writeFileSync(path.join(BACKUP_DIR, filename), encrypted);
   createdFiles.push(filename);
-  const metadata = {
-    salt: salt.toString('hex'),
-    iv: iv.toString('hex'),
-  };
   if (compressed) metadata.compressed = true;
   if (withChecksum) metadata.checksum = checksum;
   return {
@@ -107,6 +127,23 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
     const res = await BackupService.restoreBackup(record.id, PASSWORD);
     expect(res.success).toBe(true);
     expect(record.update).toHaveBeenCalled();
+  });
+
+  test('legacy AES-CBC backup without algorithm metadata remains restorable', async () => {
+    const record = await makeBackup('int-legacy-cbc.enc', { legacy: true });
+    models.Backup.findByPk.mockResolvedValue(record);
+    models.User.findByPk.mockResolvedValue({ id: 'user-1' });
+    const res = await BackupService.restoreBackup(record.id, PASSWORD);
+    expect(res.success).toBe(true);
+  });
+
+  test('AES-GCM authentication rejects tampering even without a legacy checksum', async () => {
+    const record = await makeBackup('int-gcm-tamper.enc', { withChecksum: false, corrupt: true });
+    models.Backup.findByPk.mockResolvedValue(record);
+    await expect(BackupService.restoreBackup(record.id, PASSWORD)).rejects.toMatchObject({
+      statusCode: 401,
+      code: 'AUTHENTICATION_ERROR',
+    });
   });
 
   test('verifyBackupPassword: битый файл не валиден, целостный — валиден', async () => {
