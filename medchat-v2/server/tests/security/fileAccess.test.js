@@ -36,6 +36,7 @@ const request = require('supertest');
 const express = require('express');
 const models = require('../../src/models');
 const FileController = require('../../src/controllers/fileController');
+const { minioClient } = require('../../src/config/minio');
 const GuestController = require('../../src/controllers/guestController');
 const { notFound, errorHandler } = require('../../src/middleware/errorHandler');
 
@@ -91,6 +92,57 @@ afterAll(() => {
 });
 
 describe('File isolation (controllers/fileController.js)', () => {
+  test('E2E mode rejects plaintext file uploads before object storage', async () => {
+    const previous = process.env.E2E_REQUIRED;
+    process.env.E2E_REQUIRED = 'true';
+    const tempPath = require('node:path').join(require('node:os').tmpdir(), 'medchat-plaintext-upload-test.tmp');
+    require('node:fs').writeFileSync(tempPath, 'plaintext medical file');
+    const req = {
+      body: { visibility: 'shared' },
+      user: { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1' },
+      file: { path: tempPath, size: 21, originalname: 'record.pdf', mimetype: 'application/pdf' },
+      get: () => undefined,
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    try {
+      await FileController.upload(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ code: 'E2E_FILE_REQUIRED' }));
+      expect(minioClient.putObject).not.toHaveBeenCalled();
+      expect(models.File.create).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.E2E_REQUIRED;
+      else process.env.E2E_REQUIRED = previous;
+    }
+  });
+
+  test('E2E mode accepts application/octet-stream only with the file-encryption header', async () => {
+    const previous = process.env.E2E_REQUIRED;
+    process.env.E2E_REQUIRED = 'true';
+    const tempPath = require('node:path').join(require('node:os').tmpdir(), 'medchat-e2e-upload-test.tmp');
+    require('node:fs').writeFileSync(tempPath, 'ciphertext payload');
+    minioClient.putObject.mockImplementation((params, callback) => callback(null, 'etag-test'));
+    models.File.create.mockResolvedValue({ id: 'file-e2e', isEncrypted: true });
+    const req = {
+      body: { visibility: 'shared', type: 'doctor_upload' },
+      user: { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1' },
+      file: { path: tempPath, size: 18, originalname: 'payload.bin', mimetype: 'application/octet-stream' },
+      get: (name) => (name.toLowerCase() === 'x-medchat-e2e-file' ? '2' : undefined),
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    try {
+      await FileController.upload(req, res, next);
+      expect(next).not.toHaveBeenCalled();
+      expect(models.File.create).toHaveBeenCalledWith(expect.objectContaining({ isEncrypted: true, mimeType: 'application/octet-stream' }));
+      expect(res.status).toHaveBeenCalledWith(201);
+    } finally {
+      if (previous === undefined) delete process.env.E2E_REQUIRED;
+      else process.env.E2E_REQUIRED = previous;
+      try { require('node:fs').unlinkSync(tempPath); } catch (_error) { /* already removed */ }
+    }
+  });
+
   test('чужой гость не может скачать shared-файл из чужого чата (403)', async () => {
     currentUser = guestB;
     models.File.findByPk.mockResolvedValue(guestAFile);
