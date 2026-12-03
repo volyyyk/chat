@@ -281,6 +281,7 @@ describe('File isolation (controllers/fileController.js)', () => {
     const response = await request(fileApp).get('/api/files/patient/pat-A');
     expect(response.status).toBe(200);
     expect(models.File.findAndCountAll.mock.calls[0][0].where.chatId).toEqual({ in: ['chat-1'] });
+    expect(models.File.findAndCountAll.mock.calls[0][0].where.visibility).toEqual({ in: ['shared', 'doctor_only'] });
   });
 
   test('clinic admin cannot list patient files without a treating clinic chat', async () => {
