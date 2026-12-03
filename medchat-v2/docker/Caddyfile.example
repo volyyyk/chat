@@ -1,4 +1,5 @@
-# Пример reverse proxy перед MedChat с автоматическим HTTPS (Caddy 2).
+# DEV-ONLY example: API-only proxy for the legacy docker/docker-compose.yml stack.
+# NOT the production web ingress. Production uses deploy/Caddyfile.example.
 #
 # Что делает:
 #   - сам получает и продлевает TLS-сертификат Let's Encrypt;
