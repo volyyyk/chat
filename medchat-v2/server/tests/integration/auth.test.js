@@ -31,6 +31,7 @@ jest.mock('../../src/models', () => ({
   Doctor: { create: jest.fn(), findOne: jest.fn() },
   Patient: { create: jest.fn(), findOne: jest.fn() },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
+  Sequelize: { Op: { gt: '$gt' } },
   Session: { create: jest.fn(), destroy: jest.fn() },
   PasswordResetToken: { create: jest.fn(), findOne: jest.fn() },
   VerificationToken: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() },
@@ -211,6 +212,7 @@ describe('POST /api/auth/refresh cookie transport', () => {
       update: jest.fn().mockResolvedValue([1]),
     };
     models.RefreshToken.findOne.mockResolvedValue(tokenRecord);
+    models.RefreshToken.update.mockResolvedValue([1]);
 
     const res = await request(app)
       .post('/api/auth/refresh')
@@ -227,7 +229,16 @@ describe('POST /api/auth/refresh cookie transport', () => {
       expect.stringContaining('medchat_access='),
       expect.stringContaining('medchat_refresh='),
     ]));
-    expect(tokenRecord.update).toHaveBeenCalledWith(expect.objectContaining({ isRevoked: true }));
+    expect(models.RefreshToken.update).toHaveBeenCalledWith(
+      expect.objectContaining({ isRevoked: true, revokedBy: 'u-patient-1' }),
+      {
+        where: {
+          token: 'old-refresh-token',
+          isRevoked: false,
+          expiresAt: { $gt: expect.any(Date) },
+        },
+      }
+    );
   });
 
   it('rejects refresh for an unapproved doctor and clears browser cookies', async () => {
