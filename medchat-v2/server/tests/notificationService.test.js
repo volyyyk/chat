@@ -17,7 +17,7 @@ const NotificationService = require('../src/services/notificationService');
 describe('NotificationService provider delivery contracts', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  test('does not claim push notifications were sent without a provider', async () => {
+  test('does not claim push notifications were sent when no device token exists', async () => {
     const result = await NotificationService.sendPushNotification(['user-1'], 'title', 'private body');
     expect(result).toEqual(expect.objectContaining({
       success: false,
@@ -37,7 +37,7 @@ describe('NotificationService provider delivery contracts', () => {
     expect(models.Notification.create).not.toHaveBeenCalled();
   });
 
-  test('persists one in-app message notification while reporting push as unavailable', async () => {
+  test('persists a privacy-safe in-app message notification when no push token exists', async () => {
     models.Chat.findOne.mockResolvedValue({
       doctor: { id: 'doctor-1' },
       patient: { id: 'patient-1' },
@@ -87,7 +87,7 @@ describe('in-app notification delivery status', () => {
     );
 
     expect(result.success).toBe(true);
-    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: false }));
+    expect(result.pushResult).toEqual(expect.objectContaining({ success: false, configured: true, sentCount: 0 }));
     expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
       status: 'delivered',
       deliveredAt: expect.any(Date),
