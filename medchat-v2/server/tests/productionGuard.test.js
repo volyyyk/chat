@@ -98,6 +98,14 @@ describe('production startup guard', () => {
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
       expect.stringContaining('CORS_ORIGINS must contain exact HTTPS origins')
     );
+
+    jest.resetModules();
+    exitSpy.mockClear();
+    process.env.CORS_ORIGINS = 'https://medchat.example.test/';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
+      expect.stringContaining('CORS_ORIGINS must contain exact HTTPS origins')
+    );
   });
 
   test('rejects wildcard CORS, insecure cookies and HTTP legal URLs', () => {
