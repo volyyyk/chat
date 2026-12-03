@@ -149,7 +149,7 @@ describe('File isolation (controllers/fileController.js)', () => {
     const req = {
       body: { chatId: 'chat-1', visibility: 'shared', type: 'doctor_upload' },
       user: { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1' },
-      file: { path: tempPath, size: 18, originalname: 'payload.bin', mimetype: 'application/octet-stream' },
+      file: { path: tempPath, size: 64, originalname: 'payload.bin', mimetype: 'application/octet-stream' },
       get: (name) => (name.toLowerCase() === 'x-medchat-e2e-file' ? '2' : undefined),
     };
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
