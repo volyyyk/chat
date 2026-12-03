@@ -15,7 +15,7 @@ try {
 const expoExtra = (Constants && Constants.expoConfig && Constants.expoConfig.extra) || {};
 const expoHostUri = Constants && Constants.expoConfig && Constants.expoConfig.hostUri;
 const devHost = expoHostUri ? String(expoHostUri).split(':')[0] : 'localhost';
-const normalizeBaseUrl = (value) => (value ? String(value).replace(new RegExp('/+
+const normalizeBaseUrl = (value) => (value ? String(value).replace(/\/+$/, '') : value);
 const API_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL || expoExtra.apiUrl);
 const WS_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_WS_URL || expoExtra.wsUrl || API_URL_OVERRIDE);
 const DEV_API_URL = API_URL_OVERRIDE || `http://${devHost}:3000`;
