@@ -21,7 +21,7 @@ function isHttpsOrigin(value) {
   if (!isHttpsUrl(value)) return false;
   try {
     const url = new URL(value);
-    return url.pathname === '/' && !url.search && !url.hash;
+    return url.origin === value.trim() && url.pathname === '/' && !url.search && !url.hash;
   } catch {
     return false;
   }
