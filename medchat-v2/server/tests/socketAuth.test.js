@@ -75,6 +75,13 @@ describe('Socket.IO authentication', () => {
     expect(error.message).toBe('Authentication error');
   });
 
+  test('connection with a non-canonical HMAC algorithm is rejected', async () => {
+    const token = jwt.sign({ id: 'attacker' }, SECRET, { algorithm: 'HS384', expiresIn: '5m' });
+    const { socket, error } = await connect(server.url, { token });
+    expect(socket).toBeNull();
+    expect(error.message).toBe('Authentication error');
+  });
+
   test('connection with a valid token is accepted and carries the user', async () => {
     const token = jwt.sign({ id: 'user-1', role: 'doctor' }, SECRET, { expiresIn: '5m' });
     const { socket } = await connect(server.url, { token });
