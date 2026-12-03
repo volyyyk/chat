@@ -20,9 +20,10 @@
 
     cd medchat-v2/deploy
     cp .env.prod.example .env.prod
-    # заполнить CHANGE_ME: PUBLIC_API_URL (канонический HTTPS origin), пароли БД,
+    # заполнить CHANGE_ME: PUBLIC_API_URL (канонический HTTPS origin), пароли БД и Redis,
     # JWT_SECRET (openssl rand -hex 32), ENCRYPTION_SECRET, SESSION_SECRET,
-    # ключи MinIO, шлюзы/SMTP — по необходимости
+    # ключи MinIO, шлюзы/SMTP — по необходимости. Для каждого секрета используйте
+    # независимое значение: openssl rand -hex 32. Не повторяйте один секрет между сервисами.
 
 Файл .env.prod живёт только на хосте: в git он не попадает, в образ сервера — тоже (.dockerignore).
 
