@@ -73,6 +73,14 @@ describe('production startup guard', () => {
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('TERMS_OF_SERVICE_URL'));
   });
 
+  test('rejects disabled certificate verification for managed PostgreSQL', () => {
+    process.env.DB_SSL_REJECT_UNAUTHORIZED = 'false';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
+      expect.stringContaining('DB_SSL_REJECT_UNAUTHORIZED=false')
+    );
+  });
+
   test('does not enforce production-only variables in development', () => {
     process.env.NODE_ENV = 'development';
     process.env.APP_ENV = 'development';
