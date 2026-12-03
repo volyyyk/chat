@@ -25,7 +25,10 @@ try {
  * other sources (body/params/headers) remain plain writable properties.
  */
 function cleanupUploadedFiles(req) {
-  const files = [req.file, ...(Array.isArray(req.files) ? req.files : [])]
+  const nestedFiles = req.files && !Array.isArray(req.files)
+    ? Object.values(req.files).flat()
+    : [];
+  const files = [req.file, ...(Array.isArray(req.files) ? req.files : []), ...nestedFiles]
     .filter((file) => file && typeof file.path === 'string');
   const paths = [...new Set(files.map((file) => file.path))];
 
