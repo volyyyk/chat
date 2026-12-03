@@ -167,6 +167,7 @@ describe('backup import security', () => {
 describe('backup persistence', () => {
   beforeEach(() => {
     models.User.findByPk.mockResolvedValue({
+      id: 'user-1',
       toJSON: () => ({ id: 'user-1', email: 'patient@example.test', passwordHash: 'must-not-be-exported' }),
     });
     jest.spyOn(BackupService, 'exportData').mockResolvedValue([{ id: 'chat-1' }]);
