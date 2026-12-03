@@ -38,7 +38,7 @@ USER 1000:1000
 # Живность: /health отвечает при готовом Express; nginx пробрасывает /health дальше.
 # hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/health" >/dev/null || exit 1
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/ready" >/dev/null || exit 1
 
 EXPOSE 3000
 CMD ["node", "src/index.js"]
