@@ -26,11 +26,13 @@ services:
   redis:
     image: redis:8.12-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?заполните REDIS_PASSWORD в .env.prod}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?заполните REDIS_PASSWORD в .env.prod}
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a "${REDIS_PASSWORD}" ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
