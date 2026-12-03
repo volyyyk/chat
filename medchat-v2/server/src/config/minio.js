@@ -10,6 +10,7 @@ const {
   HeadObjectCommand,
 } = require('@aws-sdk/client-s3');
 const dotenv = require('dotenv');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 dotenv.config();
 
@@ -31,7 +32,7 @@ const port = Number.parseInt(MINIO_PORT || '9000', 10);
 // MINIO_USE_SSL=true when supplying a hostname only.
 const protocol = MINIO_USE_SSL === 'true' ? 'https' : 'http';
 const configuredEndpoint = MINIO_ENDPOINT || 'localhost';
-if (NODE_ENV === 'production' && !MINIO_ENDPOINT) {
+if (isProductionLike() && !MINIO_ENDPOINT) {
   throw new Error('MINIO_ENDPOINT must be explicitly configured in production');
 }
 const hasExplicitScheme = configuredEndpoint.startsWith('http://')
@@ -40,8 +41,8 @@ const endpoint = hasExplicitScheme
   ? configuredEndpoint
   : `${protocol}://${configuredEndpoint}:${port}`;
 
-const accessKeyId = MINIO_ACCESS_KEY || (NODE_ENV === 'production' ? '' : 'minioadmin');
-const secretAccessKey = MINIO_SECRET_KEY || (NODE_ENV === 'production' ? '' : 'minioadmin');
+const accessKeyId = MINIO_ACCESS_KEY || (isProductionLike() ? '' : 'minioadmin');
+const secretAccessKey = MINIO_SECRET_KEY || (isProductionLike() ? '' : 'minioadmin');
 if (!accessKeyId || !secretAccessKey) {
   throw new Error('MINIO_ACCESS_KEY and MINIO_SECRET_KEY are required in production');
 }
@@ -51,8 +52,8 @@ const s3Client = new S3Client({
   region: MINIO_REGION || 'us-east-1',
   forcePathStyle: true,
   credentials: {
-    accessKeyId: MINIO_ACCESS_KEY || 'minioadmin',
-    secretAccessKey: MINIO_SECRET_KEY || 'minioadmin',
+    accessKeyId,
+    secretAccessKey,
   },
   maxAttempts: 3,
 });
@@ -153,7 +154,7 @@ async function initializeBucket() {
 
 initializeBucket().catch((error) => {
   console.error('Failed to initialize private MinIO bucket:', error);
-  if (NODE_ENV === 'production') process.exit(1);
+  if (isProductionLike()) process.exit(1);
 });
 
 module.exports = {
