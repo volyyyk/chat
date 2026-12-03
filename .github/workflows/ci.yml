@@ -79,6 +79,13 @@ jobs:
           grep -F 'location = /ready' medchat-v2/deploy/nginx/medchat.conf
           grep -F 'proxy_pass http://medchat_server/ready;' medchat-v2/deploy/nginx/medchat.conf
           grep -F 'client_max_body_size 55m;' medchat-v2/deploy/nginx/medchat.conf
+          grep -F "'application/octet-stream'" medchat-v2/server/src/middleware/upload.js
+          grep -F "X-MedChat-E2E-File" medchat-v2/server/src/controllers/fileController.js
+          grep -F "E2E_FILE_REQUIRED" medchat-v2/server/src/controllers/fileController.js
+          grep -F "isEncrypted: isE2EFile" medchat-v2/server/src/controllers/fileController.js
+          grep -F "'X-MedChat-E2E-File': '2'" medchat-v2/mobile/src/services/chatService.js
+          grep -F "fetchAndDecryptFile" medchat-v2/mobile/src/screens/PatientFilesScreen.js
+          grep -F "веб-клиенте" medchat-v2/web/src/pages/FilesPage.jsx
           ! grep -E 'setBucketPolicy|removeBucketPolicy|Principal.*\\*|s3:GetObject' medchat-v2/server/src/config/minio.js
           ! grep -F 'getFileUrl' medchat-v2/server/src/controllers/fileController.js
           ! grep -F 'getFileUrl' medchat-v2/server/src/config/minio.js
