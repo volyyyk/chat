@@ -367,15 +367,15 @@ class BackupService {
     const backupData = JSON.parse(plain.toString('utf8'));
 
     // Verify user
-    const user = await models.User.findByPk(backup.user.id);
+    const user = await models.User.findByPk(backup.userId);
     if (!user) {
       throw new AppError('User not found', 404, 'NOT_FOUND');
     }
 
     // Restore data
     const restoreResults = {};
-    // New backups store dataTypes at the root; older format-2 backups stored
-    // the list only inside metadata, so retain that fallback for compatibility.
+    // Prefer the root list when present, then the metadata list used by
+    // the current format, and finally the database record for older exports.
     const types = Array.isArray(backupData.dataTypes)
       ? backupData.dataTypes
       : (Array.isArray(backupData.metadata?.dataTypes) ? backupData.metadata.dataTypes : []);
