@@ -12,6 +12,7 @@ describe('production startup guard', () => {
 
   const validProductionEnv = {
     NODE_ENV: 'production',
+    APP_ENV: 'production',
     JWT_SECRET: 'a'.repeat(64),
     ENCRYPTION_SECRET: 'b'.repeat(64),
     SESSION_SECRET: 'c'.repeat(64),
@@ -80,7 +81,14 @@ describe('production startup guard', () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
-  test('warns when test balance is explicitly enabled in production', () => {
+  test('rejects test balance in production but allows it in isolated staging', () => {
+    process.env.TEST_BALANCE_ENABLED = 'true';
+    expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
+    expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('APP_ENV=staging'));
+  });
+
+  test('warns when test balance is explicitly enabled in staging', () => {
+    process.env.APP_ENV = 'staging';
     process.env.TEST_BALANCE_ENABLED = 'true';
     require('../src/config/productionGuard');
     expect(require('../src/utils/logger').warn).toHaveBeenCalledWith(expect.stringContaining('TEST_BALANCE_ENABLED=true'));
