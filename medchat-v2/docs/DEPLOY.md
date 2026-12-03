@@ -35,7 +35,7 @@
     npm run build
     rm -rf ../deploy/web
     mkdir -p ../deploy/web
-    cp -a dist/. ../deploy/web/
+    cp -a build/. ../deploy/web/
 
 Если API вынесен на отдельный origin, задайте HTTPS/WSS адреса именно в команде сборки:
 
