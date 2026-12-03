@@ -8,6 +8,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSecret, setSecret, removeSecret, removeSecrets } from '../services/secureStorage';
 import { authService } from '../services/authService';
 import { chatService } from '../services/chatService';
+import { notificationService } from '../services/notificationService';
+import { getPushToken } from '../services/pushToken';
 
 export const AuthContext = createContext(null);
 
@@ -154,6 +156,19 @@ export const AuthProvider = ({ children }) => {
 
   // Logout
   const logout = async () => {
+    // Revoke this device's push token before clearing the authenticated session.
+    // Failure to reach the push endpoint must never prevent local logout.
+    try {
+      if (token) {
+        const pushToken = await getPushToken();
+        if (pushToken) {
+          await notificationService.unregisterDevice(token, pushToken.data);
+        }
+      }
+    } catch (err) {
+      console.warn('Device push token revocation failed during logout:', err);
+    }
+
     try {
       await authService.logout(token);
       await chatService.disconnect();
