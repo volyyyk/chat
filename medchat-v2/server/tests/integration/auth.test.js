@@ -5,6 +5,7 @@
  */
 
 process.env.NODE_ENV = 'test';
+process.env.APP_ENV = 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'ci-test-secret';
 process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
 process.env.JWT_REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '30d';
@@ -31,8 +32,9 @@ jest.mock('../../src/models', () => ({
   Doctor: { create: jest.fn(), findOne: jest.fn() },
   Patient: { create: jest.fn(), findOne: jest.fn() },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
+  Sequelize: { Op: { gt: '$gt' } },
   Session: { create: jest.fn(), destroy: jest.fn() },
-  PasswordResetToken: { create: jest.fn(), findOne: jest.fn() },
+  PasswordResetToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   VerificationToken: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() },
 }));
 
@@ -40,6 +42,8 @@ const bcrypt = require('bcrypt');
 const request = require('supertest');
 const express = require('express');
 const models = require('../../src/models');
+const logger = require('../../src/utils/logger');
+const { hashOneTimeToken } = require('../../src/utils/oneTimeToken');
 const authRoutes = require('../../src/routes/auth');
 const { notFound, errorHandler } = require('../../src/middleware/errorHandler');
 
@@ -86,6 +90,8 @@ beforeEach(() => {
   models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'TESTCLINIC' });
   models.VerificationToken.create.mockResolvedValue({});
   models.VerificationToken.update.mockResolvedValue([1]);
+  models.PasswordResetToken.create.mockResolvedValue({});
+  models.PasswordResetToken.update.mockResolvedValue([1]);
   models.VerificationToken.findOne.mockResolvedValue(null);
 });
 
@@ -211,6 +217,7 @@ describe('POST /api/auth/refresh cookie transport', () => {
       update: jest.fn().mockResolvedValue([1]),
     };
     models.RefreshToken.findOne.mockResolvedValue(tokenRecord);
+    models.RefreshToken.update.mockResolvedValue([1]);
 
     const res = await request(app)
       .post('/api/auth/refresh')
@@ -227,7 +234,16 @@ describe('POST /api/auth/refresh cookie transport', () => {
       expect.stringContaining('medchat_access='),
       expect.stringContaining('medchat_refresh='),
     ]));
-    expect(tokenRecord.update).toHaveBeenCalledWith(expect.objectContaining({ isRevoked: true }));
+    expect(models.RefreshToken.update).toHaveBeenCalledWith(
+      expect.objectContaining({ isRevoked: true, revokedBy: 'u-patient-1' }),
+      {
+        where: {
+          token: 'old-refresh-token',
+          isRevoked: false,
+          expiresAt: { $gt: expect.any(Date) },
+        },
+      }
+    );
   });
 
   it('rejects refresh for an unapproved doctor and clears browser cookies', async () => {
@@ -389,8 +405,50 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     expect(models.VerificationToken.create).toHaveBeenCalledTimes(1);
     const created = models.VerificationToken.create.mock.calls[0][0];
     expect(created.type).toBe('phone');
-    expect(created.token.split(':').pop()).toBe(res.body.devCode);
+    expect(created.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(created.token).toBe(hashOneTimeToken(res.body.devCode, 'phone-verification', user.id));
+    expect(created.token).not.toContain(res.body.devCode);
+    expect(logger.info).not.toHaveBeenCalled();
   });
+
+  it('does not expose or create SMS codes in staging when no provider is configured', async () => {
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      models.User.findByPk.mockResolvedValue(buildUser({ phone: null }));
+      const res = await request(app)
+        .post('/api/auth/phone/request-code')
+        .set('Authorization', 'Bearer ' + accessToken)
+        .send({ phone: '+79001234567' });
+
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SMS_PROVIDER_NOT_CONFIGURED');
+      expect(res.body.devCode).toBeUndefined();
+      expect(models.VerificationToken.create).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+  
+  it('does not generate or log email verification tokens in staging without a provider', async () => {
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      models.User.findByPk.mockResolvedValue(buildUser({ emailVerified: false }));
+      const res = await request(app)
+        .post('/api/auth/resend-verification')
+        .set('Authorization', 'Bearer ' + accessToken);
+
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+      expect(models.VerificationToken.create).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+
 
   it('rejects a request when no phone is provided and none is stored (400)', async () => {
     models.User.findByPk.mockResolvedValue(buildUser({ phone: null }));
@@ -408,7 +466,8 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     const user = buildUser({ phone: '+79001234567' });
     models.User.findByPk.mockResolvedValue(user);
     models.VerificationToken.findOne.mockResolvedValue({
-      token: 'salt:123456',
+      id: 'verification-1',
+      token: hashOneTimeToken('123456', 'phone-verification', 'u-patient-1'),
       expiresAt: new Date(Date.now() + 60000),
       usedAt: null,
       update: jest.fn(),
@@ -427,7 +486,8 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
   it('rejects a wrong code (400)', async () => {
     models.User.findByPk.mockResolvedValue(buildUser({ phone: '+79001234567' }));
     models.VerificationToken.findOne.mockResolvedValue({
-      token: 'salt:123456',
+      id: 'verification-1',
+      token: hashOneTimeToken('123456', 'phone-verification', 'u-patient-1'),
       expiresAt: new Date(Date.now() + 60000),
       usedAt: null,
       update: jest.fn(),
@@ -444,7 +504,8 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
   it('rejects an expired code (400)', async () => {
     models.User.findByPk.mockResolvedValue(buildUser({ phone: '+79001234567' }));
     models.VerificationToken.findOne.mockResolvedValue({
-      token: 'salt:123456',
+      id: 'verification-1',
+      token: hashOneTimeToken('123456', 'phone-verification', 'u-patient-1'),
       expiresAt: new Date(Date.now() - 60000),
       usedAt: null,
       update: jest.fn(),
@@ -471,6 +532,103 @@ describe('POST /api/auth/phone/* (идентификация 149-ФЗ ст. 10.1
     expect(models.VerificationToken.findOne).not.toHaveBeenCalled();
   });
 });
+describe('POST /api/auth/forgot-password delivery safety', () => {
+  it('fails closed without email delivery and does not reveal whether an account exists', async () => {
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      models.User.findOne.mockResolvedValue(buildUser());
+      const existing = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'patient1@medchat.test' });
+
+      models.User.findOne.mockResolvedValue(null);
+      const missing = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'ghost@medchat.test' });
+
+      expect(existing.status).toBe(503);
+      expect(missing.status).toBe(503);
+      expect(existing.body).toEqual(missing.body);
+      expect(existing.body.code).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+      expect(models.PasswordResetToken.create).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+
+  it('returns a reset link only in local development and never logs the token', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAppEnv = process.env.APP_ENV;
+    process.env.NODE_ENV = 'development';
+    process.env.APP_ENV = 'development';
+    try {
+      models.User.findOne.mockResolvedValue(buildUser());
+      const res = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'patient1@medchat.test' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.resetLink).toMatch(/reset-password\?token=/);
+      const rawToken = new URL(res.body.resetLink).searchParams.get('token');
+      const stored = models.PasswordResetToken.create.mock.calls[0][0].token;
+      expect(stored).toBe(hashOneTimeToken(rawToken, 'password-reset'));
+      expect(stored).not.toBe(rawToken);
+      expect(logger.info).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv || 'test';
+      process.env.APP_ENV = previousAppEnv || 'test';
+    }
+  });
+});
+
+describe('POST /api/auth/reset-password', () => {
+  const rawToken = 'a'.repeat(64);
+  let resetUser;
+
+  beforeEach(() => {
+    resetUser = buildUser({ id: 'u-reset', email: 'reset@medchat.test' });
+    models.PasswordResetToken.findOne.mockResolvedValue({
+      id: 'reset-token-1',
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+      user: resetUser,
+    });
+    models.PasswordResetToken.update.mockResolvedValue([1]);
+    models.RefreshToken.update.mockResolvedValue([1]);
+  });
+
+  it('looks up a keyed digest and atomically consumes the reset token', async () => {
+    const response = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: rawToken, newPassword: 'NewPass1234!' });
+
+    expect(response.status).toBe(200);
+    expect(models.PasswordResetToken.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { token: hashOneTimeToken(rawToken, 'password-reset') },
+    }));
+    expect(models.PasswordResetToken.update).toHaveBeenCalledWith(
+      { usedAt: expect.any(Date) },
+      {
+        where: {
+          id: 'reset-token-1',
+          usedAt: null,
+          expiresAt: { $gt: expect.any(Date) },
+        },
+      }
+    );
+  });
+
+  it('rejects a token already consumed by a concurrent request', async () => {
+    models.PasswordResetToken.update.mockResolvedValue([0]);
+    const response = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: rawToken, newPassword: 'NewPass1234!' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('already been used');
+    expect(resetUser.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('unknown routes', () => {
   it('falls through to the 404 handler with structured JSON', async () => {
     const res = await request(app).get('/api/does-not-exist');

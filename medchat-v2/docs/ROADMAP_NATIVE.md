@@ -31,8 +31,8 @@
 | Realtime gateway (fan-out тысяч соединений) | Node Socket.IO | Этап A: Node + Redis pub/sub; Этап B: **Rust** (tokio) при >10k соединений | **По плану** (этап A работает; B — по фактической нагрузке) | Node справляется до тысяч; переписывать раньше времени — риск без выгоды |
 | Поиск по сообщениям | Postgres ILIKE + GIN pg_trgm | **Rust** (Tantivy) при полнотексте | **Дешёвая часть сделана** (pg_trgm + GIN, seed: messages_content_trgm_idx); Tantivy — по нагрузке; E2E-контент серверу не виден (шифротекст) — честное ограничение | Дешёвая оптимизация раньше тяжёлой |
 | iOS-клиент | Expo (JS) | **Swift + SwiftUI** + Rust-ядро (UniFFI) | **Сделано (каркас)**: экраны, ApiService, KeychainStore, CryptoService, RatchetService; джоба ios-smoke (runtime-smoke + typecheck + xcframework); сборка .ipa/TestFlight/APNs — оператор | Требования App Store, производительность, Keychain, нативные push |
-| Android-клиент | Expo (JS, legacy/reference) | **Kotlin + Jetpack Compose** + Rust-ядро (JNI) | **Compose-клиент и CI-проверки есть**: подключение, вход, чаты, E2E, Keystore; APK job запускается только на main и релизных тегах, feature-ветки проходят android-smoke + Compose compile-only без сборки APK; физический тест на устройстве — отдельно | Play Store, release-подпись, FCM — оператор |
-| Windows-клиент (exe) | — | **Tauri 2** (Rust), общий UI с Linux | **Сделано (каркас)**: рабочий клиент, ядро path-депом, secure storage (keyring 3); джоба desktop-bundle собирает NSIS .exe; Authenticode/автоапдейт — оператор | ~10–15 МБ вместо Electron-сотен, system webview |
+| Android-клиент | Expo (JS, legacy/reference) | **Kotlin + Jetpack Compose** + Rust-ядро (JNI) | **Compose-клиент и CI-проверки есть**: подключение, вход, чаты, E2E, Keystore; APK packaging отключён в CI; все ветки проходят android-smoke + Compose compile/unit tests без сборки APK; физический тест на устройстве — отдельно | Play Store, release-подпись, FCM — оператор |
+| Windows-клиент (exe) | — | **Tauri 2** (Rust), общий UI с Linux | **Сделано (каркас)**: рабочий клиент, ядро path-депом, secure storage (keyring 4.2.0); джоба desktop-bundle собирает NSIS .exe; Authenticode/автоапдейт — оператор | ~10–15 МБ вместо Electron-сотен, system webview |
 | Linux Ubuntu-клиент | — | **Tauri 2** → `.deb` + AppImage | **Сделано (каркас)**: та же кодовая база; .deb + AppImage собираются в CI (desktop-bundle); подписи/GPG-репозиторий — оператор | Та же кодовая база, что и Windows |
 | Web-клиент (браузер, клиника/врач) | React, без E2E (недоделан) | React + tweetnacl (браузерный E2E) | **E2E x25519-box работает fail-closed**: без ключа у любого участника отправка блокируется, plaintext-fallback нет; приватный ключ зашифрован в IndexedDB через Web Crypto AES-GCM (wrapping key тоже хранится в IndexedDB — браузерный компромисс); пагинация/окно истории, honest-плашки ratchet; web-build в CI | Врач/клиника на любом ПК без установки desktop-приложения |
 | Серверный API | Node/Express | остаётся Node; горячие пути → napi-rs | **По плану** (чексуммы/сжатие — napi; остальной сервер не тронут, CI зелёный) | Стабильность, экосистема Sequelize |
@@ -130,13 +130,13 @@ DoD «cargo-fuzz без падений 24 ч» — суточный прогон
 uniffi-методы Object иммутабельны), ratchet_message to_wire/from_wire,
 константы; MedCryptoError повторяет CoreError + InvalidArgument для длин).
 Джоба CI uniffi-bindings: сборка cdylib с metadata-scaffolding, uniffi-bindgen
-0.28.3 (library mode) генерирует Kotlin- и Swift-обвязку (артефакт CI), cargo
+0.32.2 (library mode) генерирует Kotlin- и Swift-обвязку (артефакт CI), cargo
 test обёрток (в отличие от napi, uniffi-код линкуется в тестовый бинарник
-чисто). Крейт и CLI берутся из git-тега v0.28.3 mozilla/uniffi-rs: семейство
+чисто). Крейт и CLI берутся из git-тега v0.32.2 mozilla/uniffi-rs: семейство
 uniffi-крейтов отсутствует в sparse-индексе crates.io (прогоны #105–#107 —
 «could not find uniffi-bindgen in registry crates-io»), git-источник
 фиксирует версию и не требует индексных записей (внутренние зависимости —
-path-депы workspace). Прогон #108: в workspace тега v0.28.3 пакета uniffi-bindgen нет — CLI-пакет называется uniffi-bindgen-cli (member examples/app/uniffi-bindgen-cli, publish=false, бинарь uniffi-bindgen); cargo install выбирает пакет по имени, поэтому установка идёт как uniffi-bindgen-cli. Прогон #109 (run 42479915852):
+path-депы workspace). Прогон #108: в workspace тега v0.32.2 пакета uniffi-bindgen нет — CLI-пакет называется uniffi-bindgen-cli (member examples/app/uniffi-bindgen-cli, publish=false, бинарь uniffi-bindgen); cargo install выбирает пакет по имени, поэтому установка идёт как uniffi-bindgen-cli. Прогон #109 (run 42479915852):
 сборка cdylib упала с 8 ошибками E0277 — uniffi::Error (0.28) требует
 std::fmt::Display у ошибок экспортов; добавлен ручной impl Display для
 MedCryptoError. Склейка сгенерированной обвязки с Xcode/Gradle-проектами — этапы 3/4.
@@ -195,8 +195,8 @@ docs/INTEGRATION_BINDINGS.md.
 **DoD:** internal testing в Play Console, smoke-сценарии в Espresso.
 
 **Прогресс (ноябрь 2026, ч.1 — инструментальная цепочка Android):** джоба CI
-android-smoke (ubuntu, зеркало ios-smoke): uniffi-bindgen v0.28.3 генерирует
-Kotlin-обвязку, kotlinc 2.0.21 + JNA 5.14.0 компилируют её вместе с
+android-smoke (ubuntu, зеркало ios-smoke): uniffi-bindgen v0.32.2 генерирует
+Kotlin-обвязку, kotlinc 2.4.21 + JNA 5.19.1 компилируют её вместе с
 medchat-v2/android/MedchatCoreSmoke.kt (зеркало napi-smoke.js: конверт
 roundtrip, бокс отправителя, битые длины, Double Ratchet
 in-order/wire/skip-store/replay, save/restore, bcrypt KAT) и исполняют
@@ -217,7 +217,7 @@ Play Console и подписи — на машине оператора (сек�
     release-корень).
     Прогон 42519176935: ios-smoke ЗЕЛЁНЫЙ (Swift smoke + typecheck +
     кросс-компиляция staticlib + xcframework — фикс deps/.a сработал);
-    android упал на баге uniffi-bindgen 0.28.3: поле ошибки message в
+    android упал на баге uniffi-bindgen 0.32.2: поле ошибки message в
     Kotlin-обвязке конфликтует с Throwable.message (kotlinc:
     conflicting declarations) — поле переименовано в detail (Swift не
     задет, у NSError нет message).
@@ -254,8 +254,8 @@ api 21, но Keystore (KeyGenParameterSpec) требует API 23+ — minSdk
 Gradle-проекта 23, честно зафиксировано в README_ANDROID.md.
 
 **Прогресс (ноябрь 2026, ч.3 — Gradle-проект + Compose UI):** медchat-v2/android/ —
-полноценный Gradle-проект (Gradle 8.9, AGP 8.5.2, Kotlin 2.0.21 + плагин
-compose, Compose BOM 2024.09.03, JNA 5.14.0 aar, minSdk 23): сервисы
+полноценный Gradle-проект (Gradle 8.9, AGP 8.5.2, Kotlin 2.4.21 + плагин
+compose, Compose BOM 2024.09.03, JNA 5.19.1 aar, minSdk 23): сервисы
 переехали в app/src/main/java/medchat/android (package medchat.android,
 import uniffi.medchat_core; typecheck в android-smoke остался по новым
 путям, пакет обвязки гейтится явно), Compose-экраны connect/login/chats/
@@ -267,6 +267,8 @@ chat (MedchatApp.kt — зеркало desktop-клиента; ключ E2E ре
 medchat-android-debug-apk (unsigned debug-APK без секретов оператора;
 adb install / эмулятор 10.0.2.2). Release-подпись, internal testing и
 Play Console — оператор (секреты, DESKTOP_RELEASE.md-паттерн).
+> Историческая заметка: следующие строки фиксируют первоначальную реализацию Android APK pipeline. В декабре 2026 APK jobs удалены; текущий CI выполняет только Kotlin/Compose compile/unit tests, а release workflow не публикует APK.
+
 ### Этап 5. Desktop: Windows (exe) + Ubuntu
 **Tauri 2** (Rust + системный webview): один UI на обе платформы.
 Windows: подписанный `.exe`/MSIX (Authenticode), автoupdate.
@@ -294,7 +296,7 @@ windows-latest → NSIS .exe; tauri CLI из npm, артефакты Actions; и
 (Authenticode) и автоапдейт — следующие шаги этапа; что именно требуется
 от оператора (сертификаты, GPG, endpoint автоапдейта, минимальный чек-лист
 релиза) — docs/DESKTOP_RELEASE.md. Секреты Credential
-Manager/libsecret реализованы в каркасе: secure_store (крейт keyring 3:
+Manager/libsecret реализованы в каркасе: secure_store (крейт keyring 4.2.0:
 windows-native / sync-secret-service + crypto-rust), tauri-команды
 ratchet_save/ratchet_load/ratchet_delete + smoke-probe полного цикла
 персистентности (save → restore → продолжение диалога); blob состояния
@@ -348,13 +350,13 @@ to_wire/from_wire — a43102d). Skip-store реализован (d033eeb):
 (a43102d: header 40 || nonce 12 || ciphertext); napi-биндинги JsRatchetState
 для Node готовы (2bb38f2, src/node.rs, feature napi-bind), UniFFI для
 Swift/Kotlin и интеграция в клиенты — далее. Сериализация состояния
-(feature serde, bincode-совместимая; JSON не подходит — ключи skip-store
+(feature serde, postcard-совместимая; JSON не подходит — ключи skip-store
 нестроковые) — персистентность сессий между запусками готова (3 теста:
 roundtrip диалога после восстановления, skip-store переживает сериализацию,
 blob содержит секреты — только secure storage); биндинги save/restore
 сделаны (napi: JsRatchetState.save()/restore(), src/node.rs; UniFFI:
 MedRatchetState.save()/restore(), src/uniffi_iface.rs; feature serde,
-bincode-буфер; проверки: napi-smoke.js и юнит-тест uniffi — диалог
+postcard-буфер; проверки: napi-smoke.js и юнит-тест uniffi — диалог
 продолжается после restore, replay отклоняется); следующий шаг —
 склейка с клиентами. Склейка с desktop-клиентом сделана (этап 7):
 tauri-команды main.rs e2e_get_or_create_key (пара X25519, приватный
@@ -379,10 +381,10 @@ x25519_dh(identity-ключи реестра, X3DH-lite без prekeys), нач�
 роль детерминирована сравнением keyId (меньший — инициатор) — обе
 стороны сходятся к ролям без рукопожатия; ленивая инициализация —
 отправка создаёт сессию инициатора, первый входящий — отвечающего;
-состояние — bincode в secure storage medchat.ratchet, аккаунт
+состояние — postcard в secure storage medchat.ratchet, аккаунт
 ratchet.<chatId>.<remoteKeyId>; UI: per-chat тумблер, plaintext конверта —
 payload {"t":"r1","k":keyId,"w":wire}, honest-fallback на обычный E2E
-при любой ошибке — чат не ломается). iOS-склейка сделана (фаза 3: RatchetService.ensureSession — ss = x25519Dh от identity-ключей UserKey, роль по keyId, аккаунт ratchet.<chatId>.<remoteKeyId> в Keychain; ChatView — тумблер, payload {"t":"r1","k":keyId,"w":wire}, honest-fallback). RN — честная плашка сделана (ChatScreen.isRatchetPayload: бейдж вместо JSON-мусора; RN ratchet-сессию не держит). Web — JS-порт ядра (services/ratchetService.js + ratchetChat.js, тумблер, сессии в IndexedDB), wire сверен с Rust-ядром. Compose UI (ч.3) сделан: Gradle-проект + джоба CI android-build (unsigned debug-APK); Android ratchet-склейка сделана (RatchetService.ensureSession: per-remote сессии, ss = x25519Dh identity-ключей, роль по keyId; MedchatApp: тумблер per-chat + ленивая расшифровка входящих, honest-fallback) — этап 7 закрыт: desktop, iOS, Android; RN — честная плашка reference-клиента.
+при любой ошибке — чат не ломается). iOS-склейка сделана (фаза 3: RatchetService.ensureSession — ss = x25519Dh от identity-ключей UserKey, роль по keyId, аккаунт ratchet.<chatId>.<remoteKeyId> в Keychain; ChatView — тумблер, payload {"t":"r1","k":keyId,"w":wire}, honest-fallback). RN — честная плашка сделана (ChatScreen.isRatchetPayload: бейдж вместо JSON-мусора; RN ratchet-сессию не держит). Web — JS-порт ядра (services/ratchetService.js + ratchetChat.js, тумблер, сессии в IndexedDB), wire сверен с Rust-ядром. Compose UI (ч.3) сделан: Gradle-проект + джоба CI android-build (compile/unit tests only, no APK); Android ratchet-склейка сделана (RatchetService.ensureSession: per-remote сессии, ss = x25519Dh identity-ключей, роль по keyId; MedchatApp: тумблер per-chat + ленивая расшифровка входящих, honest-fallback) — этап 7 закрыт: desktop, iOS, Android; RN — честная плашка reference-клиента.
 Реализация в Rust-ядре: X25519 + Double Ratchet, серверный key-registry.
 Верификация fingerprint-кодов: РЕАЛИЗОВАНА в мобильном клиенте
 (347bc9d + ec1a0de: safety number — 60 цифр из SHA-512 по набору ключей чата,
@@ -433,7 +435,7 @@ Apple, Play Console и подписи Android, Authenticode/GPG-подписи �
 автоапдейт desktop, SMS-гейт для 149-ФЗ, ГОСТ СКЗИ и внешний аудит
 для УЗ-1, суточный fuzz-прогон по требованию.
 GitHub Releases: workflow Release (.github/workflows/release.yml) публикует
-GitHub Release с бинарными ассетами всех платформ (Android unsigned debug-APK,
+Исторический GitHub Release ранее включал Android unsigned debug-APK; текущий release workflow публикует только поддерживаемые CI-артефакты без APK.
 Linux .deb + AppImage, Windows NSIS exe, Web MedChat-Web-static.zip,
 iOS MedchatCore.xcframework.zip — .ipa требует подписи Apple оператора,
 uniffi-обвязка + .node-ядро, SHA256SUMS) из артефактов последнего зелёного

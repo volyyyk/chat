@@ -5,6 +5,9 @@
 pluginManagement {
     repositories {
         google()
+        // Google-hosted mirror is a fallback for Maven Central artifacts when
+        // repo.maven.apache.org is rate-limited or temporarily unavailable.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -12,6 +15,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }

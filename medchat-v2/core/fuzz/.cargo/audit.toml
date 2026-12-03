@@ -1,0 +1,8 @@
+# Same narrowly-scoped upstream curve25519-dalek advisory exception as the core crate.
+# crypto_box 0.9.1 currently requires curve25519-dalek 4.x. RUSTSEC-2026-0620
+# only affects its AVX-512 backend when built with nightly and run on supported
+# AVX-512 hardware; CI uses stable Rust and does not enable that backend.
+# x-only X25519 arithmetic is explicitly unaffected by the advisory.
+# Remove when crypto_box supports curve25519-dalek >=5.1.0.
+[advisories]
+ignore = ["RUSTSEC-2026-0620"]

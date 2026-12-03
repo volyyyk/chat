@@ -93,7 +93,7 @@
   e2e_get_or_create_key / e2e_seal / e2e_open, ratchet_encrypt / ratchet_decrypt,
   ratchet_save / load / delete; secure storage — keyring 3 (сервисы medchat.e2e,
   medchat.ratchet).
-- Персистентность состояния: bincode (feature serde). Blob содержит СЕКРЕТЫ
+- Персистентность состояния: postcard (feature serde). Blob содержит СЕКРЕТЫ
   (приватный ratchet-ключ, цепочки, skip-store) — только secure storage устройства.
 
 ## 4. Double Ratchet (поверх конверта)

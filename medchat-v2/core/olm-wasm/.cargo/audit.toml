@@ -1,0 +1,7 @@
+# Narrow exception for RUSTSEC-2026-0620, matching the core crate's audit policy.
+# The affected curve25519-dalek 4.x AVX-512 backend is only enabled with nightly
+# plus AVX-512 target features; these release builds use stable Rust and never
+# enable target-cpu=native. The advisory explicitly states x-only X25519 is unaffected.
+# Remove once all upstream crypto dependencies support curve25519-dalek >=5.1.0.
+[advisories]
+ignore = ["RUSTSEC-2026-0620"]

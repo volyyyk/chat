@@ -12,6 +12,16 @@ const path = require('path');
 const { parseFileRetention } = require('../utils/fileRetention');
 const { canAccessChat, getAccessibleChatIds } = require('../utils/chatAccess');
 
+function assertFileEncryptionPolicy(file) {
+  if (process.env.E2E_REQUIRED === 'true' && !file.isEncrypted) {
+    throw new AppError(
+      'Plaintext file access is disabled in this environment. Re-upload the file through an E2E-enabled client.',
+      403,
+      'PLAINTEXT_FILE_DISABLED'
+    );
+  }
+}
+
 /**
  * Владелец файла: сравниваем и с userId, и с профилями doctor/patient
  * (ownerId для загрузок пациента/врача - это id профиля, не user.id).
@@ -42,12 +52,16 @@ async function canAccessFile(user, file) {
   if (!user || !file) return false;
   if (user.role === 'system_admin') return true;
   if (isFileOwner(user, file)) return true;
-  if (file.visibility === 'public') return true;
-  if (file.chatId) {
-    const chat = await models.Chat.findByPk(file.chatId);
-    return chat ? canAccessChat(user, chat) : false;
-  }
-  return false;
+  if (file.visibility === 'public') return process.env.E2E_REQUIRED !== 'true';
+  if (!file.chatId) return false;
+
+  const chat = await models.Chat.findByPk(file.chatId);
+  if (!chat || !(await canAccessChat(user, chat))) return false;
+
+  if (file.visibility === 'doctor_only') return user.role === 'doctor';
+  if (file.visibility === 'patient_only') return user.role === 'patient';
+  if (file.visibility === 'private') return false;
+  return file.visibility === 'shared';
 }
 
 class FileController {
@@ -57,10 +71,26 @@ class FileController {
    * @param {Object} res - Response object
    */
   static async upload(req, res, next) {
+    // If object storage succeeds but the SQL metadata write fails, remove the
+    // unreferenced object so retries do not leak private medical files.
+    let uploadedStoragePath = null;
     try {
       const { chatId, messageId, type, category, description, tags, visibility, autoDelete, deleteAfterDays } = req.body;
+      if (process.env.E2E_REQUIRED === 'true' && visibility === 'public') {
+        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
+      }
       const retention = parseFileRetention(autoDelete, deleteAfterDays);
       const userId = req.user.id;
+
+      if (process.env.E2E_REQUIRED === 'true' && !chatId) {
+        throw new AppError('E2E-protected files must be attached to a secure chat so the file key can be delivered to recipients.', 400, 'E2E_CHAT_REQUIRED');
+      }
+      if (chatId) {
+        const chat = await models.Chat.findByPk(chatId);
+        if (!chat || !(await canAccessChat(req.user, chat))) {
+          throw new AppError('You are not a participant in this chat.', 403, 'AUTHORIZATION_ERROR');
+        }
+      }
 
       // multer's upload.single('file') sets req.file; upload.array sets req.files.
       // Accept both shapes so the route configuration cannot silently break uploads.
@@ -84,11 +114,28 @@ class FileController {
         'audio/m4a', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/webm',
         'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'text/plain', 'application/json', 'application/xml',
+        'text/plain', 'application/json', 'application/xml', 'application/octet-stream',
         'application/zip', 'application/x-rar-compressed', 'application/x-7z-compressed', 'application/gzip'];
 
       if (!allowedTypes.includes(file.mimetype)) {
         throw new AppError('File type not allowed', 400, 'VALIDATION_ERROR');
+      }
+
+      const e2eFileHeader = req.get('X-MedChat-E2E-File');
+      const isE2EFile = e2eFileHeader === '2' && file.mimetype === 'application/octet-stream';
+      if (process.env.E2E_REQUIRED === 'true' && !isE2EFile) {
+        throw new AppError(
+          'End-to-end encrypted file payloads are required in this environment.',
+          400,
+          'E2E_FILE_REQUIRED'
+        );
+      }
+      if (e2eFileHeader && !isE2EFile) {
+        throw new AppError('Invalid E2E file envelope header or content type.', 400, 'INVALID_E2E_FILE');
+      }
+      // NaCl secretbox wire format: 24-byte nonce + ciphertext + 16-byte MAC.
+      if (isE2EFile && file.size <= 40) {
+        throw new AppError('E2E file payload is too small to contain a valid authenticated envelope.', 400, 'INVALID_E2E_FILE');
       }
 
       // Determine file type
@@ -120,6 +167,7 @@ class FileController {
           else resolve({ etag, key: storagePath });
         });
       });
+      uploadedStoragePath = storagePath;
 
       // Get file dimensions for images/videos
       let width, height, duration;
@@ -162,7 +210,7 @@ class FileController {
         messageId: messageId || null,
         visibility: visibility || 'shared',
         category: category || 'document',
-        isEncrypted: true,
+        isEncrypted: isE2EFile,
         autoDelete: retention.autoDelete,
         deleteAfterDays: retention.deleteAfterDays,
         deleteAt: retention.deleteAt,
@@ -179,8 +227,19 @@ class FileController {
         // non-fatal
       }
 
+      // The SQL row now owns the object; do not remove it in the error path.
+      uploadedStoragePath = null;
       res.status(201).json(fileRecord);
     } catch (error) {
+      if (uploadedStoragePath) {
+        try {
+          await minioClient.removeObject({ Bucket: bucketName, Key: uploadedStoragePath });
+        } catch (cleanupError) {
+          // Keep the original request failure as the primary error.
+          console.error('Failed to remove orphaned uploaded object:', cleanupError.message);
+        }
+      }
+
       // Clean up temporary file on error
       const tmp = req.file || (req.files && req.files[0]);
       if (tmp && tmp.path) {
@@ -219,6 +278,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       // Increment download count
       await file.update({
@@ -245,11 +305,11 @@ class FileController {
       if (!file) {
         throw new AppError('File not found', 404, 'NOT_FOUND');
       }
-
       const allowed = await canAccessFile(req.user, file);
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       // Check if file is expired
       if (file.deleteAt && new Date() > new Date(file.deleteAt)) {
@@ -271,9 +331,11 @@ class FileController {
 
       // Set headers
       res.set({
-        'Content-Type': file.mimeType,
-        'Content-Disposition': `inline; filename="${encodeURIComponent(file.originalFilename)}"`,
+        'Content-Type': file.mimeType || 'application/octet-stream',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.originalFilename)}`,
         'Content-Length': file.size,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
       });
 
       // Stream file to response
@@ -300,6 +362,7 @@ class FileController {
       const offset = (page - 1) * limit;
 
       const where = {};
+      if (process.env.E2E_REQUIRED === 'true') where.isEncrypted = true;
 
       if (chatId) where.chatId = chatId;
       if (messageId) where.messageId = messageId;
@@ -318,12 +381,22 @@ class FileController {
       if (req.user.role !== 'system_admin') {
         const accessibleChatIds = await getAccessibleChatIds(req.user);
         const ownerIds = [req.user.id, req.user.doctorId, req.user.patientId].filter(Boolean);
-        where[models.Sequelize.Op.or] = [
+        const roleVisibleChatScopes = ['shared'];
+        if (req.user.role === 'doctor') roleVisibleChatScopes.push('doctor_only');
+        if (req.user.role === 'patient') roleVisibleChatScopes.push('patient_only');
+
+        const visibleScopes = [
           { ownerId: ownerIds },
           { uploaderId: req.user.id },
-          { visibility: 'public' },
-          { chatId: { [models.Sequelize.Op.in]: accessibleChatIds } },
+          {
+            chatId: { [models.Sequelize.Op.in]: accessibleChatIds },
+            visibility: { [models.Sequelize.Op.in]: roleVisibleChatScopes },
+          },
         ];
+        if (process.env.E2E_REQUIRED !== 'true') {
+          visibleScopes.push({ visibility: 'public' });
+        }
+        where[models.Sequelize.Op.or] = visibleScopes;
       }
 
       const files = await models.File.findAndCountAll({
@@ -365,6 +438,9 @@ class FileController {
       const file = await models.File.findByPk(id);
       if (!file) {
         throw new AppError('File not found', 404, 'NOT_FOUND');
+      }
+      if (process.env.E2E_REQUIRED === 'true' && visibility === 'public') {
+        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
       }
 
       // Check access (owner or system admin)
@@ -452,6 +528,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       // Never expose raw MinIO object URLs. The private bucket is only
       // readable through this authenticated, per-file authorization route.
@@ -479,6 +556,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       res.json({
         id: file.id,
@@ -648,13 +726,21 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       if (file.deleteAt && new Date() > new Date(file.deleteAt)) {
         throw new AppError('File has been deleted', 410, 'GONE');
       }
 
-      // Only images and PDFs are previewable in this implementation
-      if (file.fileType !== 'image' && file.mimeType !== 'application/pdf') {
+      // Only passive raster formats and PDFs are previewable. SVG is deliberately
+      // excluded because it can execute script when rendered inline on this origin.
+      const previewableImageTypes = new Set([
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+      ]);
+      if (file.mimeType !== 'application/pdf' && !previewableImageTypes.has(file.mimeType)) {
         throw new AppError('Preview not available for this file type', 415, 'UNSUPPORTED_MEDIA_TYPE');
       }
 
@@ -667,8 +753,10 @@ class FileController {
 
       res.set({
         'Content-Type': file.mimeType || 'application/octet-stream',
-        'Content-Disposition': `inline; filename="${encodeURIComponent(file.originalFilename)}"`,
+        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.originalFilename)}`,
         'Content-Length': file.size,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
       });
       fileStream.pipe(res);
     } catch (error) {
@@ -702,6 +790,7 @@ class FileController {
       }
 
       const where = { ownerType: 'doctor', ownerId: doctorId };
+      if (process.env.E2E_REQUIRED === 'true') where.isEncrypted = true;
       if (chatId) where.chatId = chatId;
       if (patientId) where.patientId = patientId;
 
@@ -743,16 +832,59 @@ class FileController {
         throw new AppError('Patient not found', 404, 'NOT_FOUND');
       }
 
+      const where = { ownerType: 'patient', ownerId: patientId };
       if (req.user.role === 'patient') {
         const isSelf = patient.userId === req.user.id ||
           String(req.user.patientId || '') === String(patientId);
         if (!isSelf) {
           throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
         }
+        if (chatId) where.chatId = chatId;
+      } else if (req.user.role === 'doctor' || req.user.role === 'clinic_admin') {
+        let doctorIds = [];
+        if (req.user.role === 'doctor') {
+          if (!req.user.doctorId) {
+            throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+          }
+          doctorIds = [req.user.doctorId];
+        } else {
+          if (!req.user.clinicId) {
+            throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+          }
+          const doctors = await models.Doctor.findAll({
+            where: { clinicId: req.user.clinicId },
+            attributes: ['id'],
+          });
+          doctorIds = doctors.map((doctor) => doctor.id);
+        }
+
+        if (doctorIds.length === 0) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+
+        // Staff may list only files attached to chats they actually serve.
+        const chats = await models.Chat.findAll({
+          where: {
+            patientId,
+            doctorId: { [models.Sequelize.Op.in]: doctorIds },
+          },
+          attributes: ['id'],
+        });
+        const accessibleChatIds = chats.map((chat) => chat.id);
+        if (accessibleChatIds.length === 0 || (chatId && !accessibleChatIds.includes(chatId))) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        where.chatId = chatId || { [models.Sequelize.Op.in]: accessibleChatIds };
+        where.visibility = req.user.role === 'doctor'
+          ? { [models.Sequelize.Op.in]: ['shared', 'doctor_only'] }
+          : { [models.Sequelize.Op.in]: ['shared'] };
+      } else if (req.user.role === 'system_admin') {
+        if (chatId) where.chatId = chatId;
+      } else {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      const where = { ownerType: 'patient', ownerId: patientId };
-      if (chatId) where.chatId = chatId;
+      if (process.env.E2E_REQUIRED === 'true') where.isEncrypted = true;
 
       const files = await models.File.findAndCountAll({
         where,

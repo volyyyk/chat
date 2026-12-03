@@ -2,14 +2,41 @@
   "expo": {
     "name": "MedChat",
     "slug": "medchat",
-    "version": "1.0.0",
+    "version": "2.0.1",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "extra": {
+      "eas": {
+        "projectId": "8142a4b0-55b6-4a97-a8d7-0e4bafa0f79c"
+      }
+    },
     "android": {
-      "package": "medchat.rn"
+      "package": "medchat.rn",
+      "permissions": [
+        "android.permission.ACCESS_LOCAL_NETWORK"
+      ],
+      "versionCode": 1
     },
     "ios": {
-      "bundleIdentifier": "medchat.rn"
-    }
+      "bundleIdentifier": "medchat.rn",
+      "buildNumber": "1"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "MedChat uses the microphone to record voice messages.",
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MedChat uses the camera to scan doctor invitations and QR codes."
+        }
+      ],
+      "expo-notifications",
+      "expo-system-ui"
+    ]
   }
 }
