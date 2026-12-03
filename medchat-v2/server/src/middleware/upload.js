@@ -47,6 +47,7 @@ const fileFilter = (req, file, cb) => {
     'text/plain',
     'application/json',
     'application/xml',
+    'application/octet-stream',
     // Archives
     'application/zip',
     'application/x-rar-compressed',
