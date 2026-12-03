@@ -34,6 +34,13 @@ const readdir = promisify(fs.readdir);
 const stat = promisify(fs.stat);
 const BACKUP_DIR = path.resolve(__dirname, '../../backups');
 
+function hasImportFailures(result) {
+  if (!result || typeof result !== 'object') return false;
+  if (result.success === false) return true;
+  if (Number.isFinite(result.errors) && result.errors > 0) return true;
+  return Object.values(result).some((value) => hasImportFailures(value));
+}
+
 // New backups use authenticated encryption. Legacy AES-CBC backups remain
 // readable; their historical PBKDF2 work factor is preserved for compatibility.
 const ALGORITHM = 'aes-256-gcm';
@@ -394,7 +401,9 @@ class BackupService {
     // the current format, and finally the database record for older exports.
     const types = Array.isArray(backupData.dataTypes)
       ? backupData.dataTypes
-      : (Array.isArray(backupData.metadata?.dataTypes) ? backupData.metadata.dataTypes : []);
+      : (Array.isArray(backupData.metadata?.dataTypes)
+        ? backupData.metadata.dataTypes
+        : (Array.isArray(backup.dataTypes) ? backup.dataTypes : []));
     for (const dataType of types) {
       if (backupData[dataType]) {
         try {
@@ -406,7 +415,19 @@ class BackupService {
       }
     }
 
-    // Update backup status
+    const failedDataTypes = Object.entries(restoreResults)
+      .filter(([, result]) => hasImportFailures(result))
+      .map(([dataType]) => dataType);
+    if (failedDataTypes.length > 0) {
+      throw new AppError(
+        `Backup restore was incomplete. Failed data types: ${failedDataTypes.join(', ')}`,
+        422,
+        'BACKUP_RESTORE_PARTIAL',
+        { failedDataTypes }
+      );
+    }
+
+    // Update backup status only after every selected data type was restored.
     await backup.update({
       restoredAt: new Date(),
       restoreCount: (backup.restoreCount || 0) + 1,
