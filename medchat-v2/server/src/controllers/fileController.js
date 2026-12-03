@@ -82,6 +82,16 @@ class FileController {
       const retention = parseFileRetention(autoDelete, deleteAfterDays);
       const userId = req.user.id;
 
+      if (process.env.E2E_REQUIRED === 'true' && !chatId) {
+        throw new AppError('E2E-protected files must be attached to a secure chat so the file key can be delivered to recipients.', 400, 'E2E_CHAT_REQUIRED');
+      }
+      if (chatId) {
+        const chat = await models.Chat.findByPk(chatId);
+        if (!chat || !(await canAccessChat(req.user, chat))) {
+          throw new AppError('You are not a participant in this chat.', 403, 'AUTHORIZATION_ERROR');
+        }
+      }
+
       // multer's upload.single('file') sets req.file; upload.array sets req.files.
       // Accept both shapes so the route configuration cannot silently break uploads.
       const file = req.file || (req.files && req.files[0]);
