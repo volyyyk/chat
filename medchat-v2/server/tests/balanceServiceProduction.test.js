@@ -13,6 +13,7 @@ describe('test-balance production safety', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.NODE_ENV = 'production';
+    process.env.APP_ENV = 'production';
     delete process.env.TEST_BALANCE_ENABLED;
   });
 
@@ -36,6 +37,7 @@ describe('test-balance production safety', () => {
   });
 
   test('allows test balance only after explicit opt-in for isolated staging', async () => {
+    process.env.APP_ENV = 'staging';
     process.env.TEST_BALANCE_ENABLED = 'true';
     models.sequelize.transaction.mockResolvedValue({ started: true });
 
