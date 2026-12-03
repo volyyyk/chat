@@ -52,7 +52,7 @@ describe('NotificationService provider delivery contracts', () => {
       'chat-1',
       'message-1',
       'doctor-1',
-      ''
+      'CONFIDENTIAL: patient diagnosis and medication details'
     );
 
     expect(result.success).toBe(true);
@@ -61,10 +61,15 @@ describe('NotificationService provider delivery contracts', () => {
     expect(models.Notification.create).toHaveBeenCalledTimes(1);
     expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
       userId: 'patient-1',
+      title: 'Новое сообщение',
+      body: 'Вам поступило новое сообщение в MedChat.',
       type: 'message',
+      data: { chatId: 'chat-1', messageId: 'message-1' },
       status: 'delivered',
       deliveredAt: expect.any(Date),
     }));
+    expect(JSON.stringify(models.Notification.create.mock.calls[0][0]))
+      .not.toContain('CONFIDENTIAL');
   });
 });
 
@@ -119,9 +124,14 @@ describe('in-app notification delivery status', () => {
     expect(models.Notification.create).toHaveBeenCalledTimes(2);
     for (const [record] of models.Notification.create.mock.calls) {
       expect(record).toEqual(expect.objectContaining({
+        title: 'Напоминание о записи',
+        body: 'Откройте MedChat, чтобы посмотреть подробности записи.',
+        data: { appointmentId: 'appointment-1' },
         status: 'delivered',
         deliveredAt: expect.any(Date),
       }));
+      expect(record.body).not.toContain('Doctor Example');
+      expect(record.body).not.toContain('Patient Example');
       expect(record).not.toHaveProperty('sentAt');
     }
   });
