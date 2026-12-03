@@ -1597,7 +1597,7 @@ jobs:
           unzip -q /tmp/kotlinc.zip -d /opt
           /opt/kotlinc/bin/kotlinc -version
           echo "[ci-android] downloading JNA 5.19.1"
-          fetch_retry "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.jar" /tmp/jna.jar
+          fetch_retry "https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.jar" /tmp/jna.jar
           ls -la /tmp/jna.jar
 
       # package-строку сгенерированной обвязки не фиксируем: smoke-файл
