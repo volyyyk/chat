@@ -37,4 +37,31 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+
+/**
+ * Disable a push token for the authenticated user's own device.
+ * DELETE /api/devices/:deviceId
+ */
+router.delete('/:deviceId', async (req, res, next) => {
+  try {
+    const { deviceId } = req.params;
+    if (!deviceId || deviceId.length > 255) {
+      return res.status(400).json({ success: false, message: 'Invalid deviceId', code: 'VALIDATION_ERROR' });
+    }
+
+    const [updatedCount] = await models.Device.update(
+      { isActive: false, pushToken: null, lastActiveAt: new Date() },
+      { where: { userId: req.user.id, deviceId } }
+    );
+
+    if (!updatedCount) {
+      return res.status(404).json({ success: false, message: 'Device not found', code: 'DEVICE_NOT_FOUND' });
+    }
+
+    return res.json({ success: true, deviceId, isActive: false });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
