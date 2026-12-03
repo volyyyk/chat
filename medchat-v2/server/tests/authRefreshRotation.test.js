@@ -4,6 +4,7 @@ process.env.JWT_SECRET = 'auth-refresh-test-secret';
 
 jest.mock('../src/models', () => ({
   RefreshToken: { update: jest.fn(), create: jest.fn() },
+  Doctor: { findOne: jest.fn() },
   Sequelize: { Op: { gt: '$gt' } },
 }));
 
@@ -18,6 +19,10 @@ const AuthService = require('../src/services/authService');
 describe('refresh-token rotation concurrency protection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   test('consumes a refresh token with one conditional update', async () => {
@@ -42,6 +47,44 @@ describe('refresh-token rotation concurrency protection', () => {
         },
       }
     );
+  });
+
+  test('preserves doctor and patient profile claims in refreshed access tokens', async () => {
+    jest.spyOn(AuthService, 'findRefreshToken').mockResolvedValue({
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: {
+        id: 'user-1',
+        email: 'test@example.test',
+        role: 'doctor',
+        clinicId: 'clinic-1',
+        status: 'active',
+        doctorProfile: { id: 'doctor-1', invitationStatus: 'accepted' },
+        patientProfile: { id: 'patient-1' },
+      },
+    });
+    models.Doctor.findOne.mockResolvedValue({ invitationStatus: 'accepted' });
+    models.RefreshToken.update.mockResolvedValue([1]);
+    const signSpy = jest.spyOn(AuthService, 'generateToken').mockReturnValue('new-access');
+    jest.spyOn(AuthService, 'generateRefreshToken').mockResolvedValue('new-refresh');
+
+    const result = await AuthService.refreshToken(
+      'valid-refresh',
+      { ip: '127.0.0.1', get: () => 'test-agent' }
+    );
+
+    expect(signSpy).toHaveBeenCalledWith({
+      id: 'user-1',
+      email: 'test@example.test',
+      role: 'doctor',
+      clinicId: 'clinic-1',
+      doctorId: 'doctor-1',
+      patientId: 'patient-1',
+    });
+    expect(result).toMatchObject({
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+    });
   });
 
   test('does not consume or rotate a token that another request already used', async () => {
