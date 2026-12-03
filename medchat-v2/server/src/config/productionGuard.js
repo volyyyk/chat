@@ -76,8 +76,22 @@ function validateProductionSecrets() {
     process.exit(1);
   }
 
+  const appEnv = process.env.APP_ENV || 'production';
+  if (!['production', 'staging'].includes(appEnv)) {
+    failures.push('APP_ENV must be either production or staging');
+  }
+  if (process.env.TEST_BALANCE_ENABLED === 'true' && appEnv !== 'staging') {
+    failures.push('TEST_BALANCE_ENABLED=true is permitted only when APP_ENV=staging');
+  }
+
+  if (failures.length) {
+    failures.forEach((failure) => logger.error(`FATAL (production): ${failure}`));
+    logger.error('Production configuration is incomplete. Server startup aborted.');
+    process.exit(1);
+  }
+
   if (process.env.TEST_BALANCE_ENABLED === 'true') {
-    logger.warn('TEST_BALANCE_ENABLED=true: use synthetic data only; never expose this environment to real users or funds.');
+    logger.warn('TEST_BALANCE_ENABLED=true in APP_ENV=staging: use synthetic data only; never expose this environment to real users or funds.');
   }
 }
 
