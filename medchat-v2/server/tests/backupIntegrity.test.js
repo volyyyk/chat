@@ -92,6 +92,56 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
+describe('backup persistence', () => {
+  beforeEach(() => {
+    models.User.findByPk.mockResolvedValue({
+      toJSON: () => ({ id: 'user-1', email: 'patient@example.test', passwordHash: 'must-not-be-exported' }),
+    });
+    jest.spyOn(BackupService, 'exportData').mockResolvedValue([{ id: 'chat-1' }]);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('writes encrypted backup atomically with owner-only permissions before publishing the DB record', async () => {
+    models.Backup.create.mockImplementation(async (record) => ({ id: 'backup-created', ...record }));
+    const result = await BackupService.createBackup(
+      'user-1',
+      'Integrity test',
+      null,
+      PASSWORD,
+      ['chats']
+    );
+
+    createdFiles.push(path.basename(result.path));
+    expect(fs.existsSync(result.path)).toBe(true);
+    expect(fs.statSync(result.path).mode & 0o777).toBe(0o600);
+    expect(result.backup.status).toBe('completed');
+    expect(result.backup.encrypted).toBe(true);
+    expect(result.backup.filename).toMatch(/^user-1_[0-9a-f-]+\.enc$/i);
+    expect(result.backup.metadata.algorithm).toBe('aes-256-gcm');
+    expect(result.backup.metadata.checksum).toBe(sha256Hex(fs.readFileSync(result.path)));
+    expect(models.Backup.create).toHaveBeenCalledTimes(1);
+  });
+
+  test('removes ciphertext if the database record cannot be committed', async () => {
+    const before = new Set(fs.readdirSync(BACKUP_DIR));
+    models.Backup.create.mockRejectedValue(new Error('database unavailable'));
+
+    await expect(BackupService.createBackup(
+      'user-1',
+      'Failed persistence',
+      null,
+      PASSWORD,
+      ['chats']
+    )).rejects.toThrow('database unavailable');
+
+    const after = fs.readdirSync(BACKUP_DIR);
+    expect(after.filter((filename) => !before.has(filename))).toEqual([]);
+  });
+});
+
 describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
   test('positive: чексумма совпала — restore проходит до конца', async () => {
     const record = await makeBackup('int-ok.enc');
