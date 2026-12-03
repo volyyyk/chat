@@ -8,6 +8,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+# Release gate: PR readiness is determined only from the latest synchronized
+# head SHA; green checks from an earlier attempt must not be used for merge.
+
 # CI defaults to read-only. Only the trusted same-repository dependency refresh
 # job receives scoped write permissions to commit lockfiles and queue clean CI.
 permissions:
