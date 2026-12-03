@@ -642,7 +642,10 @@ export const useChat = (chatId) => {
         // The ciphertext is useless without the E2E-wrapped file key in its
         // chat message. Remove the uploaded object if message delivery failed.
         try {
-          await apiFetch(`/api/files/${record.id}`, { method: 'DELETE' });
+          const cleanupResult = await apiFetch(`/api/files/${record.id}`, { method: 'DELETE' });
+          if (!cleanupResult.ok) {
+            throw new Error(`file cleanup returned HTTP ${cleanupResult.status}`);
+          }
         } catch (cleanupError) {
           console.warn('Failed to clean file after message-send failure:', cleanupError.message);
         }
