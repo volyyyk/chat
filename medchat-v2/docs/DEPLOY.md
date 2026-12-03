@@ -4,11 +4,11 @@
 
 ## Состав
 
-- docker-compose.prod.yml — postgres / redis / minio / server / nginx, healthcheck-и, named-тома
+- docker-compose.prod.yml — postgres / redis / minio / server / nginx, dependency-aware readiness, healthcheck-и, named-тома
 - nginx/medchat.conf — SPA-статика, /api/ и /socket.io/ (websocket upgrade), /health, закомментированный TLS-блок
 - .env.prod.example — все переменные окружения плейсхолдерами (копировать в .env.prod)
 - backup.sh — PostgreSQL dump + encrypted MinIO snapshot, ротация 14 дней
-- ../server/Dockerfile — образ сервера (node:26-alpine, HEALTHCHECK /health)
+- ../server/Dockerfile — образ сервера (node:26-alpine, HEALTHCHECK /ready)
 
 ## Требования
 
@@ -47,14 +47,14 @@
     docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 
 Порядок: сначала поднимаются postgres/redis/minio (healthcheck-и), затем server, затем nginx.
-Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json. Бакет создаётся сервисом `minio-init` автоматически; вручную создавать его не требуется.
+Схема БД: примените миграции (sequelize-cli db:migrate) — см. server/package.json. Серверный readiness не станет зелёным при недоступной БД, Redis или отсутствующем bucket. Бакет создаётся сервисом `minio-init` автоматически; вручную создавать его не требуется.
 Миграция `0002-olm-otk-claim-idempotency` добавляет receipt-поля и unique index для
 retry-safe Olm OTK claim. Примените миграции до обновления сервера, который требует
 `claimId` в запросах `/olm-claim`.
 
 ## 4. Проверка
 
-    curl -f http://127.0.0.1/health          # сквозной nginx -> server
+    curl -f http://127.0.0.1/health          # liveness через nginx\n    curl -f http://127.0.0.1/ready           # readiness: PostgreSQL + Redis + MinIO
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
@@ -78,7 +78,7 @@ Production Compose запускает `minio-init` до API: он создаёт
 
 ## 6. Бэкапы PostgreSQL + MinIO
 
-Backup keys хранятся отдельно от `.env.prod`, чтобы они не попадали в environment контейнера приложения:
+Файлы пользовательских backup-ов приложения хранятся в отдельном named volume `backupdata` и переживают пересоздание контейнера. Инфраструктурные PostgreSQL/MinIO snapshots остаются отдельной процедурой ниже.\n\nBackup keys хранятся отдельно от `.env.prod`, чтобы они не попадали в environment контейнера приложения:
 
     cp .backup.env.example .backup.env
     chmod 600 .backup.env
