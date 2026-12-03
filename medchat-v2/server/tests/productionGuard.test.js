@@ -63,6 +63,7 @@ describe('production startup guard', () => {
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(expect.stringContaining('REDIS_URL must use rediss://'));
 
     jest.resetModules();
+    exitSpy.mockClear();
     process.env.REDIS_URL = 'rediss://user:strong-password-long-enough@redis.example.test:6380';
     expect(() => require('../src/config/productionGuard')).not.toThrow();
     expect(exitSpy).not.toHaveBeenCalled();
