@@ -573,7 +573,7 @@ export const useChat = (chatId) => {
   // (wire = nonce || ciphertext), and the key rides inside the message
   // envelope via buildFileMessageContent. If any participant has no key,
   // nothing is uploaded or sent (fail-closed).
-  const sendFile = useCallback(async (file) => {
+  const sendFile = useCallback(async (file, uploadOptions = {}) => {
     if (!chatId || !file) return null;
 
     setIsSending(true);
@@ -609,7 +609,7 @@ export const useChat = (chatId) => {
       };
       contentOverride = buildFileMessageContent(file.name || 'Файл', enc.fileKey, file.type || '');
 
-      const upload = await chatService.uploadFile(token, chatId, uploadArg);
+      const upload = await chatService.uploadFile(token, chatId, uploadArg, uploadOptions);
 
       if (!upload || upload.success === false) {
         throw new Error((upload && upload.message) || 'Ошибка загрузки файла');
