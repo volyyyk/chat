@@ -7,6 +7,7 @@
 
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
+const { isTestBalanceEnabled } = require('../utils/runtimeEnvironment');
 
 class BalanceService {
   /**
@@ -15,7 +16,7 @@ class BalanceService {
    * this disabled because no real payment provider is integrated yet.
    */
   static assertTestBalanceEnabled() {
-    if (process.env.NODE_ENV === 'production' && process.env.TEST_BALANCE_ENABLED !== 'true') {
+    if (!isTestBalanceEnabled()) {
       throw new AppError(
         'Test balance is disabled in production until a real payment provider is configured.',
         503,
