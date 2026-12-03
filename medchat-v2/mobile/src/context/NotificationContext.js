@@ -4,6 +4,7 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
@@ -35,43 +36,46 @@ export const NotificationProvider = ({ children }) => {
     requestPermissions();
   }, []);
 
-  // Configure push notifications
+  // Configure push notifications. The effect owns and cleans up both listeners.
   useEffect(() => {
+    if (!user || !token) return undefined;
+
+    let active = true;
+    let receivedSubscription = null;
+    let responseSubscription = null;
+
     const configurePushNotifications = async () => {
       try {
-        // Get push token
         const pushToken = await getPushToken();
-        
-        if (pushToken && user) {
-          // Register device with server
+        if (!active) return;
+
+        if (pushToken) {
           await notificationService.registerDevice(token, {
             deviceId: pushToken.data,
-            deviceType: 'expo',
+            deviceType: Platform.OS,
             pushToken: pushToken.data,
           });
         }
 
-        // Set up notification listeners
-        const subscription = Notifications.addNotificationReceivedListener((notification) => {
+        if (!active) return;
+        receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
           handleNotification(notification);
         });
-
-        const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
           handleNotificationResponse(response);
         });
-
-        return () => {
-          subscription.remove();
-          responseSubscription.remove();
-        };
       } catch (err) {
-        console.error('Error configuring push notifications:', err);
+        if (active) console.error('Error configuring push notifications:', err);
       }
     };
 
-    if (user && token) {
-      configurePushNotifications();
-    }
+    configurePushNotifications();
+
+    return () => {
+      active = false;
+      receivedSubscription?.remove();
+      responseSubscription?.remove();
+    };
   }, [user, token]);
 
   // Load notifications
