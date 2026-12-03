@@ -30,6 +30,7 @@
           "cameraPermission": "MedChat uses the camera to scan doctor invitations and QR codes."
         }
       ],
+      "expo-notifications",
       "expo-system-ui"
     ]
   }
