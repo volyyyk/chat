@@ -61,8 +61,8 @@ function validateProductionSecrets() {
   if (process.env.AUTH_COOKIE_SECURE !== 'true') {
     failures.push('AUTH_COOKIE_SECURE=true is mandatory in production');
   }
-  if (process.env.TRUST_PROXY !== '1') {
-    failures.push('TRUST_PROXY=1 is required behind the production reverse proxy');
+  if (!['1', '2'].includes(process.env.TRUST_PROXY)) {
+    failures.push('TRUST_PROXY must be 1 (direct nginx TLS) or 2 (external proxy/tunnel + nginx); restrict direct origin access');
   }
   if (!isHttpsUrl(process.env.TERMS_OF_SERVICE_URL)) {
     failures.push('TERMS_OF_SERVICE_URL must be a valid HTTPS URL');
