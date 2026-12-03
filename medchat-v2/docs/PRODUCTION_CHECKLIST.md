@@ -151,6 +151,8 @@ CORS_ORIGINS=https://medchat.example.com
 - [ ] Expo projectId добавлен в app config; настроены FCM credentials для Android и APNs key для iOS; push проверен на физических устройствах.
 - [ ] Для push/SMS/email используется нейтральный текст без PHI/PII; согласие пользователя и настройки каналов проверены.
 
+- [ ] В ruleset `protect-main` обязательным status check установлен `Release gate`; прямой merge без успешного полного CI запрещён.
+
 ### Локальная инфраструктура
 
 - [ ] Проверить `docker compose config` для development и production compose с тестовым env-файлом.
