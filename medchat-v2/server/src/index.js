@@ -80,6 +80,7 @@ const errorHandler = require('./middleware/errorHandler');
 const { rateLimiter, authRateLimiter } = require('./middleware/rateLimiter');
 const authMiddleware = require('./middleware/auth');
 const requestLogger = require('./middleware/requestLogger');
+const { parseTrustProxy } = require('./utils/trustProxy');
 
 // Initialize Express app
 const app = express();
@@ -90,8 +91,9 @@ const httpServer = createServer(app);
 // lump every client into one bucket (one abuser blocks the whole user base,
 // and the limiter stops protecting anything). In production set
 // TRUST_PROXY=1 (or a proxy count / subnet list) together with your proxy.
-if (process.env.TRUST_PROXY) {
-  app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
+const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+if (trustProxy !== undefined) {
+  app.set('trust proxy', trustProxy);
 }
 
 // Initialize Socket.IO
