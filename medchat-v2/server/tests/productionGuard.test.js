@@ -81,7 +81,7 @@ describe('production startup guard', () => {
     process.env.TRUST_PROXY = '3';
     expect(() => require('../src/config/productionGuard')).toThrow('process.exit(1)');
     expect(require('../src/utils/logger').error).toHaveBeenCalledWith(
-      expect.stringContaining('TRUST_PROXY must be 1 or 2')
+      expect.stringContaining('TRUST_PROXY must be 1')
     );
   });
 
