@@ -71,6 +71,10 @@ function validateProductionSecrets() {
     failures.push('PRIVACY_POLICY_URL must be a valid HTTPS URL');
   }
 
+  if (process.env.DB_SSL !== 'false' && process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false') {
+    failures.push('DB_SSL_REJECT_UNAUTHORIZED=false is not permitted for managed PostgreSQL; configure DB_SSL_CA instead');
+  }
+
   const appEnv = getAppEnvironment();
   if (!['production', 'staging'].includes(appEnv)) {
     failures.push('APP_ENV must be either production or staging');
