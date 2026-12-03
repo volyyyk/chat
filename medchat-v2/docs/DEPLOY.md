@@ -62,18 +62,35 @@
 
 ## 4. Проверка
 
-    curl -f http://127.0.0.1/health          # liveness через nginx
-    curl -f http://127.0.0.1/ready           # readiness: PostgreSQL + Redis + MinIO
+    curl -f http://127.0.0.1:8080/health    # liveness через loopback-only nginx origin
+    curl -f http://127.0.0.1:8080/ready     # readiness: PostgreSQL + Redis + MinIO
     docker compose --env-file .env.prod -f docker-compose.prod.yml ps
     docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f server
 
 Production file transfer is E2E-only: mobile chat encrypts attachments before upload and decrypts them on the recipient device. The web Files page is currently read-only for encrypted attachments and disables upload/download rather than sending medical files in plaintext. Do not re-enable web upload until it implements the same E2E envelope/key flow.
 
-После настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний health endpoint через `curl http://127.0.0.1/health`; не пытайтесь входить в браузере по HTTP — Secure cookies намеренно не отправляются по незашифрованному соединению.
+После настройки HTTPS откройте `https://your-domain`: страница входа должна загружаться, а логин — проходить через `/api/`. До включения TLS проверяйте только внутренний origin через `http://127.0.0.1:8080`; Secure cookies намеренно не отправляются по незашифрованному соединению.
 
-## 5. TLS (оператор)
+## 5. TLS и внешний доступ
 
-Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA; переносы строк можно записать как `\\n`. `DB_SSL_REJECT_UNAUTHORIZED=false` запрещён production guard: для частного CA передавайте `DB_SSL_CA`, не отключая проверку сертификата. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям: используйте certbot / Let's Encrypt на хосте либо доверенный внешний reverse proxy/load balancer. При TLS termination в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 в `docker-compose.prod.yml` и перезапустите nginx. При внешнем TLS proxy убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto` (nginx сохраняет только `http`/`https` и передаёт его API/Socket.IO для Secure cookies). Закройте прямой доступ к origin и разрешите его только доверенному proxy/tunnel, иначе клиент сможет подделать forwarded-заголовки. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
+Production Compose публикует nginx только на `127.0.0.1:8080`, а не на публичном интерфейсе. Перед публичным доступом обязательно поставьте TLS reverse proxy на хосте. Готовый пример — `deploy/Caddyfile.example`: установите Caddy на хост, замените домен в файле, скопируйте его в `/etc/caddy/Caddyfile` и выполните `sudo systemctl reload caddy`. Caddy слушает публичные 80/443, получает сертификат Let's Encrypt и проксирует весь сайт (включая API и Socket.IO) на `127.0.0.1:8080`.
+
+Для такой схемы установите `TRUST_PROXY=2`: доверенные hop-ы — внешний Caddy и внутренний nginx. Если TLS завершается непосредственно в nginx (без внешнего proxy), используйте `TRUST_PROXY=1`. Не публикуйте порт 8080 наружу и не доверяйте forwarded-заголовкам от произвольных клиентов.
+
+### Временный бесплатный HTTPS для staging без домена и карты
+
+Для синтетических тестовых пользователей можно использовать Cloudflare Quick Tunnel (не требует собственного домена и платёжной карты):
+
+1. Поднимите Compose с валидными временными HTTPS значениями `PUBLIC_API_URL` и `CORS_ORIGINS` из `.env.prod.example`.
+2. На хосте запустите `cloudflared tunnel --url http://127.0.0.1:8080` и скопируйте выданный `https://….trycloudflare.com` адрес.
+3. Укажите этот адрес одновременно в `PUBLIC_API_URL` и `CORS_ORIGINS` внутри `.env.prod`, затем пересоздайте API: `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d server nginx`.
+4. Задайте тот же адрес в `EXPO_PUBLIC_API_URL` и `EXPO_PUBLIC_WS_URL` мобильного клиента. Для тестового баланса включите оба staging-флага только с синтетическими аккаунтами.
+
+Quick Tunnel временный: URL меняется после остановки туннеля; после смены URL обновите `.env.prod` и перезапустите API. Оставляйте процесс туннеля работающим всё время теста. Не используйте Quick Tunnel для реальных медицинских или персональных данных.
+
+## 5.1 TLS PostgreSQL и дополнительные варианты
+
+Внутри однонодового compose-контура TLS PostgreSQL отключён явно через DB_SSL=false. Для managed PostgreSQL включите DB_SSL=true (production default) и оставьте DB_SSL_REJECT_UNAUTHORIZED=true: сертификат проверяется по умолчанию. Для частного CA передайте PEM через DB_SSL_CA; переносы строк можно записать как `\\n`. `DB_SSL_REJECT_UNAUTHORIZED=false` запрещён production guard: для частного CA передавайте `DB_SSL_CA`, не отключая проверку сертификата. Внешний HTTP(S) TLS обязателен до открытия веб-клиента пользователям. Для Caddy на хосте используйте пример выше; для TLS непосредственно в nginx раскомментируйте TLS-блок в `nginx/medchat.conf`, смонтируйте `./certs`, откройте 443 и установите `TRUST_PROXY=1`. При внешнем TLS proxy используйте `TRUST_PROXY=2` и убедитесь, что он передаёт исходный Host и корректный `X-Forwarded-Proto`. Закройте прямой доступ к origin и разрешите его только доверенному proxy/tunnel, иначе клиент сможет подделать forwarded-заголовки. После настройки обновите `CORS_ORIGINS` и `VITE_API_URL` на HTTPS-домен и пересоберите статику (шаг 2). Не отключайте `AUTH_COOKIE_SECURE` в production ради работы по HTTP.
 
 ### Приватность файлов
 
@@ -190,7 +207,7 @@ CONFIRM_POSTGRES_RESTORE=YES bash ./restore-postgres.sh backups/medchat-<дат�
 
         git checkout "$(cat /tmp/medchat-prev-sha)"
         docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
-        curl -fsS http://127.0.0.1/health
+        curl -fsS http://127.0.0.1:8080/health
 
 2. Миграции — `npm run db:migrate:undo` только если применённая миграция обратима и откат не теряет данные. Иначе восстанавливаем PostgreSQL и MinIO из бэкапа, снятого перед обновлением:
 
