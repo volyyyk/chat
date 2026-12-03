@@ -575,6 +575,55 @@ describe('POST /api/auth/forgot-password delivery safety', () => {
   });
 });
 
+describe('POST /api/auth/reset-password', () => {
+  const rawToken = 'a'.repeat(64);
+
+  beforeEach(() => {
+    models.PasswordResetToken.findOne.mockResolvedValue({
+      id: 'reset-token-1',
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+      user: buildUser({ id: 'u-reset', email: 'reset@medchat.test' }),
+    });
+    models.PasswordResetToken.update.mockResolvedValue([1]);
+    models.RefreshToken.update.mockResolvedValue([1]);
+  });
+
+  it('looks up a keyed digest and atomically consumes the reset token', async () => {
+    const response = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: rawToken, newPassword: 'NewPass1234!' });
+
+    expect(response.status).toBe(200);
+    expect(models.PasswordResetToken.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { token: hashOneTimeToken(rawToken, 'password-reset') },
+    }));
+    expect(models.PasswordResetToken.update).toHaveBeenCalledWith(
+      { usedAt: expect.any(Date) },
+      {
+        where: {
+          id: 'reset-token-1',
+          usedAt: null,
+          expiresAt: { $gt: expect.any(Date) },
+        },
+      }
+    );
+  });
+
+  it('rejects a token already consumed by a concurrent request', async () => {
+    models.PasswordResetToken.update.mockResolvedValue([0]);
+    const user = models.PasswordResetToken.findOne.mock.results[0]?.value?.user;
+
+    const response = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: rawToken, newPassword: 'NewPass1234!' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('already been used');
+    expect(user.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('unknown routes', () => {
   it('falls through to the 404 handler with structured JSON', async () => {
     const res = await request(app).get('/api/does-not-exist');
