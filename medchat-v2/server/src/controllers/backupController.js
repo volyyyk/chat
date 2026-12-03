@@ -37,7 +37,7 @@ class BackupController {
         name,
         description,
         password,
-        dataTypes = ['chats', 'files', 'contacts', 'settings'],
+        dataTypes = ['chats', 'files', 'settings'],
         format = 'json',
       } = req.body;
 
@@ -260,7 +260,7 @@ class BackupController {
     try {
       const {
         name,
-        dataTypes = ['chats', 'files', 'contacts', 'settings'],
+        dataTypes = ['chats', 'files', 'settings'],
         format = 'json',
         password,
       } = req.body;
@@ -377,7 +377,7 @@ class BackupController {
       const defaultSettings = {
         autoBackup: false,
         backupInterval: 'weekly',
-        dataTypes: ['chats', 'files', 'contacts', 'settings'],
+        dataTypes: ['chats', 'files', 'settings'],
         maxBackups: 10,
       };
 
@@ -451,7 +451,7 @@ class BackupController {
         dataTypes:
           dataTypes ||
           (user.backupSettings && user.backupSettings.dataTypes) ||
-          ['chats', 'files', 'contacts', 'settings'],
+          ['chats', 'files', 'settings'],
         maxBackups:
           maxBackups ||
           (user.backupSettings && user.backupSettings.maxBackups) ||
