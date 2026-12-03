@@ -40,7 +40,7 @@ describe('Expo push adapter', () => {
 
     const result = await sendExpoPush([
       { pushToken: 'ExpoPushToken[device_1]' },
-    ], { title: 'New message', body: 'Open MedChat to view it', data: { type: 'message' } });
+    ], { title: 'New message', body: 'Open MedChat to view it', data: { type: 'message', messageText: 'private clinical text' } });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, request] = global.fetch.mock.calls[0];
