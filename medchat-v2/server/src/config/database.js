@@ -126,8 +126,14 @@ const databaseConfig = {
   },
 };
 
+// Staging is production-like for security policy and uses the production
+// connection/TLS/pool settings. Keep NODE_ENV=production in deployed staging
+// by convention, but tolerate NODE_ENV=staging safely as well.
 const env = NODE_ENV || 'development';
-const config = databaseConfig[env];
+const config = databaseConfig[env === 'staging' ? 'production' : env];
+if (!config) {
+  throw new Error(`Unsupported NODE_ENV "${env}" for database configuration`);
+}
 
 const sequelize = new Sequelize(config.database, config.username, config.password, {
   host: config.host,
