@@ -1,13 +1,12 @@
 'use strict';
 
-async function probe(check, operation, timeoutMs) {
+async function probe(operation, timeoutMs) {
   let timer;
   try {
     await Promise.race([
       Promise.resolve().then(operation),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('Dependency probe timed out')), timeoutMs);
-        if (typeof timer.unref === 'function') timer.unref();
       }),
     ]);
     return 'ok';
@@ -30,9 +29,9 @@ async function checkReadiness({
   timeoutMs = 3000,
 }) {
   const [database, redis, storage] = await Promise.all([
-    probe('database', () => sequelize.authenticate(), timeoutMs),
-    probe('redis', () => redisClient.ping(), timeoutMs),
-    probe('storage', async () => {
+    probe(() => sequelize.authenticate(), timeoutMs),
+    probe(() => redisClient.ping(), timeoutMs),
+    probe(async () => {
       const exists = await minioClient.bucketExists(bucketName);
       if (!exists) throw new Error('Configured storage bucket does not exist');
     }, timeoutMs),
