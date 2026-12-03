@@ -40,11 +40,18 @@ async function makeBackup(filename, options = {}) {
     corrupt = false,
     compressed = false,
     legacy = false,
+    dataTypes = [],
+    data = {},
   } = options;
   const salt = crypto.randomBytes(32);
   const iterations = legacy ? 100000 : 600000;
   const { key, iv: nonce } = await BackupService.generateKey(PASSWORD, salt, iterations);
-  let payload = Buffer.from(JSON.stringify({ version: '1.0', dataTypes: [] }), 'utf8');
+  const backupPayload = {
+    version: legacy ? '1.0' : '2.0',
+    ...(legacy ? { dataTypes } : { metadata: { dataTypes } }),
+    ...Object.fromEntries(dataTypes.map((dataType) => [dataType, data[dataType] || []])),
+  };
+  let payload = Buffer.from(JSON.stringify(backupPayload), 'utf8');
   if (compressed) payload = gzipCompress(payload);
 
   let encrypted;
@@ -82,7 +89,7 @@ async function makeBackup(filename, options = {}) {
     userId: 'user-1',
     filename,
     metadata,
-    user: { id: 'user-1' },
+    dataTypes,
     restoreCount: 0,
     update: jest.fn(),
   };
@@ -93,7 +100,23 @@ afterEach(() => {
     try { fs.unlinkSync(path.join(BACKUP_DIR, name)); } catch (_e) { /* уже нет */ }
   }
   createdFiles.length = 0;
+  jest.restoreAllMocks();
   jest.clearAllMocks();
+});
+
+describe('backup path validation', () => {
+  test('accepts generated backup names inside the backup directory', () => {
+    expect(BackupService.getBackupPath('user-1_123.enc')).toBe(path.join(BACKUP_DIR, 'user-1_123.enc'));
+  });
+
+  test('rejects traversal and path separators from database filenames', () => {
+    expect(() => BackupService.getBackupPath('../outside.enc')).toThrow(
+      expect.objectContaining({ code: 'INVALID_BACKUP_FILENAME' })
+    );
+    expect(() => BackupService.getBackupPath('user-1\\\\outside.enc')).toThrow(
+      expect.objectContaining({ code: 'INVALID_BACKUP_FILENAME' })
+    );
+  });
 });
 
 describe('backup data type scoping', () => {
@@ -211,7 +234,6 @@ describe('backup persistence', () => {
 
     const record = {
       ...created.backup,
-      user: { id: 'user-1' },
       restoreCount: 0,
       update: jest.fn(),
     };
@@ -291,6 +313,23 @@ describe('backup integrity (этап 6: SHA-256 чексуммы)', () => {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previousNodeEnv;
     }
+  });
+
+  test('reports a partial restore instead of marking the backup as restored', async () => {
+    const record = await makeBackup('int-partial-restore.enc', {
+      dataTypes: ['chats'],
+      data: { chats: [{ id: 'chat-1' }] },
+    });
+    models.Backup.findByPk.mockResolvedValue(record);
+    models.User.findByPk.mockResolvedValue({ id: 'user-1' });
+    jest.spyOn(BackupService, 'importData').mockResolvedValue({ created: 0, updated: 0, errors: 1 });
+
+    await expect(BackupService.restoreBackup(record.id, PASSWORD)).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'BACKUP_RESTORE_PARTIAL',
+      details: { failedDataTypes: ['chats'] },
+    });
+    expect(record.update).not.toHaveBeenCalled();
   });
 
   test('legacy AES-CBC backup without algorithm metadata remains restorable', async () => {
