@@ -3,7 +3,7 @@
 process.env.JWT_SECRET = 'auth-refresh-test-secret';
 
 jest.mock('../src/models', () => ({
-  RefreshToken: { update: jest.fn() },
+  RefreshToken: { update: jest.fn(), create: jest.fn() },
   Sequelize: { Op: { gt: '$gt' } },
 }));
 
@@ -58,6 +58,6 @@ describe('refresh-token rotation concurrency protection', () => {
     ).rejects.toThrow('already been used, revoked, or expired');
 
     expect(signSpy).not.toHaveBeenCalled();
-    expect(models.RefreshToken.create).toBeUndefined();
+    expect(models.RefreshToken.create).not.toHaveBeenCalled();
   });
 });
