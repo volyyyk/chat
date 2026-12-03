@@ -861,7 +861,9 @@ class FileController {
           throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
         }
         where.chatId = chatId || { [models.Sequelize.Op.in]: accessibleChatIds };
-      } else if (req.user.role !== 'system_admin') {
+      } else if (req.user.role === 'system_admin') {
+        if (chatId) where.chatId = chatId;
+      } else {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
