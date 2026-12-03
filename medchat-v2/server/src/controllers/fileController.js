@@ -12,6 +12,16 @@ const path = require('path');
 const { parseFileRetention } = require('../utils/fileRetention');
 const { canAccessChat, getAccessibleChatIds } = require('../utils/chatAccess');
 
+function assertFileEncryptionPolicy(file) {
+  if (process.env.E2E_REQUIRED === 'true' && !file.isEncrypted) {
+    throw new AppError(
+      'Plaintext file access is disabled in this environment. Re-upload the file through an E2E-enabled client.',
+      403,
+      'PLAINTEXT_FILE_DISABLED'
+    );
+  }
+}
+
 /**
  * Владелец файла: сравниваем и с userId, и с профилями doctor/patient
  * (ownerId для загрузок пациента/врача - это id профиля, не user.id).
@@ -278,6 +288,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       // Check if file is expired
       if (file.deleteAt && new Date() > new Date(file.deleteAt)) {
@@ -678,6 +689,7 @@ class FileController {
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
+      assertFileEncryptionPolicy(file);
 
       if (file.deleteAt && new Date() > new Date(file.deleteAt)) {
         throw new AppError('File has been deleted', 410, 'GONE');
