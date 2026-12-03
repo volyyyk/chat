@@ -114,6 +114,7 @@ services:
       - ../server:/app/server
       - /app/server/node_modules
       - ./logs:/app/server/logs
+      - backup_data:/app/server/backups
     networks:
       - medchat-network
     restart: unless-stopped
@@ -165,6 +166,7 @@ volumes:
   redis_data:
   minio_data:
   pgadmin_data:
+  backup_data:
 
 networks:
   medchat-network:
