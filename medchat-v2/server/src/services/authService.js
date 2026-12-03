@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const models = require('../models');
 const { parseDurationMs } = require('../utils/parseDuration');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
+const { hashOneTimeToken } = require('../utils/oneTimeToken');
 
 // Safe logger: never crash auth flows if winston is not loadable
 let logger;
@@ -392,7 +393,7 @@ class AuthService {
     const resetToken = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await models.PasswordResetToken.create({
-      token: resetToken,
+      token: hashOneTimeToken(resetToken, 'password-reset'),
       userId: user.id,
       expiresAt,
       ipAddress: null,
@@ -415,7 +416,7 @@ class AuthService {
    */
   static async resetPassword(token, newPassword) {
     const resetToken = await models.PasswordResetToken.findOne({
-      where: { token },
+      where: { token: hashOneTimeToken(token, 'password-reset') },
       include: [{ model: models.User, as: 'user' }],
     });
 
@@ -431,14 +432,26 @@ class AuthService {
       throw new Error('Reset token has already been used');
     }
 
-    // Hash new password
+    // Consume the reset token atomically. Two concurrent requests must not
+    // both be able to use the same link to change the account password.
+    const consumedAt = new Date();
+    const [consumedRows] = await models.PasswordResetToken.update(
+      { usedAt: consumedAt },
+      {
+        where: {
+          id: resetToken.id,
+          usedAt: null,
+          expiresAt: { [models.Sequelize.Op.gt]: consumedAt },
+        },
+      }
+    );
+    if (consumedRows !== 1) {
+      throw new Error('Reset token has already been used, revoked, or expired');
+    }
+
+    // Hash new password only after winning the one-time token claim.
     const passwordHash = await this.hashPassword(newPassword);
-
-    // Update user password
     await resetToken.user.update({ passwordHash });
-
-    // Mark token as used
-    await resetToken.update({ usedAt: new Date() });
 
     // Revoke all refresh tokens
     await this.revokeAllRefreshTokens(resetToken.user.id, 'password_reset');
