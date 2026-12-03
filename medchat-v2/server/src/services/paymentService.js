@@ -8,6 +8,7 @@
 const { Op } = require('sequelize');
 const models = require('../models');
 const BalanceService = require('./balanceService');
+const { isTestBalanceEnabled } = require('../utils/runtimeEnvironment');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -351,8 +352,7 @@ class PaymentService {
    * Get payment methods
    */
   static async getPaymentMethods() {
-    const testBalanceEnabled = process.env.NODE_ENV !== 'production'
-      || process.env.TEST_BALANCE_ENABLED === 'true';
+    const testBalanceEnabled = isTestBalanceEnabled();
     return [
       {
         id: 'test_balance',
