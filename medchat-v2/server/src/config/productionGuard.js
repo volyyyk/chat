@@ -70,12 +70,6 @@ function validateProductionSecrets() {
     failures.push('PRIVACY_POLICY_URL must be a valid HTTPS URL');
   }
 
-  if (failures.length) {
-    failures.forEach((failure) => logger.error(`FATAL (production): ${failure}`));
-    logger.error('Production configuration is incomplete. Server startup aborted.');
-    process.exit(1);
-  }
-
   const appEnv = process.env.APP_ENV || 'production';
   if (!['production', 'staging'].includes(appEnv)) {
     failures.push('APP_ENV must be either production or staging');
