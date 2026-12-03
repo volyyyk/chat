@@ -25,7 +25,7 @@ docker compose up -d
 | Переменная | Назначение |
 |---|---|
 | DATABASE_URL | Подключение PostgreSQL (только РФ-хостинг) |
-| REDIS_URL | Кэш, rate limiting; для managed Redis используйте `rediss://` с проверкой TLS-сертификата |
+| REDIS_URL | Кэш и rate limiting; для managed Redis используйте `rediss://user:password@host:port` с паролем внутри URL и проверкой TLS-сертификата. Если URL задан, отдельный `REDIS_PASSWORD` не используется |
 | JWT_SECRET, JWT_REFRESH_SECRET | Секреты токенов (min 32 символа) |
 | MINIO_ENDPOINT/ACCESS_KEY/SECRET | Хранилище файлов |
 | CORS_ORIGIN | Разрешенные источники (web-кабинет, мобильные) |
