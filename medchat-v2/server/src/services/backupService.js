@@ -481,7 +481,7 @@ class BackupService {
    */
   static async exportData(dataType, userId) {
     if (dataType === 'all') {
-      const allTypes = ['users', 'chats', 'messages', 'files', 'transactions', 'appointments'];
+      const allTypes = ['chats', 'files', 'settings'];
       const result = {};
       for (const t of allTypes) {
         try {
@@ -498,10 +498,14 @@ class BackupService {
       return user ? { notificationSettings: user.notificationSettings, backupSettings: user.backupSettings } : {};
     }
 
-    if (dataType === 'contacts' || dataType === 'chats') {
-      // Chats where the user participates (via ChatParticipant or as doctor/patient)
-      // Schema is globally underscored: real columns are chat_id / user_id.
-      // Alias "chatId" keeps the mapping below working.
+    if (dataType === 'contacts') {
+      // Older backup versions mislabeled chat records as "contacts". There is
+      // no standalone Contact model, so new backups must not duplicate chats.
+      return [];
+    }
+
+    if (dataType === 'chats') {
+      // Chats where the user participates (via ChatParticipant).
       const { QueryTypes } = require('sequelize');
       const chatIds = await models.sequelize.query(
         'SELECT DISTINCT chat_id AS "chatId" FROM chat_participants WHERE user_id = $1',
@@ -517,8 +521,10 @@ class BackupService {
       throw new Error(`Model ${dataType} not found`);
     }
 
+    // File ownership is represented by uploaderId, not userId.
+    const where = dataType === 'files' ? { uploaderId: userId } : { userId };
     const data = await model.findAll({
-      where: { userId },
+      where,
       include: this.getIncludeOptions(dataType),
     });
 
@@ -533,6 +539,28 @@ class BackupService {
    * @returns {Promise<Object>} Import result
    */
   static async importData(dataType, data, userId) {
+    if (dataType === 'contacts') {
+      // Legacy backups stored duplicate chat rows under this unsupported type.
+      return { created: 0, updated: 0, errors: 0, skipped: true, reason: 'Contacts are not a separate data model; restore chats instead.' };
+    }
+
+    if (dataType === 'settings') {
+      const user = await models.User.findByPk(userId);
+      if (!user) throw new Error('User not found');
+      const updates = {};
+      if (data && Object.prototype.hasOwnProperty.call(data, 'notificationSettings')) {
+        updates.notificationSettings = data.notificationSettings;
+      }
+      if (data && Object.prototype.hasOwnProperty.call(data, 'backupSettings')) {
+        updates.backupSettings = data.backupSettings;
+      }
+      if (Object.keys(updates).length === 0) {
+        return { created: 0, updated: 0, errors: 0, skipped: true };
+      }
+      await user.update(updates);
+      return { created: 0, updated: 1, errors: 0 };
+    }
+
     if (dataType === 'all' && data && typeof data === 'object' && !Array.isArray(data)) {
       const results = {};
       for (const [t, d] of Object.entries(data)) {
