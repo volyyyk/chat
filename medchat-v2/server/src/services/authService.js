@@ -374,19 +374,23 @@ class AuthService {
    * @returns {Promise<Object>} Reset token
    */
   static async forgotPassword(email) {
-    const user = await models.User.findOne({ where: { email } });
+    const genericMessage = 'If an account exists with this email, a reset link has been sent.';
 
-    if (!user) {
-      // Don't reveal that user doesn't exist
-      return { message: 'If an account exists with this email, a reset link has been sent.' };
+    // No email provider is configured yet. Fail closed in staging/production
+    // before looking up the account, so delivery status cannot enumerate users.
+    if (isProductionLike()) {
+      return {
+        message: 'Password reset email delivery is not configured for this environment.',
+        code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+        deliveryConfigured: false,
+      };
     }
 
-    // Generate reset token
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date();
-    expiresAt.setHours(expiresAt.getHours() + 24); // 24 hours
+    const user = await models.User.findOne({ where: { email } });
+    if (!user) return { message: genericMessage };
 
-    // Save reset token
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await models.PasswordResetToken.create({
       token: resetToken,
       userId: user.id,
@@ -395,18 +399,14 @@ class AuthService {
       userAgent: null,
     });
 
-    // In production, send email with reset link
-    // For now, return the token (in real implementation, send email)
-    const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
-
-    logger.info(`Password reset link for ${email}: ${resetLink}`);
-
+    // A reset URL is exposed only to local development; never log reset tokens.
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const resetLink = frontendUrl + '/reset-password?token=' + resetToken;
     return {
-      message: 'If an account exists with this email, a reset link has been sent.',
-      resetLink: NODE_ENV === 'development' ? resetLink : undefined,
+      message: genericMessage,
+      resetLink: process.env.NODE_ENV === 'development' ? resetLink : undefined,
     };
   }
-
   /**
    * Reset password
    * @param {string} token - Reset token
