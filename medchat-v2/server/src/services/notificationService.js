@@ -1,7 +1,7 @@
 /**
  * Notification Service
- * Creates in-app notifications. External push, email and SMS delivery are
- * intentionally reported as unavailable until real providers are configured.
+ * Creates in-app notifications and delivers remote push through Expo when
+ * authenticated users have active native device tokens.
  */
 
 const models = require('../models');
@@ -177,8 +177,10 @@ class NotificationService {
 
       return {
         success: true,
-        message: 'In-app notification created; external push delivery is not configured',
-        sentCount: 0,
+        message: pushResult.sentCount > 0
+          ? 'In-app notification created and push accepted by Expo'
+          : 'In-app notification created; no active push token was available',
+        sentCount: pushResult.sentCount || 0,
         inAppCount: recipientIds.length,
         notifications,
         pushResult,
@@ -252,8 +254,8 @@ class NotificationService {
 
       return {
         success: true,
-        message: 'Appointment reminders created in the in-app inbox; external push delivery is not configured',
-        sentCount: 0,
+        message: 'Appointment reminders created in the in-app inbox',
+        sentCount: (patientResult.sentCount || 0) + (doctorResult.sentCount || 0),
         inAppCount: 2,
         notifications: [patientNotification, doctorNotification],
         patientResult,
@@ -315,7 +317,7 @@ class NotificationService {
 
       return {
         success: true,
-        message: 'Payment notification created in the in-app inbox; external push delivery is not configured',
+        message: 'Payment notification created in the in-app inbox',
         notification,
         pushResult,
       };
@@ -368,7 +370,7 @@ class NotificationService {
 
       return {
         success: true,
-        message: 'Backup notification created in the in-app inbox; external push delivery is not configured',
+        message: 'Backup notification created in the in-app inbox',
         notification,
         pushResult,
       };
