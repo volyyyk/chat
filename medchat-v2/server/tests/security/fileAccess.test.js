@@ -24,7 +24,8 @@ jest.mock('../../src/models', () => ({
   ChatParticipant: { findOne: jest.fn(), findAll: jest.fn() },
   File: { findByPk: jest.fn(), findAndCountAll: jest.fn(), create: jest.fn(), update: jest.fn(), destroy: jest.fn() },
   User: { findByPk: jest.fn(), findOne: jest.fn() },
-  Patient: { findOne: jest.fn() },
+  Patient: { findOne: jest.fn(), findByPk: jest.fn() },
+  Doctor: { findByPk: jest.fn(), findAll: jest.fn() },
   DataTransfer: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
   Session: { create: jest.fn(), destroy: jest.fn() },
@@ -48,6 +49,7 @@ fileApp.get('/api/files', (req, res, next) => FileController.list(req, res, next
 fileApp.get('/api/files/:id', (req, res, next) => FileController.getById(req, res, next));
 fileApp.get('/api/files/:id/download', (req, res, next) => FileController.download(req, res, next));
 fileApp.get('/api/files/:id/url', (req, res, next) => FileController.getUrl(req, res, next));
+fileApp.get('/api/files/patient/:patientId', (req, res, next) => FileController.listByPatient(req, res, next));
 fileApp.use(notFound);
 fileApp.use(errorHandler);
 
@@ -185,6 +187,44 @@ describe('File isolation (controllers/fileController.js)', () => {
       if (previous === undefined) delete process.env.E2E_REQUIRED;
       else process.env.E2E_REQUIRED = previous;
     }
+  });
+
+  test('unrelated doctor cannot list patient files by guessing patientId', async () => {
+    currentUser = { id: 'doctor-other', role: 'doctor', doctorId: 'doc-other', patientId: null };
+    models.Patient.findByPk.mockResolvedValue({ id: 'pat-A', userId: 'user-A' });
+    models.Chat.findAll.mockResolvedValue([]);
+    const response = await request(fileApp).get('/api/files/patient/pat-A');
+    expect(response.status).toBe(403);
+    expect(models.File.findAndCountAll).not.toHaveBeenCalled();
+  });
+
+  test('treating doctor can list only files linked to their patient chat', async () => {
+    currentUser = { id: 'doctor-user', role: 'doctor', doctorId: 'doc-1', patientId: null };
+    models.Patient.findByPk.mockResolvedValue({ id: 'pat-A', userId: 'user-A' });
+    models.Chat.findAll.mockResolvedValue([{ id: 'chat-1' }]);
+    models.File.findAndCountAll.mockResolvedValue({ rows: [], count: 0 });
+    const response = await request(fileApp).get('/api/files/patient/pat-A');
+    expect(response.status).toBe(200);
+    expect(models.File.findAndCountAll.mock.calls[0][0].where.chatId).toEqual({ in: ['chat-1'] });
+  });
+
+  test('clinic admin cannot list patient files without a treating clinic chat', async () => {
+    currentUser = { id: 'clinic-admin', role: 'clinic_admin', clinicId: 'clinic-1' };
+    models.Patient.findByPk.mockResolvedValue({ id: 'pat-A', userId: 'user-A' });
+    models.Doctor.findAll.mockResolvedValue([{ id: 'doc-1' }]);
+    models.Chat.findAll.mockResolvedValue([]);
+    const response = await request(fileApp).get('/api/files/patient/pat-A');
+    expect(response.status).toBe(403);
+    expect(models.File.findAndCountAll).not.toHaveBeenCalled();
+  });
+
+  test('patient can list their own patient files', async () => {
+    currentUser = { id: 'user-A', role: 'patient', patientId: 'pat-A' };
+    models.Patient.findByPk.mockResolvedValue({ id: 'pat-A', userId: 'user-A' });
+    models.File.findAndCountAll.mockResolvedValue({ rows: [], count: 0 });
+    const response = await request(fileApp).get('/api/files/patient/pat-A');
+    expect(response.status).toBe(200);
+    expect(models.File.findAndCountAll.mock.calls[0][0].where.ownerId).toBe('pat-A');
   });
 
   test('список файлов ограничивает видимость ролью участника и исключает public в E2E', async () => {
