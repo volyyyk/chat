@@ -1816,8 +1816,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   android-build:
-    name: Android client compile-only (Compose UI, no APK)
-    # Compile Kotlin/Compose sources only. APK packaging is intentionally disabled.
+    name: Android client debug APK + unit tests
+    # Build an installable debug APK for internal device testing; no release signing.
     needs: [uniffi-bindings, android-smoke]
     runs-on: ubuntu-latest
     defaults:
@@ -1876,12 +1876,25 @@ jobs:
         with:
           gradle-version: '9.7.1'
 
-      # Compile the full app Kotlin/Compose source set and UniFFI integration,
-      # without assembling or uploading an APK.
-      - name: Compile Android client Kotlin and Compose (no APK)
+      # Compile, package and verify the actual Kotlin/Compose Android application.
+      - name: Build debug APK and run unit tests
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --no-daemon 2>&1 | tee -a ../../ci-android-build.log
+          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon 2>&1 | tee -a ../../ci-android-build.log
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          AAPT="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | grep '^package:'
+          sha256sum "$APK"
+
+      - name: Upload installable Android debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: medchat-android-debug-apk
+          path: medchat-v2/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload CI diagnostic logs
         if: always()
