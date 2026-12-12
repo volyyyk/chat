@@ -163,26 +163,21 @@ const openingTags = (source, elementName) => {
   return tags;
 };
 
-test('colours come from the shared palette, never from inline hex values', () => {
+// Pure checkers: the guards are also exercised with synthetic input below, so a
+// regression in the detector itself cannot hide behind a clean repository.
+const rawHexOffenders = (files) => {
   const offenders = [];
-  for (const file of readdir('src')) {
-    if (!file.endsWith('.js') || file === 'src/styles/colors.js') continue;
-    const source = read(file);
+  for (const { name, source } of files) {
     const hexes = [...source.matchAll(/'#[0-9a-fA-F]{3,8}'/g)].map((match) => match[0]);
-    if (hexes.length > 0) offenders.push(file + ': ' + hexes.join(', '));
+    if (hexes.length > 0) offenders.push(name + ': ' + hexes.join(', '));
   }
-  assert.deepEqual(offenders, [], 'use src/styles/colors.js tokens instead of raw hex values');
-});
+  return offenders;
+};
 
-test('every screen with a text input keeps the field above the keyboard', () => {
-  // Screens whose only text field sits at the very top of the list, where the keyboard cannot cover it.
-  const keyboardGaps = new Map([['ChatListScreen.js', 'search field is pinned above the chat list']]);
+const keyboardProblems = (screens, keyboardGaps) => {
   const problems = [];
-  for (const file of readdir('src/screens')) {
-    if (!file.endsWith('.js')) continue;
-    const source = read(file);
+  for (const { name, source } of screens) {
     if (!source.includes('<TextInput')) continue;
-    const name = file.split('/').pop();
     const handlesKeyboard =
       source.includes('<KeyboardAvoidingView') || source.includes('automaticallyAdjustKeyboardInsets');
     if (keyboardGaps.has(name)) {
@@ -191,7 +186,37 @@ test('every screen with a text input keeps the field above the keyboard', () => 
     }
     if (!handlesKeyboard) problems.push(name + ' renders a TextInput without keyboard handling');
   }
-  assert.deepEqual(problems, []);
+  return problems;
+};
+
+const contrastFailures = (pairs) => {
+  const failures = [];
+  for (const [name, foreground, behind] of pairs) {
+    assert.ok(foreground && behind, name + ' uses tokens that exist in the palette');
+    const ratio = contrastRatio(foreground, behind);
+    if (ratio < 4.5) failures.push(name + ' = ' + ratio.toFixed(2) + ':1');
+  }
+  return failures;
+};
+
+const sourceFiles = (dir, skip = []) =>
+  readdir(dir)
+    .filter((file) => file.endsWith('.js') && !skip.includes(file))
+    .map((file) => ({ name: file, source: read(file) }));
+
+const KEYBOARD_GAPS = new Map([['ChatListScreen.js', 'search field is pinned above the chat list']]);
+
+test('colours come from the shared palette, never from inline hex values', () => {
+  const offenders = rawHexOffenders(sourceFiles('src', ['src/styles/colors.js']));
+  assert.deepEqual(offenders, [], 'use src/styles/colors.js tokens instead of raw hex values');
+});
+
+test('every screen with a text input keeps the field above the keyboard', () => {
+  const screens = sourceFiles('src/screens').map((file) => ({
+    name: file.name.split('/').pop(),
+    source: file.source,
+  }));
+  assert.deepEqual(keyboardProblems(screens, KEYBOARD_GAPS), []);
 });
 
 test('composer and patient login expose roles on controls and labels on fields', () => {
@@ -233,11 +258,23 @@ test('text colours keep WCAG AA contrast on every surface they are used on', () 
     ['night error text on night.background', night.errorText, night.background],
   ];
 
-  const failures = [];
-  for (const [name, foreground, behind] of pairs) {
-    assert.ok(foreground && behind, name + ' uses tokens that exist in the palette');
-    const ratio = contrastRatio(foreground, behind);
-    if (ratio < 4.5) failures.push(name + ' = ' + ratio.toFixed(2) + ':1');
-  }
-  assert.deepEqual(failures, [], 'text contrast must stay at or above 4.5:1');
+  assert.deepEqual(contrastFailures(pairs), [], 'text contrast must stay at or above 4.5:1');
 });
+
+test('the palette, keyboard and contrast guards reject bad input', () => {
+  assert.equal(rawHexOffenders([{ name: 'Bad.js', source: "color: '#ff0000'," }]).length, 1);
+  assert.deepEqual(rawHexOffenders([{ name: 'Good.js', source: 'color: colors.text.primary,' }]), []);
+
+  assert.equal(keyboardProblems([{ name: 'Bad.js', source: '<TextInput' }], new Map()).length, 1);
+  assert.deepEqual(keyboardProblems([{ name: 'Bad.js', source: '<TextInput' }], new Map([['Bad.js', 'why']])), []);
+  assert.equal(
+    keyboardProblems([{ name: 'Stale.js', source: '<TextInput <KeyboardAvoidingView' }], new Map([['Stale.js', 'why']]))
+      .length,
+    1,
+    'a gap entry that no longer needs an exception is reported',
+  );
+
+  assert.equal(contrastFailures([['low', '#ef4444', '#ffffff']]).length, 1);
+  assert.deepEqual(contrastFailures([['ok', '#101828', '#ffffff']]), []);
+});
+
