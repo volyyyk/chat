@@ -32,8 +32,8 @@ jest.mock('../../src/models', () => ({
   Doctor: { create: jest.fn(), findOne: jest.fn() },
   Patient: { create: jest.fn(), findOne: jest.fn() },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
-  Sequelize: { Op: { gt: '$gt' } },
-  Session: { create: jest.fn(), destroy: jest.fn() },
+  Sequelize: { Op: { gt: '$gt', in: '$in' } },
+  Session: { create: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
   PasswordResetToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   VerificationToken: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() },
 }));
@@ -85,6 +85,7 @@ beforeEach(() => {
   );
   models.RefreshToken.create.mockResolvedValue({});
   models.Session.create.mockResolvedValue({});
+  models.Session.findOne.mockResolvedValue({ id: 'active-session', token: null });
   models.Patient.create.mockResolvedValue({ id: 'p-new' });
   models.Doctor.create.mockResolvedValue({ id: 'd-new' });
   models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'TESTCLINIC' });
@@ -235,10 +236,19 @@ describe('POST /api/auth/refresh cookie transport', () => {
       expect.stringContaining('medchat_refresh='),
     ]));
     expect(models.RefreshToken.update).toHaveBeenCalledWith(
-      expect.objectContaining({ isRevoked: true, revokedBy: 'u-patient-1' }),
+      expect.objectContaining({
+        isRevoked: true,
+        revocationReason: 'token_refreshed',
+        revokedBy: 'u-patient-1',
+      }),
       {
         where: {
-          token: 'old-refresh-token',
+          token: {
+            $in: [
+              hashOneTimeToken('old-refresh-token', 'refresh-token'),
+              'old-refresh-token',
+            ],
+          },
           isRevoked: false,
           expiresAt: { $gt: expect.any(Date) },
         },
