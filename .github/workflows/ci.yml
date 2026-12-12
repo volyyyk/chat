@@ -1211,7 +1211,7 @@ jobs:
       - name: Setup Rust (stable + iOS targets)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
@@ -1324,8 +1324,10 @@ jobs:
           exec > >(tee -a ../../ci-ios.log) 2>&1
           echo "[ci-ios] cross-compile iOS device (staticlib): start"
           cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios -- --crate-type staticlib
-          echo "[ci-ios] cross-compile simulator (staticlib): start"
+          echo "[ci-ios] cross-compile arm64 simulator (staticlib): start"
           cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios-sim -- --crate-type staticlib
+          echo "[ci-ios] cross-compile x86_64 simulator (staticlib): start"
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target x86_64-apple-ios -- --crate-type staticlib
           # override crate-type НЕ продвигается в release-корень (cargo
           # продвигает только типы из [lib] манифеста) — .a лежит в deps/
           # с hash-суффиксом; находим и кладём в путь, ожидаемый xcframework.
@@ -1353,8 +1355,22 @@ jobs:
           fi
           echo "[ci-ios] simulator staticlib: $SIM_A"
           [ "$SIM_A" = "target/aarch64-apple-ios-sim/release/libmedchat_core.a" ] || cp "$SIM_A" target/aarch64-apple-ios-sim/release/libmedchat_core.a
+          X86_SIM_DIR=target/x86_64-apple-ios/release
+          test -d "$X86_SIM_DIR" || { echo "[ci-ios] FAIL: нет каталога $X86_SIM_DIR"; exit 1; }
+          X86_SIM_A=$(find "$X86_SIM_DIR" -name "libmedchat_core*.a" -print -quit)
+          if [ -z "$X86_SIM_A" ]; then
+            echo "[ci-ios] FAIL: libmedchat_core*.a not found (x86_64-apple-ios simulator)"
+            find target/x86_64-apple-ios -name "libmedchat_core*" -type f | head -n 20
+            exit 1
+          fi
+          [ "$X86_SIM_A" = "target/x86_64-apple-ios/release/libmedchat_core.a" ] || cp "$X86_SIM_A" target/x86_64-apple-ios/release/libmedchat_core.a
+          lipo -create \
+            target/aarch64-apple-ios-sim/release/libmedchat_core.a \
+            target/x86_64-apple-ios/release/libmedchat_core.a \
+            -output target/libmedchat_core-simulator-universal.a
+          lipo -info target/libmedchat_core-simulator-universal.a
           ls -la target/aarch64-apple-ios/release/libmedchat_core.a
-          ls -la target/aarch64-apple-ios-sim/release/libmedchat_core.a
+          ls -la target/libmedchat_core-simulator-universal.a
 
       - name: Assemble MedchatCore.xcframework
         run: |
@@ -1366,8 +1382,9 @@ jobs:
           cp uniffi-out/swift/*.h uniffi-out/swift/*.modulemap xcframework-headers/sim/
           xcodebuild -create-xcframework \
               -library target/aarch64-apple-ios/release/libmedchat_core.a -headers xcframework-headers/ios \
-              -library target/aarch64-apple-ios-sim/release/libmedchat_core.a -headers xcframework-headers/sim \
+              -library target/libmedchat_core-simulator-universal.a -headers xcframework-headers/sim \
               -output MedchatCore.xcframework
+          test -f MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
           echo "[ci-ios] xcframework: done"
 
       - name: Upload MedchatCore.xcframework
@@ -1554,15 +1571,15 @@ jobs:
       - name: Compile Expo iOS native module (no IPA)
         run: |
           set -o pipefail
-          SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a
+          SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
           test -f "$SIMULATOR_LIBRARY"
           lipo -info "$SIMULATOR_LIBRARY"
-          # The CI XCFramework currently ships an Apple Silicon simulator slice.
+          # Exercise both Apple Silicon and Intel simulator architectures.
           xcodebuild -workspace medchat-v2/mobile/ios/MedChat.xcworkspace \
             -scheme MedChat \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64
+            build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64'
 
   android-smoke:
     name: Android smoke (UniFFI Kotlin, этап 4)
