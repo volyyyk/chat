@@ -1,4 +1,5 @@
 # EAS project is medchat-v2/mobile in a monorepo. Upload only that workspace.
+# EAS_NO_VCS=1 lets CI upload freshly generated, intentionally uncommitted Rust artifacts.
 /*
 !/medchat-v2/
 /medchat-v2/*
