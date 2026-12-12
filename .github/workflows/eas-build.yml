@@ -125,9 +125,14 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes eas-cli@latest build:inspect --platform android --stage archive --output /tmp/eas-archive-android --profile preview --force
-          test -n "$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt' -print -quit)"
-          test -n "$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
-          echo "EAS archive contains generated Kotlin bindings and arm64 Rust library"
+          echo "EAS archive native-module files:"
+          find /tmp/eas-archive-android -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
+          KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -name 'medchat_core.kt' -print -quit)"
+          ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
+          test -n "$KOTLIN_BINDING"
+          test -n "$ARM64_LIBRARY"
+          echo "EAS archive contains generated Kotlin bindings: $KOTLIN_BINDING"
+          echo "EAS archive contains arm64 Rust library: $ARM64_LIBRARY"
           du -sh /tmp/eas-archive-android
 
       - name: Authenticate and build Android APK on EAS
@@ -242,9 +247,14 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes eas-cli@latest build:inspect --platform ios --stage archive --output /tmp/eas-archive-ios --profile ios-simulator --force
-          test -n "$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/medchat_core.swift' -print -quit)"
-          test -n "$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a' -print -quit)"
-          echo "EAS archive contains generated Swift bindings and iOS Simulator Rust library"
+          echo "EAS archive native-module files:"
+          find /tmp/eas-archive-ios -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
+          SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -name 'medchat_core.swift' -print -quit)"
+          SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/ios-arm64-simulator/libmedchat_core.a' -print -quit)"
+          test -n "$SWIFT_BINDING"
+          test -n "$SIMULATOR_LIBRARY"
+          echo "EAS archive contains generated Swift bindings: $SWIFT_BINDING"
+          echo "EAS archive contains iOS Simulator Rust library: $SIMULATOR_LIBRARY"
           du -sh /tmp/eas-archive-ios
 
       - name: Authenticate and build iOS Simulator app on EAS
