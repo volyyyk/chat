@@ -1,3 +1,7 @@
+> **Текущий статус проекта (12.12.2026):** EAS Project ID уже задан в `mobile/app.json`, профиль `preview` настроен в `mobile/eas.json`. Владелец сообщил, что добавил GitHub Actions secret `EXPO_TOKEN`, но его валидность ещё не проверена. Добавлен ручной workflow `.github/workflows/eas-verify.yml`, который проверяет авторизацию и связанный EAS project и **не запускает сборку**. Подробный статус и дальнейшие действия: [PROJECT_STATUS_AND_PLAN_RU.md](PROJECT_STATUS_AND_PLAN_RU.md). Expo/RN здесь — reference-клиент; это не основной Kotlin/Compose Android-клиент.
+
+---
+
 # Push notifications
 
 ## Delivery architecture
