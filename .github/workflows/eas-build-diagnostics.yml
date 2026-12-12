@@ -47,6 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest build:view "$EAS_BUILD_ID" --json > "$RUNNER_TEMP/eas-build-view.json"
+          echo "===== EAS build metadata ($EAS_BUILD_ID) ====="
+          cat "$RUNNER_TEMP/eas-build-view.json"
           npx --yes eas-cli@latest build:download \
             --build-id "$EAS_BUILD_ID" \
             --all-artifacts \
@@ -64,8 +67,8 @@ jobs:
 
           LOG_PATHS="$(jq -r 'to_entries[] | select(.key | test("Logs$")) | .value' "$RUNNER_TEMP/eas-download.json")"
           if [ -z "$LOG_PATHS" ]; then
-            echo "No build-log artifact was returned for $EAS_BUILD_ID" >&2
-            exit 1
+            echo "No downloadable build-log artifact was returned for $EAS_BUILD_ID; see build-view metadata above."
+            exit 0
           fi
 
           while IFS= read -r log_path; do
