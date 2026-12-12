@@ -53,6 +53,7 @@ const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const express = require('express');
 const models = require('../../src/models');
+const authService = require('../../src/services/authService');
 const txRoutes = require('../../src/routes/transactions');
 const { notFound, errorHandler } = require('../../src/middleware/errorHandler');
 const { canAccessChat } = require('../../src/utils/chatAccess');
@@ -94,6 +95,7 @@ const ownTx = { ...foreignTx, id: 'c1b2c3d4-e89b-42d3-a456-426614174003', userId
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(authService, 'isSessionActive').mockResolvedValue(true);
   models.User.findByPk.mockResolvedValue(me);
 });
 
