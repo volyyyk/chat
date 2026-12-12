@@ -236,7 +236,7 @@ const BackupScreen = ({ navigation }) => {
               <View>
                 <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
                   <Text style={[textStyles.bodySmall, styles.paragraph]}>
-                    Копия шифруется вашим паролем по схеме XChaCha20-Poly1305.
+                    Копия шифруется вашим паролем по схеме AES-256-GCM.
                     Без пароля восстановить данные невозможно. Пароль не
                     передается на сервер в открытом виде.
                   </Text>

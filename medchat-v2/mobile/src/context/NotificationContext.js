@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
+import { primary } from '../styles/colors';
 import { getPushToken } from '../services/pushToken';
 import { navigateFromNotification } from '../navigation/navigationRef';
 
@@ -41,7 +42,7 @@ export const NotificationProvider = ({ children }) => {
             name: 'Основные уведомления',
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
-            lightColor: '#2563EB',
+            lightColor: primary[600],
             sound: 'default',
           });
         }

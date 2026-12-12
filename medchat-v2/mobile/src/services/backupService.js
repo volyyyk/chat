@@ -119,10 +119,12 @@ class BackupService {
   }
 
   /**
-   * Download backup file
+   * URL of a stored backup file. Callers must fetch it with an Authorization
+   * header: the token never goes in the query string, where it lands in logs,
+   * proxy caches and browser history.
    */
-  static getDownloadUrl(token, backupId) {
-    return API_BASE_URL + '/api/backups/' + backupId + '/download?token=' + encodeURIComponent(token);
+  static getDownloadUrl(backupId) {
+    return API_BASE_URL + '/api/backups/' + backupId + '/download';
   }
 
   /**

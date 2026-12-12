@@ -28,11 +28,18 @@ test('mobile release builds can target the deployed API without source edits', (
 test('backup UI only exposes implemented cloud backup actions', () => {
   const screen = read('../screens/BackupScreen.js');
   const service = read('./backupService.js');
+  // The server writes backups with authenticated encryption (AES-256-GCM), so
+  // the screen must not advertise a different cipher.
   assert.ok(screen.includes('AES-256-GCM'));
-  assert.ok(screen.includes('Пароль аккаунта'));
-  assert.equal(screen.includes('Импорт из файла'), false);
-  assert.equal(screen.includes('Экспорт на устройство'), false);
-  assert.match(screen, /Автоматическое резервное копирование пока не включено/);
+  assert.ok(screen.includes('Пароль для новой копии'));
+  assert.ok(screen.includes('Подтвердите пароль'));
+  // Local export/import and per-backup passwords reached the client later; each
+  // visible action must still be backed by a real endpoint in the service.
+  assert.ok(screen.includes('Экспорт на устройство'));
+  assert.ok(screen.includes('Импорт из файла'));
+  assert.ok(service.includes('/api/backups/export'));
+  assert.ok(service.includes('/api/backups/import'));
+  assert.ok(service.includes('/api/backups/settings'));
   assert.ok(service.includes('permanent: true'));
   assert.ok(service.includes('confirmPassword'));
   assert.ok(service.includes("name: type === 'auto'"));
