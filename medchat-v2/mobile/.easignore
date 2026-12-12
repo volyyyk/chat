@@ -1,0 +1,9 @@
+.expo/
+node_modules/
+web-build/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
