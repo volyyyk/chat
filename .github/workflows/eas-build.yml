@@ -28,6 +28,12 @@ jobs:
     name: EAS Android preview APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      # Use the Expo app directory as the archive root in this monorepo.
+      # This also makes EAS read medchat-v2/mobile/.easignore rather than
+      # applying monorepo-root ignore patterns to the nested app workspace.
+      EAS_NO_VCS: "1"
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/medchat-v2/mobile
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -104,9 +110,6 @@ jobs:
           test -f "$module/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so"
           test -f "$module/android/src/main/jniLibs/armeabi-v7a/libmedchat_core.so"
           test -f "$module/android/src/main/jniLibs/x86_64/libmedchat_core.so"
-          # The module .gitignore intentionally keeps generated binaries out of commits.
-          # Stage them in the CI workspace so EAS's shallow-copy archive includes them.
-          git add -f "$module/android/src/main/java/uniffi" "$module/android/src/main/jniLibs"
           du -sh "$module/android/src/main"
 
       - name: Install mobile dependencies
@@ -155,6 +158,9 @@ jobs:
     name: EAS iOS Simulator build
     runs-on: macos-latest
     timeout-minutes: 120
+    env:
+      EAS_NO_VCS: "1"
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/medchat-v2/mobile
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -236,8 +242,6 @@ jobs:
           cp -R medchat-v2/core/MedchatCore.xcframework "$module/"
           test -f "$module/medchat_core.swift"
           test -f "$module/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a"
-          # Stage ignored generated UniFFI sources and XCFramework for EAS archive.
-          git add -f "$module/medchat_core.swift" "$module/medchat_coreFFI.h" "$module/medchat_coreFFI.modulemap" "$module/MedchatCore.xcframework"
           du -sh "$module/MedchatCore.xcframework"
 
       - name: Install mobile dependencies
