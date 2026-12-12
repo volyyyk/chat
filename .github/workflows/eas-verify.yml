@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - chore/full-stack-modernization-2026-12
+  pull_request:
+    types: [opened, reopened, synchronize]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +17,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.ref == 'chore/full-stack-modernization-2026-12' && github.event.pull_request.head.repo.full_name == github.repository)
     name: Verify Expo token and linked project (no build)
     runs-on: ubuntu-latest
     timeout-minutes: 10
