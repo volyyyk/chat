@@ -15,6 +15,10 @@ android {
   defaultConfig {
     versionCode 1
     versionName "0.1.0"
+    // JNA (used by the generated UniFFI bindings) references desktop AWT
+    // classes; R8 fails the release build on those unless the rules below are
+    // applied to the consuming app.
+    consumerProguardFiles 'consumer-rules.pro'
   }
 
   // libmedchat_core.so is staged by the native-core CI artifact at
