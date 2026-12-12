@@ -30,6 +30,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 26
+          package-manager-cache: false
 
       - name: Download EAS build artifacts and Xcode logs
         working-directory: medchat-v2/mobile
