@@ -1,6 +1,9 @@
 name: Verify Expo EAS connection
 
 on:
+  push:
+    branches:
+      - chore/full-stack-modernization-2026-12
   workflow_dispatch:
 
 permissions:
