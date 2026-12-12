@@ -1,0 +1,74 @@
+name: Expo EAS preview builds
+
+on:
+  push:
+    branches:
+      - chore/full-stack-modernization-2026-12
+    paths:
+      - "medchat-v2/mobile/**"
+      - ".github/workflows/eas-build.yml"
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "medchat-v2/mobile/**"
+      - ".github/workflows/eas-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-eas-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview-build:
+    name: EAS cloud build (${{ matrix.platform }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            profile: preview
+            artifact: APK
+          - platform: ios
+            profile: ios-simulator
+            artifact: iOS Simulator app
+    defaults:
+      run:
+        working-directory: medchat-v2/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+
+      - name: Install npm
+        run: npm install --global npm@12.2.3
+
+      - name: Install mobile dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify Expo config and SDK compatibility
+        run: |
+          npx expo config --type public --json > /tmp/medchat-expo-config.json
+          node -e "const c=require('/tmp/medchat-expo-config.json'); if(c.slug!=='medchat') throw new Error('Unexpected Expo slug: '+c.slug); if(c.extra?.eas?.projectId!=='906f31b6-484a-46b1-816e-de53651b106c') throw new Error('Unexpected EAS project ID'); console.log('Expo slug and EAS project ID verified')"
+          npx --yes expo-doctor
+
+      - name: Authenticate and build on EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest whoami
+          npx --yes eas-cli@latest project:info
+          npx --yes eas-cli@latest build --platform ${{ matrix.platform }} --profile ${{ matrix.profile }} --non-interactive
+
