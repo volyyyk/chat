@@ -369,9 +369,6 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
-      - name: Synchronize npm lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
       - name: Install dependencies (with error diagnosis)
         run: |
           if npm ci --ignore-scripts --no-audit --no-fund > /tmp/npm-install.log 2>&1; then
@@ -467,12 +464,6 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
-      - name: Synchronize npm lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Synchronize server lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -536,9 +527,6 @@ jobs:
       # this build must use the committed lockfile without mutating it.
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
-
-      - name: Synchronize npm lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -666,7 +654,6 @@ jobs:
           npm config set fetch-retry-mintimeout 20000
           npm config set fetch-retry-maxtimeout 120000
           npm config set fetch-timeout 300000
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
           npm ci --ignore-scripts --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
           { echo "=== node reference ${GITHUB_RUN_ID} $(date -u) ==="; node --version; npm --version; npm run bench:core; } 2>&1 | tee -a ../../ci-bench.log
 
@@ -851,10 +838,6 @@ jobs:
           name: olm-wasm-pkg-node
           path: medchat-v2/core/olm-wasm/pkg-node
 
-      - name: Synchronize Web test lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-        working-directory: medchat-v2/web
-
       - name: Install Web test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/web
@@ -876,7 +859,7 @@ jobs:
         working-directory: medchat-v2/web
 
       - name: Install Mobile test dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: medchat-v2/mobile
 
       - name: Mobile Olm tests (lost claim response + partial secure storage)
@@ -901,6 +884,10 @@ jobs:
 
       - name: Mobile Jest unit tests (multi-device + fail-closed Olm)
         run: npm test -- --ci --silent
+        working-directory: medchat-v2/mobile
+
+      - name: Mobile ESLint
+        run: npm run lint
         working-directory: medchat-v2/mobile
 
   fuzz-smoke:
@@ -1436,9 +1423,6 @@ jobs:
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
-      - name: Synchronize mobile lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
       - name: Install mobile dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -1532,10 +1516,6 @@ jobs:
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
-
-      - name: Synchronize mobile lockfile for PR manifest refresh
-        working-directory: medchat-v2/mobile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Install mobile dependencies from lockfile
         working-directory: medchat-v2/mobile
@@ -2207,9 +2187,6 @@ jobs:
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
-
-      - name: Synchronize server lockfile for PR manifest refresh
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Install dependencies from lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund

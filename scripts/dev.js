@@ -143,6 +143,10 @@ async function main() {
       env: {
         PORT: API_PORT,
         NODE_ENV: process.env.NODE_ENV || 'development',
+        // Dev-конвейер не поднимает Redis, поэтому стор выбирается явно и об
+        // этом пишет сам лимитер. Без этой строки API в dev падал бы на каждом
+        // запросе: в остальных окружениях стор только Redis.
+        RATE_LIMIT_STORE: process.env.RATE_LIMIT_STORE || 'memory',
         JWT_SECRET: process.env.JWT_SECRET || 'dev-only-jwt-secret-change-me',
         JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || 'dev-only-refresh-secret-change-me',
         ENCRYPTION_SECRET: process.env.ENCRYPTION_SECRET || 'dev-only-encryption-secret-change-me',

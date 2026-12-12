@@ -20,22 +20,19 @@ rust-version = "1.89"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# napi-биндинги (src/node.rs) — отдельная feature. Причина: `cargo test`
-# линкует ИСПОЛНЯЕМЫЙ тестовый бинарник, а napi_*-символы в рантайме даёт
-# только процесс Node; дистрибутив Node не содержит libnode.so (napi-rs
-# issue #1099), поэтому линковщик не может разрешить их в тестовом
-# бинарнике. Тесты логики ядра идут без биндингов (линкуются чисто),
-# компиляция node.rs и его #[cfg(test)]-кода проверяется в CI через
-# `cargo check --tests --features napi-bind` (type-check без линковки —
-# ловит ошибки типов вроде E0277).
+# napi-биндинги (src/node.rs) — отдельная feature, НЕ default. Причина:
+# `cargo test` линкует ИСПОЛНЯЕМЫЙ тестовый бинарник, а napi_*-символы в
+# рантайме даёт только процесс Node; дистрибутив Node не содержит libnode.so
+# (napi-rs issue #1099), поэтому линковщик не может разрешить их в тестовом
+# бинарнике. С default без биндингов `cargo test` линкуется и проходит чисто;
+# node.rs и его #[cfg(test)]-код проверяются в CI через `cargo check --tests`
+# (type-check без линковки — ловит ошибки типов вроде E0277). .node-артефакт
+# собирается явно: `cargo build --release --features napi-bind` (в CI — с
+# --no-default-features --features napi-bind,serde).
 # Windows-gnu: napi 3 ищет libnode.dll (или LIBNODE_PATH) и падает в build.rs
 # без него — это ограничение самого napi, а не крейта; официальный дистрибутив
 # Node для Windows его не содержит. Собирать .node на Windows-gnu нельзя,
 # поддерживаемый путь — Linux (CI-джоба napi) или MSVC-тулчейн.
-#
-# default ПУСТОЙ, как у uniffi-bind: `cargo test` без флагов не должен тянуть
-# Node-биндинги. Все сборки .node и проверки node.rs задают feature явно
-# (CI: --no-default-features --features napi-bind,serde / napi-bind,serde,olm).
 default = []
 napi-bind = ["dep:napi", "dep:napi-derive"]
 # UniFFI-биндинги (src/uniffi_iface.rs) — Swift/Kotlin (этап 2). НЕ

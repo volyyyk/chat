@@ -190,9 +190,9 @@ const LoginPage = () => {
           required
         />
 
-        <label htmlFor="password">Пароль</label>
+        <label htmlFor="credential">Пароль</label>
         <input
-          id="password"
+          id="credential"
           name="password"
           type="password"
           autoComplete="current-password"

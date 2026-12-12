@@ -6,6 +6,7 @@
     "start": "node scripts/dev.js",
     "build": "npm --prefix medchat-v2/web run build",
     "test": "npm --prefix medchat-v2/server test",
+    "lint": "npm --prefix medchat-v2 run lint",
     "dev": "node scripts/dev.js"
   },
   "engines": {

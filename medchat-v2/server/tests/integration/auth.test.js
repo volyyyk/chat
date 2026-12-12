@@ -16,6 +16,10 @@ jest.mock('../../src/utils/logger', () => ({
   info: jest.fn(),
 }));
 
+// Импорт rateLimiter.js тянет Redis-клиент, который заводит таймер и не даёт
+// jest завершиться; лимитеру в тестах хватает MemoryStore (sendCommand нет).
+jest.mock('../../src/config/redis', () => ({}));
+
 jest.mock('../../src/models', () => ({
   User: {
     findOne: jest.fn(),
@@ -36,6 +40,17 @@ jest.mock('../../src/models', () => ({
   Session: { create: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
   PasswordResetToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   VerificationToken: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() },
+}));
+
+// Гостевые маршруты проверяются без контроллера: заглушка показывает, что
+// запрос дошёл до обработчика, и тест видит только порядок middleware.
+jest.mock('../../src/controllers/guestController', () => ({
+  preview: (req, res) => res.json({ ok: true }),
+  join: (req, res) => res.json({ ok: true }),
+  upgrade: (req, res) => res.json({ ok: true }),
+  transferInit: (req, res) => res.json({ ok: true }),
+  transferBlob: (req, res) => res.json({ ok: true }),
+  transferConsume: (req, res) => res.json({ ok: true }),
 }));
 
 const bcrypt = require('bcrypt');
@@ -644,5 +659,188 @@ describe('unknown routes', () => {
     const res = await request(app).get('/api/does-not-exist');
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('auth rate limiting coverage', () => {
+  it('routes every auth endpoint into the brute-force limiter or an explicit session path', () => {
+    const { AUTH_BRUTE_FORCE_PATHS } = require('../../src/middleware/rateLimiter');
+    const isSessionRoute = (routePath) => ['/me', '/refresh', '/logout', '/oauth/config'].includes(routePath);
+    const registered = authRoutes.stack
+      .filter((layer) => layer.route)
+      .map((layer) => layer.route.path);
+
+    const unguarded = registered.filter(
+      (routePath) =>
+        !isSessionRoute(routePath) &&
+        // app.use(path) — это префикс по сегментам: /api/auth/phone покрывает и
+        // /api/auth/phone/verify.
+        !AUTH_BRUTE_FORCE_PATHS.some(
+          (listed) => `/api/auth${routePath}` === listed || `/api/auth${routePath}`.startsWith(`${listed}/`)
+        )
+    );
+
+    expect(unguarded).toEqual([]);
+  });
+});
+
+describe('auth rate limiting', () => {
+  it('does not spend the login brute-force budget on session refresh traffic', async () => {
+    const { mountAuthRateLimiter } = require('../../src/middleware/rateLimiter');
+    const loginLimit = Number(process.env.RATE_LIMIT_AUTH_MAX) || 10;
+
+    const limitedApp = express();
+    const router = express.Router();
+    router.post('/login', (req, res) => res.status(401).json({ error: 'invalid credentials' }));
+    router.post('/refresh', (req, res) => res.status(401).json({ error: 'invalid refresh token' }));
+    mountAuthRateLimiter(limitedApp, router);
+
+    // Две загрузки страницы входа = четыре /refresh; брутфорс-бюджет они не тратят.
+    for (let i = 0; i < loginLimit + 5; i += 1) {
+      const refresh = await request(limitedApp).post('/api/auth/refresh');
+      expect(refresh.status).toBe(401);
+    }
+
+    for (let attempt = 0; attempt < loginLimit; attempt += 1) {
+      const login = await request(limitedApp).post('/api/auth/login');
+      expect(login.status).toBe(401);
+    }
+
+    const blocked = await request(limitedApp).post('/api/auth/login');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+  });
+});
+
+describe('guest rate limiting', () => {
+  // Изолированный модуль на каждый тест: свой маленький бюджет и свой счётчик,
+  // чтобы тесты не расходовали бюджет друг друга.
+  function loadGuestLimiter(limit) {
+    let limiterModule;
+    jest.isolateModules(() => {
+      process.env.RATE_LIMIT_GUEST_MAX = String(limit);
+      limiterModule = require('../../src/middleware/rateLimiter');
+    });
+    delete process.env.RATE_LIMIT_GUEST_MAX;
+    return limiterModule;
+  }
+
+  function guestApp(limiterModule, defineRoutes, { trustProxy = false } = {}) {
+    const limitedApp = express();
+    if (trustProxy) limitedApp.set('trust proxy', 1);
+    const router = express.Router();
+    defineRoutes(router);
+    limiterModule.mountGuestRateLimiter(limitedApp, router);
+    return limitedApp;
+  }
+
+  it('blocks a guest IP over its budget with 429 and a Retry-After in seconds', async () => {
+    const limiterModule = loadGuestLimiter(2);
+    const limitedApp = guestApp(limiterModule, (router) => {
+      router.post('/join', (req, res) => res.status(201).json({ ok: true }));
+    });
+
+    expect((await request(limitedApp).post('/api/guest/join')).status).toBe(201);
+    expect((await request(limitedApp).post('/api/guest/join')).status).toBe(201);
+    const blocked = await request(limitedApp).post('/api/guest/join');
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    const retryAfter = Number(blocked.headers['retry-after']);
+    // Окно 15 минут по умолчанию: заголовок и тело называют секунды до сброса,
+    // а не epoch-время окна.
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(900);
+    expect(blocked.body.error.retryAfter).toBe(retryAfter);
+  });
+
+  it('does not spend the guest budget on the login brute-force counter', async () => {
+    const limiterModule = loadGuestLimiter(2);
+    const limitedApp = express();
+    const router = express.Router();
+    router.post('/join', (req, res) => res.status(201).json({ ok: true }));
+    router.post('/login', (req, res) => res.status(401).json({ error: 'invalid credentials' }));
+    limiterModule.mountGuestRateLimiter(limitedApp, router);
+    limiterModule.mountAuthRateLimiter(limitedApp, router);
+
+    await request(limitedApp).post('/api/guest/join');
+    await request(limitedApp).post('/api/guest/join');
+    expect((await request(limitedApp).post('/api/guest/join')).status).toBe(429);
+
+    // Авторизованный пользователь не расплачивается гостевым бюджетом: у входа
+    // свой счётчик (10 попыток), и он цел.
+    const login = await request(limitedApp).post('/api/auth/login');
+    expect(login.status).toBe(401);
+    expect(login.headers['ratelimit-remaining']).toBe('9');
+  });
+
+  it('keeps one budget across join, invite and transfer routes', async () => {
+    const limiterModule = loadGuestLimiter(2);
+    const limitedApp = guestApp(limiterModule, (router) => {
+      router.post('/join', (req, res) => res.status(201).json({ ok: true }));
+      router.get('/invites/:token', (req, res) => res.json({ ok: true }));
+      router.post('/transfer/consume', (req, res) => res.json({ ok: true }));
+    });
+
+    expect((await request(limitedApp).post('/api/guest/join')).status).toBe(201);
+    expect((await request(limitedApp).get('/api/guest/invites/tok')).status).toBe(200);
+    // Смена маршрута не открывает новый бюджет.
+    expect((await request(limitedApp).post('/api/guest/transfer/consume')).status).toBe(429);
+  });
+
+  it('counts each guest IP separately behind a proxy', async () => {
+    const limiterModule = loadGuestLimiter(2);
+    const limitedApp = guestApp(
+      limiterModule,
+      (router) => {
+        router.post('/join', (req, res) => res.status(201).json({ ok: true }));
+      },
+      { trustProxy: true }
+    );
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await request(limitedApp).post('/api/guest/join').set('X-Forwarded-For', '198.51.100.1');
+    }
+    const blocked = await request(limitedApp)
+      .post('/api/guest/join')
+      .set('X-Forwarded-For', '198.51.100.1');
+    expect(blocked.status).toBe(429);
+
+    const otherIp = await request(limitedApp)
+      .post('/api/guest/join')
+      .set('X-Forwarded-For', '198.51.100.2');
+    expect(otherIp.status).toBe(201);
+  });
+
+  it('leaves no anonymous guest route outside the guest budget', async () => {
+    const { GUEST_ABUSE_PATHS, mountGuestRateLimiter } = require('../../src/middleware/rateLimiter');
+    const guestRoutes = require('../../src/routes/guest');
+
+    const limitedApp = express();
+    limitedApp.use(express.json());
+    mountGuestRateLimiter(limitedApp, guestRoutes);
+
+    const registered = guestRoutes.stack
+      .filter((layer) => layer.route)
+      .map((layer) => ({
+        path: '/api/guest' + layer.route.path.replace(/:[^/]+/g, 'tok'),
+        method: Object.keys(layer.route.methods)[0],
+      }));
+
+    for (const { path, method } of registered) {
+      const listed = GUEST_ABUSE_PATHS.some(
+        (guarded) => path === guarded || path.startsWith(`${guarded}/`)
+      );
+      const response = await request(limitedApp)[method](path);
+      // Либо маршрут в гостевом бюджете, либо закрыт authenticate(): анонимного
+      // обхода лимита другим маршрутом нет.
+      if (listed) expect(response.status).not.toBe(401);
+      else expect(response.status).toBe(401);
+    }
+
+    const paths = registered.map((route) => route.path);
+    expect(paths).toEqual(
+      expect.arrayContaining(['/api/guest/join', '/api/guest/invites/tok', '/api/guest/transfer/tok/blob'])
+    );
   });
 });

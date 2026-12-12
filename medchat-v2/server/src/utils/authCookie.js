@@ -45,13 +45,54 @@ function isTrustedOrigin(origin) {
   return allowed.includes(origin);
 }
 
+// Запрос пришёл по HTTPS? req.secure учитывает trust proxy; X-Forwarded-Proto
+// читаем и без него: подделка этого заголовка может только ужесточить проверку.
+function isSecureRequest(req) {
+  if (req.secure === true) return true;
+  const forwarded = typeof req.get === 'function' ? req.get('x-forwarded-proto') : undefined;
+  if (typeof forwarded !== 'string') return false;
+  return forwarded.split(',')[0].trim().toLowerCase() === 'https';
+}
+
+// Origin — это origin страницы, с которой ушёл запрос. Если он совпадает с
+// Host, на который запрос пришёл, браузер отправил его со своего же origin:
+// превью и стенды живут на произвольных доменах и в CORS_ORIGINS не попадают,
+// а кросс-сайтовая страница пришлёт здесь свой origin и будет отвергнута.
+// Опираться на Host можно потому, что прокси его сохраняет (nginx: Host $host).
+function isSameOriginRequest(req, origin) {
+  if (!origin || origin === 'null') return false;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = typeof req.get === 'function' ? req.get('host') : undefined;
+  if (!host) return false;
+  // Схема тоже часть origin. HTTP-страница на том же домене не должна
+  // распоряжаться HTTPS-cookie: иначе сравнение только по Host пропускало бы
+  // кросс-схемный запрос, пришедший со страницы по http (даунгрейд/перехват).
+  if (parsed.protocol !== 'https:' && isSecureRequest(req)) return false;
+  const withPort = (value) => {
+    const lower = String(value).toLowerCase();
+    const separator = lower.lastIndexOf(':');
+    const hasPort = separator > lower.lastIndexOf(']');
+    const name = hasPort ? lower.slice(0, separator) : lower;
+    const port = hasPort ? lower.slice(separator + 1) : (parsed.protocol === 'https:' ? '443' : '80');
+    return `${name}:${port}`;
+  };
+  return withPort(host) === withPort(parsed.host);
+}
+
 function isTrustedWebRequest(req) {
-  const origin = typeof req.get === 'function' ? req.get('Origin') : req.headers?.origin;
-  if (origin) return isTrustedOrigin(origin);
-  const fetchSite = typeof req.get === 'function'
-    ? req.get('Sec-Fetch-Site')
-    : req.headers?.['sec-fetch-site'];
-  return fetchSite === 'same-origin' || fetchSite === 'same-site';
+  const header = (name) => (typeof req.get === 'function' ? req.get(name) : req.headers?.[name.toLowerCase()]);
+  // Sec-Fetch-Site выставляет сам браузер, кросс-сайтовая страница подделать его
+  // не может, поэтому same-origin доверяем и без CORS_ORIGINS: иначе
+  // развёртывание web+API на одном домене отбивает собственный вход 403.
+  if (header('Sec-Fetch-Site') === 'same-origin') return true;
+  const origin = header('Origin');
+  if (origin) return isSameOriginRequest(req, origin) || isTrustedOrigin(origin);
+  return header('Sec-Fetch-Site') === 'same-site';
 }
 
 function cookieBaseOptions(path) {
@@ -118,7 +159,12 @@ function sendAuthResult(req, res, result, status = 200) {
     accessToken: result.accessToken || result.token,
     refreshToken: result.refreshToken,
   });
-  const { accessToken, refreshToken, token, ...safeBody } = result;
+  const {
+    accessToken: _accessToken,
+    refreshToken: _refreshToken,
+    token: _token,
+    ...safeBody
+  } = result;
   return res.status(status).json(safeBody);
 }
 

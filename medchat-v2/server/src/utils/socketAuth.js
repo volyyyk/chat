@@ -17,12 +17,19 @@ function unauthorized(message) {
   return error;
 }
 
+// Только схема Bearer: любой другой scheme (Basic, Token, ...) токеном не
+// считается, иначе заголовок с чужим токеном проходил бы в verifyToken.
+function bearerToken(headerValue) {
+  const match = /^Bearer\s+(\S+)$/i.exec(String(headerValue || '').trim());
+  return match ? match[1] : null;
+}
+
 // Токен ищем в том же порядке, что и HTTP-слой: handshake.auth.token,
 // Authorization: Bearer, затем HttpOnly-cookie (только с доверенного origin).
 function extractToken(handshake = {}) {
   const headers = handshake.headers || {};
   const authToken = handshake.auth && handshake.auth.token;
-  const bearer = headers.authorization ? String(headers.authorization).split(' ')[1] : null;
+  const bearer = bearerToken(headers.authorization);
   const cookieToken = authCookie.isTrustedOrigin(headers.origin)
     ? authCookie.getAccessToken({ headers })
     : null;

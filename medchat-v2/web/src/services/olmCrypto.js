@@ -114,8 +114,12 @@ async function loadWasm(baseUrl, nodePkgPath) {
     return createRequire(import.meta.url)(path);
   }
   const base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-  const mod = await import(/* @vite-ignore */ base + "medchat_olm_wasm.js");
-  await mod.default({ module_or_path: base + "medchat_olm_wasm_bg.wasm" });
+  // Абсолютный URL: Vite обрабатывает динамический импорт относительной строки
+  // даже с @vite-ignore и отвечает 500 на файл из public. Полный http(s)-адрес
+  // бандлер оставляет как есть, поэтому dev и production ведут себя одинаково.
+  const baseHref = new URL(base, window.location.origin).href;
+  const mod = await import(/* @vite-ignore */ baseHref + "medchat_olm_wasm.js");
+  await mod.default({ module_or_path: baseHref + "medchat_olm_wasm_bg.wasm" });
   return mod;
 }
 

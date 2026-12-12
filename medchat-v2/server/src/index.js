@@ -77,7 +77,7 @@ const guestRoutes = require('./routes/guest');
 
 // Import middleware
 const errorHandler = require('./middleware/errorHandler');
-const { rateLimiter, authRateLimiter, wsRateLimiter } = require('./middleware/rateLimiter');
+const { rateLimiter, mountAuthRateLimiter, mountGuestRateLimiter, storeFailureHandler, wsRateLimiter } = require('./middleware/rateLimiter');
 const authMiddleware = require('./middleware/auth');
 const requestLogger = require('./middleware/requestLogger');
 const { parseTrustProxy } = require('./utils/trustProxy');
@@ -187,7 +187,7 @@ io.on('connection', (socket) => {
   // Handle typing indicator (only relay if the socket actually joined the room)
   socket.on('typing', async (data) => {
     const { chatId, isTyping } = data || {};
-    if (!socket.user || !(await wsRateLimiter.track(socket))) return;
+    if (!socket.user || !(await wsRateLimiter.track(socket, 'typing'))) return;
     if (chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
       socket.to('chat:' + chatId).emit('userTyping', {
         userId: socket.user.id,
@@ -234,7 +234,7 @@ app.use(cors(corsConfig.httpCorsOptions(logger)));
 app.use('/api', authCookie.csrfGuard);
 
 // Rate limiting (global + stricter limiter for auth endpoints)
-app.use(rateLimiter);
+app.use(rateLimiter, storeFailureHandler);
 
 // Request logging
 app.use(requestLogger);
@@ -305,7 +305,7 @@ app.get('/ready', async (req, res) => {
 // Express mounts the factory itself as middleware. The factory returns the
 // inner middleware but never calls next(), so every request would hang forever
 // (this exact bug made the smoke test fail with "fetch failed" at GET /api/chats).
-app.use('/api/auth', authRateLimiter, authRoutes);
+mountAuthRateLimiter(app, authRoutes);
 // users router exposes username/email checks and profile avatars publicly;
 // all other user routes install their own authenticate() gate internally.
 app.use('/api/users', userRoutes);
@@ -329,7 +329,7 @@ app.use('/api/devices', authMiddleware.authenticate(), require('./routes/devices
 app.use('/api/webhooks', webhookRoutes);
 
 // QR-приглашения: guest-роутер публичный, глобальный rateLimiter применён выше
-app.use('/api/guest', guestRoutes);
+mountGuestRateLimiter(app, guestRoutes);
 
 // 404 handler
 app.use(errorHandler.notFound);
