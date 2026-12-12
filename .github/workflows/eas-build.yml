@@ -145,7 +145,7 @@ jobs:
           test -n "$EXPO_TOKEN"
           npx --yes eas-cli@latest whoami
           npx --yes eas-cli@latest project:info
-          npx --yes eas-cli@latest build --platform android --profile preview --non-interactive
+          npx --yes eas-cli@latest build --platform android --profile preview --non-interactive --wait
 
   ios-simulator-build:
     name: EAS iOS Simulator build
@@ -274,4 +274,4 @@ jobs:
           test -n "$EXPO_TOKEN"
           npx --yes eas-cli@latest whoami
           npx --yes eas-cli@latest project:info
-          npx --yes eas-cli@latest build --platform ios --profile ios-simulator --non-interactive
+          npx --yes eas-cli@latest build --platform ios --profile ios-simulator --non-interactive --wait
