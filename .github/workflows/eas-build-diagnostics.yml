@@ -1,0 +1,84 @@
+name: EAS iOS build diagnostics
+
+on:
+  push:
+    branches: [chore/full-stack-modernization-2026-12]
+    paths:
+      - .github/workflows/eas-build-diagnostics.yml
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: EAS build ID to download (defaults to the first failed iOS Simulator build)
+        required: true
+        default: 9f697ad7-0fdc-450f-b966-b4b263f73903
+
+permissions:
+  contents: read
+
+jobs:
+  download-xcode-logs:
+    name: Download and extract EAS Xcode logs
+    runs-on: macos-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_BUILD_ID: ${{ inputs.build_id || '9f697ad7-0fdc-450f-b966-b4b263f73903' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Download EAS build artifacts and Xcode logs
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest build:download \
+            --build-id "$EAS_BUILD_ID" \
+            --all-artifacts \
+            --non-interactive \
+            --json > "$RUNNER_TEMP/eas-download.json"
+          echo "Downloaded artifacts for build $EAS_BUILD_ID"
+          cat "$RUNNER_TEMP/eas-download.json"
+          echo "Downloaded file inventory:"
+          find . -maxdepth 6 -type f -not -path '*/node_modules/*' | sort | head -250
+
+      - name: Extract Xcode result bundles and print linker diagnostics
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          DIAG="$RUNNER_TEMP/eas-xcode-diagnostics"
+          mkdir -p "$DIAG"
+
+          find . -type f \( -iname '*.log' -o -iname '*.txt' -o -iname '*.xcactivitylog' \) \
+            -exec cp {} "$DIAG/" \; || true
+          find . -type d -name '*.xcresult' -exec cp -R {} "$DIAG/" \; || true
+          find . -type f -name '*.zip' -print0 | while IFS= read -r -d '' archive; do
+            unzip -oq "$archive" -d "$DIAG/unpacked" || true
+          done
+          find . -type f -name '*.tar.gz' -print0 | while IFS= read -r -d '' archive; do
+            mkdir -p "$DIAG/unpacked"
+            tar -xzf "$archive" -C "$DIAG/unpacked" || true
+          done
+
+          find "$DIAG" -type d -name '*.xcresult' -print0 | while IFS= read -r -d '' result; do
+            echo "===== Xcode result bundle: $result ====="
+            xcrun xcresulttool get log --path "$result" --type build > "$result-build.log" 2>&1 || true
+            xcrun xcresulttool get log --path "$result" --type console > "$result-console.log" 2>&1 || true
+            xcrun xcresulttool get build-results --path "$result" > "$result-build-results.json" 2>&1 || true
+          done
+
+          echo "===== Linker/compiler errors ====="
+          grep -RniE 'error:|Undefined symbols|linker command failed|symbol\(s\) not found|duplicate symbol|ld: error|clang: error|SwiftCompile' \
+            "$DIAG" --include='*.log' --include='*.txt' --include='*.json' | tail -n 300 || true
+
+          echo "===== Xcode activity-log strings ====="
+          find "$DIAG" -type f -name '*.xcactivitylog' -print0 | while IFS= read -r -d '' log; do
+            strings "$log" | grep -niE 'error:|Undefined symbols|linker command failed|duplicate symbol|ld: error|clang: error' | tail -n 100 || true
+          done
+
+          echo "Diagnostics directory size:"
+          du -sh "$DIAG"
