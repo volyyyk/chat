@@ -49,3 +49,5 @@
 !medchat-v2/mobile/modules/medcore-crypto/ios/medchat_coreFFI.modulemap
 !medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/
 !medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/**
+
+# Trigger a fresh archive inspection after native-artifact path diagnostics.
