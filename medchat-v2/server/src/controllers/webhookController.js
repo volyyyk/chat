@@ -5,6 +5,8 @@
 
 const crypto = require('crypto');
 const logger = require('../utils/logger');
+const { AppError } = require('../middleware/errorHandler');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 const SIGNATURE_HEADERS = ['x-signature', 'x-yookassa-signature'];
 
@@ -63,6 +65,14 @@ class WebhookController {
     try {
       const provider = String(req.headers['x-provider'] || '').toLowerCase();
 
+      if (!provider) {
+        // Without a provider there is no adapter to verify the event against, so
+        // it is refused as not configured rather than guessed at.
+        return next(
+          new AppError('Payment webhook is not configured', 503, 'WEBHOOK_NOT_CONFIGURED')
+        );
+      }
+
       if (!PAYMENT_PROVIDERS.has(provider)) {
         return res.status(400).json({
           success: false,
@@ -77,11 +87,9 @@ class WebhookController {
 
       if (!secret) {
         logger.error('Payment webhook refused: no signing secret configured', { provider });
-        return res.status(503).json({
-          success: false,
-          code: 'WEBHOOK_NOT_CONFIGURED',
-          message: 'Payment webhook is not configured',
-        });
+        return next(
+          new AppError('Payment webhook is not configured', 503, 'WEBHOOK_NOT_CONFIGURED')
+        );
       }
 
       const rawBody = Buffer.isBuffer(req.rawBody)
@@ -217,64 +225,26 @@ class WebhookController {
    * Handle SMS webhook
    */
   static async handleSMSWebhook(req, res, next) {
-    try {
-      const payload = req.body || {};
-
-      // Only the delivery state is logged: SMS payloads contain phone numbers.
-      logger.info('SMS webhook received', {
-        messageId: payload.message_id || payload.id,
-        status: payload.status || payload.state,
-      });
-
-      res.status(200).json({
-        success: true,
-        message: 'SMS webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    // No SMS provider adapter exists yet, so acknowledging a delivery event
+    // would report a state change the platform cannot verify.
+    logger.warn('SMS webhook refused: no provider adapter configured');
+    return next(new AppError('SMS webhook is not configured.', 503, 'WEBHOOK_NOT_CONFIGURED'));
   }
 
   /**
    * Handle email webhook
    */
   static async handleEmailWebhook(req, res, next) {
-    try {
-      const payload = req.body || {};
-
-      logger.info('Email webhook received', {
-        messageId: payload.message_id || payload.id,
-        status: payload.status || payload.event,
-      });
-
-      res.status(200).json({
-        success: true,
-        message: 'Email webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    logger.warn('Email webhook refused: no provider adapter configured');
+    return next(new AppError('Email webhook is not configured.', 503, 'WEBHOOK_NOT_CONFIGURED'));
   }
 
   /**
    * Handle backup webhook
    */
   static async handleBackupWebhook(req, res, next) {
-    try {
-      const payload = req.body || {};
-
-      logger.info('Backup webhook received', {
-        backupId: payload.backupId || payload.id,
-        status: payload.status,
-      });
-
-      res.status(200).json({
-        success: true,
-        message: 'Backup webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    logger.warn('Backup webhook refused: no provider adapter configured');
+    return next(new AppError('Backup webhook is not configured.', 503, 'WEBHOOK_NOT_CONFIGURED'));
   }
 
   /**
@@ -282,6 +252,12 @@ class WebhookController {
    */
   static async handleTestWebhook(req, res, next) {
     try {
+      if (isProductionLike()) {
+        // An unauthenticated echo endpoint is a probe of everything that reads
+        // the webhook, so it stays off wherever real events can arrive.
+        return next(new AppError('Test webhook is disabled in production.', 404, 'NOT_FOUND'));
+      }
+
       logger.info('Test webhook received');
 
       // The request body is not echoed back: reflecting arbitrary input from an
@@ -297,17 +273,29 @@ class WebhookController {
   }
 
   /**
-   * Verify webhook signature
-   * @param {Object} options
-   * @param {string} options.provider - payment provider from X-Provider
-   * @param {Object} options.payload - parsed webhook payload
-   * @param {Buffer} options.rawBody - exact request bytes
-   * @param {string} options.secret - provider signing secret
-   * @param {Object} options.headers - request headers
+   * Verify a webhook signature.
+   *
+   * Called with one options object by the payment handler, and with the
+   * positional (payload, signature, secret) form by callers that already hold a
+   * detached signature; both compare in constant time.
+   *
+   * @param {Object|Object} optionsOrPayload - options object, or the payload
+   * @param {string} [signature] - hex HMAC-SHA256 of the JSON payload
+   * @param {string} [positionalSecret] - provider signing secret
    * @returns {boolean} - is the signature valid
    */
-  static verifySignature({ provider, payload, rawBody, secret, headers = {} }) {
+  static verifySignature(optionsOrPayload, signature, positionalSecret) {
     try {
+      if (typeof signature !== 'undefined' || typeof positionalSecret !== 'undefined') {
+        if (!positionalSecret || typeof signature !== 'string') return false;
+
+        const body = JSON.stringify(optionsOrPayload);
+        const expected = crypto.createHmac('sha256', positionalSecret).update(body).digest('hex');
+        return timingSafeHexEqual(signature, expected);
+      }
+
+      const { provider, payload, rawBody, secret, headers = {} } = optionsOrPayload;
+
       if (!secret || !rawBody || Buffer.isBuffer(rawBody) === false) return false;
 
       if (provider === 'tinkoff') {

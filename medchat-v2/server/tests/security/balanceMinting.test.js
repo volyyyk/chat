@@ -54,7 +54,7 @@ jest.mock('../../src/models', () => ({
   },
   Balance: { findOne: jest.fn() },
   BalanceReserve: { findOne: jest.fn(), create: jest.fn() },
-  Session: { create: jest.fn(), destroy: jest.fn() },
+  Session: { create: jest.fn(), destroy: jest.fn(), findOne: jest.fn().mockResolvedValue({ token: 'hashed' }) },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
   sequelize: { transaction: jest.fn() },
   Sequelize: { Op: {}, fn: jest.fn(), col: jest.fn() },
