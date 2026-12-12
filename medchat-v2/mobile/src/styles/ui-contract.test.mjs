@@ -93,3 +93,35 @@ test('web action controls meet minimum sizes and allow wrapped labels', () => {
   assert.match(css, /\.auth-card \.btn \{ width: 100%; min-height: 48px/);
   assert.match(css, /\.auth-patient-entry \.btn \{[^}]*white-space: normal/);
 });
+
+const workflowStep = (file, stepName, nextStepName) => {
+  const source = read(file);
+  const start = source.indexOf(stepName);
+  assert.notEqual(start, -1, `${stepName} exists in ${file}`);
+  const end = source.indexOf(nextStepName, start + stepName.length);
+  assert.notEqual(end, -1, `${nextStepName} follows ${stepName}`);
+  return source.slice(start, end);
+};
+
+test('desktop crate trace fails the job when cargo cannot resolve a crate', () => {
+  const step = workflowStep(
+    '../../.github/workflows/ci.yml',
+    'Trace informational unmaintained crates',
+    'Upload CI diagnostic logs',
+  );
+  assert.match(step, /set -euo pipefail/);
+  assert.doesNotMatch(step, /\|\|\s*true/, 'a masked cargo tree hides real resolution errors');
+});
+
+test('EAS archive inspection fails when the native iOS files are missing', () => {
+  const step = workflowStep(
+    '../../.github/workflows/eas-build.yml',
+    'Inspect EAS archive and verify native iOS artifacts',
+    'Authenticate and build iOS Simulator app on EAS',
+  );
+  assert.doesNotMatch(step, /\|\|\s*true/, 'a masked grep never reports an empty archive');
+  assert.doesNotMatch(step, /\|\s*head\b/, 'head in the pipe turns an empty match into SIGPIPE instead of a failure');
+  assert.match(step, /find \/tmp\/eas-archive-ios -type f \\\n\s*\| grep -E 'medcore-crypto\|medchat_core\|MedchatCore'/);
+  assert.match(step, /if ! archive_files="\$\(find/, 'an empty match set must fail the step, as on Android');
+  assert.match(step, /exit 1/);
+});

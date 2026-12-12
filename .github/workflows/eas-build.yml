@@ -272,7 +272,13 @@ jobs:
           set -euo pipefail
           npx --yes eas-cli@latest build:inspect --platform ios --stage archive --output /tmp/eas-archive-ios --profile ios-simulator --force
           echo "EAS archive native-module files:"
-          find /tmp/eas-archive-ios -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
+          if ! archive_files="$(find /tmp/eas-archive-ios -type f \
+              | grep -E 'medcore-crypto|medchat_core|MedchatCore' \
+              | awk 'NR <= 100')"; then
+            echo "EAS archive has no medcore-crypto/UniFFI files" >&2
+            exit 1
+          fi
+          printf '%s\n' "$archive_files"
           SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/medchat_core.swift' -print -quit)"
           SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a' -print -quit)"
           test -n "$SWIFT_BINDING"

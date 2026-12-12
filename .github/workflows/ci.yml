@@ -1091,14 +1091,14 @@ jobs:
       - name: Trace informational unmaintained crates in desktop dependency graph
         working-directory: medchat-v2/core
         run: |
-          set -u
+          set -euo pipefail
           for crate in chrono bincode zbus_names zvariant zvariant_derive; do
             echo "===== reverse dependency tree: ${crate} ====="
             cargo tree --manifest-path ../desktop/src-tauri/Cargo.toml \
-              --target x86_64-unknown-linux-gnu --invert "${crate}" || true
+              --target x86_64-unknown-linux-gnu --invert "${crate}"
           done
           echo "===== reverse dependency tree: chrono (all desktop targets) ====="
-          cargo tree --manifest-path ../desktop/src-tauri/Cargo.toml --target all --invert chrono || true
+          cargo tree --manifest-path ../desktop/src-tauri/Cargo.toml --target all --invert chrono
 
       - name: Upload CI diagnostic logs
         if: always()
