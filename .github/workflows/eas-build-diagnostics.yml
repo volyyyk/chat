@@ -61,6 +61,12 @@ jobs:
           DIAG="$RUNNER_TEMP/eas-xcode-diagnostics"
           mkdir -p "$DIAG"
 
+          XCODE_LOG="$(jq -r '.xcodeBuildLogs // empty' "$RUNNER_TEMP/eas-download.json")"
+          if [ -n "$XCODE_LOG" ] && [ -f "$XCODE_LOG" ]; then
+            cp "$XCODE_LOG" "$DIAG/xcode-build.log"
+          else
+            echo "EAS did not return an xcodeBuildLogs file" >&2
+          fi
           find . -type f \( -iname '*.log' -o -iname '*.txt' -o -iname '*.xcactivitylog' \) \
             -exec cp {} "$DIAG/" \; || true
           find . -type d -name '*.xcresult' -exec cp -R {} "$DIAG/" \; || true
@@ -81,7 +87,7 @@ jobs:
 
           echo "===== Linker/compiler errors ====="
           grep -RniE 'error:|Undefined symbols|linker command failed|symbol\(s\) not found|duplicate symbol|ld: error|clang: error|SwiftCompile' \
-            "$DIAG" --include='*.log' --include='*.txt' --include='*.json' | tail -n 300 || true
+            "$DIAG" --include='*.log' --include='*.txt' | tail -n 300 || true
 
           echo "===== Xcode activity-log strings ====="
           find "$DIAG" -type f -name '*.xcactivitylog' -print0 | while IFS= read -r -d '' log; do
