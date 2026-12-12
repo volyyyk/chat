@@ -1385,7 +1385,7 @@ jobs:
           cp uniffi-out/swift/*.h uniffi-out/swift/*.modulemap xcframework-headers/sim/
           xcodebuild -create-xcframework \
               -library target/aarch64-apple-ios/release/libmedchat_core.a -headers xcframework-headers/ios \
-              -library target/libmedchat_core-simulator-universal.a -headers xcframework-headers/sim \
+              -library target/libmedchat_core.a -headers xcframework-headers/sim \
               -output MedchatCore.xcframework
           test -f MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
           echo "[ci-ios] xcframework: done"
