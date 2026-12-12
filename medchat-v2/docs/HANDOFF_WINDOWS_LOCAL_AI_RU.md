@@ -68,14 +68,22 @@ EAS cloud builds включены в workflow:
 - Workflow использует `--wait`, собирает Rust/UniFFI артефакты и проверяет EAS upload archive.
 - iOS simulator EAS build прошёл успешно:
   https://expo.dev/accounts/vlk-team/projects/medchat/builds/98ce8805-ac91-4166-abb9-47d072a13a21
-- Android EAS preview APK завершился ошибкой Gradle:
+- Android EAS preview APK: причина падения найдена и исправлена, сборка проходит.
+  Упавшая сборка:
   https://expo.dev/accounts/vlk-team/projects/medchat/builds/8a8c4da1-69e0-4362-96f9-51669351a4b5
   GitHub run с обеими платформами:
   https://github.com/volyyyk/chat/actions/runs/48953322350
-- Android archive inspection и подготовка native artifacts прошли; ошибка возникла в cloud Gradle phase. В GitHub wrapper log причина свёрнута до общей ошибки. **Нужно получить подробный Android Gradle log из Expo/EAS, найти первую настоящую ошибку (не последнюю строку BUILD FAILED) и исправить её.**
-- Пользователь отдельно сообщил, что на сайте Expo видит Android error, а iOS показывает без ошибки. Это согласуется с указанными результатами.
+  Первая настоящая ошибка в raw Gradle log (не последняя строка `BUILD FAILED`):
+  `> Task :app:minifyReleaseWithR8 FAILED` и
+  `ERROR: R8: Missing class java.awt.Component (referenced from: long com.sun.jna.Native.getWindowHandle0(java.awt.Component))`.
+  Причина: UniFFI-биндинги загружают `libmedchat_core.so` через JNA, а JNA ссылается на desktop-классы AWT/Swing. AGP 9 в full mode R8 считает такие ссылки ошибкой, а не warning, и `-dontwarn` от библиотеки в приложение не доезжал.
+  Исправление (commit `6dbd3d4`): `modules/medcore-crypto/android/consumer-rules.pro` с `-dontwarn java.awt.**`, `-dontwarn javax.swing.**` и keep-правилами для `com.sun.jna.**` и `uniffi.medchat_core.**`; файл подключён через `consumerProguardFiles` в `defaultConfig` модуля, поэтому правила применяются в любом приложении-потребителе.
+  Проверено: [run 48957975851](https://github.com/volyyyk/chat/actions/runs/48957975851) — success; Android-сборка
+  https://expo.dev/accounts/vlk-team/projects/medchat/builds/6456b6b4-1142-4a5b-b6b4-38a372c8d738 — в логе `> Task :app:minifyReleaseWithR8` без ошибок и `BUILD SUCCESSFUL in 19m 29s`.
+  APK скачивается со страницы сборки; установка на устройство и runtime smoke ещё не проверены.
+- iOS simulator в том же run — success.
 
-Диагностика Android EAS:
+Диагностика Android EAS (уже выполнено; порядок остаётся для повторов):
 1. Установить/проверить актуальный `eas-cli` локально, `eas whoami`, `eas project:info`.
 2. Выполнить `eas build:view 8a8c4da1-69e0-4362-96f9-51669351a4b5 --json` (если текущая версия CLI поддерживает этот синтаксис) и проверить доступные детали.
 3. Открыть EAS build page и конкретную фазу **Run gradlew**; получить полный raw log.
@@ -85,6 +93,8 @@ EAS cloud builds включены в workflow:
 7. Запустить EAS Android build повторно и дождаться реального завершения с `--wait`. Не считать успешным только upload/queued status.
 8. Проверить, что полученный APK скачивается, устанавливается на Android emulator/device и запускается.
 
+Быстрый способ получить raw log без локального `EXPO_TOKEN`: запустить workflow `EAS build diagnostics` (`workflow_dispatch`, input `build_id`). Он вызывает `eas build:view <id> --json`, берёт оттуда `logFiles[].url`, скачивает лог и печатает первую реальную ошибку. Важно: файл по этому URL отдаётся с `Content-Encoding: br`, поэтому скачивать нужно с `curl --compressed`, иначе получишь бинарный мусор вместо текста.
+
 Не понижать версии Gradle/AGP/Kotlin/Expo «наугад» и не удалять native modules ради зелёного CI.
 
 ## 4. Что уже проверено на последнем CI head
@@ -92,9 +102,11 @@ EAS cloud builds включены в workflow:
 GitHub CI:
 https://github.com/volyyyk/chat/actions/runs/48954050876
 
-Head: `55b6efaa5753448c5b5cd6ea253a4a90887fafdc`
+Head: `6dbd3d47` (исправление R8/JNA).
 
-На момент последней проверки:
+Check-runs на этом коммите (GitHub API, 12.12.2026): 30 success, 1 skipped (`Refresh all npm and Cargo dependency manifests and locks` — ручной `workflow_dispatch`), падений нет. Полный список смотри в самом коммите, а не здесь.
+
+Что было на предыдущем head `55b6efa` (для истории):
 - Server unit + integration tests — success.
 - Local Docker Compose smoke — success.
 - E2E smoke — success.
@@ -111,10 +123,10 @@ Head: `55b6efaa5753448c5b5cd6ea253a4a90887fafdc`
 - Kotlin/Compose Android debug APK + unit tests — success; GitHub artifact:
   https://github.com/volyyyk/chat/actions/runs/48954050876/artifacts/16608411723
 - Expo SDK 58 Android native module compile-only — success.
-- Expo SDK 58 iOS native module compile-only — ещё выполнялся на момент последней проверки; проверь актуальный результат.
+- Expo SDK 58 iOS native module compile-only — success на текущем head.
 - EAS verification — success.
 - EAS iOS Simulator cloud build — success.
-- EAS Android preview APK cloud build — failure (см. выше).
+- EAS Android preview APK cloud build — success на текущем head (было failure на `8a8c4da1`, причина и фикс — в разделе 3).
 
 Важно: успешный Kotlin Android debug APK — это отдельный артефакт основного Compose-клиента. Он не означает, что Expo Android EAS build прошёл. Compile-only не означает, что приложение проверено на реальном устройстве.
 
@@ -140,8 +152,8 @@ Head: `55b6efaa5753448c5b5cd6ea253a4a90887fafdc`
 ### P0 — получить полный зелёный release gate
 - Проверить актуальный HEAD и все GitHub Actions runs; не полагаться на статус, записанный в этом файле.
 - Дождаться iOS native compile job.
-- Исправить реальную причину Android EAS Gradle failure и получить успешный EAS Android APK.
-- Перепроверить EAS iOS Simulator build на текущем HEAD.
+- ~~Исправить реальную причину Android EAS Gradle failure и получить успешный EAS Android APK.~~ Сделано: R8 missing class `java.awt.Component` из JNA, фикс `6dbd3d4`, сборка `6456b6b4`. Осталось скачать APK и прогнать его на устройстве/эмуляторе.
+- Перепроверить EAS iOS Simulator build на текущем HEAD — success в run 48957975851.
 - Убедиться, что основной Kotlin/Compose debug APK собирается на текущем HEAD.
 - Запустить полный server, web, Rust, UniFFI, Android/iOS smoke и audit.
 - Проверить workflow YAML, артефакты, отсутствие утечки секретов в EAS archive.

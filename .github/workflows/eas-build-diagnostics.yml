@@ -63,7 +63,8 @@ jobs:
             [ -n "$url" ] || continue
             n=$((n + 1))
             out="$DIAG/log-$n.txt"
-            if curl -fsSL --retry 3 -o "$out" "$url"; then
+            # EAS serves these logs with Content-Encoding: br.
+            if curl -fsSL --compressed --retry 3 -o "$out" "$url"; then
               echo "downloaded $url -> $out ($(wc -c < "$out") bytes)"
             else
               echo "failed to download: $url" >&2
