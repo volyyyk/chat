@@ -35,8 +35,6 @@
 **/*.db
 **/tmp/
 **/temp/
-**/*.so
-**/*.a
 
 # Explicitly re-include the generated UniFFI bindings and Rust libraries.
 # Parent directories are unignored as well because Git-style ignore rules cannot
