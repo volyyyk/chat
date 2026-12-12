@@ -1032,8 +1032,16 @@ jobs:
       - name: Cleanup PostgreSQL migration containers and volumes
         if: always()
         run: |
-          docker rm -f medchat-pg16 medchat-pg19 2>/dev/null || true
-          docker volume rm medchat-pg16-source medchat-pg19-target 2>/dev/null || true
+          for container in medchat-pg16 medchat-pg19; do
+            if [ -n "$(docker ps -aq -f "name=^/${container}$")" ]; then
+              docker rm -f "$container"
+            fi
+          done
+          for volume in medchat-pg16-source medchat-pg19-target; do
+            if docker volume inspect "$volume" >/dev/null 2>&1; then
+              docker volume rm "$volume"
+            fi
+          done
           rm -f "$RUNNER_TEMP/medchat-pg16.dump"
 
   core-audit:

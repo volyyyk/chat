@@ -134,7 +134,13 @@ jobs:
           set -euo pipefail
           npx --yes eas-cli@latest build:inspect --platform android --stage archive --output /tmp/eas-archive-android --profile preview --force
           echo "EAS archive native-module files:"
-          find /tmp/eas-archive-android -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
+          if ! archive_files="$(find /tmp/eas-archive-android -type f \
+              | grep -E 'medcore-crypto|medchat_core|MedchatCore' \
+              | awk 'NR <= 100')"; then
+            echo "EAS archive has no medcore-crypto/UniFFI files" >&2
+            exit 1
+          fi
+          printf '%s\n' "$archive_files"
           KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt' -print -quit)"
           ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
           test -n "$KOTLIN_BINDING"
