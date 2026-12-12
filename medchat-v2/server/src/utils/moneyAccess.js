@@ -6,7 +6,9 @@
  * account without a payment behind it, which is money creation rather than a
  * payment. Crediting is therefore limited to system administrators unless a
  * deployment explicitly opts in to self-service top-ups
- * (ALLOW_SELF_SERVICE_TEST_DEPOSIT=true, e.g. a public demo).
+ * (ALLOW_SELF_SERVICE_TEST_DEPOSIT=true, e.g. a public demo). That opt-in is
+ * ignored when NODE_ENV=production, so a stray variable on a production host
+ * cannot reopen the endpoint.
  *
  * Refunds move money back out of the platform, so they are limited to system
  * administrators and to the clinic admin of the clinic that received the money.
@@ -17,6 +19,7 @@ const { AppError } = require('../middleware/errorHandler');
 const isSystemAdmin = (user) => !!user && user.role === 'system_admin';
 
 const isSelfServiceTopUpEnabled = () =>
+  process.env.NODE_ENV !== 'production' &&
   process.env.ALLOW_SELF_SERVICE_TEST_DEPOSIT === 'true';
 
 /**

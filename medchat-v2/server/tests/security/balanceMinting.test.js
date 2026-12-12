@@ -107,6 +107,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.ALLOW_SELF_SERVICE_TEST_DEPOSIT;
+  process.env.NODE_ENV = 'test';
 });
 
 describe('a patient cannot create money', () => {
@@ -183,6 +184,19 @@ describe('the opt-in demo flag', () => {
 
     expect(res.status).toBeLessThan(300);
     expect(BalanceService.deposit).toHaveBeenCalledTimes(1);
+  });
+
+  test('the opt-in is ignored when NODE_ENV=production', async () => {
+    process.env.ALLOW_SELF_SERVICE_TEST_DEPOSIT = 'true';
+    process.env.NODE_ENV = 'production';
+
+    const res = await request(app)
+      .post('/api/transactions/balance/deposit')
+      .set('Authorization', 'Bearer ' + sign(PATIENT))
+      .send({ amount: 500 });
+
+    expect(res.status).toBe(403);
+    expect(BalanceService.deposit).not.toHaveBeenCalled();
   });
 
   test('any value other than the string true keeps the endpoint closed', async () => {
