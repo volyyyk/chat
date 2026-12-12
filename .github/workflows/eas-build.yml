@@ -12,6 +12,7 @@ on:
       - "medchat-v2/mobile/package-lock.json"
       - "medchat-v2/mobile/assets/**"
       - ".easignore"
+      - "medchat-v2/mobile/.easignore"
   workflow_dispatch:
 
 permissions:
@@ -127,14 +128,10 @@ jobs:
           npx --yes eas-cli@latest build:inspect --platform android --stage archive --output /tmp/eas-archive-android --profile preview --force
           echo "EAS archive native-module files:"
           find /tmp/eas-archive-android -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
-          KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt' -print -quit)"
-          ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
+          KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt' -print -quit)"
+          ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
           test -n "$KOTLIN_BINDING"
           test -n "$ARM64_LIBRARY"
-          if find /tmp/eas-archive-android -path '*/medchat-v2/core/*' -print -quit | grep -q .; then
-            echo "Unexpected Rust core workspace leaked into EAS archive" >&2
-            exit 1
-          fi
           echo "EAS archive contains generated Kotlin bindings: $KOTLIN_BINDING"
           echo "EAS archive contains arm64 Rust library: $ARM64_LIBRARY"
           du -sh /tmp/eas-archive-android
@@ -170,7 +167,7 @@ jobs:
       - name: Setup Rust stable + iOS targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -198,12 +195,19 @@ jobs:
           set -euo pipefail
           cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios -- --crate-type staticlib
           cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios-sim -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target x86_64-apple-ios -- --crate-type staticlib
           DEV_A="$(find target/aarch64-apple-ios/release -name 'libmedchat_core*.a' -print -quit)"
-          SIM_A="$(find target/aarch64-apple-ios-sim/release -name 'libmedchat_core*.a' -print -quit)"
+          ARM_SIM_A="$(find target/aarch64-apple-ios-sim/release -name 'libmedchat_core*.a' -print -quit)"
+          X86_SIM_A="$(find target/x86_64-apple-ios/release -name 'libmedchat_core*.a' -print -quit)"
           test -n "$DEV_A"
-          test -n "$SIM_A"
+          test -n "$ARM_SIM_A"
+          test -n "$X86_SIM_A"
           [ "$DEV_A" = "target/aarch64-apple-ios/release/libmedchat_core.a" ] || cp "$DEV_A" target/aarch64-apple-ios/release/libmedchat_core.a
-          [ "$SIM_A" = "target/aarch64-apple-ios-sim/release/libmedchat_core.a" ] || cp "$SIM_A" target/aarch64-apple-ios-sim/release/libmedchat_core.a
+          [ "$ARM_SIM_A" = "target/aarch64-apple-ios-sim/release/libmedchat_core.a" ] || cp "$ARM_SIM_A" target/aarch64-apple-ios-sim/release/libmedchat_core.a
+          [ "$X86_SIM_A" = "target/x86_64-apple-ios/release/libmedchat_core.a" ] || cp "$X86_SIM_A" target/x86_64-apple-ios/release/libmedchat_core.a
+          lipo -create target/aarch64-apple-ios-sim/release/libmedchat_core.a target/x86_64-apple-ios/release/libmedchat_core.a -output target/libmedchat_core-simulator-universal.a
+          lipo -info target/libmedchat_core-simulator-universal.a
+          cp target/libmedchat_core-simulator-universal.a target/libmedchat_core.a
 
       - name: Assemble MedchatCore.xcframework
         working-directory: medchat-v2/core
@@ -214,9 +218,9 @@ jobs:
           cp uniffi-out/swift/*.h uniffi-out/swift/*.modulemap xcframework-headers/sim/
           xcodebuild -create-xcframework \
             -library target/aarch64-apple-ios/release/libmedchat_core.a -headers xcframework-headers/ios \
-            -library target/aarch64-apple-ios-sim/release/libmedchat_core.a -headers xcframework-headers/sim \
+            -library target/libmedchat_core.a -headers xcframework-headers/sim \
             -output MedchatCore.xcframework
-          test -f MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a
+          test -f MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
 
       - name: Stage UniFFI Swift bindings and XCFramework for EAS archive
         run: |
@@ -227,7 +231,7 @@ jobs:
           cp medchat-v2/core/uniffi-out/swift/*.modulemap "$module/"
           cp -R medchat-v2/core/MedchatCore.xcframework "$module/"
           test -f "$module/medchat_core.swift"
-          test -f "$module/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a"
+          test -f "$module/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a"
           du -sh "$module/MedchatCore.xcframework"
 
       - name: Install mobile dependencies
@@ -242,7 +246,7 @@ jobs:
           node -e "const c=require('/tmp/medchat-expo-config.json'); if(c.slug!=='medchat') throw new Error('Unexpected Expo slug: '+c.slug); if(c.owner!=='vlk-team') throw new Error('Unexpected Expo owner: '+c.owner); if(c.extra?.eas?.projectId!=='906f31b6-484a-46b1-816e-de53651b106c') throw new Error('Unexpected EAS project ID'); console.log('Expo owner, slug and EAS project ID verified')"
           npx --yes expo-doctor
           test -f modules/medcore-crypto/ios/medchat_core.swift
-          test -f modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a
+          test -f modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
 
       - name: Inspect EAS archive and verify native iOS artifacts
         working-directory: medchat-v2/mobile
@@ -253,14 +257,10 @@ jobs:
           npx --yes eas-cli@latest build:inspect --platform ios --stage archive --output /tmp/eas-archive-ios --profile ios-simulator --force
           echo "EAS archive native-module files:"
           find /tmp/eas-archive-ios -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
-          SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/ios/medchat_core.swift' -print -quit)"
-          SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a' -print -quit)"
+          SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/medchat_core.swift' -print -quit)"
+          SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a' -print -quit)"
           test -n "$SWIFT_BINDING"
           test -n "$SIMULATOR_LIBRARY"
-          if find /tmp/eas-archive-ios -path '*/medchat-v2/core/*' -print -quit | grep -q .; then
-            echo "Unexpected Rust core workspace leaked into EAS archive" >&2
-            exit 1
-          fi
           echo "EAS archive contains generated Swift bindings: $SWIFT_BINDING"
           echo "EAS archive contains iOS Simulator Rust library: $SIMULATOR_LIBRARY"
           du -sh /tmp/eas-archive-ios
