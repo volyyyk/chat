@@ -64,7 +64,10 @@ app.use(notFound);
 app.use(errorHandler);
 
 const ME = 'a1b2c3d4-e89b-42d3-a456-426614174001';
+const ADMIN = 'a1b2c3d4-e89b-42d3-a456-426614174009';
 const token = () => jwt.sign({ id: ME }, process.env.JWT_SECRET, { expiresIn: '5m' });
+const adminToken = () =>
+  jwt.sign({ id: ADMIN }, process.env.JWT_SECRET, { expiresIn: '5m' });
 
 const me = {
   id: ME,
@@ -125,20 +128,62 @@ describe('Transaction IDOR (controllers/transactionController.js)', () => {
     expect(res.status).toBe(403);
   });
 
-  test('refund of your own completed transaction succeeds (200)', async () => {
+  test('refund of your own completed transaction is forbidden for a patient (403)', async () => {
+    // A payer must not be able to reverse a service that was already delivered,
+    // so a self-refund is refused even for the owner of the transaction.
     models.Transaction.findOne.mockResolvedValue(ownTx);
-    models.Transaction.create.mockResolvedValue({ id: 'refund-1' });
     const res = await request(app)
       .post('/api/transactions/refund')
       .set('Authorization', 'Bearer ' + token())
       .send({ transactionId: ownTx.id, reason: 'my mistake' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
+    expect(models.Transaction.create).not.toHaveBeenCalled();
   });
 
-  test('test-balance deposit rejects a negative amount (400)', async () => {
+  test('an administrator can refund, but never above the original amount', async () => {
+    models.User.findByPk.mockResolvedValue({
+      ...me,
+      id: ADMIN,
+      role: 'system_admin',
+      patientProfile: null,
+    });
+    models.Transaction.findOne.mockResolvedValue(ownTx);
+    models.Transaction.create.mockResolvedValue({ id: 'refund-1' });
+
+    const tooMuch = await request(app)
+      .post('/api/transactions/refund')
+      .set('Authorization', 'Bearer ' + adminToken())
+      .send({ transactionId: ownTx.id, amount: ownTx.amount + 1 });
+    expect(tooMuch.status).toBe(400);
+
+    const ok = await request(app)
+      .post('/api/transactions/refund')
+      .set('Authorization', 'Bearer ' + adminToken())
+      .send({ transactionId: ownTx.id, reason: 'goodwill' });
+    expect(ok.status).toBe(200);
+    // The refund keeps the currency of the original transaction.
+    expect(models.Transaction.create.mock.calls[0][0].currency).toBe('RUB');
+    expect(models.Transaction.create.mock.calls[0][0].amount).toBe(ownTx.amount);
+  });
+
+  test('a patient cannot credit their own balance (403)', async () => {
     const res = await request(app)
       .post('/api/transactions/balance/deposit')
       .set('Authorization', 'Bearer ' + token())
+      .send({ amount: 100 });
+    expect(res.status).toBe(403);
+  });
+
+  test('an administrator deposit still validates the amount (400)', async () => {
+    models.User.findByPk.mockResolvedValue({
+      ...me,
+      id: ADMIN,
+      role: 'system_admin',
+      patientProfile: null,
+    });
+    const res = await request(app)
+      .post('/api/transactions/balance/deposit')
+      .set('Authorization', 'Bearer ' + adminToken())
       .send({ amount: -100 });
     expect(res.status).toBe(400);
   });

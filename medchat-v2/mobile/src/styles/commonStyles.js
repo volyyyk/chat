@@ -464,15 +464,15 @@ const textStyles = StyleSheet.create({
   },
   
   textSuccess: {
-    color: colors.success[500],
+    color: colors.text.success,
   },
   
   textWarning: {
-    color: colors.warning[500],
+    color: colors.text.warning,
   },
   
   textError: {
-    color: colors.error[500],
+    color: colors.text.danger,
   },
   
   // Combined text styles
@@ -1221,7 +1221,7 @@ const chatStyles = StyleSheet.create({
   errorText: {
     fontFamily: fontWeights.regular,
     fontSize: fontSizes.base,
-    color: colors.error[500],
+    color: colors.text.danger,
     textAlign: 'center',
   },
   

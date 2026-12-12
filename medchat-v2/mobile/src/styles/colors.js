@@ -155,6 +155,10 @@ const text = {
   primaryDark: '#f8fafc',
   secondaryDark: '#cbd5e1',
   tertiaryDark: '#94a3b8',
+
+  success: '#15803d',
+  warning: '#b45309',
+  danger: '#dc2626',
 };
 
 // Border colors
@@ -172,6 +176,7 @@ const overlay = {
   light: 'rgba(0, 0, 0, 0.1)',
   medium: 'rgba(0, 0, 0, 0.3)',
   dark: 'rgba(0, 0, 0, 0.5)',
+  opaque: '#000000',
   
   lightInverse: 'rgba(255, 255, 255, 0.1)',
   mediumInverse: 'rgba(255, 255, 255, 0.3)',
@@ -430,10 +435,39 @@ const darkTheme = {
   error: error[400],
 };
 
+// Night surfaces: MD3 dark theme values with no equivalent in the scales above.
+const night = {
+  background: '#0f1115',
+  surface: '#171a21',
+  errorText: '#ff7666',
+};
+
+// Values that belong to a drawing rather than to the UI theme: the loader
+// animation (SVG strokes and gradient stops) and the QR code contrast pair.
+// They live here so no screen or component carries a raw hex value.
+const illustration = {
+  screen: '#f6f7fb',
+  heading: '#16213a',
+  hairline: '#d7dbe4',
+  ink: '#1f2430',
+  inkSoft: '#2f3542',
+  success: { soft: '#b9f0d8', mid: '#6fd6ab', deep: '#3cae87' },
+  error: { soft: '#f6b0b0', mid: '#e26d6d', deep: '#b03a2e' },
+};
+
+// QR codes need pure contrast: scanners are less forgiving than eyes.
+const qr = {
+  foreground: '#000000',
+  background: '#ffffff',
+};
+
 // Export all colors
 // Screens import { colors }: expose every palette group under one object.
 const colors = {
   shadow: card.shadow,
+  night,
+  illustration,
+  qr,
   primary,
   secondary,
   success,
@@ -460,6 +494,9 @@ const colors = {
 
 export {
   colors,
+  night,
+  illustration,
+  qr,
   primary,
   secondary,
   success,

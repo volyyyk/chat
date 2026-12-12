@@ -122,6 +122,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
         <View style={styles.content}>
           {/* Header */}
@@ -152,6 +153,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Email"
                   placeholder="Введите email"
                   value={values.email}
                   onChangeText={(text) => handleChange('email', text)}
@@ -178,6 +180,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Пароль"
                   placeholder="Введите пароль"
                   value={values.password}
                   onChangeText={(text) => handleChange('password', text)}
@@ -215,6 +218,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Подтвердите пароль"
                   placeholder="Подтвердите пароль"
                   value={values.confirmPassword}
                   onChangeText={(text) => handleChange('confirmPassword', text)}
@@ -251,6 +255,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Имя"
                   placeholder="Введите имя"
                   value={values.firstName}
                   onChangeText={(text) => handleChange('firstName', text)}
@@ -276,6 +281,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Фамилия"
                   placeholder="Введите фамилию"
                   value={values.lastName}
                   onChangeText={(text) => handleChange('lastName', text)}
@@ -301,6 +307,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Отчество"
                   placeholder="Введите отчество"
                   value={values.middleName}
                   onChangeText={(text) => handleChange('middleName', text)}
@@ -326,6 +333,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Код клиники"
                   placeholder="Введите код клиники"
                   value={values.clinicCode}
                   onChangeText={(text) => handleChange('clinicCode', text.toUpperCase())}
@@ -408,6 +416,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 />
                 <TextInput
                   style={[styles.input, textStyles.inputText]}
+                  accessibilityLabel="Телефон"
                   placeholder="Введите телефон"
                   value={values.phone}
                   onChangeText={(text) => handleChange('phone', text)}
@@ -567,12 +576,12 @@ const styles = StyleSheet.create({
   
   errorText: {
     marginTop: spacing[1],
-    color: colors.error[500],
+    color: colors.text.danger,
   },
   
   successText: {
     marginTop: spacing[1],
-    color: colors.success[500],
+    color: colors.text.success,
   },
   
   optionsContainer: {

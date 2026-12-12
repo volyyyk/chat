@@ -7,6 +7,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet,
   SafeAreaView, ActivityIndicator, Switch, RefreshControl,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -219,104 +220,121 @@ const BackupScreen = ({ navigation }) => {
           <ActivityIndicator size="large" color={colors.primary[600]} />
         </View>
       ) : (
-        <FlatList
-          data={backups}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={isLoading} onRefresh={loadAll} />}
-          ListHeaderComponent={
-            <View>
-              <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
-                <Text style={[textStyles.bodySmall, styles.paragraph]}>
-                  Копия шифруется вашим паролем по схеме XChaCha20-Poly1305.
-                  Без пароля восстановить данные невозможно. Пароль не
-                  передается на сервер в открытом виде.
-                </Text>
-
-                <Text style={[textStyles.bodySmall, styles.label]}>Пароль для новой копии</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Минимум 8 символов"
-                  placeholderTextColor={colors.text.tertiary}
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                />
-                <Text style={[textStyles.bodySmall, styles.label]}>Подтвердите пароль</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Повторите пароль"
-                  placeholderTextColor={colors.text.tertiary}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry
-                />
-
-                <TouchableOpacity
-                  style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.actionButton]}
-                  onPress={handleCreate}
-                  disabled={isWorking}
-                >
-                  <Text style={buttonStyles.buttonPrimaryText}>Создать облачную копию</Text>
-                </TouchableOpacity>
-
-                <View style={styles.rowButtons}>
-                  <TouchableOpacity
-                    style={[buttonStyles.buttonSecondary, buttonStyles.buttonMedium, styles.halfButton]}
-                    onPress={handleExport}
-                    disabled={isWorking}
-                  >
-                    <Text style={buttonStyles.buttonSecondaryText}>Экспорт на устройство</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[buttonStyles.buttonSecondary, buttonStyles.buttonMedium, styles.halfButton]}
-                    onPress={handleImport}
-                    disabled={isWorking}
-                  >
-                    <Text style={buttonStyles.buttonSecondaryText}>Импорт из файла</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
-                <View style={styles.switchRow}>
-                  <Text style={[textStyles.bodySmall, styles.switchLabel]}>
-                    Автоматическое копирование
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={80}
+        >
+          <FlatList
+            data={backups}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={<RefreshControl refreshing={isLoading} onRefresh={loadAll} />}
+            ListHeaderComponent={
+              <View>
+                <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
+                  <Text style={[textStyles.bodySmall, styles.paragraph]}>
+                    Копия шифруется вашим паролем по схеме XChaCha20-Poly1305.
+                    Без пароля восстановить данные невозможно. Пароль не
+                    передается на сервер в открытом виде.
                   </Text>
-                  <Switch
-                    value={!!(settings && settings.autoBackup)}
-                    onValueChange={handleAutoBackupToggle}
-                    trackColor={{ false: colors.border.primary, true: colors.primary[600] }}
+
+                  <Text style={[textStyles.bodySmall, styles.label]}>Пароль для новой копии</Text>
+                  <TextInput
+                    style={styles.input}
+                    accessibilityLabel="Пароль для новой копии"
+                    placeholder="Минимум 8 символов"
+                    placeholderTextColor={colors.text.tertiary}
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry
                   />
+                  <Text style={[textStyles.bodySmall, styles.label]}>Подтвердите пароль</Text>
+                  <TextInput
+                    style={styles.input}
+                    accessibilityLabel="Подтвердите пароль для новой копии"
+                    placeholder="Повторите пароль"
+                    placeholderTextColor={colors.text.tertiary}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    secureTextEntry
+                  />
+
+                  <TouchableOpacity
+                    style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.actionButton]}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isWorking, busy: isWorking }}
+                    onPress={handleCreate}
+                    disabled={isWorking}
+                  >
+                    <Text style={buttonStyles.buttonPrimaryText}>Создать облачную копию</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.rowButtons}>
+                    <TouchableOpacity
+                      style={[buttonStyles.buttonSecondary, buttonStyles.buttonMedium, styles.halfButton]}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isWorking }}
+                      onPress={handleExport}
+                      disabled={isWorking}
+                    >
+                      <Text style={buttonStyles.buttonSecondaryText}>Экспорт на устройство</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[buttonStyles.buttonSecondary, buttonStyles.buttonMedium, styles.halfButton]}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isWorking }}
+                      onPress={handleImport}
+                      disabled={isWorking}
+                    >
+                      <Text style={buttonStyles.buttonSecondaryText}>Импорт из файла</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-                <Text style={[textStyles.caption, styles.switchNote]}>
-                  Пароль авточастых копий совпадает с паролем последней ручной копии
+
+                <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
+                  <View style={styles.switchRow}>
+                    <Text style={[textStyles.bodySmall, styles.switchLabel]}>
+                      Автоматическое копирование
+                    </Text>
+                    <Switch
+                      accessibilityLabel="Автоматическое копирование"
+                      value={!!(settings && settings.autoBackup)}
+                      onValueChange={handleAutoBackupToggle}
+                      trackColor={{ false: colors.border.primary, true: colors.primary[600] }}
+                    />
+                  </View>
+                  <Text style={[textStyles.caption, styles.switchNote]}>
+                    Пароль авточастых копий совпадает с паролем последней ручной копии
+                  </Text>
+                </View>
+
+                <Text style={[textStyles.bodySmall, styles.label]}>
+                  Пароль существующей копии (для восстановления и импорта)
                 </Text>
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel="Пароль существующей копии"
+                  placeholder="Пароль от копии"
+                  placeholderTextColor={colors.text.tertiary}
+                  value={restorePassword}
+                  onChangeText={setRestorePassword}
+                  secureTextEntry
+                />
+
+                <Text style={[textStyles.h5, styles.listTitle]}>Мои копии ({backups.length})</Text>
               </View>
-
-              <Text style={[textStyles.bodySmall, styles.label]}>
-                Пароль существующей копии (для восстановления и импорта)
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Пароль от копии"
-                placeholderTextColor={colors.text.tertiary}
-                value={restorePassword}
-                onChangeText={setRestorePassword}
-                secureTextEntry
-              />
-
-              <Text style={[textStyles.h5, styles.listTitle]}>Мои копии ({backups.length})</Text>
-            </View>
-          }
-          ListEmptyComponent={
-            <View style={styles.center}>
-              <MaterialIcons name="cloud-off" size={48} color={colors.text.tertiary} />
-              <Text style={[textStyles.bodySmall, styles.emptyText]}>Копий пока нет</Text>
-            </View>
-          }
-        />
+            }
+            ListEmptyComponent={
+              <View style={styles.center}>
+                <MaterialIcons name="cloud-off" size={48} color={colors.text.tertiary} />
+                <Text style={[textStyles.bodySmall, styles.emptyText]}>Копий пока нет</Text>
+              </View>
+            }
+          />
+        </KeyboardAvoidingView>
       )}
     </SafeAreaView>
   );
@@ -324,6 +342,7 @@ const BackupScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', padding: spacing[4] },
   header: {
     flexDirection: 'row', alignItems: 'center',
