@@ -1,0 +1,96 @@
+/**
+ * Authorization rules for money-moving operations.
+ *
+ * The project has no real payment provider: balances are topped up through a
+ * "test balance". Those endpoints used to credit any amount to the caller's own
+ * account without a payment behind it, which is money creation rather than a
+ * payment. Crediting is therefore limited to system administrators unless a
+ * deployment explicitly opts in to self-service top-ups
+ * (ALLOW_SELF_SERVICE_TEST_DEPOSIT=true, e.g. a public demo).
+ *
+ * Refunds move money back out of the platform, so they are limited to system
+ * administrators and to the clinic admin of the clinic that received the money.
+ */
+
+const { AppError } = require('../middleware/errorHandler');
+
+const isSystemAdmin = (user) => !!user && user.role === 'system_admin';
+
+const isSelfServiceTopUpEnabled = () =>
+  process.env.ALLOW_SELF_SERVICE_TEST_DEPOSIT === 'true';
+
+/**
+ * Throws unless the caller may add funds to a balance.
+ * @param {object} req - Express request with req.user attached
+ */
+function assertCanCreditTestBalance(req) {
+  if (isSystemAdmin(req.user) || isSelfServiceTopUpEnabled()) {
+    return;
+  }
+
+  throw new AppError(
+    'Balances can only be credited by an administrator',
+    403,
+    'FORBIDDEN'
+  );
+}
+
+/**
+ * @returns {boolean} true when the caller may refund the given transaction
+ */
+function canRefundTransaction(user, transaction) {
+  if (!user || !transaction) return false;
+  if (isSystemAdmin(user)) return true;
+  if (user.role !== 'clinic_admin') return false;
+
+  return (
+    !!user.clinicId &&
+    !!transaction.clinicId &&
+    String(user.clinicId) === String(transaction.clinicId)
+  );
+}
+
+function assertCanRefund(req, transaction) {
+  if (!canRefundTransaction(req.user, transaction)) {
+    throw new AppError(
+      'Only an administrator can refund a transaction',
+      403,
+      'FORBIDDEN'
+    );
+  }
+}
+
+/**
+ * A refund may not exceed what the original transaction captured.
+ * @returns {number} the validated refund amount
+ */
+function assertRefundableAmount(transaction, requestedAmount) {
+  const original = Number(transaction.amount);
+  const amount =
+    requestedAmount === undefined || requestedAmount === null
+      ? original
+      : Number(requestedAmount);
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new AppError('Refund amount must be positive', 400, 'VALIDATION_ERROR');
+  }
+
+  if (Number.isFinite(original) && amount > original) {
+    throw new AppError(
+      'Refund amount cannot exceed the original transaction amount',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  return amount;
+}
+
+module.exports = {
+  isSystemAdmin,
+  isSelfServiceTopUpEnabled,
+  assertCanCreditTestBalance,
+  canRefundTransaction,
+  assertCanRefund,
+  assertRefundableAmount,
+};

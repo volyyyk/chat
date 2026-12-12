@@ -13,6 +13,11 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const BalanceService = require('../services/balanceService');
+const {
+  assertCanCreditTestBalance,
+  assertCanRefund,
+  assertRefundableAmount,
+} = require('../utils/moneyAccess');
 const { Op } = require('sequelize');
 
 const USER_ATTRS = ['id', 'email', 'firstName', 'lastName'];
@@ -65,7 +70,11 @@ class TransactionController {
       const targetUserId = userId || currentUserId;
 
       // For test balance, use BalanceService
+      // SECURITY: crediting a balance without a payment behind it is an
+      // administrator action (see utils/moneyAccess).
       if (paymentMethod === 'test_balance') {
+        assertCanCreditTestBalance(req);
+
         const result = await BalanceService.deposit(
           targetUserId,
           amount,
@@ -286,7 +295,6 @@ class TransactionController {
         transactionId,
         amount,
         reason,
-        currency = 'RUB',
       } = req.body;
 
       const transaction = await models.Transaction.findOne({ where: { id: transactionId } });
@@ -295,17 +303,20 @@ class TransactionController {
         throw new AppError('Transaction not found', 404, 'NOT_FOUND');
       }
 
-      const allowed =
-        isSystemAdmin(req) || transaction.userId === req.user.id;
-      if (!allowed) {
-        throw new AppError('Cannot refund other user transaction', 403, 'FORBIDDEN');
-      }
+      // SECURITY: a refund pays money back out of the platform. A payer must not
+      // be able to refund their own completed transaction (services already
+      // delivered), so only admins may refund.
+      assertCanRefund(req, transaction);
 
       if (transaction.status !== 'completed') {
         throw new AppError('Only completed transactions can be refunded', 400, 'VALIDATION_ERROR');
       }
 
-      const refundAmount = amount || transaction.amount;
+      const refundAmount = assertRefundableAmount(transaction, amount);
+
+      // SECURITY: the refund stays in the currency of the original transaction;
+      // a client-supplied currency would credit the wrong wallet.
+      const currency = transaction.currency;
 
       // Create refund transaction
       const refund = await models.Transaction.create({
@@ -384,6 +395,10 @@ class TransactionController {
         currency = 'RUB',
         description,
       } = req.body;
+
+      // SECURITY: there is no payment provider behind this endpoint, so a
+      // deposit is a pure balance credit and therefore an administrator action.
+      assertCanCreditTestBalance(req);
 
       if (!amount || amount <= 0) {
         throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
