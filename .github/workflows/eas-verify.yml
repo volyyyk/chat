@@ -1,11 +1,12 @@
 name: Verify Expo EAS connection
 
 on:
-  push:
-    branches:
-      - chore/full-stack-modernization-2026-12
   pull_request:
     types: [opened, reopened, synchronize]
+    paths:
+      - "medchat-v2/mobile/app.json"
+      - "medchat-v2/mobile/eas.json"
+      - ".github/workflows/eas-verify.yml"
   workflow_dispatch:
 
 permissions:
