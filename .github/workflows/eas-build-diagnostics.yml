@@ -6,25 +6,22 @@ on:
     paths:
       - .github/workflows/eas-build-diagnostics.yml
   workflow_dispatch:
+    inputs:
+      build_id:
+        description: EAS build ID to inspect
+        required: false
+        default: 8a8c4da1-69e0-4362-96f9-51669351a4b5
 
 permissions:
   contents: read
 
 jobs:
   download-build-logs:
-    name: Download ${{ matrix.platform }} EAS build logs
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: ios
-            build_id: 9f697ad7-0fdc-450f-b966-b4b263f73903
-          - platform: android
-            build_id: 4d7ee56e-981c-4ce7-b37b-242e07b58fa7
+    name: Download EAS build logs
+    runs-on: ubuntu-latest
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EAS_BUILD_ID: ${{ matrix.build_id }}
+      EAS_BUILD_ID: ${{ github.event.inputs.build_id || '8a8c4da1-69e0-4362-96f9-51669351a4b5' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -35,14 +32,7 @@ jobs:
           node-version: 26
           package-manager-cache: false
 
-      - name: Install npm 12.2.3
-        run: npm install --global npm@12.2.3
-
-      - name: Install mobile dependencies for Expo config plugins
-        working-directory: medchat-v2/mobile
-        run: npm ci --ignore-scripts
-
-      - name: Download EAS logs
+      - name: Resolve EAS build metadata and log locations
         working-directory: medchat-v2/mobile
         run: |
           set -euo pipefail
@@ -50,41 +40,55 @@ jobs:
           npx --yes eas-cli@latest build:view "$EAS_BUILD_ID" --json > "$RUNNER_TEMP/eas-build-view.json"
           echo "===== EAS build metadata ($EAS_BUILD_ID) ====="
           cat "$RUNNER_TEMP/eas-build-view.json"
-          npx --yes eas-cli@latest build:download \
-            --build-id "$EAS_BUILD_ID" \
-            --all-artifacts \
-            --non-interactive \
-            --json > "$RUNNER_TEMP/eas-download.json"
-          echo "===== EAS download metadata ($EAS_BUILD_ID) ====="
-          cat "$RUNNER_TEMP/eas-download.json"
+          echo
+          echo "===== Candidate log URLs ====="
+          jq -r '.. | strings | select(test("^https://"))' "$RUNNER_TEMP/eas-build-view.json" \
+            | grep -iE 'log' | sort -u || true
 
-      - name: Print compiler and linker diagnostics
-        working-directory: medchat-v2/mobile
+      - name: Download build log files
         run: |
           set -euo pipefail
-          DIAG="$RUNNER_TEMP/eas-build-diagnostics"
+          DIAG="$RUNNER_TEMP/eas-build-logs"
           mkdir -p "$DIAG"
+          jq -r '.. | strings | select(test("^https://"))' "$RUNNER_TEMP/eas-build-view.json" \
+            | grep -iE 'log' | sort -u > "$RUNNER_TEMP/log-urls.txt" || true
+          n=0
+          while IFS= read -r url; do
+            [ -n "$url" ] || continue
+            n=$((n + 1))
+            out="$DIAG/log-$n.txt"
+            if curl -fsSL --retry 3 -o "$out" "$url"; then
+              echo "downloaded $url -> $out ($(wc -c < "$out") bytes)"
+            else
+              echo "failed to download: $url" >&2
+              rm -f "$out"
+            fi
+          done < "$RUNNER_TEMP/log-urls.txt"
+          du -h "$DIAG"/* 2>/dev/null || echo "no log files downloaded"
 
-          LOG_PATHS="$(jq -r 'to_entries[] | select(.key | test("Logs$")) | .value' "$RUNNER_TEMP/eas-download.json")"
-          if [ -z "$LOG_PATHS" ]; then
-            echo "No downloadable build-log artifact was returned for $EAS_BUILD_ID; see build-view metadata above."
-            exit 0
+      - name: Print first real Gradle error with context
+        run: |
+          set -euo pipefail
+          DIAG="$RUNNER_TEMP/eas-build-logs"
+          echo "===== First failure markers ====="
+          grep -RniE -m 40 \
+            'What went wrong|FAILURE: Build failed|Execution failed for task|Could not resolve|Could not find|Unresolved reference|No matching variant|Caused by:|Unsupported class file major version|Minimum supported Gradle version|OutOfMemoryError' \
+            "$DIAG" --include='*.txt' 2>/dev/null | head -n 80 || echo "no markers found"
+          echo
+          echo "===== Tail of the largest log ====="
+          largest="$(ls -S "$DIAG"/*.txt 2>/dev/null | head -n 1 || true)"
+          if [ -n "${largest:-}" ]; then
+            echo "file: $largest"
+            tail -n 300 "$largest"
+          else
+            echo "no log files to show"
           fi
 
-          while IFS= read -r log_path; do
-            [ -n "$log_path" ] || continue
-            if [ -f "$log_path" ]; then
-              cp "$log_path" "$DIAG/$(basename "$log_path")"
-              echo "Downloaded: $log_path"
-            else
-              echo "Missing log artifact path: $log_path" >&2
-            fi
-          done <<< "$LOG_PATHS"
-
-          echo "===== Build failure context ====="
-          grep -RniE -C 4 \
-            'FAILURE: Build failed|What went wrong|Execution failed|Could not resolve|Could not find|Undefined symbols|linker command failed|symbol\(s\) not found|duplicate symbol|ld: error|clang: error|error:|No such module|SwiftCompile|BUILD FAILED' \
-            "$DIAG" --include='*.log' --include='*.txt' | tail -n 400 || true
-
-          echo "===== Log artifact sizes ====="
-          du -h "$DIAG"/*
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eas-build-logs
+          path: ${{ runner.temp }}/eas-build-logs
+          if-no-files-found: warn
+          retention-days: 7
