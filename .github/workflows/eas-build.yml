@@ -11,16 +11,6 @@ on:
       - "medchat-v2/mobile/eas.json"
       - "medchat-v2/mobile/package-lock.json"
       - "medchat-v2/mobile/assets/**"
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "medchat-v2/mobile/src/**"
-      - "medchat-v2/mobile/modules/**"
-      - "medchat-v2/mobile/app.json"
-      - "medchat-v2/mobile/eas.json"
-      - "medchat-v2/mobile/package-lock.json"
-      - "medchat-v2/mobile/assets/**"
   workflow_dispatch:
 
 permissions:
