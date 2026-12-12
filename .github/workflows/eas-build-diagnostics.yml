@@ -32,6 +32,13 @@ jobs:
           node-version: 26
           package-manager-cache: false
 
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Install mobile dependencies for Expo config plugins
+        working-directory: medchat-v2/mobile
+        run: npm ci --ignore-scripts
+
       - name: Download EAS build artifacts and Xcode logs
         working-directory: medchat-v2/mobile
         run: |
