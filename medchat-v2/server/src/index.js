@@ -218,6 +218,7 @@ io.on('connection', (socket) => {
 
 // Make io accessible to routes and services
 app.set('io', io);
+global.io = io;
 
 // Security middleware
 app.use(helmet());

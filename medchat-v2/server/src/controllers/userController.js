@@ -6,7 +6,6 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
-const CryptoService = require('../services/cryptoService');
 const { minioClient, bucketName } = require('../config/minio');
 const fs = require('fs');
 
@@ -817,9 +816,10 @@ class UserController {
         status: 'deleted',
       });
 
-      // Invalidate sessions
+      // Invalidate all credentials and terminate active sockets.
+      await AuthService.revokeAllRefreshTokens(id, 'user_deleted');
       await models.Session.destroy({ where: { userId: id } });
-      await models.RefreshToken.destroy({ where: { userId: id } });
+      AuthService.disconnectUserSockets(id);
 
       res.json({
         success: true,
@@ -858,10 +858,11 @@ class UserController {
         statusChangedBy: req.user.id,
       });
 
-      // Invalidate sessions if blocking or deleting
-      if (status === 'banned' || status === 'deleted') {
+      // Any non-active account must lose both refresh and access sessions.
+      if (status !== 'active') {
+        await AuthService.revokeAllRefreshTokens(id, `user_status_${status}`);
         await models.Session.destroy({ where: { userId: id } });
-        await models.RefreshToken.destroy({ where: { userId: id } });
+        AuthService.disconnectUserSockets(id);
       }
 
       // Remove sensitive data

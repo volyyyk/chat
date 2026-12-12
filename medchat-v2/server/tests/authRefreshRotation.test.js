@@ -3,9 +3,13 @@
 process.env.JWT_SECRET = 'auth-refresh-test-secret';
 
 jest.mock('../src/models', () => ({
-  RefreshToken: { update: jest.fn(), create: jest.fn() },
+  RefreshToken: { update: jest.fn(), create: jest.fn(), findOne: jest.fn() },
+  Session: { create: jest.fn(), destroy: jest.fn(), findOne: jest.fn() },
+  User: { findByPk: jest.fn() },
   Doctor: { findOne: jest.fn() },
-  Sequelize: { Op: { gt: '$gt' } },
+  Patient: {},
+  Clinic: {},
+  Sequelize: { Op: { gt: '$gt', in: '$in' } },
 }));
 
 jest.mock('bcrypt', () => ({
@@ -15,13 +19,20 @@ jest.mock('bcrypt', () => ({
 
 const models = require('../src/models');
 const AuthService = require('../src/services/authService');
+const { hashOneTimeToken } = require('../src/utils/oneTimeToken');
 
 describe('refresh-token rotation concurrency protection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    models.Session.create.mockResolvedValue({ id: 'session-1' });
+    models.Session.destroy.mockResolvedValue(1);
+    models.Session.findOne.mockResolvedValue(null);
+    models.RefreshToken.create.mockResolvedValue({});
+    models.RefreshToken.findOne.mockResolvedValue(null);
   });
 
   afterEach(() => {
+    delete global.io;
     jest.restoreAllMocks();
   });
 
@@ -41,7 +52,12 @@ describe('refresh-token rotation concurrency protection', () => {
       }),
       {
         where: {
-          token: 'refresh-token',
+          token: {
+            $in: [
+              hashOneTimeToken('refresh-token', 'refresh-token'),
+              'refresh-token',
+            ],
+          },
           isRevoked: false,
           expiresAt: { $gt: expect.any(Date) },
         },
@@ -91,6 +107,11 @@ describe('refresh-token rotation concurrency protection', () => {
       doctorId: 'doctor-1',
       patientId: 'patient-1',
     });
+    expect(models.Session.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-1',
+      token: hashOneTimeToken('new-access', 'access-token'),
+      expiresAt: expect.any(Date),
+    }));
     expect(result).toMatchObject({
       accessToken: 'new-access',
       refreshToken: 'new-refresh',

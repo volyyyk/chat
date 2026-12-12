@@ -7,6 +7,7 @@ const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = process.env;
 const models = require('../models');
 const authCookie = require('../utils/authCookie');
+const AuthService = require('../services/authService');
 
 // Safe logger: never leave requests hanging if winston is not loadable
 let logger;
@@ -62,6 +63,13 @@ function authenticate() {
         return res.status(401).json({
           error: 'Unauthorized',
           message: 'User not found',
+        });
+      }
+
+      if (!(await AuthService.isSessionActive(decoded.id, token))) {
+        return res.status(401).json({
+          error: 'Unauthorized',
+          message: 'Session has expired or been revoked',
         });
       }
 
