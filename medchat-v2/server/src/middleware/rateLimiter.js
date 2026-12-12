@@ -37,11 +37,12 @@ const rateLimiter = rateLimit({
   // v8: опция называется limit (max - устаревший алиас v7)
   limit: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 300, // 300 requests per window
   store: createRedisStore(),
-  passOnStoreError: true, // serve requests even if Redis is temporarily down
+  passOnStoreError: false, // fail closed if the Redis-backed limiter store errors
   skip: (req) => {
     // Skip rate limiting for certain paths
     const skipPaths = [
       '/health',
+      '/ready',
       '/api-docs',
       '/static',
     ];
@@ -63,17 +64,15 @@ const rateLimiter = rateLimit({
 });
 
 // Auth-specific rate limiter (more restrictive: brute-force protection).
-// Previously `skip` returned true for every non-auth path, which silently
-// DISABLED brute-force protection for login too - now only /health is skipped.
+// Mounted only at /api/auth. Express strips that prefix, so req.path is /login,
+// /register, etc.; there must be no path-based skip.
 const authRateLimiter = rateLimit({
   ...baseOptions,
   limit: parseInt(process.env.RATE_LIMIT_AUTH_MAX) || 10, // 10 login attempts per window
   store: createRedisStore(),
-  passOnStoreError: true,
-  skip: (req) => {
-    // Only limit auth endpoints themselves
-    return !req.path.startsWith('/api/auth');
-  },
+  passOnStoreError: false,
+  // Mounted at /api/auth: Express strips that mount prefix from req.path.
+  // Do not path-skip here; /login and /register must always be rate limited.
   handler: (req, res) => {
     res.status(429).json({
       error: {
@@ -84,39 +83,29 @@ const authRateLimiter = rateLimit({
   },
 });
 
-// WebSocket rate limiter (best-effort, allows on error)
+// WebSocket rate limiter: shared per-user fixed window and fail-closed on Redis errors.
 const wsRateLimiter = {
   windowMs: 15 * 60 * 1000,
-  max: 1000, // 1000 messages per window
+  max: 1000, // 1000 events per user per 15 minutes
   track: async (socket) => {
     try {
       const redis = require('../config/redis');
-      if (!redis || typeof redis.get !== 'function') return true;
+      const userId = socket && socket.user && socket.user.id;
+      if (!userId || !redis || typeof redis.eval !== 'function') return false;
 
-      const key = 'ws:' + socket.id;
-      const now = Date.now();
-
-      const count = await redis.get(key);
-      const parsedCount = count ? JSON.parse(count) : { count: 0, start: now };
-
-      if (now - parsedCount.start > wsRateLimiter.windowMs) {
-        parsedCount.count = 1;
-        parsedCount.start = now;
-      } else {
-        parsedCount.count++;
-      }
-
-      if (parsedCount.count > wsRateLimiter.max) {
-        return false; // Rate limited
-      }
-
-      await redis.set(key, JSON.stringify(parsedCount), 'PX', wsRateLimiter.windowMs);
-      return true; // Allowed
+      // All sockets for the same account share one atomic fixed-window counter.
+      // The Lua script sets the TTL only on the first event in the window.
+      const key = 'ws:user:' + userId;
+      const count = Number(await redis.eval(
+        "local count = redis.call('INCR', KEYS[1]); if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return count",
+        { keys: [key], arguments: [String(wsRateLimiter.windowMs)] }
+      ));
+      return Number.isFinite(count) && count <= wsRateLimiter.max;
     } catch (err) {
       global.logger
-        ? global.logger.error('WebSocket rate limiter error: ' + err.message)
-        : console.error('WebSocket rate limiter error:', err.message);
-      return true; // Allow on error
+        ? global.logger.error('WebSocket rate limiter store unavailable')
+        : console.error('WebSocket rate limiter store unavailable');
+      return false;
     }
   },
 };

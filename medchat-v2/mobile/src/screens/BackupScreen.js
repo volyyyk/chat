@@ -71,7 +71,7 @@ const BackupScreen = ({ navigation }) => {
   const handleCreate = async () => {
     if (!validatePassword()) return;
     setIsWorking(true);
-    const result = await backupService.create(token, password);
+    const result = await backupService.create(token, password, confirmPassword);
     setIsWorking(false);
     if (!result.success) {
       Alert.alert('Ошибка', result.message);

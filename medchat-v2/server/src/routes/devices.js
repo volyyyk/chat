@@ -5,6 +5,7 @@
 
 const express = require('express');
 const models = require('../models');
+const { Op } = require('sequelize');
 
 const router = express.Router();
 
@@ -25,6 +26,15 @@ router.post('/', async (req, res, next) => {
       isActive: true,
       lastActiveAt: new Date(),
     };
+    // A physical push token belongs to one active account at a time.
+    // Prevent notifications for a previous account after a shared-device switch.
+    if (values.pushToken) {
+      await models.Device.update(
+        { isActive: false, pushToken: null },
+        { where: { pushToken: values.pushToken, userId: { [Op.ne]: req.user.id } } }
+      );
+    }
+
     // One row per (user, device): re-registering updates the push token.
     const [device, created] = await models.Device.findOrCreate({
       where: { userId: req.user.id, deviceId },
@@ -32,6 +42,33 @@ router.post('/', async (req, res, next) => {
     });
     if (!created) await device.update(values);
     res.status(created ? 201 : 200).json({ success: true, deviceId: device.id });
+  } catch (err) {
+    next(err);
+  }
+});
+
+
+/**
+ * Disable a push token for the authenticated user's own device.
+ * DELETE /api/devices/:deviceId
+ */
+router.delete('/:deviceId', async (req, res, next) => {
+  try {
+    const { deviceId } = req.params;
+    if (!deviceId || deviceId.length > 255) {
+      return res.status(400).json({ success: false, message: 'Invalid deviceId', code: 'VALIDATION_ERROR' });
+    }
+
+    const [updatedCount] = await models.Device.update(
+      { isActive: false, pushToken: null, lastActiveAt: new Date() },
+      { where: { userId: req.user.id, deviceId } }
+    );
+
+    if (!updatedCount) {
+      return res.status(404).json({ success: false, message: 'Device not found', code: 'DEVICE_NOT_FOUND' });
+    }
+
+    return res.json({ success: true, deviceId, isActive: false });
   } catch (err) {
     next(err);
   }

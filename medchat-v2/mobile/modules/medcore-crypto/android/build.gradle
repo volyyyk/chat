@@ -1,69 +1,41 @@
-apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
+// Local Expo module for the Rust/UniFFI crypto bridge.
+// Keep this aligned with the Expo SDK 58 module template and AGP 9:
+// Expo's module Gradle plugin supplies the Kotlin/Expo integration.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
 
 group = 'expo.modules.medcorecrypto'
 version = '0.1.0'
 
-def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
-if (expoModulesCorePlugin.exists()) {
-  apply from: expoModulesCorePlugin
-  applyKotlinExpoModulesCorePlugin()
-}
-
-buildscript {
-  ext.safeExtGet = { prop, fallback ->
-    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
-  }
-
-  repositories {
-    mavenCentral()
-  }
-
-  dependencies {
-    classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${safeExtGet("kotlinVersion", "1.8.10")}")
-  }
-}
-
 android {
   namespace "expo.modules.medcorecrypto"
 
-  compileSdkVersion safeExtGet("compileSdkVersion", 33)
-
   defaultConfig {
-    minSdkVersion safeExtGet("minSdkVersion", 21)
-    targetSdkVersion safeExtGet("targetSdkVersion", 33)
     versionCode 1
     versionName "0.1.0"
+    // JNA (used by the generated UniFFI bindings) references desktop AWT
+    // classes; R8 fails the release build on those unless the rules below are
+    // applied to the consuming app.
+    consumerProguardFiles 'consumer-rules.pro'
   }
 
-  compileOptions {
-    sourceCompatibility JavaVersion.VERSION_11
-    targetCompatibility JavaVersion.VERSION_11
-  }
-
-  kotlinOptions {
-    jvmTarget = JavaVersion.VERSION_11.majorVersion
-  }
-
-  lintOptions {
-    abortOnError false
-  }
-
-  // libmedchat_core.so лежит в android/src/main/jniLibs/<abi>/ (артефакт CI
-  // medchat-core-android, в git не коммитится). Каталог по умолчанию для
-  // AGP; указан явно для наглядности.
+  // libmedchat_core.so is staged by the native-core CI artifact at
+  // src/main/jniLibs/<abi>/; it is deliberately not committed to git.
   sourceSets {
     main {
       jniLibs.srcDirs = ['src/main/jniLibs']
     }
   }
+
+  lintOptions {
+    abortOnError false
+  }
 }
 
 dependencies {
-  implementation project(':expo-modules-core')
-  implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:${safeExtGet("kotlinVersion", "1.8.10")}"
-
-  // UniFFI Kotlin грузит libmedchat_core.so через JNA. Нужен aar (с
-  // libjnidispatch.so для Android), не jar.
-  implementation "net.java.dev.jna:jna:5.14.0@aar"
+  // UniFFI Kotlin loads the Rust shared library through JNA. Use the AAR,
+  // not the plain JAR, so Android receives libjnidispatch.so for each ABI.
+  implementation "net.java.dev.jna:jna:5.19.1@aar"
 }

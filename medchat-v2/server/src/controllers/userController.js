@@ -6,10 +6,42 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
-const CryptoService = require('../services/cryptoService');
 const { minioClient, bucketName } = require('../config/minio');
 const fs = require('fs');
-const path = require('path');
+
+function avatarObjectKey(user) {
+  if (!user || !user.avatar) return null;
+  const avatar = String(user.avatar);
+  const apiPath = `/api/users/${user.id}/avatar`;
+
+  // Current records point to the API proxy; the object key is stable per user.
+  if (avatar.includes(apiPath)) return `avatars/${user.id}`;
+
+  // Backward compatibility for records written by the previous direct-MinIO
+  // URL implementation: recover the object key after the bucket path.
+  try {
+    const parsed = new URL(avatar, 'http://localhost');
+    const bucketPrefix = `/${bucketName}/`;
+    const bucketIndex = parsed.pathname.indexOf(bucketPrefix);
+    if (bucketIndex >= 0) {
+      return decodeURIComponent(parsed.pathname.slice(bucketIndex + bucketPrefix.length));
+    }
+  } catch {
+    // An invalid/legacy avatar URL is treated as unavailable, not trusted.
+  }
+
+  return avatar.startsWith('avatars/') ? avatar : null;
+}
+
+function publicAvatarUrl(req, userId) {
+  const configuredBase = process.env.PUBLIC_API_URL;
+  if (process.env.NODE_ENV === 'production' && !configuredBase) {
+    throw new AppError('PUBLIC_API_URL must be configured in production', 500, 'CONFIGURATION_ERROR');
+  }
+  const base = configuredBase || `${req.protocol}://${req.get('host')}`;
+  const normalizedBase = base.endsWith('/') ? base.slice(0, -1) : base;
+  return `${normalizedBase}/api/users/${userId}/avatar`;
+}
 
 class UserController {
   /**
@@ -454,8 +486,12 @@ class UserController {
    * Upload user avatar
    */
   static async uploadAvatar(req, res, next) {
+    let temporaryFilePath;
     try {
       const userId = req.user.id;
+      const user = await models.User.findOne({ where: { id: userId } });
+      if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+      const previousAvatarKey = avatarObjectKey(user);
 
       // multer's single-file middleware sets req.file; array middleware
       // sets req.files. Accept either so the route works with both.
@@ -464,6 +500,7 @@ class UserController {
       if (!file) {
         throw new AppError('No avatar file provided', 400, 'VALIDATION_ERROR');
       }
+      temporaryFilePath = file.path;
 
       // Validate file type
       const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -477,9 +514,8 @@ class UserController {
         throw new AppError('Avatar size exceeds maximum limit of 5MB', 400, 'VALIDATION_ERROR');
       }
 
-      // Generate unique filename
-      const ext = path.extname(file.originalname).toLowerCase();
-      const filename = `avatars/${userId}_${Date.now()}${ext}`;
+      // One stable private object per user; content type is stored in S3 metadata.
+      const filename = `avatars/${userId}`;
 
       // Upload to MinIO
       const uploadParams = {
@@ -497,18 +533,19 @@ class UserController {
         });
       });
 
-      // Get file URL
-      const avatarUrl = `${process.env.MINIO_PUBLIC_URL || `http://${process.env.MINIO_HOST}:${process.env.MINIO_PORT}`}/${bucketName}/${filename}`;
-
-      // Update user
-      const user = await models.User.findOne({ where: { id: userId } });
+      // Serve avatars through the API so the MinIO bucket can remain private.
+      // The request host is the exact host used by the client (including LAN IPs);
+      // trust proxy makes req.protocol reflect HTTPS behind the production proxy.
+      const avatarUrl = publicAvatarUrl(req, userId);
       await user.update({ avatar: avatarUrl });
 
-      // Remove the temp file uploaded by multer
-      try {
-        fs.unlinkSync(file.path);
-      } catch (e) {
-        // non-fatal
+      // Remove a previous legacy object only after the replacement is stored.
+      if (previousAvatarKey && previousAvatarKey !== filename) {
+        try {
+          await minioClient.removeObject(bucketName, previousAvatarKey);
+        } catch (cleanupError) {
+          console.warn('Previous avatar cleanup failed:', cleanupError.message);
+        }
       }
 
       res.json({
@@ -518,6 +555,70 @@ class UserController {
       });
     } catch (error) {
       next(error);
+    } finally {
+      if (temporaryFilePath) {
+        try {
+          fs.unlinkSync(temporaryFilePath);
+        } catch (cleanupError) {
+          // Temporary upload cleanup is best-effort; the primary result wins.
+        }
+      }
+    }
+  }
+
+  /**
+   * Stream a profile avatar through the API. Only avatar objects are exposed;
+   * medical files remain private and are served by the authorized file routes.
+   */
+  static async getAvatar(req, res, next) {
+    try {
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!UUID_RE.test(req.params.id)) {
+        throw new AppError('Avatar not found', 404, 'NOT_FOUND');
+      }
+
+      const user = await models.User.findByPk(req.params.id, {
+        attributes: ['id', 'avatar'],
+      });
+      const objectKey = avatarObjectKey(user);
+      if (!user || !objectKey) {
+        throw new AppError('Avatar not found', 404, 'NOT_FOUND');
+      }
+
+      const metadata = await minioClient.statObject(bucketName, objectKey);
+      const contentType = metadata.ContentType || 'application/octet-stream';
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+        throw new AppError('Avatar content type is not allowed', 415, 'UNSUPPORTED_MEDIA_TYPE');
+      }
+
+      const stream = await new Promise((resolve, reject) => {
+        minioClient.getObject(
+          { Bucket: bucketName, Key: objectKey },
+          (error, body) => (error ? reject(error) : resolve(body)),
+        );
+      });
+
+      res.set({
+        'Content-Type': contentType,
+        'Content-Length': metadata.ContentLength,
+        'Content-Disposition': 'inline',
+        'Cache-Control': 'public, max-age=300, stale-while-revalidate=60',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      stream.on('error', (error) => {
+        if (res.headersSent) res.destroy(error);
+        else next(error);
+      });
+      stream.pipe(res);
+    } catch (error) {
+      if (
+        error?.$metadata?.httpStatusCode === 404
+        || error?.name === 'NoSuchKey'
+        || error?.name === 'NotFound'
+      ) {
+        return next(new AppError('Avatar not found', 404, 'NOT_FOUND'));
+      }
+      return next(error);
     }
   }
 
@@ -534,11 +635,11 @@ class UserController {
         throw new AppError('User not found', 404, 'NOT_FOUND');
       }
 
-      // Delete old avatar from MinIO if it exists
-      if (user.avatar) {
+      // Delete the stored object using either the new API URL or a legacy MinIO URL.
+      const objectKey = avatarObjectKey(user);
+      if (objectKey) {
         try {
-          const filename = user.avatar.split('/').pop();
-          await minioClient.removeObject(bucketName, `avatars/${filename}`);
+          await minioClient.removeObject(bucketName, objectKey);
         } catch (err) {
           console.error('Error deleting avatar from MinIO:', err);
         }
@@ -715,9 +816,10 @@ class UserController {
         status: 'deleted',
       });
 
-      // Invalidate sessions
+      // Invalidate all credentials and terminate active sockets.
+      await AuthService.revokeAllRefreshTokens(id, 'user_deleted');
       await models.Session.destroy({ where: { userId: id } });
-      await models.RefreshToken.destroy({ where: { userId: id } });
+      AuthService.disconnectUserSockets(id);
 
       res.json({
         success: true,
@@ -756,10 +858,11 @@ class UserController {
         statusChangedBy: req.user.id,
       });
 
-      // Invalidate sessions if blocking or deleting
-      if (status === 'banned' || status === 'deleted') {
+      // Any non-active account must lose both refresh and access sessions.
+      if (status !== 'active') {
+        await AuthService.revokeAllRefreshTokens(id, `user_status_${status}`);
         await models.Session.destroy({ where: { userId: id } });
-        await models.RefreshToken.destroy({ where: { userId: id } });
+        AuthService.disconnectUserSockets(id);
       }
 
       // Remove sensitive data
@@ -799,6 +902,13 @@ class UserController {
       }
 
       await user.update({ role });
+
+      // A role claim is part of the signed access token. Revoke all old
+      // sessions and disconnect realtime clients so the previous privileges
+      // cannot survive an administrative role change.
+      await AuthService.revokeAllRefreshTokens(id, 'user_role_changed');
+      await models.Session.destroy({ where: { userId: id } });
+      AuthService.disconnectUserSockets(id);
 
       // Remove sensitive data
       const userData = user.toJSON();

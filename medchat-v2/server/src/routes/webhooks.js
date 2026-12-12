@@ -13,7 +13,7 @@ const { authenticate } = require('../middleware/auth');
  * @swagger
  * /api/webhooks/payment:
  *   post:
- *     summary: Payment webhook (YooMoney, Tinkoff, etc.)
+ *     summary: Payment webhook (disabled until provider signature verification is implemented)
  *     tags: [Webhooks]
  *     requestBody:
  *       required: true
@@ -22,8 +22,8 @@ const { authenticate } = require('../middleware/auth');
  *           schema:
  *             type: object
  *     responses:
- *       200:
- *         description: Webhook processed successfully
+ *       503:
+ *         description: Provider webhook integration is not configured
  */
 router.post('/payment', WebhookController.handlePaymentWebhook);
 
@@ -31,7 +31,7 @@ router.post('/payment', WebhookController.handlePaymentWebhook);
  * @swagger
  * /api/webhooks/sms:
  *   post:
- *     summary: SMS delivery webhook
+ *     summary: SMS delivery webhook (provider adapter not configured)
  *     tags: [Webhooks]
  *     requestBody:
  *       required: true
@@ -40,8 +40,8 @@ router.post('/payment', WebhookController.handlePaymentWebhook);
  *           schema:
  *             type: object
  *     responses:
- *       200:
- *         description: Webhook processed successfully
+ *       503:
+ *         description: Provider webhook integration is not configured
  */
 router.post('/sms', WebhookController.handleSMSWebhook);
 
@@ -49,7 +49,7 @@ router.post('/sms', WebhookController.handleSMSWebhook);
  * @swagger
  * /api/webhooks/email:
  *   post:
- *     summary: Email delivery webhook
+ *     summary: Email delivery webhook (provider adapter not configured)
  *     tags: [Webhooks]
  *     requestBody:
  *       required: true
@@ -58,8 +58,8 @@ router.post('/sms', WebhookController.handleSMSWebhook);
  *           schema:
  *             type: object
  *     responses:
- *       200:
- *         description: Webhook processed successfully
+ *       503:
+ *         description: Provider webhook integration is not configured
  */
 router.post('/email', WebhookController.handleEmailWebhook);
 
@@ -67,7 +67,7 @@ router.post('/email', WebhookController.handleEmailWebhook);
  * @swagger
  * /api/webhooks/backup:
  *   post:
- *     summary: Backup service webhook
+ *     summary: Backup service webhook (provider adapter not configured)
  *     tags: [Webhooks]
  *     security:
  *       - bearerAuth: []
@@ -78,8 +78,8 @@ router.post('/email', WebhookController.handleEmailWebhook);
  *           schema:
  *             type: object
  *     responses:
- *       200:
- *         description: Webhook processed successfully
+ *       503:
+ *         description: Provider webhook integration is not configured
  */
 router.post('/backup', authenticate(), WebhookController.handleBackupWebhook);
 

@@ -8,12 +8,11 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
-// archiver 8 — ESM-only: подключается динамически в createZipBackup
-const extract = require('extract-zip');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { sha256Hex, sha256Verify } = require('../utils/checksum'); // hot-path SHA-256 (этап 6): native .node-аддон, честный fallback node:crypto
 const { gzipCompress, gzipDecompress } = require('../utils/compress'); // hot-path gzip (этап 6): сжатие ДО шифрования, честный fallback node:zlib
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 // Safe logger: never crash this service if winston is not loadable
 let logger;
@@ -31,29 +30,58 @@ const mkdir = promisify(fs.mkdir);
 const writeFile = promisify(fs.writeFile);
 const readFile = promisify(fs.readFile);
 const unlink = promisify(fs.unlink);
-const readdir = promisify(fs.readdir);
-const stat = promisify(fs.stat);
+const rename = promisify(fs.rename);
+const BACKUP_DIR = path.resolve(__dirname, '../../backups');
 
-// Encryption settings
-const ALGORITHM = 'aes-256-cbc';
-const IV_LENGTH = 16;
+function hasImportFailures(result) {
+  if (!result || typeof result !== 'object') return false;
+  if (result.success === false) return true;
+  if (Number.isFinite(result.errors) && result.errors > 0) return true;
+  return Object.values(result).some((value) => hasImportFailures(value));
+}
+
+// New backups use authenticated encryption. Legacy AES-CBC backups remain
+// readable; their historical PBKDF2 work factor is preserved for compatibility.
+const ALGORITHM = 'aes-256-gcm';
+const LEGACY_ALGORITHM = 'aes-256-cbc';
+const MAGIC = Buffer.from('MCB2');
+const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
+const LEGACY_IV_LENGTH = 16;
 const SALT_LENGTH = 32;
-const ITERATIONS = 100000;
+const ITERATIONS = 600000;
+const LEGACY_ITERATIONS = 100000;
+const MAX_ITERATIONS = 1000000;
 const KEY_LENGTH = 32;
 
 class BackupService {
+  /**
+   * Resolve only generated backup filenames; database values must never be
+   * allowed to escape the dedicated backup directory.
+   */
+  static getBackupPath(filename) {
+    if (
+      typeof filename !== 'string'
+      || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:enc|zip)$/i.test(filename)
+      || filename.includes('/') || filename.includes('\\')
+    ) {
+      throw new AppError('Invalid backup filename', 400, 'INVALID_BACKUP_FILENAME');
+    }
+    return path.join(BACKUP_DIR, filename);
+  }
+
   /**
    * Generate encryption key from password
    * @param {string} password - Password
    * @param {Buffer} salt - Salt
    * @returns {Promise<{key: Buffer, iv: Buffer}>} Encryption key and IV
    */
-  static async generateKey(password, salt) {
+  static async generateKey(password, salt, iterations = ITERATIONS) {
     return new Promise((resolve, reject) => {
       crypto.pbkdf2(
         password,
         salt,
-        ITERATIONS,
+        iterations,
         KEY_LENGTH,
         'sha256',
         (err, key) => {
@@ -73,8 +101,9 @@ class BackupService {
    */
   static encrypt(data, key, iv) {
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-    const encrypted = Buffer.concat([iv, cipher.update(data), cipher.final()]);
-    return encrypted;
+    const ciphertext = Buffer.concat([cipher.update(data), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return Buffer.concat([MAGIC, iv, authTag, ciphertext]);
   }
 
   /**
@@ -83,11 +112,33 @@ class BackupService {
    * @param {Buffer} key - Encryption key
    * @returns {Buffer} Decrypted data
    */
-  static decrypt(encryptedData, key) {
-    const iv = encryptedData.slice(0, IV_LENGTH);
-    const data = encryptedData.slice(IV_LENGTH);
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    return Buffer.concat([decipher.update(data), decipher.final()]);
+  static decrypt(encryptedData, key, algorithm = LEGACY_ALGORITHM) {
+    if (algorithm === ALGORITHM) {
+      const headerLength = MAGIC.length + IV_LENGTH + AUTH_TAG_LENGTH;
+      if (
+        encryptedData.length < headerLength
+        || !encryptedData.subarray(0, MAGIC.length).equals(MAGIC)
+      ) {
+        throw new Error('Invalid authenticated backup envelope');
+      }
+      const ivStart = MAGIC.length;
+      const authTagStart = ivStart + IV_LENGTH;
+      const ciphertextStart = authTagStart + AUTH_TAG_LENGTH;
+      const iv = encryptedData.subarray(ivStart, authTagStart);
+      const authTag = encryptedData.subarray(authTagStart, ciphertextStart);
+      const ciphertext = encryptedData.subarray(ciphertextStart);
+      const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+      decipher.setAuthTag(authTag);
+      return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    }
+
+    if (algorithm !== LEGACY_ALGORITHM || encryptedData.length < LEGACY_IV_LENGTH) {
+      throw new Error('Unsupported backup encryption format');
+    }
+    const iv = encryptedData.subarray(0, LEGACY_IV_LENGTH);
+    const ciphertext = encryptedData.subarray(LEGACY_IV_LENGTH);
+    const decipher = crypto.createDecipheriv(LEGACY_ALGORITHM, key, iv);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   }
 
   /**
@@ -102,7 +153,7 @@ class BackupService {
     }
 
     // Read backup file
-    const backupPath = path.join(__dirname, '../../backups', backup.filename);
+    const backupPath = this.getBackupPath(backup.filename);
     let encryptedData;
     try {
       encryptedData = await readFile(backupPath);
@@ -126,14 +177,18 @@ class BackupService {
 
     let key;
     try {
-      const generated = await this.generateKey(password, salt);
+      const iterations = Number(backup.metadata.iterations) || LEGACY_ITERATIONS;
+      if (!Number.isSafeInteger(iterations) || iterations < LEGACY_ITERATIONS || iterations > MAX_ITERATIONS) {
+        return { valid: false };
+      }
+      const generated = await this.generateKey(password, salt, iterations);
       key = generated.key;
     } catch (error) {
       return { valid: false };
     }
 
     try {
-      this.decrypt(encryptedData, key);
+      this.decrypt(encryptedData, key, backup.metadata.algorithm || LEGACY_ALGORITHM);
       return { valid: true };
     } catch (error) {
       return { valid: false };
@@ -166,7 +221,11 @@ class BackupService {
     const { key, iv } = await this.generateKey(password, salt);
 
     // Collect data based on dataTypes
-    const backupData = {};
+    const backupData = {
+      // Keep the selected data types at the top level for restoreBackup.
+      // The same list is also recorded in encrypted metadata for auditing.
+      dataTypes: types,
+    };
 
     // Always include user info
     backupData.user = this.sanitizeUser(user);
@@ -177,13 +236,17 @@ class BackupService {
         backupData[dataType] = await this.exportData(dataType, userId);
       } catch (error) {
         logger.error(`Error exporting ${dataType}:`, error);
-        // Continue with other data types
+        throw new AppError(
+          `Backup export failed for data type: ${dataType}`,
+          500,
+          'BACKUP_EXPORT_FAILED'
+        );
       }
     }
 
     // Add metadata
     backupData.metadata = {
-      version: '1.0',
+      version: '2.0',
       createdAt: new Date().toISOString(),
       userId,
       name,
@@ -192,53 +255,77 @@ class BackupService {
       format,
       salt: salt.toString('hex'),
       iv: iv.toString('hex'),
+      algorithm: ALGORITHM,
+      kdf: 'pbkdf2-sha256',
+      iterations: ITERATIONS,
     };
 
-    // Serialize and compress (этап 6): сжатие ДО шифрования — AES-CBC
-    // шифротекст не сжимается, порядок строгий: JSON → gzip → AES.
-    // Флаг metadata.compressed фиксирует формат для restore.
+    // Compress before authenticated encryption: JSON → gzip → AES-256-GCM.
+    // The GCM tag authenticates the ciphertext before decompression or parsing.
     const jsonData = JSON.stringify(backupData, null, 2);
     const dataBuffer = gzipCompress(Buffer.from(jsonData, 'utf8'));
 
     // Encrypt data
     const encryptedData = this.encrypt(dataBuffer, key, iv);
 
-    // Create backup record
-    const backup = await models.Backup.create({
-      userId,
-      name,
-      description,
-      filename: `${userId}_${Date.now()}.${format === 'zip' ? 'zip' : 'enc'}`,
-      size: encryptedData.length,
-      dataTypes: types,
-      format,
-      encrypted: true,
-      status: 'completed',
-      metadata: {
-        salt: salt.toString('hex'),
-        iv: iv.toString('hex'),
-        // Бэкап сжат gzip ДО шифрования (этап 6): restore видит флаг
-        // и разжимает после расшифровки; старые бэкапы без флага —
-        // читаются как раньше (обратная совместимость).
-        compressed: true,
-        // SHA-256 шифротекста (этап 6): фиксируется при создании бэкапа,
-        // сверяется в restoreBackup/verifyBackupPassword до расшифровки.
-        checksum: sha256Hex(encryptedData),
-      },
-    });
-
-    // Save encrypted data
-    const backupDir = path.join(__dirname, '../../backups');
+    // Persist the encrypted file atomically before publishing a completed DB row.
+    // A random name avoids collisions between concurrent backup requests.
+    const backupDir = BACKUP_DIR;
     await mkdir(backupDir, { recursive: true });
+    const filename = `${userId}_${crypto.randomUUID()}.enc`;
+    const tempPath = path.join(backupDir, `.${filename}.tmp`);
+    const backupPath = path.join(backupDir, filename);
+    let tempCreated = false;
+    let finalCreated = false;
 
-    const backupPath = path.join(backupDir, backup.filename);
-    await writeFile(backupPath, encryptedData);
+    try {
+      // Restrict backup files to the service account; never inherit a permissive umask.
+      await writeFile(tempPath, encryptedData, { flag: 'wx', mode: 0o600 });
+      tempCreated = true;
+      await rename(tempPath, backupPath);
+      tempCreated = false;
+      finalCreated = true;
 
-    return {
-      success: true,
-      backup,
-      path: backupPath,
-    };
+      const backup = await models.Backup.create({
+        userId,
+        name,
+        description,
+        filename,
+        size: encryptedData.length,
+        dataTypes: types,
+        format,
+        encrypted: true,
+        status: 'completed',
+        metadata: {
+          salt: salt.toString('hex'),
+          iv: iv.toString('hex'),
+          algorithm: ALGORITHM,
+          kdf: 'pbkdf2-sha256',
+          iterations: ITERATIONS,
+          compressed: true,
+          checksum: sha256Hex(encryptedData),
+        },
+      });
+
+      return {
+        success: true,
+        backup,
+        path: backupPath,
+      };
+    } catch (error) {
+      // Do not leave orphaned ciphertext or an incomplete temporary file.
+      if (tempCreated) {
+        try { await unlink(tempPath); } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') logger.error('Failed to clean temporary backup:', cleanupError);
+        }
+      }
+      if (finalCreated) {
+        try { await unlink(backupPath); } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') logger.error('Failed to clean orphaned backup:', cleanupError);
+        }
+      }
+      throw error;
+    }
   }
 
   /**
@@ -254,7 +341,7 @@ class BackupService {
     }
 
     // Read backup file
-    const backupPath = path.join(__dirname, '../../backups', backup.filename);
+    const backupPath = this.getBackupPath(backup.filename);
     let encryptedData;
     try {
       encryptedData = await readFile(backupPath);
@@ -271,17 +358,25 @@ class BackupService {
       }
     }
 
-    // Get salt and iv from metadata
+    // Get salt from metadata. The nonce is stored in the authenticated
+    // envelope; legacy CBC backups carry their IV as the first 16 bytes.
+    if (!backup.metadata || !backup.metadata.salt) {
+      throw new AppError('Backup encryption metadata is missing', 422, 'INVALID_BACKUP_FORMAT');
+    }
     const salt = Buffer.from(backup.metadata.salt, 'hex');
-    const iv = Buffer.from(backup.metadata.iv, 'hex');
 
     // Generate key
-    const { key } = await this.generateKey(password, salt);
+    const iterations = Number(backup.metadata.iterations) || LEGACY_ITERATIONS;
+    if (!Number.isSafeInteger(iterations) || iterations < LEGACY_ITERATIONS || iterations > MAX_ITERATIONS) {
+      throw new AppError('Unsupported backup key derivation parameters', 422, 'INVALID_BACKUP_FORMAT');
+    }
+    const { key } = await this.generateKey(password, salt, iterations);
 
-    // Decrypt data
+    // Decrypt data. New backups use AES-GCM; metadata-less historical backups
+    // are decoded with the legacy AES-CBC reader.
     let decryptedData;
     try {
-      decryptedData = this.decrypt(encryptedData, key);
+      decryptedData = this.decrypt(encryptedData, key, backup.metadata.algorithm || LEGACY_ALGORITHM);
     } catch (error) {
       throw new AppError('Invalid password', 401, 'AUTHENTICATION_ERROR');
     }
@@ -294,36 +389,77 @@ class BackupService {
     const backupData = JSON.parse(plain.toString('utf8'));
 
     // Verify user
-    const user = await models.User.findByPk(backup.user.id);
+    const user = await models.User.findByPk(backup.userId);
     if (!user) {
       throw new AppError('User not found', 404, 'NOT_FOUND');
     }
 
-    // Restore data
-    const restoreResults = {};
-    const types = Array.isArray(backupData.dataTypes) ? backupData.dataTypes : [];
-    for (const dataType of types) {
-      if (backupData[dataType]) {
-        try {
-          restoreResults[dataType] = await this.importData(dataType, backupData[dataType], user.id);
-        } catch (error) {
-          logger.error(`Error importing ${dataType}:`, error);
-          restoreResults[dataType] = { success: false, error: error.message };
+    // Restore all selected data types in one SQL transaction. A partial
+    // restore must never leave a half-updated account while reporting failure.
+    const transaction = await models.sequelize.transaction();
+    try {
+      const restoreResults = {};
+      // Prefer the root list when present, then the metadata list used by
+      // the current format, and finally the database record for older exports.
+      const types = Array.isArray(backupData.dataTypes)
+        ? backupData.dataTypes
+        : (Array.isArray(backupData.metadata?.dataTypes)
+          ? backupData.metadata.dataTypes
+          : (Array.isArray(backup.dataTypes) ? backup.dataTypes : []));
+      if (types.length === 0) {
+        throw new AppError('Backup does not contain a restorable data type list.', 422, 'INVALID_BACKUP_FORMAT');
+      }
+      const missingDataTypes = types.filter((dataType) => !Object.prototype.hasOwnProperty.call(backupData, dataType));
+      if (missingDataTypes.length > 0) {
+        throw new AppError(
+          `Backup payload is missing selected data types: ${missingDataTypes.join(', ')}`,
+          422,
+          'INVALID_BACKUP_FORMAT'
+        );
+      }
+      for (const dataType of types) {
+        if (backupData[dataType]) {
+          try {
+            restoreResults[dataType] = await this.importData(dataType, backupData[dataType], user.id, transaction);
+          } catch (error) {
+            logger.error(`Error importing ${dataType}:`, error);
+            restoreResults[dataType] = { success: false, error: error.message };
+          }
         }
       }
+
+      const failedDataTypes = Object.entries(restoreResults)
+        .filter(([, result]) => hasImportFailures(result))
+        .map(([dataType]) => dataType);
+      if (failedDataTypes.length > 0) {
+        throw new AppError(
+          `Backup restore was incomplete. Failed data types: ${failedDataTypes.join(', ')}`,
+          422,
+          'BACKUP_RESTORE_PARTIAL',
+          { failedDataTypes }
+        );
+      }
+
+      // Update backup status in the same transaction as restored records.
+      await backup.update({
+        restoredAt: new Date(),
+        restoreCount: (backup.restoreCount || 0) + 1,
+      }, { transaction });
+      await transaction.commit();
+
+      return {
+        success: true,
+        backup,
+        restoreResults,
+      };
+    } catch (error) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackError) {
+        logger.error('Backup restore transaction rollback failed:', rollbackError);
+      }
+      throw error;
     }
-
-    // Update backup status
-    await backup.update({
-      restoredAt: new Date(),
-      restoreCount: (backup.restoreCount || 0) + 1,
-    });
-
-    return {
-      success: true,
-      backup,
-      restoreResults,
-    };
   }
 
   /**
@@ -380,7 +516,7 @@ class BackupService {
     }
 
     // Delete backup file
-    const backupPath = path.join(__dirname, '../../backups', backup.filename);
+    const backupPath = this.getBackupPath(backup.filename);
     try {
       await unlink(backupPath);
     } catch (error) {
@@ -404,7 +540,7 @@ class BackupService {
    */
   static async exportData(dataType, userId) {
     if (dataType === 'all') {
-      const allTypes = ['users', 'chats', 'messages', 'files', 'transactions', 'appointments'];
+      const allTypes = ['chats', 'files', 'settings'];
       const result = {};
       for (const t of allTypes) {
         try {
@@ -421,10 +557,14 @@ class BackupService {
       return user ? { notificationSettings: user.notificationSettings, backupSettings: user.backupSettings } : {};
     }
 
-    if (dataType === 'contacts' || dataType === 'chats') {
-      // Chats where the user participates (via ChatParticipant or as doctor/patient)
-      // Schema is globally underscored: real columns are chat_id / user_id.
-      // Alias "chatId" keeps the mapping below working.
+    if (dataType === 'contacts') {
+      // Older backup versions mislabeled chat records as "contacts". There is
+      // no standalone Contact model, so new backups must not duplicate chats.
+      return [];
+    }
+
+    if (dataType === 'chats') {
+      // Chats where the user participates (via ChatParticipant).
       const { QueryTypes } = require('sequelize');
       const chatIds = await models.sequelize.query(
         'SELECT DISTINCT chat_id AS "chatId" FROM chat_participants WHERE user_id = $1',
@@ -435,13 +575,15 @@ class BackupService {
       return models.Chat.findAll({ where: { id: ids } });
     }
 
-    const model = models[dataType.charAt(0).toUpperCase() + dataType.slice(1)];
+    const model = models[dataType === 'files' ? 'File' : (dataType.charAt(0).toUpperCase() + dataType.slice(1))];
     if (!model) {
       throw new Error(`Model ${dataType} not found`);
     }
 
+    // File ownership is represented by uploaderId, not userId.
+    const where = dataType === 'files' ? { uploaderId: userId } : { userId };
     const data = await model.findAll({
-      where: { userId },
+      where,
       include: this.getIncludeOptions(dataType),
     });
 
@@ -455,13 +597,35 @@ class BackupService {
    * @param {string} userId - User ID
    * @returns {Promise<Object>} Import result
    */
-  static async importData(dataType, data, userId) {
+  static async importData(dataType, data, userId, transaction = null) {
+    if (dataType === 'contacts') {
+      // Legacy backups stored duplicate chat rows under this unsupported type.
+      return { created: 0, updated: 0, errors: 0, skipped: true, reason: 'Contacts are not a separate data model; restore chats instead.' };
+    }
+
+    if (dataType === 'settings') {
+      const user = await models.User.findByPk(userId);
+      if (!user) throw new Error('User not found');
+      const updates = {};
+      if (data && Object.prototype.hasOwnProperty.call(data, 'notificationSettings')) {
+        updates.notificationSettings = data.notificationSettings;
+      }
+      if (data && Object.prototype.hasOwnProperty.call(data, 'backupSettings')) {
+        updates.backupSettings = data.backupSettings;
+      }
+      if (Object.keys(updates).length === 0) {
+        return { created: 0, updated: 0, errors: 0, skipped: true };
+      }
+      await user.update(updates, transaction ? { transaction } : {});
+      return { created: 0, updated: 1, errors: 0 };
+    }
+
     if (dataType === 'all' && data && typeof data === 'object' && !Array.isArray(data)) {
       const results = {};
       for (const [t, d] of Object.entries(data)) {
         if (t === 'users') continue; // never re-import users blindly
         try {
-          results[t] = await this.importData(t, d, userId);
+          results[t] = await this.importData(t, d, userId, transaction);
         } catch (error) {
           results[t] = { success: false, error: error.message };
         }
@@ -469,7 +633,7 @@ class BackupService {
       return results;
     }
 
-    const model = models[dataType.charAt(0).toUpperCase() + dataType.slice(1)];
+    const model = models[dataType === 'files' ? 'File' : (dataType.charAt(0).toUpperCase() + dataType.slice(1))];
     if (!model) {
       throw new Error(`Model ${dataType} not found`);
     }
@@ -483,14 +647,14 @@ class BackupService {
     for (const item of data) {
       try {
         // Check if item exists
-        const existing = await model.findByPk(item.id);
+        const existing = await model.findByPk(item.id, transaction ? { transaction } : {});
         if (existing) {
-          await existing.update(item);
+          await existing.update(item, transaction ? { transaction } : {});
           results.updated++;
         } else {
           // Set userId for the item
           item.userId = userId;
-          await model.create(item);
+          await model.create(item, transaction ? { transaction } : {});
           results.created++;
         }
       } catch (error) {
@@ -640,12 +804,25 @@ class BackupService {
     const dataBuffer = Buffer.from(jsonData, 'utf8');
     const encryptedData = this.encrypt(dataBuffer, key, iv);
 
-    // Create backup file
-    const filename = `backup_${userId}_${Date.now()}.enc`;
-    const backupDir = path.join(__dirname, '../../backups');
-    await mkdir(backupDir, { recursive: true });
-    const backupPath = path.join(backupDir, filename);
-    await writeFile(backupPath, encryptedData);
+    // Persist the encrypted helper file atomically with owner-only permissions.
+    const filename = `backup_${userId}_${crypto.randomUUID()}.enc`;
+    await mkdir(BACKUP_DIR, { recursive: true });
+    const backupPath = this.getBackupPath(filename);
+    const tempPath = path.join(BACKUP_DIR, `.${filename}.tmp`);
+    let tempCreated = false;
+    try {
+      await writeFile(tempPath, encryptedData, { flag: 'wx', mode: 0o600 });
+      tempCreated = true;
+      await rename(tempPath, backupPath);
+      tempCreated = false;
+    } catch (error) {
+      if (tempCreated) {
+        try { await unlink(tempPath); } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') logger.error('Failed to clean temporary encrypted backup:', cleanupError);
+        }
+      }
+      throw error;
+    }
 
     return {
       filename,
@@ -653,6 +830,9 @@ class BackupService {
       size: encryptedData.length,
       salt: salt.toString('hex'),
       iv: iv.toString('hex'),
+      algorithm: ALGORITHM,
+      kdf: 'pbkdf2-sha256',
+      iterations: ITERATIONS,
     };
   }
 
@@ -663,13 +843,20 @@ class BackupService {
    * @returns {Promise<Object>} ZIP file
    */
   static async createZipBackup(userId, dataTypes) {
-    const backupDir = path.join(__dirname, '../../backups');
+    if (isProductionLike()) {
+      throw new AppError(
+        'Unencrypted ZIP backups are disabled in production; use a password-protected backup.',
+        403,
+        'BACKUP_FORMAT_DISABLED'
+      );
+    }
+    const backupDir = BACKUP_DIR;
     await mkdir(backupDir, { recursive: true });
 
-    const filename = `backup_${userId}_${Date.now()}.zip`;
-    const backupPath = path.join(backupDir, filename);
+    const filename = `backup_${userId}_${crypto.randomUUID()}.zip`;
+    const backupPath = this.getBackupPath(filename);
 
-    const output = fs.createWriteStream(backupPath);
+    const output = fs.createWriteStream(backupPath, { flags: 'wx', mode: 0o600 });
     // archiver 8 — ESM-only, поэтому импорт динамический, а API — класс ZipArchive.
     const { ZipArchive } = await import('archiver');
     const archive = new ZipArchive();

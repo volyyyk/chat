@@ -8,11 +8,11 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 description = "MedChat crypto core: X25519 + NaCl box envelope primitives (E2E-compatible with tweetnacl clients)"
-# MSRV поднят 1.77 → 1.88: napi 3 требует Rust >= 1.88 (гайд v2->v3,
-# napi.rs/docs/more/v2-v3-migration-guide); bcrypt 0.19 — 1.85; postcard
-# 1.0 (MSRV ниже) на floor не влияет.
+# MSRV поднят 1.77 → 1.89: vodozemac 0.11.2 требует Rust >= 1.89;
+# napi 3 требует Rust >= 1.88, bcrypt 0.19 — 1.85. CI гоняет stable,
+# но rust-version фиксирует минимальную поддерживаемую версию.
 # CI гоняет stable — фактический floor определяется зависимостями.
-rust-version = "1.88"
+rust-version = "1.89"
 
 # cdylib — .node-аддон для Node.js (napi-rs), rlib — cargo test и внутренние
 # пользователи ядра (тесты, будущие UniFFI-оболочки).
@@ -129,7 +129,7 @@ napi-build = "2"
 criterion = "0.8"
 # Временный диагностический helper: выводит имя повреждённого UNIFFI_META symbol.
 uniffi_bindgen = { git = "https://github.com/mozilla/uniffi-rs", tag = "v0.32.2" }
-camino = "1.0.8"
+camino = "1.2.6"
 # postcard 1.0 — сериализационные тесты RatchetState (feature serde):
 # бинарный формат с произвольными ключами HashMap (JSON нестроковые
 # ключи не умеет); тот же формат, что в либе ([dependencies]).

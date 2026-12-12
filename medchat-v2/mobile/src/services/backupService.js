@@ -10,7 +10,7 @@ class BackupService {
    * Create encrypted cloud backup
    * @param {string} password - User password used to encrypt the backup
    */
-  static async create(token, password, dataTypes = ['all'], type = 'manual') {
+  static async create(token, password, confirmPassword, dataTypes = ['all'], type = 'manual') {
     try {
       const response = await fetch(API_BASE_URL + '/api/backups', {
         method: 'POST',
@@ -18,7 +18,14 @@ class BackupService {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token,
         },
-        body: JSON.stringify({ password, dataTypes, type }),
+        body: JSON.stringify({
+          name: type === 'auto' ? 'Автоматическая резервная копия' : 'Резервная копия',
+          description: 'Зашифрованная резервная копия MedChat',
+          password,
+          confirmPassword,
+          dataTypes,
+          format: 'json',
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Backup failed');
@@ -101,7 +108,7 @@ class BackupService {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token,
         },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, permanent: true }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Failed to delete backup');
@@ -111,95 +118,6 @@ class BackupService {
     }
   }
 
-  /**
-   * Download backup file
-   */
-  static getDownloadUrl(token, backupId) {
-    return API_BASE_URL + '/api/backups/' + backupId + '/download?token=' + encodeURIComponent(token);
-  }
-
-  /**
-   * Export data to local encrypted file
-   */
-  static async exportLocal(token, password, dataTypes = ['all']) {
-    try {
-      const response = await fetch(API_BASE_URL + '/api/backups/export', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token,
-        },
-        body: JSON.stringify({ password, dataTypes }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Export failed');
-      return { success: true, downloadUrl: data.downloadUrl || (data.data ? data.data.downloadUrl : null) };
-    } catch (err) {
-      return { success: false, message: err.message };
-    }
-  }
-
-  /**
-   * Import data from local encrypted file
-   */
-  static async importLocal(token, fileUri, fileName, password) {
-    try {
-      const formData = new FormData();
-      formData.append('file', { uri: fileUri, name: fileName || 'backup.medchat', type: 'application/octet-stream' });
-      formData.append('password', password);
-
-      const response = await fetch(API_BASE_URL + '/api/backups/import', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + token,
-          'Content-Type': 'multipart/form-data',
-        },
-        body: formData,
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Import failed');
-      return { success: true, imported: data.imported || (data.data ? data.data.imported : null) };
-    } catch (err) {
-      return { success: false, message: err.message };
-    }
-  }
-
-  /**
-   * Get backup settings
-   */
-  static async getSettings(token) {
-    try {
-      const response = await fetch(API_BASE_URL + '/api/backups/settings', {
-        headers: { 'Authorization': 'Bearer ' + token },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Failed to load settings');
-      return { success: true, settings: data.data || data };
-    } catch (err) {
-      return { success: false, message: err.message, settings: null };
-    }
-  }
-
-  /**
-   * Update backup settings
-   */
-  static async updateSettings(token, settings) {
-    try {
-      const response = await fetch(API_BASE_URL + '/api/backups/settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token,
-        },
-        body: JSON.stringify(settings),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Failed to update settings');
-      return { success: true, settings: data.data || data };
-    } catch (err) {
-      return { success: false, message: err.message };
-    }
-  }
 }
 
 export const backupService = BackupService;

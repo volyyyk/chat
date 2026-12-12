@@ -1,0 +1,19 @@
+# Host-level Caddy reverse proxy for the production Compose stack.
+# Replace medchat.example.com with the public HTTPS hostname.
+# Install Caddy on the host, then copy this file to /etc/caddy/Caddyfile.
+# The nginx origin is bound only to 127.0.0.1:8080 by docker-compose.prod.yml.
+# Caddy handles TLS and forwards HTTP + WebSocket traffic to nginx.
+
+medchat.example.com {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

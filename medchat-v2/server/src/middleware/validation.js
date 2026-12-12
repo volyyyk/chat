@@ -3,7 +3,8 @@
  * Validates request data using Joi schemas
  */
 
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
+const fs = require('node:fs');
 
 // Safe logger: a bare `logger.warn` here previously crashed on unknown fields
 // and left the request hanging without a response.
@@ -23,6 +24,23 @@ try {
  * (req.query = ...) throws a TypeError. Sanitize the query object in place;
  * other sources (body/params/headers) remain plain writable properties.
  */
+function cleanupUploadedFiles(req) {
+  const nestedFiles = req.files && !Array.isArray(req.files)
+    ? Object.values(req.files).flat()
+    : [];
+  const files = [req.file, ...(Array.isArray(req.files) ? req.files : []), ...nestedFiles]
+    .filter((file) => file && typeof file.path === 'string');
+  const paths = [...new Set(files.map((file) => file.path))];
+
+  for (const filePath of paths) {
+    fs.unlink(filePath, (error) => {
+      if (error && error.code !== 'ENOENT') {
+        logger.warn('Failed to remove rejected temporary upload:', error.message);
+      }
+    });
+  }
+}
+
 function applySanitized(req, source, value) {
   if (source === 'query' && req.query && typeof req.query === 'object') {
     const target = req.query;
@@ -57,6 +75,9 @@ function validate(schema, source = 'body') {
     });
 
     if (error) {
+      // Multer has already written multipart files to disk. A rejected request
+      // must not leave those temporary uploads behind.
+      cleanupUploadedFiles(req);
       const errors = error.details.map((detail) => ({
         field: detail.path.join('.'),
         message: detail.message.replace(/[""]/g, ''),
@@ -110,6 +131,7 @@ function validateMultiple(schemas) {
     }
 
     if (errors.length > 0) {
+      cleanupUploadedFiles(req);
       const errorDetails = errors.map((detail) => ({
         field: detail.path.join('.'),
         message: detail.message.replace(/[""]/g, ''),

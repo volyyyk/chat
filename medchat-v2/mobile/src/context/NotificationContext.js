@@ -4,10 +4,22 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from './AuthContext';
 import { notificationService } from '../services/notificationService';
 import { getPushToken } from '../services/pushToken';
+import { navigateFromNotification } from '../navigation/navigationRef';
+
+// Display foreground notifications consistently on Android and iOS.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
 
 export const NotificationContext = createContext(null);
 
@@ -18,12 +30,23 @@ export const NotificationProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [settings, setSettings] = useState({});
+  const [hasPermission, setHasPermission] = useState(false);
 
   // Request notification permissions
   useEffect(() => {
     const requestPermissions = async () => {
       try {
+        if (Platform.OS === 'android') {
+          await Notifications.setNotificationChannelAsync('default', {
+            name: 'Основные уведомления',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#2563EB',
+            sound: 'default',
+          });
+        }
         const { status } = await Notifications.requestPermissionsAsync();
+        setHasPermission(status === 'granted');
         if (status !== 'granted') {
           console.warn('Notification permissions not granted');
         }
@@ -35,44 +58,49 @@ export const NotificationProvider = ({ children }) => {
     requestPermissions();
   }, []);
 
-  // Configure push notifications
+  // Configure push notifications. The effect owns and cleans up both listeners.
   useEffect(() => {
+    if (!user || !token || !hasPermission) return undefined;
+
+    let active = true;
+    let receivedSubscription = null;
+    let responseSubscription = null;
+
     const configurePushNotifications = async () => {
       try {
-        // Get push token
         const pushToken = await getPushToken();
-        
-        if (pushToken && user) {
-          // Register device with server
+        if (!active) return;
+
+        if (pushToken) {
           await notificationService.registerDevice(token, {
             deviceId: pushToken.data,
-            deviceType: 'expo',
+            deviceType: Platform.OS,
             pushToken: pushToken.data,
           });
         }
 
-        // Set up notification listeners
-        const subscription = Notifications.addNotificationReceivedListener((notification) => {
+        if (!active) return;
+        receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
           handleNotification(notification);
         });
-
-        const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
           handleNotificationResponse(response);
         });
-
-        return () => {
-          subscription.remove();
-          responseSubscription.remove();
-        };
+        const lastResponse = await Notifications.getLastNotificationResponseAsync();
+        if (lastResponse) handleNotificationResponse(lastResponse);
       } catch (err) {
-        console.error('Error configuring push notifications:', err);
+        if (active) console.error('Error configuring push notifications:', err);
       }
     };
 
-    if (user && token) {
-      configurePushNotifications();
-    }
-  }, [user, token]);
+    configurePushNotifications();
+
+    return () => {
+      active = false;
+      receivedSubscription?.remove();
+      responseSubscription?.remove();
+    };
+  }, [user, token, hasPermission]);
 
   // Load notifications
   useEffect(() => {
@@ -119,26 +147,12 @@ export const NotificationProvider = ({ children }) => {
     const { notification } = response;
     const notificationData = notification.request.content.data;
 
-    // Mark as read
-    markAsRead(notification.request.identifier);
-
-    // Navigate based on notification type
-    switch (notificationData?.type) {
-      case 'message':
-        // Navigate to chat
-        if (notificationData.chatId) {
-          // Navigation would be handled by the app
-        }
-        break;
-      case 'appointment':
-        // Navigate to appointments
-        break;
-      case 'payment':
-        // Navigate to payments
-        break;
-      default:
-        break;
+    // The Expo request identifier is not our database notification ID.
+    // Only mark read when the backend explicitly supplied its own ID.
+    if (notificationData?.notificationId) {
+      markAsRead(notificationData.notificationId);
     }
+    navigateFromNotification(notificationData || {});
   };
 
   // Mark notification as read
@@ -189,7 +203,9 @@ export const NotificationProvider = ({ children }) => {
   // Send test notification
   const sendTestNotification = async () => {
     try {
-      await notificationService.sendTestNotification(token);
+      const result = await notificationService.sendTestNotification(token);
+      if (!result?.success) throw new Error(result?.message || 'Не удалось отправить тестовое уведомление');
+      return result;
     } catch (err) {
       console.error('Error sending test notification:', err);
       setError(err.message);

@@ -1,6 +1,8 @@
 # UI audit and P0/P1 delivery report
 
-Обновлено: 2026-11-30.
+> **Исторический отчёт по PR #51 от 2026-11-30.** Указанные ниже ветка, workflow и APK-статусы описывают состояние на дату отчёта и не являются текущей инструкцией. Активная модернизация ведётся в PR #57 (`chore/full-stack-modernization-2026-12`); её актуальный стек и проверки описаны в [FULL_STACK_MODERNIZATION_AUDIT.md](FULL_STACK_MODERNIZATION_AUDIT.md). Текущий CI использует compile-only проверки Android/iOS и не собирает APK/AAB/IPA.
+
+Обновлено: 2026-11-30 (архивный снимок).
 
 ## Scope and branch
 

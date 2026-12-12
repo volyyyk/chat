@@ -9,6 +9,7 @@ const { Server } = require('socket.io');
 const { io: ioClient } = require('socket.io-client');
 
 const { authenticateSocket, extractToken } = require('../src/utils/socketAuth');
+const authService = require('../src/services/authService');
 
 const SECRET = process.env.JWT_SECRET;
 
@@ -49,14 +50,24 @@ function connect(url, auth, extraHeaders = {}) {
 
 describe('Socket.IO authentication', () => {
   let server;
+  let sessionSpy;
+  let userSpy;
 
   beforeAll(async () => {
+    sessionSpy = jest.spyOn(authService, 'isSessionActive').mockResolvedValue(true);
+    userSpy = jest.spyOn(authService, 'isUserActive').mockResolvedValue(true);
     server = await startServer();
+  });
+
+  beforeEach(() => {
+    sessionSpy.mockResolvedValue(true);
+    userSpy.mockResolvedValue(true);
   });
 
   afterAll(async () => {
     server.io.close();
     await new Promise((resolve) => server.httpServer.close(resolve));
+    jest.restoreAllMocks();
     // authService подтягивает models и открывает соединение с БД: закрываем,
     // иначе Jest не завершается.
     await require('../src/models').sequelize.close();
@@ -71,6 +82,29 @@ describe('Socket.IO authentication', () => {
 
   test('connection with a forged token is rejected', async () => {
     const { socket, error } = await connect(server.url, { token: 'not-a-jwt' });
+    expect(socket).toBeNull();
+    expect(error.message).toBe('Authentication error');
+  });
+
+  test('connection with a non-canonical HMAC algorithm is rejected', async () => {
+    const token = jwt.sign({ id: 'attacker' }, SECRET, { algorithm: 'HS384', expiresIn: '5m' });
+    const { socket, error } = await connect(server.url, { token });
+    expect(socket).toBeNull();
+    expect(error.message).toBe('Authentication error');
+  });
+
+  test('connection with a valid JWT but revoked session is rejected', async () => {
+    sessionSpy.mockResolvedValue(false);
+    const token = jwt.sign({ id: 'user-1', role: 'doctor' }, SECRET, { expiresIn: '5m' });
+    const { socket, error } = await connect(server.url, { token });
+    expect(socket).toBeNull();
+    expect(error.message).toBe('Authentication error');
+  });
+
+  test('connection for an inactive account is rejected', async () => {
+    userSpy.mockResolvedValue(false);
+    const token = jwt.sign({ id: 'user-1', role: 'doctor' }, SECRET, { expiresIn: '5m' });
+    const { socket, error } = await connect(server.url, { token });
     expect(socket).toBeNull();
     expect(error.message).toBe('Authentication error');
   });

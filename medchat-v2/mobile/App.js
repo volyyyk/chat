@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Alert, PermissionsAndroid, Platform } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,6 +22,20 @@ export default function App() {
   useEffect(() => {
     async function prepare() {
       try {
+        // Android 17+ gates LAN traffic behind a runtime permission.
+        if (Platform.OS === 'android' && Number(Platform.Version) >= 37) {
+          const permission = 'android.permission.ACCESS_LOCAL_NETWORK';
+          const status = await PermissionsAndroid.request(permission, {
+            title: 'Доступ к локальной сети',
+            message: 'MedChat использует локальную сеть для подключения к серверу клиники и устройствам в вашей Wi-Fi сети.',
+            buttonPositive: 'Разрешить',
+            buttonNegative: 'Не сейчас',
+          });
+          if (status !== PermissionsAndroid.RESULTS.GRANTED) {
+            Alert.alert('Нет доступа к локальной сети', 'Подключение к серверу по локальному IP будет недоступно, пока вы не разрешите доступ в настройках приложения.');
+          }
+        }
+
         // Initialize database
         await initDatabase();
 

@@ -3,19 +3,19 @@ name = "medchat-desktop"
 version = "2.0.1"
 description = "MedChat Desktop — каркас этапа 5 ROADMAP_NATIVE.md (Tauri 2)"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.92"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2.13.0", features = [] }
 
 # Крипто-ядро — напрямую path-депом (Rust -> Rust): desktop — единственный
 # клиент MedChat без биндингов (napi — Node, UniFFI — Swift/Kotlin).
 # default-features = false: napi-bind не нужен; CoreError реализует
 # Display + std::error::Error — ок для сообщений tauri-команд.
-# features serde: сериализация RatchetState (bincode) — персистентность
+# features serde: сериализация RatchetState (postcard) — персистентность
 # сессии Double Ratchet между запусками (этап 7): blob сохраняется в
 # системном secure storage (ratchet_save/ratchet_load, см. main.rs).
 # features olm: протокол olm-v1 (core/src/olm.rs, vodozemac) — модуль
@@ -27,29 +27,27 @@ medchat-core = { path = "../../core", default-features = false, features = ["ser
 # истории и кеша, nonce секретбокса.
 crypto_secretbox = "0.1"
 rand_core = { version = "0.6", features = ["getrandom"] }
-# Бинарный формат персистентности RatchetState — тот же bincode 1, что и в
-# ядре (feature serde): save/restore-путь desktop обязан сериализовать
-# состояние так же, как это делают биндинги napi/UniFFI.
-bincode = "1"
+# Новые RatchetState snapshots используют тот же postcard-формат, что и core.
+# bincode 1 оставлен только для чтения уже сохранённых legacy-сессий.
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+bincode = "=1.3.3"
 
 # E2E-конверты (этап 7): base64 — реестр публичных ключей и wire-формат
 # конвертов (декод прощает отсутствие паддинга — мобильный клиент может
 # слать unpadded); serde/serde_json — запись пары ключей устройства
 # {keyId, publicKey, secretKey} в secure storage (сервис medchat.e2e)
 # и типы аргументов/результатов tauri-команд e2e_*.
-base64 = "0.22"
+base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# Secure storage этапа 5 (ROADMAP «Секреты: Windows Credential Manager /
-# libsecret (GNOME Keyring)»): крейт keyring 3 поверх системных хранилищ.
-# Платформо-специфичные фичи через target-зависимости: Windows — Credential
-# Manager (windows-native), Linux — libsecret/GNOME Keyring поверх D-Bus
-# (sync-secret-service: dbus-secret-service — чистый Rust на zbus,
-# системных -dev-пакетов не требует; crypto-rust — шифрование секрета
-# в транспорте без системного OpenSSL).
+# Secure storage: depend on keyring-core and only the native stores used by
+# this desktop app. The keyring crate v4 is a demonstration/CLI integration;
+# application developers are expected to select and register their stores.
+keyring-core = "1"
+
 [target.'cfg(target_os = "windows")'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
+windows-native-keyring-store = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+zbus-secret-service-keyring-store = { version = "1", default-features = false, features = ["crypto-rust"] }

@@ -14,17 +14,16 @@
  */
 
 const models = require('../models');
-const path = require('path');
 const fs = require('fs');
 const { Op } = require('sequelize');
 const { AppError } = require('../middleware/errorHandler');
 const BackupService = require('../services/backupService');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
-const BACKUP_DIR = path.join(__dirname, '../../backups');
 
 const isSystemAdmin = (req) => req.user.role === 'system_admin';
 
-const backupFilePath = (backup) => path.join(BACKUP_DIR, backup.filename);
+const backupFilePath = (backup) => BackupService.getBackupPath(backup.filename);
 
 class BackupController {
   /**
@@ -36,7 +35,7 @@ class BackupController {
         name,
         description,
         password,
-        dataTypes = ['chats', 'files', 'contacts', 'settings'],
+        dataTypes = ['chats', 'files', 'settings'],
         format = 'json',
       } = req.body;
 
@@ -259,7 +258,7 @@ class BackupController {
     try {
       const {
         name,
-        dataTypes = ['chats', 'files', 'contacts', 'settings'],
+        dataTypes = ['chats', 'files', 'settings'],
         format = 'json',
         password,
       } = req.body;
@@ -317,6 +316,17 @@ class BackupController {
    */
   static async import(req, res, next) {
     try {
+      // The legacy JSON importer performs generic model updates and is not
+      // sufficiently scoped for real-user data. Production restores must use
+      // a server-created, authenticated encrypted backup instead.
+      if (isProductionLike()) {
+        throw new AppError(
+          'Direct JSON backup import is disabled in production-like environments; restore a verified encrypted backup instead.',
+          403,
+          'BACKUP_IMPORT_DISABLED'
+        );
+      }
+
       const { dataType, data } = req.body;
 
       const userId = req.user.id;
@@ -365,7 +375,7 @@ class BackupController {
       const defaultSettings = {
         autoBackup: false,
         backupInterval: 'weekly',
-        dataTypes: ['chats', 'files', 'contacts', 'settings'],
+        dataTypes: ['chats', 'files', 'settings'],
         maxBackups: 10,
       };
 
@@ -439,7 +449,7 @@ class BackupController {
         dataTypes:
           dataTypes ||
           (user.backupSettings && user.backupSettings.dataTypes) ||
-          ['chats', 'files', 'contacts', 'settings'],
+          ['chats', 'files', 'settings'],
         maxBackups:
           maxBackups ||
           (user.backupSettings && user.backupSettings.maxBackups) ||

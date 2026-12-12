@@ -5,6 +5,7 @@
 
 import React, { useContext } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
+import { navigationRef, handlePendingNotificationNavigation } from './navigationRef';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -234,7 +235,7 @@ function AppNavigator() {
   const { isAuthenticated, user } = useContext(AuthContext);
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={handlePendingNotificationNavigation}>
       {!isAuthenticated ? (
         <AuthStackNavigator />
       ) : user?.role === 'doctor' ? (

@@ -1,55 +1,48 @@
+'use strict';
+
 const redis = require('redis');
 const dotenv = require('dotenv');
 
 dotenv.config();
 
-const { REDIS_HOST, REDIS_PORT, REDIS_PASSWORD, NODE_ENV } = process.env;
+const {
+  REDIS_HOST,
+  REDIS_PORT,
+  REDIS_PASSWORD,
+  REDIS_URL,
+  REDIS_TLS,
+  NODE_ENV,
+} = process.env;
 
-let client;
+// Production may use a private in-network Redis (redis://) or a managed
+// service (rediss://). Never disable certificate verification for TLS.
+const tlsEnabled = REDIS_TLS === 'true' || Boolean(REDIS_URL && REDIS_URL.startsWith('rediss://'));
+const url = REDIS_URL || `${tlsEnabled ? 'rediss' : 'redis'}://${REDIS_HOST || 'localhost'}:${REDIS_PORT || 6379}`;
 
-if (NODE_ENV === 'production') {
-  client = redis.createClient({
-    url: `redis://${REDIS_HOST}:${REDIS_PORT}`,
-    password: REDIS_PASSWORD,
-    socket: {
-      tls: true,
-      rejectUnauthorized: false,
-    },
-  });
-} else {
-  client = redis.createClient({
-    socket: {
-      host: REDIS_HOST || 'localhost',
-      port: REDIS_PORT || 6379,
-    },
-    password: REDIS_PASSWORD,
-  });
+const clientOptions = { url };
+// When credentials are embedded in REDIS_URL, let node-redis parse them.
+if (REDIS_PASSWORD && !REDIS_URL) clientOptions.password = REDIS_PASSWORD;
+if (tlsEnabled) {
+  clientOptions.socket = {
+    tls: true,
+    rejectUnauthorized: true,
+  };
 }
 
-// Error handling
+const client = redis.createClient(clientOptions);
+
+// Error handling. Readiness checks expose dependency outages to the
+// orchestrator; the process itself does not silently claim to be ready.
 client.on('error', (err) => {
   console.error('❌ Redis Client Error:', err);
 });
 
-// Connect
-(async () => {
-  try {
-    await client.connect();
-    console.log('✅ Redis client connected.');
-  } catch (err) {
-    console.error('❌ Unable to connect to Redis:', err);
-  }
-})();
-
-// Graceful shutdown
-process.on('SIGINT', async () => {
-  await client.quit();
-  process.exit(0);
+client.connect().then(() => {
+  console.log(`✅ Redis client connected (${NODE_ENV || 'development'}, TLS=${tlsEnabled}).`);
+}).catch((err) => {
+  console.error('❌ Unable to connect to Redis:', err);
 });
 
-process.on('SIGTERM', async () => {
-  await client.quit();
-  process.exit(0);
-});
-
+// Signal handling belongs to the application entry point so HTTP, Socket.IO,
+// PostgreSQL and Redis can be closed together in a single shutdown sequence.
 module.exports = client;

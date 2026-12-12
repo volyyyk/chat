@@ -1,6 +1,7 @@
 'use strict';
 
 const corsConfig = require('../config/corsConfig');
+const { isProductionLike } = require('./runtimeEnvironment');
 
 const ACCESS_COOKIE = 'medchat_access';
 const REFRESH_COOKIE = 'medchat_refresh';
@@ -38,7 +39,7 @@ function isTrustedOrigin(origin) {
   // Вне production локальные адреса разработки доверены всегда, даже если
   // CORS_ORIGINS задан боевым доменом: иначе превью на localhost не может
   // сохранить cookie-сессию и молча падает обратно на экран входа.
-  const allowed = process.env.NODE_ENV === 'production'
+  const allowed = isProductionLike()
     ? configured
     : [...corsConfig.DEV_LOCALHOST_ORIGINS, ...configured];
   return allowed.includes(origin);
@@ -54,10 +55,10 @@ function isTrustedWebRequest(req) {
 }
 
 function cookieBaseOptions(path) {
-  if (process.env.NODE_ENV === 'production' && process.env.AUTH_COOKIE_SECURE === 'false') {
+  if (isProductionLike() && process.env.AUTH_COOKIE_SECURE === 'false') {
     throw new Error('AUTH_COOKIE_SECURE cannot be disabled in production');
   }
-  const secure = process.env.NODE_ENV === 'production' || process.env.AUTH_COOKIE_SECURE === 'true';
+  const secure = isProductionLike() || process.env.AUTH_COOKIE_SECURE === 'true';
   const sameSite = String(process.env.AUTH_COOKIE_SAME_SITE || 'lax').toLowerCase();
   if (!['strict', 'lax', 'none'].includes(sameSite)) {
     throw new Error('AUTH_COOKIE_SAME_SITE must be strict, lax, or none');

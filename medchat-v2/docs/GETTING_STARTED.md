@@ -9,8 +9,8 @@
 
 ## Предварительные требования
 
-- **Node.js 22+** и npm
-- **Docker Desktop** (или установленные вручную PostgreSQL 14+, Redis 7+, MinIO)
+- **Node.js 26.14+** и npm
+- **Docker Desktop** (или установленные вручную PostgreSQL 19+, Redis 8.12+, MinIO)
 - Для мобильного приложения: приложение **Expo Go** на телефоне (Android/iOS)
 
 ## Шаг 1. Инфраструктура
@@ -83,9 +83,7 @@ npm start        # http://localhost:3001
 После проверки invite URL откроется веб-страница `/connect`, где пациент подтверждает
 согласие и получает гостевую сессию. Нативный guest chat пока не реализован.
 
-**В этой рабочей ветке APK не собирается.** CI компилирует Kotlin/Compose основного
-клиента и ServerMock через `:app:compileDebugKotlin`, но не вызывает `assembleDebug`
-и не создаёт APK. Полная сборка APK выполняется только для `main` и релизных тегов.
+**APK не собирается в CI ни на feature-ветках, ни на main/release.** Основной Android-клиент и ServerMock проходят Kotlin/Compose compile/unit tests без `assembleDebug` и без упаковки APK. Ручная сборка APK — отдельная задача после явного согласования.
 
 ### Expo / React Native (legacy reference)
 

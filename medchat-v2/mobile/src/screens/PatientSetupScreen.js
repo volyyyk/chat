@@ -17,7 +17,7 @@ import {
   View,
   SafeAreaView,
 } from 'react-native';
-import { BarCodeScanner } from 'expo-barcode-scanner';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
 import config from '../config/config';
@@ -42,7 +42,7 @@ const extractInviteToken = (value) => {
 
 const PatientSetupScreen = ({ navigation }) => {
   const { applySession } = useAuth();
-  const [permission, setPermission] = useState(null);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [manualLink, setManualLink] = useState('');
   const [token, setToken] = useState('');
@@ -60,13 +60,11 @@ const PatientSetupScreen = ({ navigation }) => {
 
   const requestCamera = useCallback(async () => {
     try {
-      const result = await BarCodeScanner.requestPermissionsAsync();
-      setPermission(result.status === 'granted');
+      await requestCameraPermission();
     } catch (err) {
-      setPermission(false);
       setError('Не удалось запросить доступ к камере. Можно вставить ссылку вручную.');
     }
-  }, []);
+  }, [requestCameraPermission]);
 
   useEffect(() => {
     requestCamera();
@@ -204,10 +202,11 @@ const PatientSetupScreen = ({ navigation }) => {
           {!preview && (
             <>
               <View style={styles.scannerCard}>
-                {permission === true ? (
+                {cameraPermission?.granted ? (
                   <View style={styles.scannerFrame}>
-                    <BarCodeScanner
-                      onBarCodeScanned={scanned || busy ? undefined : handleScan}
+                    <CameraView
+                      onBarcodeScanned={scanned || busy ? undefined : handleScan}
+                      barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                       style={StyleSheet.absoluteFillObject}
                     />
                     <View style={styles.scanGuide}>
