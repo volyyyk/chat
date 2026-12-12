@@ -11,8 +11,8 @@ on:
 # Release gate: PR readiness is determined only from the latest synchronized
 # head SHA; green checks from an earlier attempt must not be used for merge.
 
-# CI defaults to read-only. Only the trusted same-repository dependency refresh
-# job receives scoped write permissions to commit lockfiles and queue clean CI.
+# CI defaults to read-only. Dependency manifest refresh is an explicit manual
+# maintenance operation, never an automatic side effect of synchronizing a PR.
 permissions:
   contents: read
 
@@ -135,7 +135,7 @@ jobs:
 
   refresh-node-lockfiles:
     name: Refresh all npm and Cargo dependency manifests and locks
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/full-stack-modernization-2026-12'
     permissions:
       contents: write
       actions: write
@@ -1369,6 +1369,9 @@ jobs:
             target/x86_64-apple-ios/release/libmedchat_core.a \
             -output target/libmedchat_core-simulator-universal.a
           lipo -info target/libmedchat_core-simulator-universal.a
+          # Keep the archive basename stable so XCFramework exposes
+          # libmedchat_core.a in its simulator slice, matching the podspec.
+          cp target/libmedchat_core-simulator-universal.a target/libmedchat_core.a
           ls -la target/aarch64-apple-ios/release/libmedchat_core.a
           ls -la target/libmedchat_core-simulator-universal.a
 
