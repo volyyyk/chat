@@ -37,6 +37,7 @@
       ],
       "expo-notifications",
       "expo-system-ui"
-    ]
+    ],
+    "owner": "vlk-team"
   }
 }
