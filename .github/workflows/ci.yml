@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, chore/full-stack-modernization-2026-12]
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
