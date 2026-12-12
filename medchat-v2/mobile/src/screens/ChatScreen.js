@@ -16,10 +16,10 @@ import { textStyles, buttonStyles, chatStyles } from '../styles/commonStyles';
 import { formatMessageTime, formatFileSize, formatDoctorInfo, formatFileRetentionWarning } from '../utils/formatters';
 import { parsePatientIdentifier, isFileExpired } from '../utils/helpers';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
-import { Audio } from 'expo-av';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paymentService } from '../services/paymentService';
 import { fetchAndDecryptFile, bytesToBase64, getChatKeys, chatFingerprint } from '../services/e2eCryptoService';
@@ -115,16 +115,29 @@ const ChatScreen = ({ navigation, route }) => {
 
   // Voice message state
   const [isRecording, setIsRecording] = useState(false);
-  const [recording, setRecording] = useState(null);
+  const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [playingId, setPlayingId] = useState(null);
-  const soundRef = useRef(null);
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const audioPlayer = useAudioPlayer(null);
+  const audioPlayerStatus = useAudioPlayerStatus(audioPlayer);
   const recordingTimerRef = useRef(null);
   // Decrypted / downloaded file cache for the current screen session:
   // message id -> local file:// URI (avoids re-downloading on every tap).
   const localFilesRef = useRef({});
 
   const flatListRef = useRef(null);
+
+  useEffect(() => {
+    if (!audioPlayerStatus.playing && audioPlayerStatus.duration > 0 && audioPlayerStatus.currentTime >= audioPlayerStatus.duration) {
+      setPlayingId(null);
+    }
+  }, [audioPlayerStatus.playing, audioPlayerStatus.duration, audioPlayerStatus.currentTime]);
+
+  useEffect(() => () => {
+    clearInterval(recordingTimerRef.current);
+    audioPlayer.pause();
+  }, [audioPlayer]);
 
   // Load chat info
   useEffect(() => {
@@ -217,22 +230,20 @@ const ChatScreen = ({ navigation, route }) => {
   // Start voice recording
   const startVoiceRecording = useCallback(async () => {
     try {
-      const { status } = await Audio.requestPermissionsAsync();
-      if (status !== 'granted') {
+      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      if (!permission.granted) {
         Alert.alert('Ошибка', 'Нет разрешения на микрофон');
         return;
       }
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
       });
 
-      const { recording: rec } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-
-      setRecording(rec);
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+      setRecording(true);
       setIsRecording(true);
       setRecordingSeconds(0);
       recordingTimerRef.current = setInterval(() => {
@@ -242,7 +253,7 @@ const ChatScreen = ({ navigation, route }) => {
       console.error('Error starting recording:', err);
       Alert.alert('Ошибка', 'Не удалось начать запись');
     }
-  }, []);
+  }, [audioRecorder]);
 
   // Stop voice recording and send the voice message
   const stopVoiceRecording = useCallback(async (send) => {
@@ -252,9 +263,9 @@ const ChatScreen = ({ navigation, route }) => {
     setIsRecording(false);
 
     try {
-      await recording.stopAndUnloadAsync();
-      const uri = recording.getURI();
-      setRecording(null);
+      await audioRecorder.stop();
+      const uri = audioRecorder.uri;
+      setRecording(false);
 
       if (!send || !uri) return;
 
@@ -272,9 +283,12 @@ const ChatScreen = ({ navigation, route }) => {
       console.error('Error sending voice message:', err);
       Alert.alert('Ошибка', 'Не удалось отправить голосовое сообщение');
     } finally {
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      setRecording(false);
+      setIsRecording(false);
       setIsUploading(false);
     }
-  }, [recording, sendFile]);
+  }, [recording, audioRecorder, sendFile]);
 
   // Resolve a message file to a LOCAL file:// URI.
   // E2E files: download the wire bytes with the auth header, decrypt
@@ -339,11 +353,11 @@ const ChatScreen = ({ navigation, route }) => {
     const file = item && item.file;
     if (!file) return;
     try {
-      if (playingId) {
-        await soundRef.current?.unloadAsync();
-        soundRef.current = null;
+      const fileKey = file.id || file.name;
+      if (playingId === fileKey) {
+        audioPlayer.pause();
         setPlayingId(null);
-        if (playingId === (file.id || file.name)) return;
+        return;
       }
 
       const uri = await resolveLocalFileUri(item);
@@ -352,24 +366,14 @@ const ChatScreen = ({ navigation, route }) => {
         return;
       }
 
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      soundRef.current = sound;
-      setPlayingId(file.id || file.name);
-
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          sound.unloadAsync();
-          soundRef.current = null;
-          setPlayingId(null);
-        }
-      });
-
-      await sound.playAsync();
+      audioPlayer.replace(uri);
+      audioPlayer.play();
+      setPlayingId(fileKey);
     } catch (err) {
       console.error('Error playing voice message:', err);
       Alert.alert('Ошибка', 'Не удалось воспроизвести сообщение');
     }
-  }, [playingId, resolveLocalFileUri]);
+  }, [audioPlayer, playingId, resolveLocalFileUri]);
 
   // Pick file
   const pickFile = useCallback(async (type = 'document') => {
@@ -384,7 +388,7 @@ const ChatScreen = ({ navigation, route }) => {
         }
 
         result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          mediaTypes: ['images'],
           allowsMultipleSelection: false,
           quality: 0.8,
         });

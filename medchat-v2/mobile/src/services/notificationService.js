@@ -32,6 +32,28 @@ class NotificationService {
   }
 
   /**
+   * Unregister a device for push notifications.
+   */
+  async unregisterDevice(token, deviceId) {
+    try {
+      const response = await fetch(`${API_URL}/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      return await response.json();
+    } catch (err) {
+      return {
+        success: false,
+        message: err.message,
+      };
+    }
+  }
+
+  /**
    * Get notifications
    */
   async getNotifications(token, params = {}) {

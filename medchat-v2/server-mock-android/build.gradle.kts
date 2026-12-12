@@ -1,7 +1,6 @@
 // Корень Gradle-проекта тестового сервера. Версии синхронизированы с
-// medchat-v2/android (Kotlin 2.0.21, AGP 8.5.2, Gradle 8.9).
+// medchat-v2/android (Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1).
 plugins {
-    id("com.android.application") version "8.13.0" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
 }

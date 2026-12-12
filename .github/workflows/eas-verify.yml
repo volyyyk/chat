@@ -1,0 +1,64 @@
+name: Verify Expo EAS connection
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - "medchat-v2/mobile/app.json"
+      - "medchat-v2/mobile/eas.json"
+      - ".github/workflows/eas-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.ref == 'chore/full-stack-modernization-2026-12' && github.event.pull_request.head.repo.full_name == github.repository)
+    name: Verify Expo token and linked project (no build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: medchat-v2/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+
+      - name: Verify project ID is configured
+        run: |
+          node -e "const c=require('./app.json'); const id=c.expo?.extra?.eas?.projectId; if (!id) { console.error('Missing expo.extra.eas.projectId'); process.exit(1); } console.log('EAS project ID is configured:', id);"
+
+      - name: Verify Expo authentication
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN repository secret is missing or empty"
+            exit 1
+          fi
+          npx --yes eas-cli@latest whoami
+
+      - name: Install pinned npm
+        run: npm install --global npm@12.2.3
+
+      - name: Install mobile dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Verify linked EAS project
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@latest project:info
+
+      - name: Explicitly confirm no build was started
+        run: echo "EAS authentication and project lookup completed. No APK, AAB, or IPA build was started."

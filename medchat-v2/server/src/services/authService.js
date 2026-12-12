@@ -5,23 +5,16 @@
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
-const crypto = require('crypto');
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('node:crypto');
 const models = require('../models');
+const { parseDurationMs } = require('../utils/parseDuration');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
+const { hashOneTimeToken } = require('../utils/oneTimeToken');
 
-// Safe logger: never crash auth flows if winston is not loadable
-let logger;
-try {
-  logger = require('../utils/logger');
-} catch (e) {
-  logger = global.logger || {
-    error: (...args) => console.error('[error]', ...args),
-    warn: (...args) => console.warn('[warn]', ...args),
-    info: (...args) => console.info('[info]', ...args),
-  };
-}
+const hashAccessToken = (token) => hashOneTimeToken(token, 'access-token');
+const hashRefreshToken = (token) => hashOneTimeToken(token, 'refresh-token');
 
-const { JWT_SECRET, JWT_REFRESH_EXPIRES_IN, NODE_ENV } = process.env;
+const { JWT_SECRET, JWT_REFRESH_EXPIRES_IN } = process.env;
 // jwt.sign падает на expiresIn: undefined; дефолт как в .env.example
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
 
@@ -36,13 +29,89 @@ class AuthService {
     return jwt.sign(payload, JWT_SECRET, { expiresIn });
   }
 
+  static async createAccessSession(userId, accessToken, req) {
+    const userAgent = req?.get?.('User-Agent') || req?.headers?.['user-agent'] || '';
+    return models.Session.create({
+      userId,
+      sessionId: crypto.randomUUID(),
+      token: hashAccessToken(accessToken),
+      ipAddress: req?.ip || null,
+      userAgent,
+      deviceType: this.getDeviceType(userAgent),
+      expiresAt: new Date(Date.now() + parseDurationMs(JWT_EXPIRES_IN)),
+    });
+  }
+
+  static async isSessionActive(userId, accessToken) {
+    if (!userId || typeof accessToken !== 'string' || !accessToken) return false;
+
+    const tokenHash = hashAccessToken(accessToken);
+    const session = await models.Session.findOne({
+      where: {
+        userId,
+        token: { [models.Sequelize.Op.in]: [tokenHash, accessToken] },
+        isActive: true,
+        expiresAt: { [models.Sequelize.Op.gt]: new Date() },
+      },
+      attributes: ['id', 'token'],
+    });
+
+    if (!session) return false;
+    // Migrate legacy plaintext access-token records on first successful use.
+    if (session.token === accessToken && typeof session.update === 'function') {
+      await session.update({ token: tokenHash });
+    }
+    return true;
+  }
+
+  static async isUserActive(userId, tokenPayload = {}) {
+    if (!userId) return false;
+
+    const user = await models.User.findByPk(userId, {
+      include: [
+        { model: models.Doctor, as: 'doctorProfile' },
+        { model: models.Patient, as: 'patientProfile' },
+      ],
+    });
+    if (!user || user.status !== 'active') return false;
+
+    const claimMatches = (claim, currentValue) =>
+      !Object.prototype.hasOwnProperty.call(tokenPayload, claim) ||
+      tokenPayload[claim] === currentValue;
+
+    if (!claimMatches('role', user.role)) return false;
+    if (!claimMatches('clinicId', user.clinicId ?? null)) return false;
+    if (!claimMatches('doctorId', user.doctorProfile?.id ?? null)) return false;
+    if (!claimMatches('patientId', user.patientProfile?.id ?? null)) return false;
+
+    if (user.role === 'doctor' &&
+        (!user.doctorProfile || user.doctorProfile.invitationStatus !== 'accepted')) {
+      return false;
+    }
+    return true;
+  }
+
+  static disconnectUserSockets(userId) {
+    if (!userId) return;
+    try {
+      const io = global.io;
+      if (io && typeof io.in === 'function') {
+        io.in(`user:${userId}`).disconnectSockets(true);
+      }
+    } catch {
+      // Authentication revocation must still complete if Socket.IO is unavailable.
+    }
+  }
+
   /**
    * Verify JWT token
    * @param {string} token - JWT token
    * @returns {Object} Decoded payload
    */
   static verifyToken(token) {
-    return jwt.verify(token, JWT_SECRET);
+    // Pin the only algorithm used by generateToken; do not let socket or
+    // service-level verification drift from the stricter HTTP middleware.
+    return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
   }
 
   /**
@@ -52,14 +121,13 @@ class AuthService {
    */
   static async generateRefreshToken(user) {
     const token = crypto.randomBytes(64).toString('hex');
-    const expiresAt = new Date();
-
-    // Set expiration based on environment
-    const expiresIn = NODE_ENV === 'production' ? JWT_REFRESH_EXPIRES_IN : '30d';
-    expiresAt.setDate(expiresAt.getDate() + parseInt(expiresIn));
+    // Staging follows production session policy. Parse the full duration
+    // (for example 12h or 7d); parseInt("12h") would silently mean 12 days.
+    const expiresIn = isProductionLike() ? (JWT_REFRESH_EXPIRES_IN || '7d') : '30d';
+    const expiresAt = new Date(Date.now() + parseDurationMs(expiresIn));
 
     await models.RefreshToken.create({
-      token,
+      token: hashRefreshToken(token),
       userId: user.id,
       expiresAt,
       ipAddress: user.ipAddress,
@@ -75,8 +143,9 @@ class AuthService {
    * @returns {Promise<Object>} Refresh token record
    */
   static async findRefreshToken(token) {
-    return models.RefreshToken.findOne({
-      where: { token },
+    const tokenHash = hashRefreshToken(token);
+    const tokenRecord = await models.RefreshToken.findOne({
+      where: { token: { [models.Sequelize.Op.in]: [tokenHash, token] } },
       include: [{
         model: models.User,
         as: 'user',
@@ -87,6 +156,13 @@ class AuthService {
         ],
       }],
     });
+
+    // Migrate legacy plaintext refresh-token records after a successful lookup.
+    if (tokenRecord && !tokenRecord.isRevoked && tokenRecord.token === token &&
+        typeof tokenRecord.update === 'function') {
+      await tokenRecord.update({ token: tokenHash });
+    }
+    return tokenRecord;
   }
 
   /**
@@ -97,16 +173,24 @@ class AuthService {
    * @returns {Promise<Object>} Updated token
    */
   static async revokeRefreshToken(token, reason = 'user_request', revokedBy = null) {
-    const refreshToken = await models.RefreshToken.findOne({ where: { token } });
-    if (refreshToken) {
-      return refreshToken.update({
+    // Consume a refresh token with one conditional SQL update. A read-then-
+    // update sequence permits two concurrent refresh requests to both succeed.
+    const [affectedRows] = await models.RefreshToken.update(
+      {
         isRevoked: true,
         revokedAt: new Date(),
         revokedBy,
         revocationReason: reason,
-      });
-    }
-    return null;
+      },
+      {
+        where: {
+          token: { [models.Sequelize.Op.in]: [hashRefreshToken(token), token] },
+          isRevoked: false,
+          expiresAt: { [models.Sequelize.Op.gt]: new Date() },
+        },
+      }
+    );
+    return affectedRows === 1;
   }
 
   /**
@@ -256,15 +340,7 @@ class AuthService {
     });
 
     // Create session
-    await models.Session.create({
-      userId: user.id,
-      sessionId: uuidv4(),
-      token: accessToken,
-      ipAddress: req.ip,
-      userAgent: req.get('User-Agent'),
-      deviceType: this.getDeviceType(req.get('User-Agent')),
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-    });
+    await this.createAccessSession(user.id, accessToken, req);
 
     return {
       user: this.sanitizeUser(user),
@@ -310,12 +386,20 @@ class AuthService {
       }
     }
 
-    // Generate new tokens
+    // Atomically consume the old token before issuing a replacement. If a
+    // parallel request already consumed it, this request must not mint tokens.
+    const consumed = await this.revokeRefreshToken(refreshToken, 'token_refreshed', user.id);
+    if (!consumed) {
+      throw new Error('Refresh token has already been used, revoked, or expired');
+    }
+
     const tokenPayload = {
       id: user.id,
       email: user.email,
       role: user.role,
       clinicId: user.clinicId,
+      doctorId: user.doctorProfile?.id,
+      patientId: user.patientProfile?.id,
     };
 
     const newAccessToken = this.generateToken(tokenPayload);
@@ -326,8 +410,7 @@ class AuthService {
       userAgent: req.get('User-Agent'),
     });
 
-    // Revoke old refresh token
-    await this.revokeRefreshToken(refreshToken, 'token_refreshed', user.id);
+    await this.createAccessSession(user.id, newAccessToken, req);
 
     return {
       user: this.sanitizeUser(user),
@@ -343,12 +426,13 @@ class AuthService {
    * @param {string} token - Access token to invalidate
    * @returns {Promise<Object>} Logout result
    */
-  static async logout(userId, token) {
+  static async logout(userId, _token) {
     // Revoke all refresh tokens
     await this.revokeAllRefreshTokens(userId, 'user_logout');
 
-    // Delete sessions
+    // Delete sessions and terminate any already-connected Socket.IO clients.
     await models.Session.destroy({ where: { userId } });
+    this.disconnectUserSockets(userId);
 
     return { message: 'Logged out successfully' };
   }
@@ -359,39 +443,39 @@ class AuthService {
    * @returns {Promise<Object>} Reset token
    */
   static async forgotPassword(email) {
-    const user = await models.User.findOne({ where: { email } });
+    const genericMessage = 'If an account exists with this email, a reset link has been sent.';
 
-    if (!user) {
-      // Don't reveal that user doesn't exist
-      return { message: 'If an account exists with this email, a reset link has been sent.' };
+    // No email provider is configured yet. Fail closed in staging/production
+    // before looking up the account, so delivery status cannot enumerate users.
+    if (isProductionLike()) {
+      return {
+        message: 'Password reset email delivery is not configured for this environment.',
+        code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+        deliveryConfigured: false,
+      };
     }
 
-    // Generate reset token
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date();
-    expiresAt.setHours(expiresAt.getHours() + 24); // 24 hours
+    const user = await models.User.findOne({ where: { email } });
+    if (!user) return { message: genericMessage };
 
-    // Save reset token
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await models.PasswordResetToken.create({
-      token: resetToken,
+      token: hashOneTimeToken(resetToken, 'password-reset'),
       userId: user.id,
       expiresAt,
       ipAddress: null,
       userAgent: null,
     });
 
-    // In production, send email with reset link
-    // For now, return the token (in real implementation, send email)
-    const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
-
-    logger.info(`Password reset link for ${email}: ${resetLink}`);
-
+    // A reset URL is exposed only to local development; never log reset tokens.
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const resetLink = frontendUrl + '/reset-password?token=' + resetToken;
     return {
-      message: 'If an account exists with this email, a reset link has been sent.',
-      resetLink: NODE_ENV === 'development' ? resetLink : undefined,
+      message: genericMessage,
+      resetLink: process.env.NODE_ENV === 'development' ? resetLink : undefined,
     };
   }
-
   /**
    * Reset password
    * @param {string} token - Reset token
@@ -400,7 +484,7 @@ class AuthService {
    */
   static async resetPassword(token, newPassword) {
     const resetToken = await models.PasswordResetToken.findOne({
-      where: { token },
+      where: { token: hashOneTimeToken(token, 'password-reset') },
       include: [{ model: models.User, as: 'user' }],
     });
 
@@ -416,17 +500,31 @@ class AuthService {
       throw new Error('Reset token has already been used');
     }
 
-    // Hash new password
-    const passwordHash = await this.hashPassword(newPassword);
+    // Consume the reset token atomically. Two concurrent requests must not
+    // both be able to use the same link to change the account password.
+    const consumedAt = new Date();
+    const [consumedRows] = await models.PasswordResetToken.update(
+      { usedAt: consumedAt },
+      {
+        where: {
+          id: resetToken.id,
+          usedAt: null,
+          expiresAt: { [models.Sequelize.Op.gt]: consumedAt },
+        },
+      }
+    );
+    if (consumedRows !== 1) {
+      throw new Error('Reset token has already been used, revoked, or expired');
+    }
 
-    // Update user password
+    // Hash new password only after winning the one-time token claim.
+    const passwordHash = await this.hashPassword(newPassword);
     await resetToken.user.update({ passwordHash });
 
-    // Mark token as used
-    await resetToken.update({ usedAt: new Date() });
-
-    // Revoke all refresh tokens
+    // Revoke refresh tokens, access sessions, and active sockets after password reset.
     await this.revokeAllRefreshTokens(resetToken.user.id, 'password_reset');
+    await models.Session.destroy({ where: { userId: resetToken.user.id } });
+    this.disconnectUserSockets(resetToken.user.id);
 
     return { message: 'Password has been reset successfully' };
   }
@@ -462,8 +560,10 @@ class AuthService {
     // Update user password
     await user.update({ passwordHash });
 
-    // Revoke all refresh tokens
+    // Revoke refresh tokens, access sessions, and active sockets after password change.
     await this.revokeAllRefreshTokens(userId, 'password_change');
+    await models.Session.destroy({ where: { userId } });
+    this.disconnectUserSockets(userId);
 
     return { message: 'Password has been changed successfully' };
   }
@@ -485,15 +585,7 @@ class AuthService {
       ipAddress: req && req.ip,
       userAgent: req && req.get ? req.get('User-Agent') : undefined,
     });
-    await models.Session.create({
-      userId: user.id,
-      sessionId: uuidv4(),
-      token: accessToken,
-      ipAddress: req && req.ip,
-      userAgent: req && req.get ? req.get('User-Agent') : undefined,
-      deviceType: this.getDeviceType(req && req.get ? req.get('User-Agent') : undefined),
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-    });
+    await this.createAccessSession(user.id, accessToken, req);
     return { accessToken, refreshToken, expiresIn: JWT_EXPIRES_IN };
   }
 

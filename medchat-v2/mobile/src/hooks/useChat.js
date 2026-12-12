@@ -38,7 +38,7 @@ import {
   buildFileMessageContent,
   parseFileMessageContent,
 } from '../services/e2eCryptoService';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 
 const E2E_KEY_ERROR = 'У собеседника нет ключа шифрования, сообщение не отправлено';
@@ -573,7 +573,7 @@ export const useChat = (chatId) => {
   // (wire = nonce || ciphertext), and the key rides inside the message
   // envelope via buildFileMessageContent. If any participant has no key,
   // nothing is uploaded or sent (fail-closed).
-  const sendFile = useCallback(async (file) => {
+  const sendFile = useCallback(async (file, uploadOptions = {}) => {
     if (!chatId || !file) return null;
 
     setIsSending(true);
@@ -609,7 +609,7 @@ export const useChat = (chatId) => {
       };
       contentOverride = buildFileMessageContent(file.name || 'Файл', enc.fileKey, file.type || '');
 
-      const upload = await chatService.uploadFile(token, chatId, uploadArg);
+      const upload = await chatService.uploadFile(token, chatId, uploadArg, uploadOptions);
 
       if (!upload || upload.success === false) {
         throw new Error((upload && upload.message) || 'Ошибка загрузки файла');
@@ -638,6 +638,20 @@ export const useChat = (chatId) => {
         },
       });
 
+      if (!message) {
+        // The ciphertext is useless without the E2E-wrapped file key in its
+        // chat message. Remove the uploaded object if message delivery failed.
+        try {
+          const cleanupResult = await apiFetch(`/api/files/${record.id}`, { method: 'DELETE' });
+          if (!cleanupResult.ok) {
+            throw new Error(`file cleanup returned HTTP ${cleanupResult.status}`);
+          }
+        } catch (cleanupError) {
+          console.warn('Failed to clean file after message-send failure:', cleanupError.message);
+        }
+        throw new Error('Файл загружен, но защищённое сообщение не отправлено. Повторите попытку.');
+      }
+
       // Refresh the files panel
       loadFiles();
       return message;
@@ -651,7 +665,7 @@ export const useChat = (chatId) => {
       setIsSending(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId, sendMessage, loadFiles, getE2ERecipientKeys]);
+  }, [chatId, sendMessage, loadFiles, getE2ERecipientKeys, apiFetch]);
 
   // ---- Mark messages as read ----
   const markMessagesAsRead = useCallback(async () => {

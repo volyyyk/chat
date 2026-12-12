@@ -27,9 +27,10 @@ class FileService {
 
       const response = await fetch(API_BASE_URL + '/api/files/upload', {
         method: 'POST',
+        // Let fetch generate the multipart boundary; setting this header
+        // manually produces an invalid body on React Native runtimes.
         headers: {
           'Authorization': 'Bearer ' + token,
-          'Content-Type': 'multipart/form-data',
         },
         body: formData,
       });

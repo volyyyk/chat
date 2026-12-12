@@ -5,45 +5,19 @@
 
 const crypto = require('crypto');
 const { AppError } = require('../middleware/errorHandler');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 class WebhookController {
   /**
-   * Handle payment webhook
+   * Fail closed until a provider-specific adapter validates the signature and
+   * processes the event idempotently. No payment provider is integrated yet.
    */
   static async handlePaymentWebhook(req, res, next) {
-    try {
-      const payload = req.body;
-      const signature = req.headers['x-signature'] || req.headers['x-yookassa-signature'];
-
-      // Verify signature (placeholder - implement based on payment provider)
-      // const isValid = this.verifySignature(payload, signature, process.env.PAYMENT_WEBHOOK_SECRET);
-      // if (!isValid) {
-      //   throw new AppError('Invalid signature', 401, 'UNAUTHORIZED');
-      // }
-
-      console.log('Payment webhook received:', payload);
-
-      // Process payment based on provider
-      const provider = req.headers['x-provider'] || 'unknown';
-
-      switch (provider) {
-        case 'yoomoney':
-          await this.handleYooMoneyWebhook(payload);
-          break;
-        case 'tinkoff':
-          await this.handleTinkoffWebhook(payload);
-          break;
-        default:
-          console.log('Unknown payment provider:', provider);
-      }
-
-      res.status(200).json({
-        success: true,
-        message: 'Payment webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    next(new AppError(
+      'Payment webhooks are disabled until provider signature verification and event processing are configured.',
+      503,
+      'WEBHOOK_NOT_CONFIGURED'
+    ));
   }
 
   /**
@@ -115,107 +89,44 @@ class WebhookController {
   }
 
   /**
-   * Handle SMS webhook
+   * SMS delivery callbacks are disabled until an authenticated provider
+   * adapter and delivery-state persistence are implemented.
    */
   static async handleSMSWebhook(req, res, next) {
-    try {
-      const payload = req.body;
-
-      console.log('SMS webhook received:', payload);
-
-      // Extract message ID and status
-      const messageId = payload.message_id || payload.id;
-      const status = payload.status || payload.state;
-
-      // Update notification status
-      // const notification = await models.Notification.findOne({ where: { id: messageId } });
-      // if (notification) {
-      //   await notification.update({ status: status === 'delivered' ? 'delivered' : 'failed' });
-      // }
-
-      res.status(200).json({
-        success: true,
-        message: 'SMS webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    next(new AppError('SMS webhook integration is not configured.', 503, 'WEBHOOK_NOT_CONFIGURED'));
   }
 
   /**
-   * Handle email webhook
+   * Email delivery callbacks are disabled until an authenticated provider
+   * adapter and delivery-state persistence are implemented.
    */
   static async handleEmailWebhook(req, res, next) {
-    try {
-      const payload = req.body;
-
-      console.log('Email webhook received:', payload);
-
-      // Extract message ID and status
-      const messageId = payload.message_id || payload.id;
-      const status = payload.status || payload.event;
-
-      // Update notification status
-      // const notification = await models.Notification.findOne({ where: { id: messageId } });
-      // if (notification) {
-      //   await notification.update({ status: status === 'delivered' ? 'delivered' : 'failed' });
-      // }
-
-      res.status(200).json({
-        success: true,
-        message: 'Email webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    next(new AppError('Email webhook integration is not configured.', 503, 'WEBHOOK_NOT_CONFIGURED'));
   }
 
   /**
-   * Handle backup webhook
+   * Backup callbacks are disabled until an authenticated provider adapter
+   * and signed event processing are implemented.
    */
   static async handleBackupWebhook(req, res, next) {
-    try {
-      const payload = req.body;
-
-      console.log('Backup webhook received:', payload);
-
-      // Extract backup ID and status
-      const backupId = payload.backupId || payload.id;
-      const status = payload.status;
-
-      // Update backup status
-      // const backup = await models.Backup.findOne({ where: { id: backupId } });
-      // if (backup) {
-      //   await backup.update({ status });
-      // }
-
-      res.status(200).json({
-        success: true,
-        message: 'Backup webhook processed',
-      });
-    } catch (error) {
-      next(error);
-    }
+    next(new AppError('Backup webhook integration is not configured.', 503, 'WEBHOOK_NOT_CONFIGURED'));
   }
 
   /**
    * Handle test webhook
    */
   static async handleTestWebhook(req, res, next) {
-    try {
-      const payload = req.body;
-
-      console.log('Test webhook received:', payload);
-
-      res.status(200).json({
-        success: true,
-        message: 'Test webhook processed',
-        received: payload,
-        timestamp: new Date().toISOString(),
-      });
-    } catch (error) {
-      next(error);
+    if (isProductionLike()) {
+      return next(new AppError('Test webhook is disabled in production.', 404, 'NOT_FOUND'));
     }
+
+    const payload = req.body;
+    res.status(200).json({
+      success: true,
+      message: 'Test webhook processed',
+      received: payload,
+      timestamp: new Date().toISOString(),
+    });
   }
 
   /**
@@ -232,8 +143,10 @@ class WebhookController {
         const expectedSignature = crypto
           .createHmac('sha256', secret)
           .update(JSON.stringify(payload))
-          .digest('hex');
-        return expectedSignature === signature;
+          .digest();
+        const providedSignature = Buffer.from(String(signature), 'hex');
+        return providedSignature.length === expectedSignature.length
+          && crypto.timingSafeEqual(providedSignature, expectedSignature);
       }
       return false;
     } catch (error) {

@@ -7,8 +7,8 @@ require('dotenv').config();
 // SECURITY: production-only validation of secrets (JWT length/placeholder).
 // No-op in test/development — see src/config/productionGuard.js.
 require('./config/productionGuard');
-require('./config/database'); // Initialize database connection
-require('./config/redis'); // Initialize Redis connection
+const sequelize = require('./config/database'); // Initialize database connection
+const redisClient = require('./config/redis'); // Initialize Redis connection
 
 const fs = require('fs');
 const path = require('path');
@@ -29,6 +29,8 @@ const logger = require('./utils/logger');
 const corsConfig = require('./config/corsConfig');
 const authCookie = require('./utils/authCookie');
 const socketAuth = require('./utils/socketAuth');
+const { minioClient, bucketName } = require('./config/minio');
+const { checkReadiness } = require('./services/readinessService');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -75,9 +77,10 @@ const guestRoutes = require('./routes/guest');
 
 // Import middleware
 const errorHandler = require('./middleware/errorHandler');
-const { rateLimiter, authRateLimiter } = require('./middleware/rateLimiter');
+const { rateLimiter, authRateLimiter, wsRateLimiter } = require('./middleware/rateLimiter');
 const authMiddleware = require('./middleware/auth');
 const requestLogger = require('./middleware/requestLogger');
+const { parseTrustProxy } = require('./utils/trustProxy');
 
 // Initialize Express app
 const app = express();
@@ -88,8 +91,9 @@ const httpServer = createServer(app);
 // lump every client into one bucket (one abuser blocks the whole user base,
 // and the limiter stops protecting anything). In production set
 // TRUST_PROXY=1 (or a proxy count / subnet list) together with your proxy.
-if (process.env.TRUST_PROXY) {
-  app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
+const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+if (trustProxy !== undefined) {
+  app.set('trust proxy', trustProxy);
 }
 
 // Initialize Socket.IO
@@ -104,29 +108,7 @@ const io = new Server(httpServer, {
 // токена handshake отклоняется до обработчиков. Публичных комнат на сервере нет.
 io.use(socketAuth.authenticateSocket);
 
-io.use((socket, next) => {
-  const socketOrigin = socket.handshake.headers.origin;
-  const cookieToken = authCookie.isTrustedOrigin(socketOrigin)
-    ? authCookie.getAccessToken({ headers: socket.handshake.headers })
-    : null;
-  const token = socket.handshake.auth.token
-    || socket.handshake.headers.authorization?.split(' ')[1]
-    || cookieToken;
-  if (token) {
-    // Verify JWT token
-    const authService = require('./services/authService');
-    try {
-      const decoded = authService.verifyToken(token);
-      socket.user = decoded;
-      next();
-    } catch (err) {
-      next(new Error('Authentication error'));
-    }
-  } else {
-    // Allow connection without token for public rooms
-    next();
-  }
-});
+// socketAuth.authenticateSocket is the single source of truth for handshake auth.
 
 // Socket.IO connection handler
 io.on('connection', (socket) => {
@@ -173,6 +155,10 @@ io.on('connection', (socket) => {
       if (typeof cb === 'function') cb({ error: 'unauthorized' });
       return;
     }
+    if (!(await wsRateLimiter.track(socket))) {
+      if (typeof cb === 'function') cb({ error: 'rate_limited' });
+      return;
+    }
     try {
       const chat = await resolveChatAccess(socket.user, chatId);
       if (!chat) {
@@ -199,9 +185,10 @@ io.on('connection', (socket) => {
   });
 
   // Handle typing indicator (only relay if the socket actually joined the room)
-  socket.on('typing', (data) => {
+  socket.on('typing', async (data) => {
     const { chatId, isTyping } = data || {};
-    if (socket.user && chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
+    if (!socket.user || !(await wsRateLimiter.track(socket))) return;
+    if (chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
       socket.to('chat:' + chatId).emit('userTyping', {
         userId: socket.user.id,
         isTyping,
@@ -211,9 +198,10 @@ io.on('connection', (socket) => {
   });
 
   // Handle message read (only relay if the socket actually joined the room)
-  socket.on('messageRead', (data) => {
+  socket.on('messageRead', async (data) => {
     const { chatId, messageId } = data || {};
-    if (socket.user && chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
+    if (!socket.user || !(await wsRateLimiter.track(socket))) return;
+    if (chatId && (socket.rooms.has('chat:' + chatId) || socket.rooms.has('chat:uuid:' + chatId))) {
       socket.to('chat:' + chatId).emit('messageRead', {
         userId: socket.user.id,
         messageId,
@@ -230,6 +218,7 @@ io.on('connection', (socket) => {
 
 // Make io accessible to routes and services
 app.set('io', io);
+global.io = io;
 
 // Security middleware
 app.use(helmet());
@@ -251,8 +240,14 @@ app.use(rateLimiter);
 app.use(requestLogger);
 
 // Body parsing
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Keep ordinary API payloads small to limit memory-exhaustion attacks. File uploads
+// use the dedicated multipart route and are not parsed by these body parsers.
+app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
+app.use(express.urlencoded({
+  limit: process.env.URLENCODED_BODY_LIMIT || '64kb',
+  extended: true,
+  parameterLimit: 100,
+}));
 
 // Morgan logging (only in development)
 if (process.env.NODE_ENV === 'development') {
@@ -277,9 +272,26 @@ try {
   logger.warn('Swagger UI disabled: ' + err.message);
 }
 
-// Health check
+// Liveness: the process and HTTP event loop are alive.
 app.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Readiness: only receive traffic when all mandatory data dependencies work.
+app.get('/ready', async (req, res) => {
+  const result = await checkReadiness({
+    sequelize,
+    redisClient,
+    minioClient,
+    bucketName,
+  });
+  res.set('Cache-Control', 'no-store');
+  res.status(result.ready ? 200 : 503).json({
+    status: result.ready ? 'ready' : 'not_ready',
+    timestamp: new Date().toISOString(),
+    checks: result.checks,
+  });
 });
 
 // API Routes
@@ -288,7 +300,9 @@ app.get('/health', (req, res) => {
 // inner middleware but never calls next(), so every request would hang forever
 // (this exact bug made the smoke test fail with "fetch failed" at GET /api/chats).
 app.use('/api/auth', authRateLimiter, authRoutes);
-app.use('/api/users', authMiddleware.authenticate(), userRoutes);
+// users router exposes username/email checks and profile avatars publicly;
+// all other user routes install their own authenticate() gate internally.
+app.use('/api/users', userRoutes);
 app.use('/api/clinics', authMiddleware.authenticate(), clinicRoutes);
 app.use('/api/doctors', authMiddleware.authenticate(), doctorRoutes);
 app.use('/api/patients', authMiddleware.authenticate(), patientRoutes);
@@ -326,22 +340,45 @@ httpServer.listen(PORT, () => {
   logger.info('Environment: ' + (process.env.NODE_ENV || 'development'));
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received. Shutting down gracefully...');
-  httpServer.close(() => {
-    logger.info('Server closed.');
-    process.exit(0);
-  });
-});
+// Graceful shutdown: close HTTP/Socket.IO first, then shared dependencies.
+let shutdownPromise;
+async function shutdown(signal) {
+  if (shutdownPromise) return shutdownPromise;
 
-process.on('SIGINT', () => {
-  logger.info('SIGINT received. Shutting down gracefully...');
-  httpServer.close(() => {
-    logger.info('Server closed.');
-    process.exit(0);
-  });
-});
+  logger.info(`${signal} received. Shutting down gracefully...`);
+  const forceExit = setTimeout(() => {
+    logger.error('Graceful shutdown timed out; forcing process exit.');
+    process.exit(1);
+  }, 15000);
+  if (typeof forceExit.unref === 'function') forceExit.unref();
+
+  shutdownPromise = (async () => {
+    try {
+      await new Promise((resolve) => io.close(resolve));
+      const results = await Promise.allSettled([
+        redisClient.isOpen ? redisClient.quit() : Promise.resolve(),
+        sequelize.close(),
+      ]);
+      const failures = results.filter((result) => result.status === 'rejected');
+      if (failures.length) {
+        failures.forEach((failure) => logger.error('Dependency shutdown failed:', failure.reason));
+        process.exitCode = 1;
+      } else {
+        logger.info('HTTP, Socket.IO, Redis and PostgreSQL connections closed.');
+      }
+    } catch (error) {
+      logger.error('Graceful shutdown failed:', { message: error.message, stack: error.stack });
+      process.exitCode = 1;
+    } finally {
+      clearTimeout(forceExit);
+    }
+  })();
+
+  return shutdownPromise;
+}
+
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.on('SIGINT', () => { void shutdown('SIGINT'); });
 
 // Handle unhandled promise rejections
 process.on('unhandledRejection', (err) => {

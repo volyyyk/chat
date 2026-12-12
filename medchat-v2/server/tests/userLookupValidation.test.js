@@ -9,6 +9,14 @@ jest.mock('../src/models', () => ({
   User: { findOne: jest.fn() },
 }));
 
+// This controller test exercises request validation only; storage is not
+// involved and must not initialize an S3 connection.
+jest.mock('../src/config/minio', () => ({
+  minioClient: {},
+  bucketName: 'test-bucket',
+  FILE_TYPES: {},
+}));
+
 jest.mock('../src/middleware/errorHandler', () => {
   const actual = jest.requireActual('../src/middleware/errorHandler');
   return { ...actual, errorHandler: actual.errorHandler };

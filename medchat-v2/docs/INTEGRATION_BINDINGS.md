@@ -20,7 +20,7 @@
   header (40) || nonce (12) || ciphertext (+16 байт GCM tag); skip-store
   расшифровывает внеочередные, replay отклоняется (OutOfOrder). Decrypt
   транзакционен: при неуспешной AEAD-проверке chain/DH/skip-store не меняются.
-- Персистентность сессии: save()/restore() (feature serde) — bincode-буфер
+- Персистентность сессии: save()/restore() (feature serde) — postcard-буфер
   состояния. Буфер содержит СЕКРЕТЫ (root key, цепочки, приватный
   ratchet-ключ): только secure storage платформы (Keychain / Keystore /
   Credential Manager / libsecret), никогда — UserDefaults, shared_prefs,
@@ -54,16 +54,18 @@
     const wire = core.ratchetMessageToWire(m.header, m.nonce, m.ciphertext);
     b.decryptWire(wire);                       // from_wire + decrypt
 - Персистентность (serde включена в .node):
-    const blob = b.save();                     // bincode-буфер, Buffer
+    const blob = b.save();                     // postcard-буфер, Buffer
     const b2 = core.JsRatchetState.restore(blob);
     // диалог продолжается; replay уже расшифрованного — ошибка
 Хранение blob на сервере/инструментах — только защищённое (файл 0600
 или секрет-менеджер); в продукте персистентность — у клиента.
 
+Desktop теперь записывает RatchetState тем же postcard-форматом, что и ядро; чтение старых desktop-сессий в bincode 1 оставлено как миграционный fallback.
+
 ## 3. UniFFI (Swift/Kotlin) — нативные клиенты
 
 Джоба CI uniffi-bindings: cargo build --release --no-default-features
---features uniffi-bind,serde → uniffi-bindgen v0.28.3 (git-тег mozilla/uniffi-rs,
+--features uniffi-bind,serde → uniffi-bindgen v0.32.2 (git-тег mozilla/uniffi-rs,
 library mode; crates.io-индекса у uniffi нет) генерирует обвязку из cdylib:
 uniffi-out/kotlin/*.kt и uniffi-out/swift/*.swift + MedchatCoreFFI.h +
 modulemap. Компиляция сгенерированного кода гейтится в CI: Swift —
@@ -80,27 +82,27 @@ JNA против host-cdylib); полная сборка приложения (X
   собирается в xcframework. С ноября 2026 это собирает джоба CI ios-smoke (macos-latest): cargo rustc --crate-type staticlib на оба таргета (dylib в App Store запрещены, Cargo.toml ядра не трогается) → xcodebuild -create-xcframework, артефакт medchat-core-xcframework (Swift-заголовки внутри).
 - Android: cargo-ndk (aarch64-linux-android, armv7-linux-androideabi, ...)
   → libmedchat_core.so → jniLibs/<ABI>/.
-- ВАЖНО: та же версия uniffi-bindgen (0.28.3) и те же features, что в CI —
+- ВАЖНО: та же версия uniffi-bindgen (0.32.2) и те же features, что в CI —
   формат metadata привязан к версии крейта и CLI.
 
 ### 3.2 Kotlin (Jetpack Compose, этап 4)
 
 - Зависимость JNA (обвязка 0.28 ходит через JNA):
   implementation("net.java.dev.jna:jna:5.14.0@aar") — версия зафиксирована
-  по джобе CI android-smoke (smoke-прогон в CI идёт на JNA 5.14.0).
+  по джобе CI android-smoke (smoke-прогон в CI идёт на JNA 5.19.1).
 - Сгенерированный MedchatCore.kt из артефакта CI + библиотека в jniLibs:
   JNA загружает libmedchat_core.so по имени.
 - С ноября 2026 (этап 4 ч.3) Gradle-проект в medchat-v2/android: пакет
   app-источников medchat.android импортирует uniffi.medchat_core; обвязка
   и .so раскладываются в src/main/java/uniffi и src/main/jniLibs
-  (джоба CI Android Compose compile only; APK не создаётся).
+  (CI выполняет Android Compose compile/unit tests; APK не создаётся).
 - С ноября 2026 компиляция, runtime-smoke и кросс-компиляция .so гейтятся
-  в CI (джобы android-smoke и Android Compose compile only): kotlinc 2.0.21
+  в CI (джобы android-smoke и Android Compose compile only): kotlinc 2.4.21
   компилирует обвязку и MedchatCoreSmoke.kt против host-cdylib;
   cargo-ndk + NDK r27c собирает arm64-v8a / armeabi-v7a / x86_64 (api 21).
   Отдельная Compose job скачивает bindings + .so и компилирует Kotlin/Compose
-  sources Gradle-задачей без APK. В рабочей feature-ветке assembleDebug
-  запрещён; APK job ограничен main/tags.
+  sources Gradle-задачей без APK. В CI APK packaging отключён на всех ветках;
+  проверка ограничена compile/unit-test задачами.
 - API: MedRatchetState.initInitiator(sharedSecret, remoteRatchetPublic),
   initResponder(...), encrypt/decrypt/decryptWire (иммутабельны,
   Mutex внутри), save() → ByteArray, restore(saved) → MedRatchetState;
@@ -117,7 +119,7 @@ JNA против host-cdylib); полная сборка приложения (X
   из артефакта CI; xcframework из libmedchat_core.a (устройство + симулятор);
   модуль подключается через modulemap (без bridging header): import MedchatCore.
 - С ноября 2026 обвязка гейтится рантаймом: джоба CI ios-smoke (macos-latest)
-  генерирует Swift-обвязку (тот же bindgen v0.28.3), компилирует её swiftc
+  генерирует Swift-обвязку (тот же bindgen v0.32.2), компилирует её swiftc
   вместе с ios/MedchatCoreSmoke.swift (runtime-зеркало napi-smoke.js:
   конверт roundtrip, бокс отправителя, битые длины, Double Ratchet
   in-order/wire/skip-store/replay, save/restore, bcrypt KAT) против
@@ -139,7 +141,7 @@ JNA против host-cdylib); полная сборка приложения (X
 ### 3.4 Чек-лист склейки (этапы 3/4)
 
 1) сборка нативной библиотеки под target-ы платформы;
-2) обвязка из артефакта CI (или локально тем же bindgen 0.28.3);
+2) обвязка из артефакта CI (или локально тем же bindgen 0.32.2);
 3) провязка загрузки библиотеки (JNA / xcframework);
 4) smoke-путь-зеркало napi-smoke.js: конверт roundtrip + ratchet roundtrip
    + save/restore + replay-отказ;
@@ -153,7 +155,7 @@ JNA против host-cdylib); полная сборка приложения (X
 - medchat-core-xcframework (device aarch64-apple-ios + simulator, со Swift-заголовками) — джоба ios-smoke (этап 3);
 - medchat-core-android (.so arm64-v8a / armeabi-v7a / x86_64 — jniLibs) —
   джоба android-smoke (этап 4);
-- APK в этой ветке не создаётся: CI ограничен компиляцией Kotlin/Compose
+- APK не создаётся ни в одной CI-ветке: CI ограничен компиляцией Kotlin/Compose
   (compile-only задача), без assembleDebug и без мобильных бинарных артефактов;
 - ci-logs/*.log — логи падений (метка «=== run <id> job <name>» для сверки
   со свежестью). Артефакты в репо не коммитятся — забирать из Actions.
@@ -170,7 +172,7 @@ JNA против host-cdylib); полная сборка приложения (X
   исполняется в CI (джоба android-smoke: runtime-smoke против host-cdylib,
   кросс-компиляция .so через cargo-ndk — артефакт medchat-core-android).
   Gradle-проект проходит compile-only проверку Compose/Kotlin в CI
-  (без assembleDebug и без создания APK согласно политике рабочей ветки);
+  (без assembleDebug и без создания APK согласно политике репозитория);
   release-подпись и internal-testing в Play Console —
   аккаунт оператора.
 - Этап 7: склейка ratchet с клиентским UI — одна реализация ядра,

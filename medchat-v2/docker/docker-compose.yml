@@ -1,15 +1,15 @@
 services:
   # PostgreSQL Database
   postgres:
-    image: postgres:14-alpine
+    image: postgres:19-alpine
     container_name: medchat-postgres
     environment:
       POSTGRES_DB: medchat_v2
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      PGDATA: /var/lib/postgresql/data/pgdata
+      PGDATA: /var/lib/postgresql/19/docker
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data_v19:/var/lib/postgresql
     ports:
       - "127.0.0.1:5432:5432"
     networks:
@@ -23,7 +23,7 @@ services:
 
   # Redis Cache
   redis:
-    image: redis:7-alpine
+    image: redis:8.12-alpine
     container_name: medchat-redis
     command: redis-server --appendonly yes
     volumes:
@@ -114,6 +114,7 @@ services:
       - ../server:/app/server
       - /app/server/node_modules
       - ./logs:/app/server/logs
+      - backup_data:/app/server/backups
     networks:
       - medchat-network
     restart: unless-stopped
@@ -160,10 +161,12 @@ services:
       - tools
 
 volumes:
-  postgres_data:
+  # New volume avoids mounting a PostgreSQL 14 data directory into PostgreSQL 19.
+  postgres_data_v19:
   redis_data:
   minio_data:
   pgadmin_data:
+  backup_data:
 
 networks:
   medchat-network:

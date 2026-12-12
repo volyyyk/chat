@@ -8,6 +8,7 @@
 const { Op } = require('sequelize');
 const models = require('../models');
 const BalanceService = require('./balanceService');
+const { isTestBalanceEnabled } = require('../utils/runtimeEnvironment');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -351,12 +352,13 @@ class PaymentService {
    * Get payment methods
    */
   static async getPaymentMethods() {
+    const testBalanceEnabled = isTestBalanceEnabled();
     return [
       {
         id: 'test_balance',
         name: 'Test Balance',
-        description: 'Use test balance for development',
-        isAvailable: true,
+        description: 'Use test balance for development or isolated staging',
+        isAvailable: testBalanceEnabled,
         isTest: true,
       },
       {
@@ -462,64 +464,75 @@ class PaymentService {
    */
   static async refundTransaction(transactionId, reason) {
     try {
-      const transaction = await models.Transaction.findOne({
-        where: { id: transactionId },
-      });
+      return await models.sequelize.transaction(async (tx) => {
+        // Lock the original row so concurrent refund requests cannot credit
+        // the same payment twice.
+        const transaction = await models.Transaction.findOne({
+          where: { id: transactionId },
+          transaction: tx,
+          lock: tx.LOCK.UPDATE,
+        });
 
-      if (!transaction) {
+        if (!transaction) {
+          return {
+            success: false,
+            error: 'TRANSACTION_NOT_FOUND',
+            message: 'Transaction not found',
+          };
+        }
+
+        if (transaction.status !== 'completed') {
+          return {
+            success: false,
+            error: 'INVALID_STATUS',
+            message: 'Only completed, not-yet-refunded transactions can be refunded',
+          };
+        }
+
+        if (!['message_payment', 'file_payment', 'subscription_payment', 'charge'].includes(transaction.type)) {
+          return {
+            success: false,
+            error: 'INVALID_TRANSACTION_TYPE',
+            message: 'Only completed payment charges can be refunded',
+          };
+        }
+
+        // BalanceService.deposit is test-balance-only until a real payment
+        // provider is integrated; it joins this transaction and fails closed
+        // in production rather than recording a fake refund.
+        const deposit = await BalanceService.deposit(
+          transaction.userId,
+          Number(transaction.amount),
+          transaction.currency,
+          `Refund for transaction ${transactionId}`,
+          { transaction: tx }
+        );
+
+        const refund = await models.Transaction.create({
+          userId: transaction.userId,
+          type: 'refund',
+          amount: transaction.amount,
+          currency: transaction.currency,
+          paymentMethod: transaction.paymentMethod,
+          status: 'completed',
+          description: `Refund for transaction ${transactionId}: ${reason}`,
+          metadata: { originalTransactionId: transactionId },
+        }, { transaction: tx });
+
+        await transaction.update({
+          status: 'refunded',
+          refundedAt: new Date(),
+        }, { transaction: tx });
+
         return {
-          success: false,
-          error: 'TRANSACTION_NOT_FOUND',
-          message: 'Transaction not found',
+          success: true,
+          refund,
+          balance: deposit.balance,
         };
-      }
-
-      // Only completed transactions can be refunded
-      if (transaction.status !== 'completed') {
-        return {
-          success: false,
-          error: 'INVALID_STATUS',
-          message: 'Only completed transactions can be refunded',
-        };
-      }
-
-      // Create refund transaction
-      const refund = await models.Transaction.create({
-        userId: transaction.userId,
-        type: 'refund',
-        amount: transaction.amount,
-        currency: transaction.currency,
-        paymentMethod: transaction.paymentMethod,
-        status: 'completed',
-        description: `Refund for transaction ${transactionId}: ${reason}`,
-        metadata: { originalTransactionId: transactionId },
       });
-
-      // Return money to user's balance
-      await BalanceService.deposit(
-        transaction.userId,
-        Number(transaction.amount),
-        transaction.currency,
-        `Refund for transaction ${transactionId}`
-      );
-
-      // Update original transaction
-      await transaction.update({
-        status: 'refunded',
-        refundedAt: new Date(),
-      });
-
-      return {
-        success: true,
-        refund,
-      };
     } catch (error) {
       console.error('Error processing refund:', error);
-      return {
-        success: false,
-        error: 'REFUND_ERROR',
-        message: error.message,
-      };
+      return { success: false, error: 'REFUND_ERROR', message: error.message };
     }
   }
 }

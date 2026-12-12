@@ -1,0 +1,299 @@
+name: Expo EAS preview builds
+
+on:
+  push:
+    branches:
+      - chore/full-stack-modernization-2026-12
+    paths:
+      - "medchat-v2/mobile/src/**"
+      - "medchat-v2/mobile/modules/**"
+      - "medchat-v2/mobile/app.json"
+      - "medchat-v2/mobile/eas.json"
+      - "medchat-v2/mobile/package-lock.json"
+      - "medchat-v2/mobile/assets/**"
+      - ".easignore"
+      - "medchat-v2/mobile/.easignore"
+      - ".github/workflows/eas-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-eas-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-preview-build:
+    name: EAS Android preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Use the Expo app directory as the archive root in this monorepo.
+      # This also makes EAS read medchat-v2/mobile/.easignore rather than
+      # applying monorepo-root ignore patterns to the nested app workspace.
+      EAS_NO_VCS: "1"
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/medchat-v2/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Setup Rust stable + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: medchat-v2/core
+
+      - name: Install Android NDK r30 LTS
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --list --channel=0 > /dev/null
+          set +o pipefail
+          yes | "$SDKMANAGER" --channel=0 --install "ndk;30.0.16248370"
+          NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_HOME" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install --locked cargo-ndk
+
+      - name: Install matching UniFFI bindgen 0.32.2
+        working-directory: medchat-v2/core
+        run: cargo install --locked --git https://github.com/mozilla/uniffi-rs --tag v0.32.2 uniffi-bindgen-cli
+
+      - name: Build host library and generate Kotlin bindings
+        working-directory: medchat-v2/core
+        run: |
+          set -euo pipefail
+          cargo build --no-default-features --features uniffi-bind,serde,olm
+          uniffi-bindgen-cli generate --library target/debug/libmedchat_core.so --language kotlin --out-dir uniffi-out/kotlin
+          test -f uniffi-out/kotlin/uniffi/medchat_core/medchat_core.kt
+
+      - name: Cross-compile Rust core for Android ABIs
+        working-directory: medchat-v2/core
+        run: |
+          set -euo pipefail
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde,olm
+          test -f target/aarch64-linux-android/release/libmedchat_core.so
+          test -f target/armv7-linux-androideabi/release/libmedchat_core.so
+          test -f target/x86_64-linux-android/release/libmedchat_core.so
+
+      - name: Stage UniFFI bindings and Rust libraries for EAS archive
+        run: |
+          set -euo pipefail
+          module="medchat-v2/mobile/modules/medcore-crypto"
+          mkdir -p "$module/android/src/main/java"
+          cp -R medchat-v2/core/uniffi-out/kotlin/uniffi "$module/android/src/main/java/"
+          for spec in "aarch64-linux-android:arm64-v8a" "armv7-linux-androideabi:armeabi-v7a" "x86_64-linux-android:x86_64"; do
+            target="${spec%%:*}"
+            abi="${spec##*:}"
+            mkdir -p "$module/android/src/main/jniLibs/$abi"
+            cp "medchat-v2/core/target/$target/release/libmedchat_core.so" "$module/android/src/main/jniLibs/$abi/"
+          done
+          test -f "$module/android/src/main/java/uniffi/medchat_core/medchat_core.kt"
+          test -f "$module/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so"
+          test -f "$module/android/src/main/jniLibs/armeabi-v7a/libmedchat_core.so"
+          test -f "$module/android/src/main/jniLibs/x86_64/libmedchat_core.so"
+          du -sh "$module/android/src/main"
+
+      - name: Install mobile dependencies
+        working-directory: medchat-v2/mobile
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify Expo config and SDK compatibility
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          npx expo config --type public --json > /tmp/medchat-expo-config.json
+          node -e "const c=require('/tmp/medchat-expo-config.json'); if(c.slug!=='medchat') throw new Error('Unexpected Expo slug: '+c.slug); if(c.owner!=='vlk-team') throw new Error('Unexpected Expo owner: '+c.owner); if(c.extra?.eas?.projectId!=='906f31b6-484a-46b1-816e-de53651b106c') throw new Error('Unexpected EAS project ID'); console.log('Expo owner, slug and EAS project ID verified')"
+          npx --yes expo-doctor
+          test -f modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt
+          test -f modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so
+
+      - name: Inspect EAS archive and verify native Android artifacts
+        working-directory: medchat-v2/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@latest build:inspect --platform android --stage archive --output /tmp/eas-archive-android --profile preview --force
+          echo "EAS archive native-module files:"
+          if ! archive_files="$(find /tmp/eas-archive-android -type f \
+              | grep -E 'medcore-crypto|medchat_core|MedchatCore' \
+              | awk 'NR <= 100')"; then
+            echo "EAS archive has no medcore-crypto/UniFFI files" >&2
+            exit 1
+          fi
+          printf '%s\n' "$archive_files"
+          KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt' -print -quit)"
+          ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
+          test -n "$KOTLIN_BINDING"
+          test -n "$ARM64_LIBRARY"
+          echo "EAS archive contains generated Kotlin bindings: $KOTLIN_BINDING"
+          echo "EAS archive contains arm64 Rust library: $ARM64_LIBRARY"
+          du -sh /tmp/eas-archive-android
+
+      - name: Authenticate and build Android APK on EAS
+        working-directory: medchat-v2/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest whoami
+          npx --yes eas-cli@latest project:info
+          npx --yes eas-cli@latest build --platform android --profile preview --non-interactive --wait
+
+  ios-simulator-build:
+    name: EAS iOS Simulator build
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      EAS_NO_VCS: "1"
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/medchat-v2/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Setup Rust stable + iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: medchat-v2/core
+
+      - name: Install matching UniFFI bindgen 0.32.2
+        working-directory: medchat-v2/core
+        run: cargo install --locked --git https://github.com/mozilla/uniffi-rs --tag v0.32.2 uniffi-bindgen-cli
+
+      - name: Build host library and generate Swift bindings
+        working-directory: medchat-v2/core
+        run: |
+          set -euo pipefail
+          cargo build --release --no-default-features --features uniffi-bind,serde,olm
+          cargo build --no-default-features --features uniffi-bind,serde,olm
+          uniffi-bindgen-cli generate --library target/debug/libmedchat_core.dylib --language swift --out-dir uniffi-out/swift
+          test -f uniffi-out/swift/medchat_core.swift
+          test -f uniffi-out/swift/medchat_coreFFI.h
+          test -f uniffi-out/swift/medchat_coreFFI.modulemap
+
+      - name: Cross-compile iOS device and simulator static libraries
+        working-directory: medchat-v2/core
+        run: |
+          set -euo pipefail
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios-sim -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target x86_64-apple-ios -- --crate-type staticlib
+          DEV_A="$(find target/aarch64-apple-ios/release -name 'libmedchat_core*.a' -print -quit)"
+          ARM_SIM_A="$(find target/aarch64-apple-ios-sim/release -name 'libmedchat_core*.a' -print -quit)"
+          X86_SIM_A="$(find target/x86_64-apple-ios/release -name 'libmedchat_core*.a' -print -quit)"
+          test -n "$DEV_A"
+          test -n "$ARM_SIM_A"
+          test -n "$X86_SIM_A"
+          [ "$DEV_A" = "target/aarch64-apple-ios/release/libmedchat_core.a" ] || cp "$DEV_A" target/aarch64-apple-ios/release/libmedchat_core.a
+          [ "$ARM_SIM_A" = "target/aarch64-apple-ios-sim/release/libmedchat_core.a" ] || cp "$ARM_SIM_A" target/aarch64-apple-ios-sim/release/libmedchat_core.a
+          [ "$X86_SIM_A" = "target/x86_64-apple-ios/release/libmedchat_core.a" ] || cp "$X86_SIM_A" target/x86_64-apple-ios/release/libmedchat_core.a
+          lipo -create target/aarch64-apple-ios-sim/release/libmedchat_core.a target/x86_64-apple-ios/release/libmedchat_core.a -output target/libmedchat_core-simulator-universal.a
+          lipo -info target/libmedchat_core-simulator-universal.a
+          cp target/libmedchat_core-simulator-universal.a target/libmedchat_core.a
+
+      - name: Assemble MedchatCore.xcframework
+        working-directory: medchat-v2/core
+        run: |
+          set -euo pipefail
+          mkdir -p xcframework-headers/ios xcframework-headers/sim
+          cp uniffi-out/swift/*.h uniffi-out/swift/*.modulemap xcframework-headers/ios/
+          cp uniffi-out/swift/*.h uniffi-out/swift/*.modulemap xcframework-headers/sim/
+          xcodebuild -create-xcframework \
+            -library target/aarch64-apple-ios/release/libmedchat_core.a -headers xcframework-headers/ios \
+            -library target/libmedchat_core.a -headers xcframework-headers/sim \
+            -output MedchatCore.xcframework
+          test -f MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
+
+      - name: Stage UniFFI Swift bindings and XCFramework for EAS archive
+        run: |
+          set -euo pipefail
+          module="medchat-v2/mobile/modules/medcore-crypto/ios"
+          cp medchat-v2/core/uniffi-out/swift/*.swift "$module/"
+          cp medchat-v2/core/uniffi-out/swift/*.h "$module/"
+          cp medchat-v2/core/uniffi-out/swift/*.modulemap "$module/"
+          cp -R medchat-v2/core/MedchatCore.xcframework "$module/"
+          test -f "$module/medchat_core.swift"
+          test -f "$module/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a"
+          du -sh "$module/MedchatCore.xcframework"
+
+      - name: Install mobile dependencies
+        working-directory: medchat-v2/mobile
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify Expo config and SDK compatibility
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          npx expo config --type public --json > /tmp/medchat-expo-config.json
+          node -e "const c=require('/tmp/medchat-expo-config.json'); if(c.slug!=='medchat') throw new Error('Unexpected Expo slug: '+c.slug); if(c.owner!=='vlk-team') throw new Error('Unexpected Expo owner: '+c.owner); if(c.extra?.eas?.projectId!=='906f31b6-484a-46b1-816e-de53651b106c') throw new Error('Unexpected EAS project ID'); console.log('Expo owner, slug and EAS project ID verified')"
+          npx --yes expo-doctor
+          test -f modules/medcore-crypto/ios/medchat_core.swift
+          test -f modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
+
+      - name: Inspect EAS archive and verify native iOS artifacts
+        working-directory: medchat-v2/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@latest build:inspect --platform ios --stage archive --output /tmp/eas-archive-ios --profile ios-simulator --force
+          echo "EAS archive native-module files:"
+          if ! archive_files="$(find /tmp/eas-archive-ios -type f \
+              | grep -E 'medcore-crypto|medchat_core|MedchatCore' \
+              | awk 'NR <= 100')"; then
+            echo "EAS archive has no medcore-crypto/UniFFI files" >&2
+            exit 1
+          fi
+          printf '%s\n' "$archive_files"
+          SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/medchat_core.swift' -print -quit)"
+          SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a' -print -quit)"
+          test -n "$SWIFT_BINDING"
+          test -n "$SIMULATOR_LIBRARY"
+          echo "EAS archive contains generated Swift bindings: $SWIFT_BINDING"
+          echo "EAS archive contains iOS Simulator Rust library: $SIMULATOR_LIBRARY"
+          du -sh /tmp/eas-archive-ios
+
+      - name: Authenticate and build iOS Simulator app on EAS
+        working-directory: medchat-v2/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest whoami
+          npx --yes eas-cli@latest project:info
+          npx --yes eas-cli@latest build --platform ios --profile ios-simulator --non-interactive --wait

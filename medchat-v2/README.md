@@ -6,10 +6,10 @@
 
 | Компонент | Технологии | Назначение |
 |---|---|---|
-| `server/` | Node.js 22, Express, PostgreSQL, Redis, MinIO, Socket.IO | REST API, WebSocket, файлы, платежи (тестовые), бэкапы |
-| `web/` | React 18 | Рабочее место врача на ПК |
-| `android/` | Kotlin + Jetpack Compose | Основной нативный Android-клиент |
-| `mobile/` | React Native (Expo) | Legacy/reference-клиент; не равен по готовности новым клиентам |
+| `server/` | Node.js 26 LTS, Express, PostgreSQL, Redis, MinIO, Socket.IO | REST API, WebSocket, файлы, платежи (тестовые), бэкапы |
+| `web/` | React 19.3 | Рабочее место врача на ПК |
+| `android/` | Kotlin 2.4 + Jetpack Compose | Основной нативный Android-клиент |
+| `mobile/` | React Native 0.88 (Expo SDK 58) | Активный reference-клиент; SDK и native APIs выровнены с текущим стеком |
 | `docs/` | Markdown | Архитектура, безопасность, законы, инструкция запуска, аудит |
 | `docker/` | Docker Compose | PostgreSQL + Redis + MinIO одной командой |
 
@@ -19,16 +19,36 @@
 - **Готовность к реальным медицинским данным:** 0% — до независимого криптографического аудита, подтверждения fail-closed enforcement во всех релизных клиентах, TLS, проверенных backup/restore и юридической подготовки.
 - **Закрытый тест с друзьями:** возможен только на синтетических данных и с пониманием, что текущие debug-сборки не являются production-релизом.
 
-## Быстрый старт (5 команд)
+## Быстрый старт
+
+Из корня `medchat-v2/` установите все зависимости по lock-файлам:
 
 ```bash
-cd docker && docker compose up -d          # 1. PostgreSQL, Redis, MinIO
-cd ../server
-cp .env.example .env                        # 2. настройте .env
-npm ci                                     # 3. зависимости из lockfile
-npm run seed:test                           # 4. тестовые клиники/врачи/пациенты
-npm run dev                                 # 5. сервер: http://localhost:5000, web: http://localhost:3000
+npm run setup
 ```
+
+Поднимите инфраструктуру и настройте сервер:
+
+```bash
+cd docker && docker compose up -d
+cd ../server
+cp .env.example .env
+npm run seed:test
+cd ..
+npm run dev
+```
+
+Сервер доступен на `http://localhost:5000`, web-клиент — на `http://localhost:3000`. Перед запуском проверьте значения в `server/.env`; для локальной разработки используйте только синтетические данные.
+
+Основные команды из корня `medchat-v2/`:
+
+| Команда | Назначение |
+|---|---|
+| `npm run setup` | Установка root, server, mobile и web зависимостей из lock-файлов |
+| `npm run dev` | Запуск сервера и web-клиента параллельно |
+| `npm run build` | Сборка server, Expo JS bundles (без APK/IPA) и web |
+| `npm run lint` | ESLint для server и mobile |
+| `npm test` | Серверные и мобильные тесты |
 
 Подробная пошаговая инструкция: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Фактическая матрица клиентов и ограничений: [docs/CLIENT_STATUS.md](docs/CLIENT_STATUS.md). Для Windows/Android — [FIRST_TEST_RUN.md](docs/FIRST_TEST_RUN.md); VPS в РФ и установка Docker — [dock/TEST_HOSTING_RU.md](docs/dock/TEST_HOSTING_RU.md).
 
@@ -62,7 +82,7 @@ npm run seed:test     # тестовые данные: клиника, врач,
 npm run test:smoke    # e2e-смоук: сам поднимает сервер на порту 3990 и проверяет все стороны
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) проверяет серверные unit/integration tests и lint, web build, lockfile consistency, E2E smoke, Docker Compose, Android Compose/APK, ServerMock, iOS/UniFFI, Rust core/audit/fuzz/benchmarks и desktop bundles. Debug APK из CI — тестовый неподписанный артефакт, не production release.
+GitHub Actions (`.github/workflows/ci.yml`) проверяет серверные unit/integration tests и lint, web build, lockfile consistency, E2E smoke, Docker Compose, Android Compose/ServerMock compile + unit tests (без APK), iOS/UniFFI, Rust core/audit/fuzz/benchmarks и desktop bundles. APK packaging намеренно отключён в CI; сборка APK выполняется отдельно только по явному запросу.
 
 ## Документация
 

@@ -8,6 +8,7 @@ on:
       - ".github/workflows/olm-core-tests.yml"
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "medchat-v2/core/**"
       - ".github/workflows/olm-core-tests.yml"

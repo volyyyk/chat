@@ -14,6 +14,7 @@ const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const BalanceService = require('../services/balanceService');
 const { Op } = require('sequelize');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 const USER_ATTRS = ['id', 'email', 'firstName', 'lastName'];
 const TRANSACTION_INCLUDES = [
@@ -80,7 +81,16 @@ class TransactionController {
         });
       }
 
-      // For real payments (placeholder - not implemented per project requirements)
+      // Real payment providers are not implemented. Do not create a successful-looking
+      // pending transaction that cannot be charged or verified.
+      if (isProductionLike()) {
+        throw new AppError(
+          'Real payment providers are not configured for this environment.',
+          503,
+          'PAYMENT_PROVIDER_NOT_CONFIGURED'
+        );
+      }
+
       const transaction = await models.Transaction.create({
         userId: targetUserId,
         doctorId,

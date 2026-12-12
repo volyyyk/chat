@@ -92,6 +92,22 @@ describe('HttpOnly browser authentication cookies', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  test('treats staging as production for origin trust and Secure cookies', () => {
+    process.env.NODE_ENV = 'staging';
+    process.env.APP_ENV = 'staging';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+
+    expect(authCookie.isTrustedOrigin('http://127.0.0.1:3000')).toBe(false);
+    expect(authCookie.isTrustedOrigin('https://app.medchat.example')).toBe(true);
+
+    const calls = [];
+    authCookie.setAuthCookies({ cookie: (...args) => calls.push(args) }, {
+      accessToken: 'access-test',
+      refreshToken: 'refresh-test',
+    });
+    expect(calls[0][2]).toEqual(expect.objectContaining({ secure: true }));
+  });
+
   test('sets HttpOnly, Secure, SameSite cookies with narrow paths and clears them', () => {
     process.env.NODE_ENV = 'production';
     process.env.AUTH_COOKIE_SECURE = 'true';

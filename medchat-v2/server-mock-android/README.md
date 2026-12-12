@@ -1,4 +1,4 @@
-# MedChat Test Server (APK)
+# MedChat Test Server (Android source app)
 
 Отдельное Android-приложение с лёгкой эмуляцией MedChat API. Предназначено
 для локальной проверки UI и REST-клиента с телефона. Сервер поднимается
@@ -10,27 +10,30 @@ PostgreSQL, Rust-ядра, реального peer-клиента, настоя�
 
 ## Сборка
 
-- CI: джоба `server-mock-apk` в `.github/workflows/ci.yml` собирает
-  debug-APK и выкладывает артефактом `medchat-server-mock-apk`.
-- Локально: Android Studio → открыть папку `medchat-v2/server-mock-android`
-  → Run. Или `gradle assembleDebug` (Gradle 8.9, AGP 8.5.2, Kotlin 2.0.21).
+- CI: джоба `server-mock-compile` запускает `:app:testDebugUnitTest`; APK packaging и APK artifacts отключены.
+- Toolchain: Android API 37.0 / targetSdk 37, minSdk 24, JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1.
+- Локальный запуск через Android Studio возможен отдельно; ручная задача `assembleDebug` не запускается в CI и не выполняется в рамках этой модернизации.
 
 ## Использование
 
-1. Установить APK на телефон, открыть «MedChat Test Server».
+1. Установить локально собранный APK на телефон (CI APK не публикует), открыть «MedChat Test Server».
 2. Нажать «Запустить» (порт по умолчанию 8080).
 3. На экране появятся адреса с именами интерфейсов. Адреса 10.x/100.x могут
    относиться к мобильной сети оператора и с другого телефона не работать.
 4. В клиенте MedChat указать адрес:
    - сервер и клиент на одном телефоне: `http://127.0.0.1:8080` («Этот телефон»);
    - сервер на другом телефоне: подключить клиент к Wi-Fi точке доступа сервера
-     и нажать «Шлюз Wi-Fi».
+     и нажать «Шлюз Wi-Fi». На Android 17+ при первом запуске нужно разрешить `ACCESS_LOCAL_NETWORK`.
 5. Войти можно с любым паролем. Для тестовой роли врача email должен содержать
    слово `doctor` (например, `doctor@test.local`); остальные адреса получают
    тестовую роль пациента (`patient@test.local`). Одновременно mock рассчитан
    на один активный аккаунт в одном процессе.
 6. Журнал запросов копируется в приложении сервера; клиентские E2E/API-логи —
    через кнопку «Логи» в MedChat.
+
+## Android 17+ permissions
+
+Manifest объявляет `ACCESS_LOCAL_NETWORK`; приложение запрашивает runtime-разрешение при запуске и использует safe drawing insets для edge-to-edge. Оно необходимо для локального HTTP-сервера и клиентов в той же Wi-Fi сети.
 
 ## Что эмулируется
 
