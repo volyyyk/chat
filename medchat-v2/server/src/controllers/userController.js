@@ -903,6 +903,13 @@ class UserController {
 
       await user.update({ role });
 
+      // A role claim is part of the signed access token. Revoke all old
+      // sessions and disconnect realtime clients so the previous privileges
+      // cannot survive an administrative role change.
+      await AuthService.revokeAllRefreshTokens(id, 'user_role_changed');
+      await models.Session.destroy({ where: { userId: id } });
+      AuthService.disconnectUserSockets(id);
+
       // Remove sensitive data
       const userData = user.toJSON();
       delete userData.passwordHash;
