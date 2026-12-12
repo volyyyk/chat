@@ -122,6 +122,7 @@ jobs:
         working-directory: medchat-v2/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: "1"
         run: |
           set -euo pipefail
           npx --yes eas-cli@latest build:inspect --platform android --stage archive --output /tmp/eas-archive-android --profile preview --force
@@ -134,6 +135,7 @@ jobs:
         working-directory: medchat-v2/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: "1"
         run: |
           set -euo pipefail
           test -n "$EXPO_TOKEN"
@@ -239,6 +241,7 @@ jobs:
         working-directory: medchat-v2/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: "1"
         run: |
           set -euo pipefail
           npx --yes eas-cli@latest build:inspect --platform ios --stage archive --output /tmp/eas-archive-ios --profile ios-simulator --force
@@ -251,6 +254,7 @@ jobs:
         working-directory: medchat-v2/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: "1"
         run: |
           set -euo pipefail
           test -n "$EXPO_TOKEN"
