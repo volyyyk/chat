@@ -146,4 +146,31 @@ describe('payment webhook through the real app', () => {
     expect(res.status).toBe(503);
     expect(res.body.code).toBe('EVENT_NOT_APPLIED');
   });
+
+  test('a replayed delivery is not processed twice and writes nothing', async () => {
+    process.env.PAYMENT_WEBHOOK_SECRET = 'integration-webhook-secret';
+    const signature = crypto
+      .createHmac('sha256', 'integration-webhook-secret')
+      .update(body)
+      .digest('hex');
+
+    const deliver = () =>
+      request(expressApp)
+        .post('/api/webhooks/payment')
+        .set('Content-Type', 'application/json')
+        .set('X-Provider', 'yoomoney')
+        .set('X-Signature', signature)
+        .send(body);
+
+    const before = await models.Transaction.count();
+
+    const first = await deliver();
+    const replay = await deliver();
+
+    expect(first.status).toBe(503);
+    expect(first.body.code).toBe('EVENT_NOT_APPLIED');
+    expect(replay.status).toBe(first.status);
+    expect(replay.body.code).toBe(first.body.code);
+    expect(await models.Transaction.count()).toBe(before);
+  });
 });
