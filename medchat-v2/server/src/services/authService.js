@@ -8,6 +8,7 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const models = require('../models');
+const { AppError } = require('../middleware/errorHandler');
 
 // Safe logger: never crash auth flows if winston is not loadable
 let logger;
@@ -156,13 +157,13 @@ class AuthService {
     // Check if user already exists
     const existingUser = await models.User.findOne({ where: { email } });
     if (existingUser) {
-      throw new Error('User with this email already exists');
+      throw new AppError('User with this email already exists', 409, 'EMAIL_ALREADY_EXISTS');
     }
 
     if (phone) {
       const existingPhoneUser = await models.User.findOne({ where: { phone } });
       if (existingPhoneUser) {
-        throw new Error('User with this phone already exists');
+        throw new AppError('User with this phone already exists', 409, 'PHONE_ALREADY_EXISTS');
       }
     }
 

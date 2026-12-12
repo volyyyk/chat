@@ -124,6 +124,27 @@ describe('Mass assignment / unknown fields', () => {
   });
 });
 
+describe('Duplicate accounts', () => {
+  test('a second registration with the same email answers 409, not 500', async () => {
+    models.Clinic.findOne.mockResolvedValue(null);
+    models.User.findOne.mockResolvedValue({ id: 'existing-user', email: 'dup@medchat.test' });
+
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({
+        email: 'dup@medchat.test',
+        password: 'NewPass1234!',
+        role: 'patient',
+        firstName: 'Дубль',
+        lastName: 'Тест',
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('EMAIL_ALREADY_EXISTS');
+    expect(models.User.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('Prototype pollution via __proto__', () => {
   test('a __proto__ payload neither poisons Object.prototype nor crashes (no 500)', async () => {
     const body = '{"email":"proto@medchat.test","password":"NewPass1234!","role":"patient","firstName":"Прото","lastName":"Тип","__proto__":{"polluted":"yes"}}';
