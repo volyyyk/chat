@@ -12,12 +12,44 @@ const {
   NODE_ENV,
 } = process.env;
 
+const DEFAULT_MINIO_ACCESS_KEY = 'minioadmin';
+
+/**
+ * The MinIO client used to fall back to the well-known minioadmin/minioadmin
+ * pair, so a production deployment with no MINIO_* variables silently ran on
+ * default credentials. Refuse to boot in production instead.
+ *
+ * Version note: minio 8.0.7 is the latest release and is above the 7.1.3 floor
+ * that fixed the old advisories, but its own dependency tree still carries three
+ * high advisories (minio -> query-string -> decode-uri-component, and
+ * stream-json). Neither override is compatible: stream-json >= 3.6 dropped the
+ * jsonl/Parser.js path minio requires, and decode-uri-component 0.5.x is
+ * ESM-only, so minio fails to load. The vulnerable code paths are object tagging
+ * (query-string) and bucket notifications (stream-json), and this codebase uses
+ * neither. Re-check on every minio release before adding either feature.
+ */
+function resolveMinioCredentials() {
+  const accessKey = MINIO_ACCESS_KEY || DEFAULT_MINIO_ACCESS_KEY;
+  const secretKey = MINIO_SECRET_KEY || DEFAULT_MINIO_ACCESS_KEY;
+
+  if (
+    NODE_ENV === 'production' &&
+    (accessKey === DEFAULT_MINIO_ACCESS_KEY || secretKey === DEFAULT_MINIO_ACCESS_KEY)
+  ) {
+    throw new Error(
+      'MINIO_ACCESS_KEY and MINIO_SECRET_KEY must be set in production; refusing the default minioadmin credentials'
+    );
+  }
+
+  return { accessKey, secretKey };
+}
+
 const rawClient = new Minio.Client({
   endPoint: MINIO_ENDPOINT || 'localhost',
   port: parseInt(MINIO_PORT) || 9000,
   useSSL: NODE_ENV === 'production',
-  accessKey: MINIO_ACCESS_KEY || 'minioadmin',
-  secretKey: MINIO_SECRET_KEY || 'minioadmin',
+  accessKey: resolveMinioCredentials().accessKey,
+  secretKey: resolveMinioCredentials().secretKey,
 });
 
 const bucketName = MINIO_BUCKET || 'medchat-files';

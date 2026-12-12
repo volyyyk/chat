@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator,
+  KeyboardAvoidingView, ScrollView, Platform,
 } from 'react-native';
 import ScreenHeader from '../components/ScreenHeader';
 import { apiRequest } from '../services/apiRequest';
@@ -42,7 +43,12 @@ const ForgotPasswordScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader title="Восстановление пароля" navigation={navigation} />
-      <View style={styles.content}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={textStyles.bodySmall}>Укажите email, с которым вы регистрировались.</Text>
         <TextInput
           style={styles.input}
@@ -55,13 +61,15 @@ const ForgotPasswordScreen = ({ navigation }) => {
         <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={send} disabled={sending}>
           {sending ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Отправить</Text>}
         </TouchableOpacity>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
   content: { padding: spacing[4] },
   input: {
     borderWidth: 1, borderColor: colors.border.primary, borderRadius: spacing[2],

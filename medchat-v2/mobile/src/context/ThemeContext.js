@@ -6,6 +6,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MD3DarkTheme, MD3LightTheme } from 'react-native-paper';
+import { error as errorScale, night, primary, surface } from '../styles/colors';
 
 export const THEME_STORAGE_KEY = 'medchat.theme';
 export const THEME_MODES = ['light', 'dark', 'system'];
@@ -14,12 +15,12 @@ const lightTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
-    primary: '#2563eb',
-    secondary: '#1e40af',
-    tertiary: '#3b82f6',
-    background: '#f8fafc',
-    surface: '#ffffff',
-    error: '#ef4444',
+    primary: primary[600],
+    secondary: primary[800],
+    tertiary: primary[500],
+    background: surface.secondary,
+    surface: surface.primary,
+    error: errorScale[500],
   },
 };
 
@@ -27,12 +28,12 @@ const darkTheme = {
   ...MD3DarkTheme,
   colors: {
     ...MD3DarkTheme.colors,
-    primary: '#3b82f6',
-    secondary: '#93c5fd',
-    tertiary: '#60a5fa',
-    background: '#0f1115',
-    surface: '#171a21',
-    error: '#ff7666',
+    primary: primary[500],
+    secondary: primary[300],
+    tertiary: primary[400],
+    background: night.background,
+    surface: night.surface,
+    error: night.errorText,
   },
 };
 

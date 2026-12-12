@@ -171,7 +171,7 @@ const PaymentScreen = ({ navigation, route }) => {
             disabled={isPaying}
           >
             {isPaying ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={colors.text.primaryInverse} />
             ) : (
               <Text style={buttonStyles.buttonPrimaryText}>Оплатить {price} ₽</Text>
             )}

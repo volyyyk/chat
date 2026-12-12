@@ -68,6 +68,8 @@ const InputBar = ({
             <TouchableOpacity
               style={styles.emojiClose}
               onPress={toggleEmojiPicker}
+              accessibilityRole="button"
+              accessibilityLabel="Закрыть выбор эмодзи"
             >
               <MaterialIcons name="close" size={24} color={colors.text.primary} />
             </TouchableOpacity>
@@ -79,6 +81,9 @@ const InputBar = ({
             <TouchableOpacity
               style={chatStyles.emojiButton}
               onPress={toggleEmojiPicker}
+              accessibilityRole="button"
+              accessibilityLabel={showEmojiPicker ? 'Скрыть эмодзи' : 'Показать эмодзи'}
+              accessibilityState={{ expanded: showEmojiPicker }}
             >
               <MaterialCommunityIcons
                 name={showEmojiPicker ? 'emoticon-happy' : 'emoticon-happy-outline'}
@@ -90,6 +95,8 @@ const InputBar = ({
 
           <TextInput
             ref={inputRef}
+            accessibilityLabel="Сообщение"
+            accessibilityHint="Введите текст сообщения и отправьте кнопкой «Отправить»"
             style={[
               chatStyles.inputBarText,
               textStyles.inputText,
@@ -120,6 +127,9 @@ const InputBar = ({
               ]}
               onPress={handleSubmit}
               disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Отправить сообщение"
+              accessibilityState={{ disabled: !canSend }}
             >
               <MaterialIcons
                 name="send"
@@ -135,6 +145,9 @@ const InputBar = ({
             style={styles.fileButton}
             onPress={handleFilePress}
             disabled={disabled || isSending}
+            accessibilityRole="button"
+            accessibilityLabel="Прикрепить файл"
+            accessibilityState={{ disabled: disabled || isSending }}
           >
             <MaterialIcons
               name="attach-file"

@@ -1,0 +1,176 @@
+/**
+ * PostgreSQL integration tests: registration, login and the payment webhook,
+ * driven through the real Express app (src/index.js) against a real database.
+ *
+ * The mocked suites in tests/ never touch Postgres and never exercise the
+ * middleware order in src/index.js, so these cases exist to prove the wiring:
+ * password hashing lands in the column, the unique index rejects a duplicate,
+ * and the raw-body verify hook really feeds the webhook signature check.
+ */
+
+const crypto = require('crypto');
+const request = require('supertest');
+const bcrypt = require('bcrypt');
+
+const { app: expressApp, httpServer } = require('../../src/index');
+const { models, resetDatabase } = require('./setup/fixtures');
+
+jest.setTimeout(60000);
+
+const PASSWORD = 'Str0ngPassw0rd!';
+
+const registration = (email) => ({
+  email,
+  password: PASSWORD,
+  role: 'patient',
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+});
+
+beforeAll(async () => {
+  await models.sequelize.authenticate();
+  await resetDatabase();
+});
+
+afterAll(async () => {
+  if (httpServer) {
+    await new Promise((resolve) => httpServer.close(resolve));
+  }
+  await models.sequelize.close();
+});
+
+beforeEach(async () => {
+  await resetDatabase();
+});
+
+describe('registration against a real database', () => {
+  test('a patient is created, the password is hashed and a login works', async () => {
+    const email = 'ada@integration.test';
+
+    const created = await request(expressApp)
+      .post('/api/auth/register')
+      .send(registration(email));
+
+    expect(created.status).toBeLessThan(300);
+
+    // The default scope hides the credential column, so read it unscoped.
+    const user = await models.User.unscoped().findOne({ where: { email } });
+    expect(user).not.toBeNull();
+    expect(user.role).toBe('patient');
+    expect(user.passwordHash).not.toBe(PASSWORD);
+    expect(await bcrypt.compare(PASSWORD, user.passwordHash)).toBe(true);
+
+    const login = await request(expressApp)
+      .post('/api/auth/login')
+      .send({ email, password: PASSWORD });
+
+    expect(login.status).toBe(200);
+    expect(typeof login.body.accessToken).toBe('string');
+
+    // A client without a User-Agent stores device_type 'unknown'; before
+    // migration 0005 that INSERT failed and login answered 401.
+    const session = await models.Session.findOne({ where: { userId: user.id } });
+    expect(session).not.toBeNull();
+    expect(session.deviceType).toBe('unknown');
+
+    const wrong = await request(expressApp)
+      .post('/api/auth/login')
+      .send({ email, password: 'wrong-password' });
+
+    expect(wrong.status).toBe(401);
+  });
+
+  test('the unique index rejects a second account with the same email', async () => {
+    const email = 'duplicate@integration.test';
+
+    const first = await request(expressApp)
+      .post('/api/auth/register')
+      .send(registration(email));
+    expect(first.status).toBeLessThan(300);
+
+    const second = await request(expressApp)
+      .post('/api/auth/register')
+      .send(registration(email));
+
+    expect(second.status).toBe(409);
+
+    const count = await models.User.count({ where: { email } });
+    expect(count).toBe(1);
+  });
+});
+
+describe('payment webhook through the real app', () => {
+  const body = JSON.stringify({ event: 'payment.succeeded', object: { id: 'pay-1' } });
+
+  afterEach(() => {
+    delete process.env.PAYMENT_WEBHOOK_SECRET;
+  });
+
+  test('without a configured secret the event is refused and nothing is written', async () => {
+    const res = await request(expressApp)
+      .post('/api/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .set('X-Provider', 'yoomoney')
+      .send(body);
+
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('WEBHOOK_NOT_CONFIGURED');
+  });
+
+  test('an unsigned event is rejected once a secret exists', async () => {
+    process.env.PAYMENT_WEBHOOK_SECRET = 'integration-webhook-secret';
+
+    const res = await request(expressApp)
+      .post('/api/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .set('X-Provider', 'yoomoney')
+      .send(body);
+
+    expect(res.status).toBe(401);
+  });
+
+  test('a signed event is authenticated by the raw body and is not acked when unapplied', async () => {
+    process.env.PAYMENT_WEBHOOK_SECRET = 'integration-webhook-secret';
+    const signature = crypto
+      .createHmac('sha256', 'integration-webhook-secret')
+      .update(body)
+      .digest('hex');
+
+    const res = await request(expressApp)
+      .post('/api/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .set('X-Provider', 'yoomoney')
+      .set('X-Signature', signature)
+      .send(body);
+
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('EVENT_NOT_APPLIED');
+  });
+
+  test('a replayed delivery is not processed twice and writes nothing', async () => {
+    process.env.PAYMENT_WEBHOOK_SECRET = 'integration-webhook-secret';
+    const signature = crypto
+      .createHmac('sha256', 'integration-webhook-secret')
+      .update(body)
+      .digest('hex');
+
+    const deliver = () =>
+      request(expressApp)
+        .post('/api/webhooks/payment')
+        .set('Content-Type', 'application/json')
+        .set('X-Provider', 'yoomoney')
+        .set('X-Signature', signature)
+        .send(body);
+
+    const before = await models.Transaction.count();
+
+    const first = await deliver();
+    const replay = await deliver();
+
+    expect(first.status).toBe(503);
+    expect(first.body.code).toBe('EVENT_NOT_APPLIED');
+    expect(replay.status).toBe(first.status);
+    expect(replay.body.code).toBe(first.body.code);
+    expect(await models.Transaction.count()).toBe(before);
+  });
+});

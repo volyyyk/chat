@@ -251,7 +251,13 @@ app.use(rateLimiter);
 app.use(requestLogger);
 
 // Body parsing
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '50mb', verify: (req, res, buf) => {
+    // Payment webhooks are authenticated by an HMAC over the exact request
+    // bytes, so the raw body is kept for that route only.
+    if (req.originalUrl.startsWith('/api/webhooks/payment')) {
+      req.rawBody = buf;
+    }
+  } }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Morgan logging (only in development)

@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Linking,
+  KeyboardAvoidingView, ScrollView, Platform,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import ScreenHeader from '../components/ScreenHeader';
@@ -34,7 +35,12 @@ const FeedbackScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader title="Обратная связь" navigation={navigation} />
-      <View style={styles.content}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={textStyles.bodySmall}>
           Опишите проблему или идею. Не указывайте медицинские данные: письмо уйдёт обычной почтой.
         </Text>
@@ -42,13 +48,15 @@ const FeedbackScreen = ({ navigation }) => {
         <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={send}>
           <Text style={styles.buttonText}>Написать в поддержку</Text>
         </TouchableOpacity>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
   content: { padding: spacing[4] },
   input: {
     borderWidth: 1, borderColor: colors.border.primary, borderRadius: spacing[2],

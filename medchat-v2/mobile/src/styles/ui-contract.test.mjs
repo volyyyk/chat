@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8');
@@ -93,3 +93,188 @@ test('web action controls meet minimum sizes and allow wrapped labels', () => {
   assert.match(css, /\.auth-card \.btn \{ width: 100%; min-height: 48px/);
   assert.match(css, /\.auth-patient-entry \.btn \{[^}]*white-space: normal/);
 });
+
+const readdir = (dir) =>
+  readdirSync(resolve(process.cwd(), dir), { recursive: true }).map((file) => dir + '/' + file);
+
+// Reads one `const name = { ... }` block out of the palette and returns its literal hex tokens.
+const paletteGroup = (source, name) => {
+  const start = source.indexOf('const ' + name + ' = {');
+  assert.notEqual(start, -1, name + ' colour group exists');
+  let depth = 0;
+  let end = -1;
+  for (let i = source.indexOf('{', start); i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    if (source[i] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  const tokens = {};
+  for (const match of source.slice(start, end).matchAll(/([\w-]+):\s*'(#[0-9a-fA-F]{3,8})'/g)) {
+    tokens[match[1]] = match[2];
+  }
+  return tokens;
+};
+
+const relativeLuminance = (hex) => {
+  const channels = hex
+    .replace('#', '')
+    .match(/../g)
+    .map((pair) => parseInt(pair, 16) / 255)
+    .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+};
+
+const contrastRatio = (foreground, background) => {
+  const first = relativeLuminance(foreground);
+  const second = relativeLuminance(background);
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
+// Collects the full opening tag so props after an arrow function are still seen.
+const openingTags = (source, elementName) => {
+  const tags = [];
+  const marker = '<' + elementName;
+  for (let index = source.indexOf(marker); index !== -1; index = source.indexOf(marker, index + 1)) {
+    let depth = 0;
+    let quote = null;
+    for (let i = index + marker.length; i < source.length; i += 1) {
+      const char = source[i];
+      if (quote) {
+        if (char === quote && source[i - 1] !== '\\') quote = null;
+      } else if (char === '"' || char === "'" || char === '`') {
+        quote = char;
+      } else if (char === '{') {
+        depth += 1;
+      } else if (char === '}') {
+        depth -= 1;
+      } else if (char === '>' && depth === 0) {
+        tags.push(source.slice(index, i + 1));
+        break;
+      }
+    }
+  }
+  return tags;
+};
+
+// Pure checkers: the guards are also exercised with synthetic input below, so a
+// regression in the detector itself cannot hide behind a clean repository.
+const rawHexOffenders = (files) => {
+  const offenders = [];
+  for (const { name, source } of files) {
+    const hexes = [...source.matchAll(/'#[0-9a-fA-F]{3,8}'/g)].map((match) => match[0]);
+    if (hexes.length > 0) offenders.push(name + ': ' + hexes.join(', '));
+  }
+  return offenders;
+};
+
+const keyboardProblems = (screens, keyboardGaps) => {
+  const problems = [];
+  for (const { name, source } of screens) {
+    if (!source.includes('<TextInput')) continue;
+    const handlesKeyboard =
+      source.includes('<KeyboardAvoidingView') || source.includes('automaticallyAdjustKeyboardInsets');
+    if (keyboardGaps.has(name)) {
+      if (handlesKeyboard) problems.push(name + ' is listed as a keyboard gap but already handles the keyboard');
+      continue;
+    }
+    if (!handlesKeyboard) problems.push(name + ' renders a TextInput without keyboard handling');
+  }
+  return problems;
+};
+
+const contrastFailures = (pairs) => {
+  const failures = [];
+  for (const [name, foreground, behind] of pairs) {
+    assert.ok(foreground && behind, name + ' uses tokens that exist in the palette');
+    const ratio = contrastRatio(foreground, behind);
+    if (ratio < 4.5) failures.push(name + ' = ' + ratio.toFixed(2) + ':1');
+  }
+  return failures;
+};
+
+const sourceFiles = (dir, skip = []) =>
+  readdir(dir)
+    .filter((file) => file.endsWith('.js') && !skip.includes(file))
+    .map((file) => ({ name: file, source: read(file) }));
+
+const KEYBOARD_GAPS = new Map([['ChatListScreen.js', 'search field is pinned above the chat list']]);
+
+test('colours come from the shared palette, never from inline hex values', () => {
+  const offenders = rawHexOffenders(sourceFiles('src', ['src/styles/colors.js']));
+  assert.deepEqual(offenders, [], 'use src/styles/colors.js tokens instead of raw hex values');
+});
+
+test('every screen with a text input keeps the field above the keyboard', () => {
+  const screens = sourceFiles('src/screens').map((file) => ({
+    name: file.name.split('/').pop(),
+    source: file.source,
+  }));
+  assert.deepEqual(keyboardProblems(screens, KEYBOARD_GAPS), []);
+});
+
+test('composer and patient login expose roles on controls and labels on fields', () => {
+  for (const file of ['src/components/InputBar.js', 'src/screens/PatientLoginScreen.js']) {
+    const source = read(file);
+    for (const tag of openingTags(source, 'TouchableOpacity')) {
+      assert.match(tag, /accessibilityRole=|accessibilityLabel=/, file + ' control without a role: ' + tag.slice(0, 60));
+    }
+    for (const tag of openingTags(source, 'TextInput')) {
+      assert.match(tag, /accessibilityLabel=/, file + ' field without a label: ' + tag.slice(0, 60));
+    }
+  }
+});
+
+test('text colours keep WCAG AA contrast on every surface they are used on', () => {
+  const palette = read('src/styles/colors.js');
+  const text = paletteGroup(palette, 'text');
+  const background = paletteGroup(palette, 'background');
+  const surface = paletteGroup(palette, 'surface');
+  const primary = paletteGroup(palette, 'primary');
+  const chat = paletteGroup(palette, 'chat');
+  const night = paletteGroup(palette, 'night');
+
+  const pairs = [
+    ['text.primary on background.primary', text.primary, background.primary],
+    ['text.primary on background.secondary', text.primary, background.secondary],
+    ['text.primary on surface.primary', text.primary, surface.primary],
+    ['text.secondary on surface.primary', text.secondary, surface.primary],
+    ['text.secondary on background.primary', text.secondary, background.primary],
+    ['text.tertiary on surface.primary', text.tertiary, surface.primary],
+    ['text.tertiary on surface.secondary', text.tertiary, surface.secondary],
+    ['text.primaryInverse on primary.600', text.primaryInverse, primary[600]],
+    ['text.danger on surface.primary', text.danger, surface.primary],
+    ['text.danger on background.primary', text.danger, background.primary],
+    ['text.success on surface.primary', text.success, surface.primary],
+    ['text.warning on surface.primary', text.warning, surface.primary],
+    ['text.primary on chat.doctorBubble', text.primary, chat.doctorBubble],
+    ['night text on night.surface', text.primaryDark, night.surface],
+    ['night error text on night.background', night.errorText, night.background],
+  ];
+
+  assert.deepEqual(contrastFailures(pairs), [], 'text contrast must stay at or above 4.5:1');
+});
+
+test('the palette, keyboard and contrast guards reject bad input', () => {
+  assert.equal(rawHexOffenders([{ name: 'Bad.js', source: "color: '#ff0000'," }]).length, 1);
+  assert.deepEqual(rawHexOffenders([{ name: 'Good.js', source: 'color: colors.text.primary,' }]), []);
+
+  assert.equal(keyboardProblems([{ name: 'Bad.js', source: '<TextInput' }], new Map()).length, 1);
+  assert.deepEqual(keyboardProblems([{ name: 'Bad.js', source: '<TextInput' }], new Map([['Bad.js', 'why']])), []);
+  assert.equal(
+    keyboardProblems([{ name: 'Stale.js', source: '<TextInput <KeyboardAvoidingView' }], new Map([['Stale.js', 'why']]))
+      .length,
+    1,
+    'a gap entry that no longer needs an exception is reported',
+  );
+
+  assert.equal(contrastFailures([['low', '#ef4444', '#ffffff']]).length, 1);
+  assert.deepEqual(contrastFailures([['ok', '#101828', '#ffffff']]), []);
+});
+
