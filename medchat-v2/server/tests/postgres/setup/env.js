@@ -15,6 +15,25 @@ process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'postgres';
 process.env.DB_NAME = process.env.DB_NAME || 'medchat_it';
 process.env.DB_DIALECT = process.env.DB_DIALECT || 'postgres';
 
+/**
+ * This suite creates its own database and TRUNCATEs every table in it, so it
+ * must never reach a server nobody pointed it at on purpose. The default is
+ * loopback; a non-local DB_HOST (a production host sourced into the shell, for
+ * example) is refused unless the operator opts in explicitly. The database name
+ * always gets the "_test" suffix in src/config/database.js, so the production
+ * database itself is never the target.
+ */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const dbHost = String(process.env.DB_HOST).toLowerCase();
+
+if (!LOOPBACK_HOSTS.has(dbHost) && process.env.PG_TEST_ALLOW_REMOTE !== '1') {
+  throw new Error(
+    `Refusing to run the PostgreSQL integration suite against DB_HOST=${process.env.DB_HOST}: ` +
+      'it creates a database and truncates its tables. Set PG_TEST_ALLOW_REMOTE=1 only when ' +
+      'that server is a disposable test instance.'
+  );
+}
+
 process.env.JWT_SECRET =
   process.env.JWT_SECRET || 'postgres-integration-jwt-secret-at-least-8';
 process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30m';
