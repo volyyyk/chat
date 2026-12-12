@@ -11,7 +11,6 @@ on:
       - "medchat-v2/mobile/eas.json"
       - "medchat-v2/mobile/package-lock.json"
       - "medchat-v2/mobile/assets/**"
-      - ".github/workflows/eas-build.yml"
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -22,7 +21,6 @@ on:
       - "medchat-v2/mobile/eas.json"
       - "medchat-v2/mobile/package-lock.json"
       - "medchat-v2/mobile/assets/**"
-      - ".github/workflows/eas-build.yml"
   workflow_dispatch:
 
 permissions:
