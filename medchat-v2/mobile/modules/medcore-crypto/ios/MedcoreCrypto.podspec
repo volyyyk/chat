@@ -29,7 +29,7 @@ Pod::Spec.new do |s|
   # resolve the static library instead of relying on pod-target-only settings.
   library_search_paths = {
     'LIBRARY_SEARCH_PATHS[sdk=iphoneos*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64" $(inherited)',
-    'LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator" $(inherited)'
+    'LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]' => '"$(PODS_ROOT)/../../modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator" $(inherited)'
   }
 
   s.pod_target_xcconfig = {
