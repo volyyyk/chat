@@ -16,6 +16,8 @@ module.exports = {
   rootDir: '../..',
   // Only the Postgres suite: testsMatch must not pick up the mocked suites.
   testMatch: ['<rootDir>/tests/postgres/**/*.test.js'],
+  // The base config skips tests/postgres for the unit run; this project runs them.
+  testPathIgnorePatterns: ['/node_modules/'],
   setupFiles: ['<rootDir>/tests/postgres/setup/env.js'],
   globalSetup: '<rootDir>/tests/postgres/setup/globalSetup.js',
   testTimeout: 60000,
