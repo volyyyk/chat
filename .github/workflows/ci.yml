@@ -1664,9 +1664,13 @@ jobs:
           fetch_retry "https://github.com/JetBrains/kotlin/releases/download/v2.4.21/kotlin-compiler-2.4.21.zip" /tmp/kotlinc.zip
           unzip -q /tmp/kotlinc.zip -d /opt
           /opt/kotlinc/bin/kotlinc -version
-          echo "[ci-android] downloading JNA 5.19.1"
-          fetch_retry "https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.jar" /tmp/jna.jar
-          ls -la /tmp/jna.jar
+          echo "[ci-android] downloading JNA 5.19.1 from the Google-hosted Maven Central mirror"
+          if ! fetch_retry "https://maven-central.storage-download.googleapis.com/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.jar" /tmp/jna.jar; then
+            echo "[ci-android] mirror unavailable; falling back to Maven Central"
+            fetch_retry "https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/jna-5.19.1.jar" /tmp/jna.jar
+          fi
+          test -s /tmp/jna.jar
+          ls -lh /tmp/jna.jar
 
       # package-строку сгенерированной обвязки не фиксируем: smoke-файл
       # компилируется ВМЕСТЕ с обвязкой в одном пакете, имена разрешаются
