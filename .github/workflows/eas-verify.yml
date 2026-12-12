@@ -48,6 +48,12 @@ jobs:
           fi
           npx --yes eas-cli@latest whoami
 
+      - name: Install pinned npm
+        run: npm install --global npm@12.2.3
+
+      - name: Install mobile dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Verify linked EAS project
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
