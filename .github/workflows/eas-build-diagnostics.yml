@@ -32,13 +32,17 @@ jobs:
           node-version: 26
           package-manager-cache: false
 
+      - name: Install app dependencies
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+
       - name: Resolve EAS build metadata and log locations
+        working-directory: medchat-v2/mobile
         run: |
           set -euo pipefail
           test -n "$EXPO_TOKEN"
-          # Run outside the Expo project: build:view only needs the build ID and
-          # would otherwise try to resolve the project's config plugins.
-          cd "$RUNNER_TEMP"
           npx --yes eas-cli@latest build:view "$EAS_BUILD_ID" --json > "$RUNNER_TEMP/eas-build-view.json"
           echo "===== EAS build metadata ($EAS_BUILD_ID) ====="
           cat "$RUNNER_TEMP/eas-build-view.json"
