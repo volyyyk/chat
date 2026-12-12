@@ -6,6 +6,7 @@
 const models = require('../models');
 const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
+const AuthService = require('../services/authService');
 
 // Payment credentials must never leave the server: any clinic member (not only
 // the admin) can read the clinic record through /clinics/:id.
@@ -426,6 +427,15 @@ class ClinicController {
       // Update user status
       if (verified) {
         await doctor.user.update({ status: 'active' });
+      } else {
+        // Verification revocation must terminate existing credentials and
+        // realtime connections, not only block the next HTTP request.
+        const userId = doctor.user?.id || doctor.userId;
+        if (userId) {
+          await AuthService.revokeAllRefreshTokens(userId, 'doctor_verification_revoked');
+          await models.Session.destroy({ where: { userId } });
+          AuthService.disconnectUserSockets(userId);
+        }
       }
 
       res.json({ message: 'Doctor verification updated successfully', doctor });
