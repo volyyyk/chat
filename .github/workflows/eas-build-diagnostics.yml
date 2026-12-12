@@ -71,20 +71,49 @@ jobs:
               rm -f "$out"
             fi
           done < "$RUNNER_TEMP/log-urls.txt"
-          du -h "$DIAG"/* 2>/dev/null || echo "no log files downloaded"
+          shopt -s nullglob
+          downloaded=("$DIAG"/*)
+          if [ ${#downloaded[@]} -gt 0 ]; then
+            du -h "${downloaded[@]}"
+          else
+            echo "no log files downloaded"
+          fi
 
       - name: Print first real Gradle error with context
         run: |
           set -euo pipefail
           DIAG="$RUNNER_TEMP/eas-build-logs"
           echo "===== First failure markers ====="
+          markers="$RUNNER_TEMP/gradle-markers.txt"
+          # grep exits 1 when nothing matches: that is a diagnostic answer, not a
+          # failure. Any other non-zero exit is a real error and fails the step.
+          status=0
           grep -RniE -m 40 \
             'What went wrong|FAILURE: Build failed|Execution failed for task|Could not resolve|Could not find|Unresolved reference|No matching variant|Caused by:|Unsupported class file major version|Minimum supported Gradle version|OutOfMemoryError' \
-            "$DIAG" --include='*.txt' 2>/dev/null | head -n 80 || echo "no markers found"
+            "$DIAG" --include='*.txt' > "$markers" 2>/dev/null || status=$?
+          if [ "$status" -gt 1 ]; then
+            echo "grep failed with exit code $status" >&2
+            exit "$status"
+          fi
+          if [ -s "$markers" ]; then
+            head -n 80 "$markers"
+          else
+            echo "no markers found"
+          fi
+
           echo
           echo "===== Tail of the largest log ====="
-          largest="$(ls -S "$DIAG"/*.txt 2>/dev/null | head -n 1 || true)"
-          if [ -n "${largest:-}" ]; then
+          shopt -s nullglob
+          largest=""
+          largest_size=0
+          for candidate in "$DIAG"/*.txt; do
+            size=$(wc -c < "$candidate")
+            if [ "$size" -gt "$largest_size" ]; then
+              largest_size=$size
+              largest=$candidate
+            fi
+          done
+          if [ -n "$largest" ]; then
             echo "file: $largest"
             tail -n 300 "$largest"
           else
