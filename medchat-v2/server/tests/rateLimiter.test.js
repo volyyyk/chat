@@ -1,10 +1,22 @@
 'use strict';
 
 jest.mock('express-rate-limit', () => jest.fn((options) => ({ options })));
-jest.mock('rate-limit-redis', () => class RedisStore {});
+// The real package is CommonJS with `exports = { RedisStore, default }`, so the
+// mock has to keep that shape: a mock that IS the class would hide a limiter
+// that never reaches Redis.
+jest.mock('rate-limit-redis', () => {
+  class RedisStore {
+    constructor(options) {
+      this.options = options;
+      this.init = jest.fn();
+    }
+  }
+  return { RedisStore, default: RedisStore };
+});
 jest.mock('../src/config/redis', () => ({ sendCommand: jest.fn(), eval: jest.fn() }));
 
 const rateLimit = require('express-rate-limit');
+const { RedisStore } = require('rate-limit-redis');
 const redis = require('../src/config/redis');
 const { rateLimiter, authRateLimiter, wsRateLimiter } = require('../src/middleware/rateLimiter');
 
@@ -23,6 +35,17 @@ describe('rate limiter security configuration', () => {
     const globalOptions = rateLimit.mock.calls[0][0];
     expect(globalOptions.passOnStoreError).toBe(false);
     expect(rateLimiter.options).toBe(globalOptions);
+  });
+
+  test('builds the shared Redis store from the named v6 export', () => {
+    // rate-limit-redis v6 is `module.exports = { RedisStore }`: the module
+    // object is not a constructor, so `new require('rate-limit-redis')(...)`
+    // throws and the limiter would silently fall back to MemoryStore, where
+    // every process keeps its own counters and a restart resets them.
+    expect(typeof RedisStore).toBe('function');
+    expect(rateLimiter.options.store).toBeInstanceOf(RedisStore);
+    expect(authRateLimiter.options.store).toBeInstanceOf(RedisStore);
+    expect(typeof rateLimiter.options.store.options.sendCommand).toBe('function');
   });
   test('uses one atomic per-user fixed-window counter across websocket connections', async () => {
     redis.eval.mockResolvedValue(1);

@@ -1,9 +1,10 @@
 /**
  * Rate Limiter Middleware
  * Limits the number of requests per IP address.
- * Uses a Redis store when Redis and rate-limit-redis are available,
- * and transparently falls back to the in-memory store otherwise,
- * so the server can always start.
+ * Uses a Redis store when Redis and rate-limit-redis are available, so the
+ * counters are shared by every process and survive a restart. Without the
+ * package or the client it reports the reason and uses the in-memory store,
+ * which keeps the server able to start; runtime store errors fail closed.
  */
 
 const rateLimit = require('express-rate-limit');
@@ -11,14 +12,18 @@ const rateLimit = require('express-rate-limit');
 // Prefer Redis-backed store, fall back to in-memory
 function createRedisStore() {
   try {
-    const RedisStore = require('rate-limit-redis');
+    // rate-limit-redis v6 is `module.exports = { RedisStore }`: the module
+    // object itself is not a constructor.
+    const { RedisStore } = require('rate-limit-redis');
     const redis = require('../config/redis');
     if (redis && typeof redis.sendCommand === 'function') {
       // sendCommand must receive the command parts as separate arguments
       return new RedisStore({ sendCommand: (...args) => redis.sendCommand(...args) });
     }
   } catch (err) {
-    // rate-limit-redis or redis not available - use default MemoryStore
+    // rate-limit-redis or redis not available - use default MemoryStore.
+    // Say so: a silent fallback hides per-process counters and a reset on restart.
+    console.error('Rate limit store unavailable, using the in-memory store:', err.message);
   }
   return undefined;
 }
