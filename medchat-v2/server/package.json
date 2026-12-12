@@ -11,6 +11,7 @@
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
     "test:integration": "jest tests/integration",
+    "test:postgres": "jest --config tests/postgres/jest.config.js --runInBand --forceExit",
     "test:smoke": "node scripts/smoke-test.js",
     "bench:core": "node bench/coreBench.js",
     "seed:test": "node src/seeds/testData.js",
