@@ -46,7 +46,7 @@ const ConsentScreen = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} automaticallyAdjustKeyboardInsets>
         <View style={styles.iconRow}>
           <MaterialIcons name="verified-user" size={48} color={colors.primary[600]} />
           <Text style={[textStyles.h4, styles.title]}>Согласие на обработку данных</Text>
@@ -82,13 +82,20 @@ const ConsentScreen = ({ navigation, route }) => {
         <Text style={[textStyles.bodySmall, styles.label]}>ФИО для фиксации согласия</Text>
         <TextInput
           style={styles.input}
+          accessibilityLabel="ФИО для фиксации согласия"
           placeholder="Иванов Иван Иванович"
           placeholderTextColor={colors.text.tertiary}
           value={fullName}
           onChangeText={setFullName}
         />
 
-        <TouchableOpacity style={styles.checkboxRow} onPress={() => setAccepted(!accepted)}>
+        <TouchableOpacity
+          style={styles.checkboxRow}
+          accessibilityRole="checkbox"
+          accessibilityLabel="Я даю согласие на обработку моих персональных данных и принимаю условия оферты"
+          accessibilityState={{ checked: accepted }}
+          onPress={() => setAccepted(!accepted)}
+        >
           <MaterialIcons
             name={accepted ? 'check-box' : 'check-box-outline-blank'}
             size={24}
@@ -102,6 +109,8 @@ const ConsentScreen = ({ navigation, route }) => {
 
         <TouchableOpacity
           style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.acceptButton, !accepted && styles.acceptButtonDisabled]}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !accepted }}
           onPress={handleAccept}
           disabled={!accepted}
         >

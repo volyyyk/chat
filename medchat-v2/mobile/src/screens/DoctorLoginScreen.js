@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   
   errorText: {
     marginTop: spacing[1],
-    color: colors.error[500],
+    color: colors.text.danger,
   },
   
   forgotPassword: {

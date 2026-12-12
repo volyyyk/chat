@@ -47,7 +47,12 @@ const PatientLoginScreen = ({ navigation }) => {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Назад"
+          >
             <MaterialIcons name="arrow-back" size={23} color={colors.text.primary} />
             <Text style={styles.backText}>Назад</Text>
           </TouchableOpacity>
@@ -65,6 +70,8 @@ const PatientLoginScreen = ({ navigation }) => {
             <TextInput
               value={email}
               onChangeText={setEmail}
+              accessibilityLabel="Email"
+              accessibilityHint="Адрес электронной почты учётной записи"
               placeholder="name@example.com"
               placeholderTextColor={colors.text.tertiary}
               autoCapitalize="none"
@@ -79,6 +86,7 @@ const PatientLoginScreen = ({ navigation }) => {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
+                accessibilityLabel="Пароль"
                 placeholder="Ваш пароль"
                 placeholderTextColor={colors.text.tertiary}
                 secureTextEntry={!showPassword}
@@ -88,7 +96,13 @@ const PatientLoginScreen = ({ navigation }) => {
                 style={[styles.input, styles.passwordInput]}
                 editable={!isLoading}
               />
-              <TouchableOpacity onPress={() => setShowPassword((value) => !value)} style={styles.eyeButton}>
+              <TouchableOpacity
+                onPress={() => setShowPassword((value) => !value)}
+                style={styles.eyeButton}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                accessibilityState={{ selected: showPassword }}
+              >
                 <MaterialIcons name={showPassword ? 'visibility' : 'visibility-off'} size={20} color={colors.text.tertiary} />
               </TouchableOpacity>
             </View>
@@ -99,13 +113,21 @@ const PatientLoginScreen = ({ navigation }) => {
               style={[styles.submitButton, isLoading && styles.disabled]}
               onPress={submit}
               disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Войти"
+              accessibilityState={{ disabled: isLoading, busy: isLoading }}
             >
               {isLoading
-                ? <ActivityIndicator color="#FFFFFF" />
+                ? <ActivityIndicator color={colors.text.primaryInverse} />
                 : <Text style={styles.submitText}>Войти</Text>}
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')} style={styles.forgotButton}>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('ForgotPassword')}
+              style={styles.forgotButton}
+              accessibilityRole="button"
+              accessibilityLabel="Забыли пароль?"
+            >
               <Text style={styles.forgotText}>Забыли пароль?</Text>
             </TouchableOpacity>
           </View>
@@ -138,7 +160,7 @@ const styles = StyleSheet.create({
   errorBox: { padding: 12, borderRadius: 12, backgroundColor: colors.error[50], borderWidth: 1, borderColor: colors.error[200] },
   errorText: { color: colors.error[700], fontSize: 13, lineHeight: 18 },
   submitButton: { minHeight: 52, marginTop: 12, borderRadius: 13, backgroundColor: colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  submitText: { color: '#FFFFFF', fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  submitText: { color: colors.text.primaryInverse, fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   disabled: { opacity: 0.55 },
   forgotButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 9 },
   forgotText: { color: colors.primary[600], fontSize: 13, fontWeight: '600' },

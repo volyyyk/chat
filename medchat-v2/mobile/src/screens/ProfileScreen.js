@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView,
-  ScrollView, ActivityIndicator,
+  ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { useAuth } from '../hooks/useAuth';
@@ -45,28 +45,41 @@ const ProfileScreen = ({ navigation }) => {
   const field = (label, value, setter, props = {}) => (
     <View style={styles.field}>
       <Text style={textStyles.bodySmall}>{label}</Text>
-      <TextInput style={styles.input} value={value} onChangeText={setter} {...props} />
+      <TextInput style={styles.input} accessibilityLabel={label} value={value} onChangeText={setter} {...props} />
     </View>
   );
 
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader title="Профиль" navigation={navigation} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[textStyles.bodySmall, styles.email]}>{user?.email}</Text>
-        {field('Имя', firstName, setFirstName)}
-        {field('Фамилия', lastName, setLastName)}
-        {field('Телефон', phone, setPhone, { keyboardType: 'phone-pad' })}
-        <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={save} disabled={saving}>
-          {saving ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Сохранить</Text>}
-        </TouchableOpacity>
-      </ScrollView>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={80}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={[textStyles.bodySmall, styles.email]}>{user?.email}</Text>
+          {field('Имя', firstName, setFirstName)}
+          {field('Фамилия', lastName, setLastName)}
+          {field('Телефон', phone, setPhone, { keyboardType: 'phone-pad' })}
+          <TouchableOpacity
+            style={[buttonStyles.buttonPrimary, styles.button]}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: saving, busy: saving }}
+            onPress={save}
+            disabled={saving}
+          >
+            {saving ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Сохранить</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
   content: { padding: spacing[4] },
   email: { marginBottom: spacing[3] },
   field: { marginBottom: spacing[3] },

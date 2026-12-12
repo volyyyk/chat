@@ -63,7 +63,7 @@ const TransferExportScreen = ({ navigation }) => {
               disabled={busy}
             >
               {busy ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={colors.text.primaryInverse} />
               ) : (
                 <Text style={styles.actionButtonText}>Создать QR переноса</Text>
               )}
@@ -72,7 +72,7 @@ const TransferExportScreen = ({ navigation }) => {
         ) : (
           <>
             <View style={styles.qrCard}>
-              <QRCode value={transfer.qrValue} size={240} backgroundColor="#fff" />
+              <QRCode value={transfer.qrValue} size={240} backgroundColor={colors.surface.primary} />
             </View>
             <Text style={[textStyles.bodySmall, styles.hint]}>
               Откройте на новом устройстве: сканер - «Перенос данных», и
@@ -115,10 +115,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionButtonText: { color: '#fff', fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
+  actionButtonText: { color: colors.text.primaryInverse, fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   qrCard: {
     alignItems: 'center', padding: spacing[4],
-    backgroundColor: '#fff', borderRadius: spacing[3], marginBottom: spacing[3],
+    backgroundColor: colors.text.primaryInverse, borderRadius: spacing[3], marginBottom: spacing[3],
   },
   hint: { color: colors.text.secondary, textAlign: 'center', marginBottom: spacing[3] },
 });

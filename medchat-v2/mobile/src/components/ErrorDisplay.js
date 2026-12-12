@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   
   title: {
     marginTop: spacing[3],
-    color: colors.error[500],
+    color: colors.text.danger,
   },
   
   message: {

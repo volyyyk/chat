@@ -251,6 +251,7 @@ const ChatListScreen = ({ navigation, route }) => {
           />
           <TextInput
             style={[chatStyles.searchInputText, textStyles.inputText]}
+            accessibilityLabel="Поиск по названию чата"
             placeholder="Поиск по названию..."
             value={searchQuery}
             onChangeText={setSearchQuery}
