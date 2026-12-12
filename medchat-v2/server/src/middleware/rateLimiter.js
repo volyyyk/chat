@@ -62,9 +62,13 @@ const storeMode = resolveStoreMode();
 // healthy-but-slow replies. RATE_LIMIT_STORE_TIMEOUT_MS overrides it.
 const STORE_COMMAND_TIMEOUT_MS = positiveIntFromEnv('RATE_LIMIT_STORE_TIMEOUT_MS', 1000);
 
-function storeUnavailable(reason) {
-  const error = new Error(`rate limit store unavailable: ${reason}`);
+// reason — машинный токен причины из закрытого списка (см.
+// STORE_FAILURE_SAFE_REASONS), detail — текст для человека. В лог уходит только
+// токен: текст ошибки остаётся внутри и до logger не доходит.
+function storeUnavailable(reason, detail = reason) {
+  const error = new Error(`rate limit store unavailable: ${detail}`);
   error.code = 'RATE_LIMIT_STORE_UNAVAILABLE';
+  error.storeReason = reason;
   return error;
 }
 
@@ -76,7 +80,7 @@ function withDeadline(promise, timeoutMs, reason) {
   if (promise && typeof promise.catch === 'function') promise.catch(() => {});
   let timer;
   const deadline = new Promise((resolve, reject) => {
-    timer = setTimeout(() => reject(storeUnavailable(reason)), timeoutMs);
+    timer = setTimeout(() => reject(storeUnavailable('command-timeout', reason)), timeoutMs);
     if (typeof timer.unref === 'function') timer.unref();
   });
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
@@ -102,10 +106,120 @@ function isStoreFailure(error) {
   );
 }
 
+// Диагностика отказа стора строится только из закрытых справочников: текст
+// ошибки (message) в лог не передаётся вообще, а code и name проходят проверку
+// формата и принадлежности списку. Угадывать форматы секретов регулярками не
+// нужно: redis://user:pass@host, PASSWORD=, Bearer-токен, секрет без имени поля
+// и секрет в кавычках живут исключительно в message, который не логируется.
+//
+// Поля диагностики:
+//   reason — токен причины из STORE_FAILURE_SAFE_REASONS ('unknown', если
+//            причина не определена достоверно);
+//   code   — errno-код из STORE_FAILURE_SAFE_CODES (например ECONNREFUSED);
+//   name   — имя класса ошибки из STORE_FAILURE_SAFE_ERROR_NAMES.
+const STORE_FAILURE_FIELD_LIMIT = 200;
+const STORE_FAILURE_CODE_FORMAT = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+// Errno сокета и DNS, которые реально приходят от node-redis и libuv, и наш
+// собственный код отказа: только они попадают в поле code.
+const STORE_FAILURE_SAFE_CODES = new Set([
+  'RATE_LIMIT_STORE_UNAVAILABLE',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EPIPE',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+]);
+
+// Имена классов из node-redis и стандартных ошибок: фиксированный список, а не
+// произвольное значение error.name.
+const STORE_FAILURE_SAFE_ERROR_NAMES = new Set([
+  'Error',
+  'RedisError',
+  'ClientClosedError',
+  'SocketClosedUnexpectedlyError',
+  'ConnectionTimeoutError',
+  'MaxRetriesPerRequestError',
+  'PingTimeoutError',
+]);
+
+const STORE_FAILURE_SAFE_REASONS = new Set([
+  'unknown',
+  'store-unavailable',
+  'outage-cooldown',
+  'client-not-ready',
+  'command-timeout',
+  'connection-refused',
+  'connection-reset',
+  'connection-closed',
+  'timeout',
+  'dns-not-found',
+  'dns-temporary-failure',
+  'host-unreachable',
+  'network-unreachable',
+  'script-not-loaded',
+]);
+
+const STORE_FAILURE_REASON_BY_CODE = new Map([
+  ['RATE_LIMIT_STORE_UNAVAILABLE', 'store-unavailable'],
+  ['ECONNREFUSED', 'connection-refused'],
+  ['ECONNRESET', 'connection-reset'],
+  ['EPIPE', 'connection-closed'],
+  ['ETIMEDOUT', 'timeout'],
+  ['EAI_AGAIN', 'dns-temporary-failure'],
+  ['ENOTFOUND', 'dns-not-found'],
+  ['EHOSTUNREACH', 'host-unreachable'],
+  ['ENETUNREACH', 'network-unreachable'],
+]);
+
+// rate-limit-redis теряет code, оборачивая сбой загрузки Lua в NOSCRIPT: причину
+// достаём сопоставлением message с закрытым списком шаблонов. Наружу уходит
+// только токен, сам текст не логируется.
+const STORE_FAILURE_REASON_BY_MESSAGE = [
+  [/NOSCRIPT/, 'script-not-loaded'],
+  [/rate limit store unavailable/, 'store-unavailable'],
+];
+
+function allowedStoreFailureCode(value) {
+  if (typeof value !== 'string' || !STORE_FAILURE_CODE_FORMAT.test(value)) return undefined;
+  return STORE_FAILURE_SAFE_CODES.has(value) ? value : undefined;
+}
+
+function allowedStoreFailureName(value) {
+  if (typeof value !== 'string') return undefined;
+  return STORE_FAILURE_SAFE_ERROR_NAMES.has(value) ? value : undefined;
+}
+
+function storeFailureReason(error, code) {
+  if (!error) return 'unknown';
+  const declared = error.storeReason;
+  if (typeof declared === 'string' && STORE_FAILURE_SAFE_REASONS.has(declared)) return declared;
+  if (code && STORE_FAILURE_REASON_BY_CODE.has(code)) return STORE_FAILURE_REASON_BY_CODE.get(code);
+  for (const [pattern, reason] of STORE_FAILURE_REASON_BY_MESSAGE) {
+    if (pattern.test(String(error.message || ''))) return reason;
+  }
+  return 'unknown';
+}
+
+function storeFailureDiagnostics(error) {
+  const code = error ? allowedStoreFailureCode(error.code) : undefined;
+  const name = error ? allowedStoreFailureName(error.name) : undefined;
+  const diagnostics = { reason: storeFailureReason(error, code) };
+  if (code) diagnostics.code = code.slice(0, STORE_FAILURE_FIELD_LIMIT);
+  if (name) diagnostics.name = name.slice(0, STORE_FAILURE_FIELD_LIMIT);
+  return diagnostics;
+}
+
 function storeFailureHandler(error, req, res, next) {
   if (!isStoreFailure(error)) return next(error);
   const retryAfter = Math.ceil(STORE_OUTAGE_COOLDOWN_MS / 1000);
-  logger.error('rate limit store unavailable: request rejected (fail closed)');
+  logger.error(
+    'rate limit store unavailable: request rejected (fail closed)',
+    storeFailureDiagnostics(error)
+  );
   res.set('Retry-After', String(retryAfter));
   return res.status(503).json({
     success: false,
@@ -149,12 +263,12 @@ function waitUntilReady(redis, timeoutMs) {
 async function sendRedisCommand(redis, command) {
   if (redis.isReady === false) {
     if (Date.now() < storeOutageUntil) {
-      throw storeUnavailable('Redis outage cooldown');
+      throw storeUnavailable('outage-cooldown', 'Redis outage cooldown');
     }
     const ready = await waitUntilReady(redis, STORE_COMMAND_TIMEOUT_MS);
     if (!ready) {
       storeOutageUntil = Date.now() + STORE_OUTAGE_COOLDOWN_MS;
-      throw storeUnavailable('Redis client is not ready');
+      throw storeUnavailable('client-not-ready', 'Redis client is not ready');
     }
   }
   return withDeadline(
@@ -328,13 +442,22 @@ function mountGuestRateLimiter(app, guestRouter) {
 const WS_STORE_ERROR_LOG_INTERVAL_MS = 60 * 1000;
 let lastWsStoreErrorLogAt = 0;
 
-function wsStoreUnavailable(error) {
+function wsStoreUnavailable(error, reason) {
   const now = Date.now();
   // Log at most once a minute: one outage would otherwise print a line per event.
   if (now - lastWsStoreErrorLogAt >= WS_STORE_ERROR_LOG_INTERVAL_MS) {
     lastWsStoreErrorLogAt = now;
+    // Текст ошибки не логируется: только закрытые токены причины, кода и имени.
+    // reason задаётся вызывающим кодом только для состояний без объекта ошибки
+    // и тоже проходит проверку по закрытому списку.
+    const diagnostics = reason && STORE_FAILURE_SAFE_REASONS.has(reason)
+      ? { reason }
+      : storeFailureDiagnostics(error);
     logger.error(
-      `WebSocket rate limiter: Redis unavailable, realtime events rejected (${error && error.message ? error.message : 'client not ready'})`
+      error
+        ? 'WebSocket rate limiter: Redis unavailable, realtime events rejected'
+        : 'WebSocket rate limiter: Redis client is not ready, realtime events rejected',
+      diagnostics
     );
   }
   return false;
@@ -353,7 +476,7 @@ const wsRateLimiter = {
     if (!redis || typeof redis.eval !== 'function') return wsStoreUnavailable();
     // Only an explicit not-ready client is skipped: a command sent to it waits
     // out the 5 s queue timeout and fails anyway.
-    if (redis.isReady === false) return wsStoreUnavailable();
+    if (redis.isReady === false) return wsStoreUnavailable(null, 'client-not-ready');
 
     try {
       // All sockets for the same account share one atomic fixed-window counter.

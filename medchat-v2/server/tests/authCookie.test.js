@@ -351,6 +351,7 @@ describe('HttpOnly browser authentication cookies', () => {
       'x-requested-with': 'MedChat-Web',
       origin: 'https://medchat.example',
       'sec-fetch-site': 'same-origin',
+      host: 'medchat.example',
     });
     const res = {
       status: jest.fn().mockReturnThis(),
@@ -362,6 +363,29 @@ describe('HttpOnly browser authentication cookies', () => {
 
     expect(res.status).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects a foreign Origin even when Sec-Fetch-Site claims same-origin', () => {
+    // Origin приходит от страницы-источника, поэтому проверяется раньше
+    // Sec-Fetch-Site: чужой Origin нельзя пропустить по заголовку браузера.
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://evil.example',
+      'sec-fetch-site': 'same-origin',
+      host: 'app.medchat.example',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
   });
 
   test('trusts a proxied request whose Origin matches the Host it arrived on', () => {

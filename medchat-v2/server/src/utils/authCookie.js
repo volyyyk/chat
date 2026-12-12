@@ -86,12 +86,13 @@ function isSameOriginRequest(req, origin) {
 
 function isTrustedWebRequest(req) {
   const header = (name) => (typeof req.get === 'function' ? req.get(name) : req.headers?.[name.toLowerCase()]);
-  // Sec-Fetch-Site выставляет сам браузер, кросс-сайтовая страница подделать его
-  // не может, поэтому same-origin доверяем и без CORS_ORIGINS: иначе
-  // развёртывание web+API на одном домене отбивает собственный вход 403.
-  if (header('Sec-Fetch-Site') === 'same-origin') return true;
+  // Присланный Origin проверяем первым: если он чужой, заголовку Sec-Fetch-Site
+  // верить нельзя. Sec-Fetch-Site выставляет сам браузер, поэтому same-origin
+  // без Origin доверяем и без CORS_ORIGINS: иначе развёртывание web+API на одном
+  // домене отбивает собственный вход 403.
   const origin = header('Origin');
   if (origin) return isSameOriginRequest(req, origin) || isTrustedOrigin(origin);
+  if (header('Sec-Fetch-Site') === 'same-origin') return true;
   return header('Sec-Fetch-Site') === 'same-site';
 }
 

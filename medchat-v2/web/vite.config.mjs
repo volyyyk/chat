@@ -9,7 +9,7 @@ const API_TARGET = process.env.VITE_DEV_API_URL || 'http://127.0.0.1:5000';
 // Превью открывается не с localhost, а с домена вида *.vercel.run. Список хостов
 // точный, а не `true`: с `allowedHosts: true` dev-сервер и его прокси /api
 // отвечают на любой заголовок Host, и DNS rebinding с чужого домена получает
-// доступ к API. VITE_ALLOWED_HOSTS добавляет домены конкретного окружения.
+// доступ к API. VITE_ALLOWED_HOSTS заменяет список доменов конкретного окружения.
 const ALLOWED_HOSTS = (process.env.VITE_ALLOWED_HOSTS || 'localhost,127.0.0.1,.vercel.run')
   .split(',')
   .map((host) => host.trim())

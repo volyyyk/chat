@@ -4,14 +4,20 @@
 // реально получил каждый лимитер.
 const mockRedisStoreOptions = [];
 
+// Единственная фабрика мока rate-limit-redis: к ней же возвращает doMock тест,
+// который временно подменяет модуль на сломанный импорт.
+function mockRedisStoreModule() {
+  return {
+    RedisStore: class RedisStore {
+      constructor(options) {
+        mockRedisStoreOptions.push(options);
+      }
+    },
+  };
+}
+
 jest.mock('express-rate-limit', () => ({ rateLimit: jest.fn((options) => ({ options })) }));
-jest.mock('rate-limit-redis', () => ({
-  RedisStore: class RedisStore {
-    constructor(options) {
-      mockRedisStoreOptions.push(options);
-    }
-  },
-}));
+jest.mock('rate-limit-redis', () => mockRedisStoreModule());
 jest.mock('../src/config/redis', () => ({ sendCommand: jest.fn(), eval: jest.fn() }));
 jest.mock('../src/utils/logger', () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn() }));
 
@@ -34,6 +40,12 @@ const {
   RATE_LIMIT_STORE_MODE,
   resolveStoreMode,
 } = require('../src/middleware/rateLimiter');
+
+// Снимок вызовов express-rate-limit при загрузке модуля на старте файла: его
+// читает describe «rate limiter security configuration». Общая история мока для
+// этого не годится — loadLimiterConfig в других наборах тестов чистит её, а
+// порядок запуска при --randomize произвольный.
+const initialLimiterCalls = rateLimit.mock.calls.slice();
 
 // Публичные маршруты роутера: строки router.<verb>('<path>', ...) без
 // authenticate в той же строке. Так новый публичный эндпоинт виден тесту, даже
@@ -61,7 +73,7 @@ function isCovered(mountPath, prefixes) {
 
 describe('rate limiter security configuration', () => {
   test('throttles credential routes without a path-based skip', () => {
-    const authOptions = rateLimit.mock.calls[1][0];
+    const authOptions = initialLimiterCalls[1][0];
 
     // Лимитер монтируется на абсолютные пути (/api/auth/login и т.д.), поэтому
     // Express не срезает префикс и path-based skip не нужен: бюджет попыток
@@ -72,24 +84,24 @@ describe('rate limiter security configuration', () => {
   });
 
   test('fails closed when the Redis-backed global limiter store errors', () => {
-    const globalOptions = rateLimit.mock.calls[0][0];
+    const globalOptions = initialLimiterCalls[0][0];
     expect(globalOptions.passOnStoreError).toBe(false);
     expect(rateLimiter.options).toBe(globalOptions);
   });
 
   test('gives guest endpoints their own budget, separate from the login one', () => {
-    const guestOptions = rateLimit.mock.calls[2][0];
+    const guestOptions = initialLimiterCalls[2][0];
 
     expect(guestRateLimiter.options).toBe(guestOptions);
     expect(guestOptions.passOnStoreError).toBe(false);
     // Вход (10/15 мин) для приёмной слишком тесен, общий лимит на 300 попыток
     // для публичного создания чатов слишком щедрый.
-    expect(guestOptions.limit).toBeGreaterThan(rateLimit.mock.calls[1][0].limit);
-    expect(guestOptions.limit).toBeLessThan(rateLimit.mock.calls[0][0].limit);
+    expect(guestOptions.limit).toBeGreaterThan(initialLimiterCalls[1][0].limit);
+    expect(guestOptions.limit).toBeLessThan(initialLimiterCalls[0][0].limit);
   });
 
   test('reports retryAfter as seconds until the window resets', () => {
-    const guestOptions = rateLimit.mock.calls[2][0];
+    const guestOptions = initialLimiterCalls[2][0];
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
     const resetTime = new Date(Date.now() + 90 * 1000);
 
@@ -107,7 +119,7 @@ describe('rate limiter security configuration', () => {
     // MemoryStore допустим только явно: здесь это тестовое окружение, и выбор
     // виден снаружи, а не прячется за проглоченной ошибкой.
     expect(RATE_LIMIT_STORE_MODE).toBe('memory');
-    expect(rateLimit.mock.calls[0][0].store).toBeUndefined();
+    expect(initialLimiterCalls[0][0].store).toBeUndefined();
   });
 
   test('mounts the guest budget on the guest paths, then the router', () => {
@@ -165,6 +177,169 @@ describe('rate limiter security configuration', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  test('treats a bare NOSCRIPT store failure as an outage on the NOSCRIPT branch alone', () => {
+    // Библиотека оборачивает сбой загрузки Lua в NOSCRIPT; в сообщении нет нашей
+    // фразы "rate limit store unavailable", поэтому здесь работает только
+    // вторая ветка regex.
+    const res = { set: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    const error = new Error('NOSCRIPT uploading script failed: Error: Connection is closed');
+
+    storeFailureHandler(error, {}, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.set).toHaveBeenCalledWith('Retry-After', '5');
+    expect(res.json.mock.calls[0][0].error.code).toBe('RATE_LIMIT_STORE_UNAVAILABLE');
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  // Диагностика строится только из закрытых справочников: сырой текст ошибки в
+  // лог не попадает ни целиком, ни частично. Проверяем именно объект, ушедший в
+  // logger, а не отдельную функцию санитайзера.
+  const logCall = () => logger.error.mock.calls.at(-1);
+  const diagnosticDetails = () => logCall()[1];
+  const storeFailureResponse = () => ({
+    set: jest.fn(),
+    status: jest.fn().mockReturnThis(),
+    json: jest.fn(),
+  });
+  const storeFailure = (message, overrides = {}) => Object.assign(new Error(message), overrides);
+
+  test('never hands the raw error message to the logger', () => {
+    const res = storeFailureResponse();
+    const error = storeFailure(
+      'connect ECONNREFUSED 10.0.0.5:6379 (redis://default:supersecret@10.0.0.5:6379) PASSWORD=supersecret2',
+      { code: 'RATE_LIMIT_STORE_UNAVAILABLE' },
+    );
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    expect(diagnosticDetails()).not.toHaveProperty('message');
+    expect(logCall()[0]).toBe('rate limit store unavailable: request rejected (fail closed)');
+    expect(diagnosticDetails()).toEqual({
+      reason: 'store-unavailable',
+      code: 'RATE_LIMIT_STORE_UNAVAILABLE',
+      name: 'Error',
+    });
+    expect(JSON.stringify(logCall())).not.toMatch(/supersecret|10\.0\.0\.5|ECONNREFUSED/);
+  });
+
+  test.each([
+    ['a PASSWORD= value', 'PASSWORD=supersecret', 'supersecret'],
+    ['a REDIS_PASSWORD= value', 'REDIS_PASSWORD=s3cr3t-redis', 's3cr3t-redis'],
+    ['an access_token= value', 'access_token=tok-abcdef', 'tok-abcdef'],
+    ['an Authorization: Bearer header', 'Authorization: Bearer bearer-token-123', 'bearer-token-123'],
+    [
+      'a JWT bearer token',
+      'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
+      'eyJhbGciOiJIUzI1NiJ9',
+    ],
+    ['a Redis URL with credentials', 'redis://user:url-secret@host:6379/0', 'url-secret'],
+    ['an api_key= value', 'api_key=key-987', 'key-987'],
+    ['a secret= value', 'secret=sec-654', 'sec-654'],
+    ['a quoted secret with spaces', 'secret="two words here"', 'two words here'],
+    // Секрет без имени поля: раньше его ловил regex по слову [hidden: stored credential],
+    // теперь такая строка не логируется целиком, поэтому маскировать нечего.
+    ['a secret without a field name', 'connect failed, [hidden: stored credential] is hunter2', 'hunter2'],
+  ])('keeps %s out of the store failure log', (_label, payload, secret) => {
+    const res = storeFailureResponse();
+    const error = storeFailure(`Redis outage: ${payload}`, { code: 'RATE_LIMIT_STORE_UNAVAILABLE' });
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    const call = logCall();
+    expect(call[1]).not.toHaveProperty('message');
+    expect(JSON.stringify(call)).not.toContain(secret);
+    expect(JSON.stringify(call)).not.toContain('Redis outage');
+  });
+
+  test('drops an arbitrary error code and error name instead of logging them', () => {
+    const res = storeFailureResponse();
+    const error = storeFailure('rate limit store unavailable: boom', {
+      code: 'LEAK_SUPERSECRET',
+      name: 'NameWithSupersecret',
+    });
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    const details = diagnosticDetails();
+    expect(details).not.toHaveProperty('code');
+    expect(details).not.toHaveProperty('name');
+    expect(details).toEqual({ reason: 'store-unavailable' });
+    expect(JSON.stringify(logCall())).not.toMatch(/supersecret/i);
+  });
+
+  test('drops a well-formed code that is not on the safe list', () => {
+    const res = storeFailureResponse();
+    const error = storeFailure('rate limit store unavailable: boom', { code: 'CUSTOM_CODE', name: 'Error' });
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    expect(diagnosticDetails()).toEqual({ reason: 'store-unavailable', name: 'Error' });
+  });
+
+  test.each([
+    ['ECONNREFUSED', 'connection-refused'],
+    ['ECONNRESET', 'connection-reset'],
+    ['ETIMEDOUT', 'timeout'],
+    ['EHOSTUNREACH', 'host-unreachable'],
+    ['ENETUNREACH', 'network-unreachable'],
+    ['EPIPE', 'connection-closed'],
+    ['EAI_AGAIN', 'dns-temporary-failure'],
+    ['ENOTFOUND', 'dns-not-found'],
+  ])('keeps the diagnosis for the known errno %s', (code, reason) => {
+    const res = storeFailureResponse();
+    const error = storeFailure('rate limit store unavailable: Redis connection lost while running a command', {
+      code,
+      name: 'Error',
+    });
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    expect(diagnosticDetails()).toEqual({ reason, code, name: 'Error' });
+    expect(JSON.stringify(logCall())).not.toContain('Redis connection lost');
+  });
+
+  test('maps the NOSCRIPT wrapper to a safe reason without logging its text', () => {
+    const res = storeFailureResponse();
+    const error = storeFailure(
+      'NOSCRIPT uploading script failed: Error: Connection is closed PASSWORD=supersecret',
+    );
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    expect(diagnosticDetails()).toEqual({ reason: 'script-not-loaded', name: 'Error' });
+    expect(JSON.stringify(logCall())).not.toMatch(/supersecret|NOSCRIPT|Connection is closed/);
+  });
+
+  test('never logs a long message, even partially', () => {
+    const res = storeFailureResponse();
+    const error = storeFailure(`r${'r'.repeat(5000)} token=supersecret-value-that-is-long`, {
+      code: 'RATE_LIMIT_STORE_UNAVAILABLE',
+    });
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    const call = logCall();
+    expect(call[1]).not.toHaveProperty('message');
+    expect(JSON.stringify(call)).not.toMatch(/supersec|rrrr/);
+    expect(JSON.stringify(call).length).toBeLessThan(400);
+  });
+
+  test('caps every diagnostic field at the field limit', () => {
+    // Значения приходят из закрытых списков и коротки; обрезка остаётся
+    // страховкой, чтобы поле не могло вырасти до размера исходной ошибки.
+    const res = storeFailureResponse();
+    const error = storeFailure('x'.repeat(5000), { code: 'RATE_LIMIT_STORE_UNAVAILABLE' });
+
+    storeFailureHandler(error, {}, res, jest.fn());
+
+    for (const value of Object.values(diagnosticDetails())) {
+      expect(String(value).length).toBeLessThanOrEqual(200);
+    }
+    expect(JSON.stringify(logCall())).not.toContain('xxxx');
+  });
+
   test('leaves unrelated errors to the global error handler', () => {
     const res = { set: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() };
     const next = jest.fn();
@@ -180,7 +355,7 @@ describe('rate limiter security configuration', () => {
     // Бюджет — часть контракта: приёмная за одним NAT-адресом делает десятки
     // join/invites за смену, поэтому он выше 10 попыток входа, но ниже общих 300.
     // Изменение числа здесь означает пересмотр бизнес-логики, а не настройку.
-    const guestOptions = rateLimit.mock.calls[2][0];
+    const guestOptions = initialLimiterCalls[2][0];
     expect(guestOptions.limit).toBe(120);
     expect(guestOptions.windowMs).toBe(15 * 60 * 1000);
   });
@@ -265,11 +440,22 @@ describe('rate limiter security configuration', () => {
     redis.isReady = false;
     redis.eval.mockClear();
     try {
+      // Свежий инстанс модуля: wsStoreUnavailable пишет не чаще раза в минуту,
+      // а окно троттлинга — состояние уровня модуля, общее для всего файла.
+      // Сдвигать Date.now нельзя: ниже проверяется реальная задержка вызова.
+      let ws;
+      jest.isolateModules(() => {
+        ({ wsRateLimiter: ws } = require('../src/middleware/rateLimiter'));
+      });
       const startedAt = Date.now();
-      await expect(wsRateLimiter.track({ user: { id: 'user-123' } })).resolves.toBe(false);
+      await expect(ws.track({ user: { id: 'user-123' } })).resolves.toBe(false);
       expect(Date.now() - startedAt).toBeLessThan(100);
       expect(redis.eval).not.toHaveBeenCalled();
-      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Redis unavailable'));
+      const call = logger.error.mock.calls.at(-1);
+      expect(call[0]).toBe(
+        'WebSocket rate limiter: Redis client is not ready, realtime events rejected',
+      );
+      expect(call[1]).toEqual({ reason: 'client-not-ready' });
     } finally {
       delete redis.isReady;
     }
@@ -281,6 +467,25 @@ describe('rate limiter security configuration', () => {
     });
 
     await expect(wsRateLimiter.track({ user: { id: 'user-123' } })).resolves.toBe(false);
+  });
+
+  test('never logs the WebSocket store error text', async () => {
+    // Троттлинг пишет не чаще раза в минуту: сдвигаем часы, чтобы строка точно
+    // была записана, и проверяем сам объект, ушедший в logger.
+    redis.eval.mockImplementationOnce(() => {
+      throw Object.assign(new Error('socket died: PASSWORD=supersecret'), { code: 'LEAK_SUPERSECRET' });
+    });
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 1000);
+    try {
+      await expect(wsRateLimiter.track({ user: { id: 'user-leak' } })).resolves.toBe(false);
+    } finally {
+      nowSpy.mockRestore();
+    }
+
+    const call = logger.error.mock.calls.at(-1);
+    expect(call[0]).toBe('WebSocket rate limiter: Redis unavailable, realtime events rejected');
+    expect(call[1]).toEqual({ reason: 'unknown', name: 'Error' });
+    expect(JSON.stringify(call)).not.toMatch(/supersecret|socket died|LEAK_SUPERSECRET/);
   });
 });
 
@@ -395,10 +600,25 @@ describe('rate limit store selection', () => {
     });
     redis.sendCommand.mockReturnValue(new Promise(() => {}));
     try {
+      const pending = mockRedisStoreOptions[0].sendCommand('EVALSHA', 'sha', '1', 'key');
       const startedAt = Date.now();
-      await expect(mockRedisStoreOptions[0].sendCommand('EVALSHA', 'sha', '1', 'key')).rejects
-        .toThrow(/no reply within 40 ms/);
+      await expect(pending).rejects.toThrow(/no reply within 40 ms/);
       expect(Date.now() - startedAt).toBeLessThan(1000);
+
+      // Машинный токен причины доходит до лога, а текст ошибки — нет.
+      const error = await pending.catch((cause) => cause);
+      storeFailureHandler(
+        error,
+        {},
+        { set: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() },
+        jest.fn(),
+      );
+      expect(logger.error.mock.calls.at(-1)[1]).toEqual({
+        reason: 'command-timeout',
+        code: 'RATE_LIMIT_STORE_UNAVAILABLE',
+        name: 'Error',
+      });
+      expect(JSON.stringify(logger.error.mock.calls.at(-1))).not.toMatch(/no reply within/);
     } finally {
       redis.sendCommand.mockReset();
     }
@@ -423,14 +643,27 @@ describe('rate limit store selection', () => {
   });
 
   test('fails startup instead of silently using MemoryStore when the Redis store cannot be built', () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalStoreMode = process.env.RATE_LIMIT_STORE;
     process.env.NODE_ENV = 'production';
     process.env.RATE_LIMIT_STORE = 'redis';
-    jest.isolateModules(() => {
-      // Модуль без конструктора: именно так выглядит сломанный импорт v6.
-      jest.doMock('rate-limit-redis', () => ({ default: function RedisStore() {} }));
-      expect(() => require('../src/middleware/rateLimiter'))
-        .toThrow(/did not expose the RedisStore constructor/);
-    });
+    try {
+      jest.isolateModules(() => {
+        // Модуль без конструктора: именно так выглядит сломанный импорт v6.
+        jest.doMock('rate-limit-redis', () => ({ default: function RedisStore() {} }));
+        expect(() => require('../src/middleware/rateLimiter'))
+          .toThrow(/did not expose the RedisStore constructor/);
+      });
+    } finally {
+      // doMock кладёт фабрику в общий для файла реестр моков, а isolateModules
+      // его не откатывает: без восстановления следующие изолированные загрузки
+      // получают модуль без RedisStore и падают с TypeError (--randomize).
+      jest.doMock('rate-limit-redis', () => mockRedisStoreModule());
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+      if (originalStoreMode === undefined) delete process.env.RATE_LIMIT_STORE;
+      else process.env.RATE_LIMIT_STORE = originalStoreMode;
+    }
   });
 
   test('keeps resolveStoreMode pure and explicit', () => {
