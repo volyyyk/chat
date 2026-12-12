@@ -127,10 +127,14 @@ jobs:
           npx --yes eas-cli@latest build:inspect --platform android --stage archive --output /tmp/eas-archive-android --profile preview --force
           echo "EAS archive native-module files:"
           find /tmp/eas-archive-android -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
-          KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -name 'medchat_core.kt' -print -quit)"
-          ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
+          KOTLIN_BINDING="$(find /tmp/eas-archive-android -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/android/src/main/java/uniffi/medchat_core/medchat_core.kt' -print -quit)"
+          ARM64_LIBRARY="$(find /tmp/eas-archive-android -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/android/src/main/jniLibs/arm64-v8a/libmedchat_core.so' -print -quit)"
           test -n "$KOTLIN_BINDING"
           test -n "$ARM64_LIBRARY"
+          if find /tmp/eas-archive-android -path '*/medchat-v2/core/*' -print -quit | grep -q .; then
+            echo "Unexpected Rust core workspace leaked into EAS archive" >&2
+            exit 1
+          fi
           echo "EAS archive contains generated Kotlin bindings: $KOTLIN_BINDING"
           echo "EAS archive contains arm64 Rust library: $ARM64_LIBRARY"
           du -sh /tmp/eas-archive-android
@@ -249,10 +253,14 @@ jobs:
           npx --yes eas-cli@latest build:inspect --platform ios --stage archive --output /tmp/eas-archive-ios --profile ios-simulator --force
           echo "EAS archive native-module files:"
           find /tmp/eas-archive-ios -type f | grep -E 'medcore-crypto|medchat_core|MedchatCore' | head -100 || true
-          SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -name 'medchat_core.swift' -print -quit)"
-          SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/ios-arm64-simulator/libmedchat_core.a' -print -quit)"
+          SWIFT_BINDING="$(find /tmp/eas-archive-ios -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/ios/medchat_core.swift' -print -quit)"
+          SIMULATOR_LIBRARY="$(find /tmp/eas-archive-ios -type f -path '*/medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64-simulator/libmedchat_core.a' -print -quit)"
           test -n "$SWIFT_BINDING"
           test -n "$SIMULATOR_LIBRARY"
+          if find /tmp/eas-archive-ios -path '*/medchat-v2/core/*' -print -quit | grep -q .; then
+            echo "Unexpected Rust core workspace leaked into EAS archive" >&2
+            exit 1
+          fi
           echo "EAS archive contains generated Swift bindings: $SWIFT_BINDING"
           echo "EAS archive contains iOS Simulator Rust library: $SIMULATOR_LIBRARY"
           du -sh /tmp/eas-archive-ios
