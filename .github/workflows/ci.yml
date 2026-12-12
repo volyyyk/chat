@@ -1472,9 +1472,20 @@ jobs:
       # medcore-crypto. This deliberately does not assemble an APK or AAB.
       - name: Compile Expo Android Kotlin sources (no APK)
         run: |
-          set -o pipefail
+          set -euo pipefail
           cd android
-          ./gradlew :app:compileDebugKotlin --no-daemon
+          for attempt in 1 2 3; do
+            echo "Expo Android compile attempt ${attempt}/3"
+            if ./gradlew :app:compileDebugKotlin --no-daemon --refresh-dependencies; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle dependency/plugin resolution failed; retrying after repository backoff"
+              sleep 20
+            fi
+          done
+          echo "::error::Expo Android native compilation failed after three attempts"
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace --info
 
   expo-ios-native-check:
     name: Expo SDK 58 iOS native module compile (no IPA)
