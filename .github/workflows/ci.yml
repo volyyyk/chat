@@ -22,7 +22,10 @@ permissions:
 # см. .github/dependabot.yml, группы там же).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Отменять устаревший прогон можно только на PR. На main отмена означает,
+  # что проверки предыдущего коммита никогда не завершатся, и защита ветки
+  # остаётся без обязательного контекста для уже слитого кода.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ci-script-tests:
@@ -169,7 +172,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
@@ -384,7 +387,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -479,7 +482,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -541,7 +544,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       # Pull-request job above regenerates and validates web/mobile lockfiles;
       # this build must use the committed lockfile without mutating it.
@@ -646,7 +649,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -712,7 +715,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           cache: npm
           cache-dependency-path: medchat-v2/web/package-lock.json
 
@@ -847,7 +850,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: 26
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -1117,6 +1120,34 @@ jobs:
             **/ci-*.log
           if-no-files-found: ignore
           retention-days: 7
+  npm-audit:
+    name: npm dependency audit (production dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.15.0'
+
+      # Известные уязвимости prod-зависимостей блокируют PR: иначе свежий
+      # advisory попадает в main раньше, чем его кто-нибудь заметит.
+      # devDependencies не проверяются — они не попадают в образ и бандл.
+      - name: Audit server, web and mobile manifests
+        run: |
+          set -o pipefail
+          status=0
+          for package in medchat-v2/server medchat-v2/web medchat-v2/mobile; do
+            echo "=== ${package}"
+            if ! ( cd "${package}" && npm audit --omit=dev --audit-level=high ); then
+              status=1
+            fi
+          done
+          exit "${status}"
+
   uniffi-bindings:
     name: UniFFI bindings (Swift/Kotlin generation smoke)
     runs-on: ubuntu-latest
@@ -1438,7 +1469,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -1532,7 +1563,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -2074,7 +2105,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       # Прогрев кэша бандлера (инцидент с 09:00 UTC 2026-11-08: GitHub
       # Releases CDN часами отдаёт 504 на binary-releases tauri-apps; runs
@@ -2219,7 +2250,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -2303,6 +2334,7 @@ jobs:
       - fuzz-smoke
       - postgres-migration-smoke
       - core-audit
+      - npm-audit
       - uniffi-bindings
       - ios-smoke
       - expo-mobile-native-check

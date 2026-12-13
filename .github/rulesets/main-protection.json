@@ -1,0 +1,45 @@
+{
+  "name": "main protection",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["~DEFAULT_BRANCH"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          { "context": "Release gate" },
+          { "context": "Server tests (unit + integration)" },
+          { "context": "PostgreSQL 16 to 19 dump/restore migration smoke" },
+          { "context": "npm dependency audit (production dependencies)" },
+          { "context": "Rust core (medchat-core, этап 2 ROADMAP_NATIVE)" },
+          { "context": "Rust dependency audit (cargo-audit, §4 ROADMAP)" },
+          { "context": "Web client build (React, статический бандл)" },
+          { "context": "Android client debug APK + unit tests" },
+          { "context": "Expo SDK 58 native module compile (no APK)" },
+          { "context": "Expo SDK 58 iOS native module compile (no IPA)" },
+          { "context": "Server Docker image (Node 26 LTS)" }
+        ]
+      }
+    }
+  ]
+}
