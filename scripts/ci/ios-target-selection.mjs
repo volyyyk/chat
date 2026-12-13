@@ -412,7 +412,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   }
   const appConfig = readAppConfig(options.appJson);
   const expectedBundleIdentifier = options.expectedBundleIdentifier.trim() || appConfig.bundleIdentifier;
-  const runner = createXcodebuildRunner({ cwd: path.dirname(path.resolve(options.iosDir)) });
+  const runner = createXcodebuildRunner({ cwd: path.resolve(options.iosDir) });
   const selection = selectIosTarget({
     workspaceNames: discoverWorkspaces(options.iosDir),
     iosDir: options.iosDir,

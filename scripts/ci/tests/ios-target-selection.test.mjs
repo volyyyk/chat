@@ -170,6 +170,14 @@ const value = (flag) => {
   const index = args.indexOf(flag);
   return index >= 0 ? args[index + 1] : undefined;
 };
+// Real xcodebuild resolves -workspace against its cwd and fails when the
+// directory is missing; the fake must do the same so the runner's cwd is
+// actually exercised.
+const workspaceArg = value('-workspace');
+if (workspaceArg && !fs.existsSync(workspaceArg)) {
+  process.stderr.write("xcodebuild: error: '" + workspaceArg + "' does not exist.\\n");
+  process.exit(1);
+}
 if (args.includes('-list')) {
   process.stdout.write(fs.readFileSync(path.join(dir, 'list.json'), 'utf8'));
   process.exit(0);
