@@ -1,9 +1,9 @@
 # Образ сервера MedChat (прод-контур — ../deploy/DEPLOY.md).
-# Node 26.14.0 (server/package.json engines), Alpine. Нативный bcrypt собирается
+# Node 26.15.0 (server/package.json engines), Alpine. Нативный bcrypt собирается
 # с python3/make/g++ в builder-слое (musl-пребилдов нет), в runtime остаётся
 # только prod node_modules. Процесс работает от непривилегированного пользователя.
 
-FROM node:26.14.0-alpine AS deps
+FROM node:26.15.0-alpine AS deps
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
@@ -16,7 +16,7 @@ RUN npm install --global npm@12.2.3 \
  && apk del python3 make g++ \
  && rm -rf /root/.npm
 
-FROM node:26.14.0-alpine AS runtime
+FROM node:26.15.0-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
