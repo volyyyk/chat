@@ -7,7 +7,6 @@
 
 const winston = require('winston');
 const { redactString, redactSecrets } = require('./redactSecrets');
-
 const level = process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug');
 
 const logger = winston.createLogger({
@@ -38,5 +37,28 @@ if (process.env.LOG_TO_FILE === 'true') {
 
 // Make bare "logger" references work everywhere (see errorHandler/authService)
 global.logger = logger;
+
+// Last line of defense for the legacy console.* calls spread over the server:
+// whatever reaches the console goes through the same redaction as the logger,
+// so a driver object that carries a connection URL cannot leak just because it
+// bypassed logger.
+function sanitizeConsoleArg(arg) {
+  if (typeof arg === 'string') return redactString(arg);
+  if (arg === null || typeof arg !== 'object') return arg;
+  try {
+    return redactSecrets(arg);
+  } catch {
+    try {
+      return redactString(String(arg));
+    } catch {
+      return '[unserialisable]';
+    }
+  }
+}
+
+for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+  const write = console[method].bind(console);
+  console[method] = (...args) => write(...args.map(sanitizeConsoleArg));
+}
 
 module.exports = logger;
