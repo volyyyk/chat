@@ -5,11 +5,11 @@
  * ENUMs and unique constraints are the production ones.
  */
 
-const { randomUUID } = require('node:crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
 const models = require('../../../src/models');
+const AuthService = require('../../../src/services/authService');
 
 const PASSWORD = 'Passw0rd!234';
 
@@ -107,17 +107,13 @@ function tokenFor(user) {
 /**
  * authenticate() only accepts a token that belongs to an active Session row
  * (session hardening), so a bare JWT is not enough for a request test.
- * Registers the memoised token of a fixture user and returns it.
+ * Registers the memoised token of a fixture user through the production
+ * helper, so the row is stored exactly as login stores it (hashed token,
+ * device fields, expiry) and the test exercises the real lookup path.
  */
 async function registerSession(user) {
   const token = tokenFor(user);
-  await models.Session.create({
-    sessionId: randomUUID(),
-    userId: user.id,
-    token,
-    isActive: true,
-    expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-  });
+  await AuthService.createAccessSession(user.id, token, null);
   return token;
 }
 
