@@ -1,0 +1,251 @@
+[
+  {
+    "name": "app-only-loomed",
+    "description": "Expo prebuild produced a single app scheme; nothing else is present.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "{ \"action\" : \"build\", \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "legacy-medchat-application",
+    "description": "Pre-rename project; selection must follow build settings, not the name.",
+    "workspaces": ["MedChat.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"MedChat\" ] } }",
+    "buildSettings": {
+      "MedChat.xcworkspace||MedChat": "[{ \"action\" : \"build\", \"target\" : \"MedChat\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"MedChat\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": true, "workspace": "MedChat.xcworkspace", "scheme": "MedChat", "target": "MedChat" }
+  },
+  {
+    "name": "application-and-pods",
+    "description": "CocoaPods leaks its own schemes (a pod literally named boost) into the workspace list.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"boost\", \"Loomed\", \"Pods-Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "Loomed.xcworkspace||boost": "[{ \"target\" : \"boost\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"boost\", \"PRODUCT_TYPE\" : \"com.apple.product-type.library.static\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"org.cocoapods.boost\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios/Pods\" } }]",
+      "Loomed.xcworkspace||Pods-Loomed": "[{ \"target\" : \"Pods-Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Pods-Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.library.static\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios/Pods\" } }]"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "application-and-test-bundle",
+    "description": "A unit-test scheme is present next to the app.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\", \"LoomedTests\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "Loomed.xcworkspace||LoomedTests": "[{ \"target\" : \"LoomedTests\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"LoomedTests\", \"PRODUCT_TYPE\" : \"com.apple.product-type.bundle.unit-test\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.tests\", \"WRAPPER_EXTENSION\" : \"xctest\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "application-and-extension",
+    "description": "A notification service extension scheme must never be built instead of the app.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\", \"LoomedNotificationService\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||LoomedNotificationService": "[{ \"target\" : \"LoomedNotificationService\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"LoomedNotificationService\", \"PRODUCT_TYPE\" : \"com.apple.product-type.app-extension\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.notifications\", \"WRAPPER_EXTENSION\" : \"appex\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "application-and-framework",
+    "description": "A framework scheme is present; only the app is acceptable.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"MedcoreFramework\", \"Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||MedcoreFramework": "[{ \"target\" : \"MedcoreFramework\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"MedcoreFramework\", \"PRODUCT_TYPE\" : \"com.apple.product-type.framework\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.medcore\", \"WRAPPER_EXTENSION\" : \"framework\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "pods-only",
+    "description": "Aggregate workspace with only CocoaPods schemes (the historical false pass).",
+    "workspaces": ["Pods.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"boost\", \"Pods-Loomed\" ] } }",
+    "buildSettings": {
+      "Pods.xcworkspace||boost": "[{ \"target\" : \"boost\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.library.static\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios/Pods\" } }]",
+      "Pods.xcworkspace||Pods-Loomed": "[{ \"target\" : \"Pods-Loomed\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.library.static\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios/Pods\" } }]"
+    },
+    "expect": { "ok": false, "error": "no iOS application target" }
+  },
+  {
+    "name": "tests-only",
+    "description": "Only a test bundle is defined.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"LoomedTests\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||LoomedTests": "[{ \"target\" : \"LoomedTests\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.bundle.unit-test\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.tests\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": false, "error": "no iOS application target" }
+  },
+  {
+    "name": "extension-only",
+    "description": "Only an app extension is defined.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"LoomedNotificationService\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||LoomedNotificationService": "[{ \"target\" : \"LoomedNotificationService\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.app-extension\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.notifications\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": false, "error": "no iOS application target" }
+  },
+  {
+    "name": "several-workspaces-one-app",
+    "description": "A stale aggregate workspace sorts first alphabetically; the app lives in the other one.",
+    "workspaces": ["Aaa.xcworkspace", "Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Pods-Loomed\" ] } }",
+    "buildSettings": {
+      "Aaa.xcworkspace||Pods-Loomed": "[{ \"target\" : \"Pods-Loomed\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.library.static\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios/Pods\" } }]",
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"WRAPPER_EXTENSION\" : \"app\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "listByWorkspace": {
+      "Aaa.xcworkspace": "{ \"workspace\" : { \"schemes\" : [ \"Pods-Loomed\" ] } }",
+      "Loomed.xcworkspace": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "two-application-targets-one-workspace",
+    "description": "Two application targets in one workspace: ambiguity must fail instead of picking one.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\", \"LoomedBeta\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "Loomed.xcworkspace||LoomedBeta": "[{ \"target\" : \"LoomedBeta\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.beta\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": false, "error": "more than one iOS application target" }
+  },
+  {
+    "name": "two-workspaces-two-applications",
+    "description": "Two separate app projects inside ios/: refuse to choose.",
+    "workspaces": ["Loomed.xcworkspace", "LoomedHost.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "listByWorkspace": {
+      "Loomed.xcworkspace": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }",
+      "LoomedHost.xcworkspace": "{ \"workspace\" : { \"schemes\" : [ \"LoomedHost\" ] } }"
+    },
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "LoomedHost.xcworkspace||LoomedHost": "[{ \"target\" : \"LoomedHost\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.host\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios/host\" } }]"
+    },
+    "expect": { "ok": false, "error": "more than one iOS application target" }
+  },
+  {
+    "name": "no-workspace",
+    "description": "pod install did not run, so ios/ has no workspace at all.",
+    "workspaces": [],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "",
+    "buildSettings": {},
+    "expect": { "ok": false, "error": "no .xcworkspace" }
+  },
+  {
+    "name": "empty-list-output",
+    "description": "xcodebuild -list printed nothing.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "   \n",
+    "buildSettings": {},
+    "expect": { "ok": false, "error": "empty xcodebuild output" }
+  },
+  {
+    "name": "list-error",
+    "description": "xcodebuild -list itself failed.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "listError": "xcodebuild -workspace Loomed.xcworkspace -list -json failed: xcodebuild: error: The workspace does not contain a scheme named \"Loomed\".",
+    "buildSettings": {},
+    "expect": { "ok": false, "error": "no iOS application target" }
+  },
+  {
+    "name": "show-build-settings-error",
+    "description": "Build settings cannot be read for the only scheme.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }",
+    "buildSettingsErrors": {
+      "Loomed.xcworkspace||Loomed": "xcodebuild -showBuildSettings for Loomed.xcworkspace scheme Loomed failed: xcodebuild: error: Unable to find a destination"
+    },
+    "expect": { "ok": false, "error": "-showBuildSettings" }
+  },
+  {
+    "name": "inconsistent-bundle-identifier",
+    "description": "The app target no longer matches app.json.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn.dev\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": false, "error": "expected \"medchat.rn\"" }
+  },
+  {
+    "name": "workspace-without-schemes",
+    "description": "The workspace exists but exposes no schemes.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [] } }",
+    "buildSettings": {},
+    "expect": { "ok": false, "error": "no schemes" }
+  },
+  {
+    "name": "text-build-settings-fallback",
+    "description": "Older xcodebuild answers -showBuildSettings in text form.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "Build settings for action build and target Loomed:\n    ACTION = build\n    PRODUCT_NAME = Loomed\n    PRODUCT_TYPE = com.apple.product-type.application\n    PRODUCT_BUNDLE_IDENTIFIER = medchat.rn\n    WRAPPER_EXTENSION = app\n    PROJECT_DIR = /repo/medchat-v2/mobile/ios\n"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "application-outside-ios-directory",
+    "description": "A foreign project in the workspace must not be treated as the generated app.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"PROJECT_DIR\" : \"/tmp/other-ios\" } }]"
+    },
+    "expect": { "ok": false, "error": "outside" }
+  },
+  {
+    "name": "duplicate-scheme-same-target",
+    "description": "An alias scheme builds the same app target; the target stays unique.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "{ \"workspace\" : { \"schemes\" : [ \"LoomedApp\", \"Loomed\" ] } }",
+    "buildSettings": {
+      "Loomed.xcworkspace||Loomed": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]",
+      "Loomed.xcworkspace||LoomedApp": "[{ \"target\" : \"Loomed\", \"buildSettings\" : { \"PRODUCT_NAME\" : \"Loomed\", \"PRODUCT_TYPE\" : \"com.apple.product-type.application\", \"PRODUCT_BUNDLE_IDENTIFIER\" : \"medchat.rn\", \"PROJECT_DIR\" : \"/repo/medchat-v2/mobile/ios\" } }]"
+    },
+    "expect": { "ok": true, "workspace": "Loomed.xcworkspace", "scheme": "Loomed", "target": "Loomed" }
+  },
+  {
+    "name": "malformed-list-output",
+    "description": "xcodebuild printed a diagnostic instead of JSON.",
+    "workspaces": ["Loomed.xcworkspace"],
+    "expectedBundleIdentifier": "medchat.rn",
+    "list": "xcodebuild: error: Unable to find a destination matching the provided destination specifier",
+    "buildSettings": {},
+    "expect": { "ok": false, "error": "no iOS application target" }
+  }
+]
