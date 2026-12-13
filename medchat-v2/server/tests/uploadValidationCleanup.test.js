@@ -49,4 +49,22 @@ describe('temporary upload cleanup on validation errors', () => {
       validateMultiple({ body: invalidSchema() })(req, res, next);
     });
   });
+
+  test('removes the temp file before the 400 response is sent', () => {
+    const filePath = path.join(os.tmpdir(), `medchat-upload-${randomUUID()}.tmp`);
+    fs.writeFileSync(filePath, 'synthetic upload');
+    const pendingAtResponse = [];
+    const res = { json: jest.fn() };
+    res.status = jest.fn(() => {
+      pendingAtResponse.push(fs.existsSync(filePath));
+      return res;
+    });
+    const req = { body: {}, headers: {}, file: { path: filePath }, files: [] };
+
+    validate(invalidSchema())(req, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(pendingAtResponse).toEqual([false]);
+    expect(fs.existsSync(filePath)).toBe(false);
+  });
 });
