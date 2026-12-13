@@ -18,6 +18,7 @@ const {
   createPatient,
   createAdmin,
   tokenFor,
+  registerSession,
   createCompletedTransaction,
   balanceOf,
 } = require('./setup/fixtures');
@@ -35,6 +36,10 @@ beforeAll(async () => {
   clinic = await createClinic();
   patient = await createPatient(clinic.id);
   admin = await createAdmin();
+
+  // authenticate() only accepts a token with an active Session row behind it.
+  await registerSession(patient.user);
+  await registerSession(admin);
 });
 
 afterAll(async () => {

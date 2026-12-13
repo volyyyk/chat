@@ -5,6 +5,7 @@
  * ENUMs and unique constraints are the production ones.
  */
 
+const { randomUUID } = require('node:crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
@@ -92,8 +93,32 @@ async function createAdmin() {
   });
 }
 
+// One token per fixture user: a request test reuses it, and registerSession
+// writes the matching Session row for it.
+const sessionTokens = new Map();
+
 function tokenFor(user) {
-  return jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: '15m' });
+  if (!sessionTokens.has(user.id)) {
+    sessionTokens.set(user.id, jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: '15m' }));
+  }
+  return sessionTokens.get(user.id);
+}
+
+/**
+ * authenticate() only accepts a token that belongs to an active Session row
+ * (session hardening), so a bare JWT is not enough for a request test.
+ * Registers the memoised token of a fixture user and returns it.
+ */
+async function registerSession(user) {
+  const token = tokenFor(user);
+  await models.Session.create({
+    sessionId: randomUUID(),
+    userId: user.id,
+    token,
+    isActive: true,
+    expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+  });
+  return token;
 }
 
 async function createCompletedTransaction(userId, overrides = {}) {
@@ -124,6 +149,7 @@ module.exports = {
   createDoctor,
   createAdmin,
   tokenFor,
+  registerSession,
   createCompletedTransaction,
   balanceOf,
 };
