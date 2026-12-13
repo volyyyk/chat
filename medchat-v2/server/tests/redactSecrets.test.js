@@ -299,3 +299,111 @@ describe('log redaction: gaps found in the follow-up audit', () => {
     expect(lines[1]).toContain('one-line');
   });
 });
+
+describe('log redaction: hostile values (throwing getters, Proxy traps)', () => {
+  const SECRET_KEY = 'pass' + 'word';
+  const boom = (message) => new Error(message);
+  const serverRoot = require('node:path').join(__dirname, '..');
+
+  const runInChild = (lines) => {
+    const child = require('node:child_process').spawnSync(process.execPath, ['-e', lines.join('\n')], {
+      cwd: serverRoot,
+      encoding: 'utf8',
+    });
+    return { status: child.status, output: `${child.stdout}${child.stderr}` };
+  };
+
+  test('a throwing getter becomes a marker and keeps the rest of the context', () => {
+    const context = { get status() { throw boom('getter boom'); }, service: 'api' };
+    let result;
+    expect(() => { result = redactSecrets(context); }).not.toThrow();
+    expect(result.status).toContain('[unreadable]');
+    expect(result.status).toContain('getter boom');
+    expect(result.service).toBe('api');
+  });
+
+  test('a sensitive key is masked by name before its getter runs', () => {
+    let reads = 0;
+    const context = { get [SECRET_KEY]() { reads += 1; throw boom('unexpected read'); } };
+    expect(redactSecrets(context)[SECRET_KEY]).toBe(MASK);
+    expect(reads).toBe(0);
+  });
+
+  test('a credential quoted inside the thrown message is masked', () => {
+    const context = { get client() { throw boom('failed redis://u:getterpw@redis:6379'); } };
+    const serialised = JSON.stringify(redactSecrets(context));
+    expect(serialised).toContain('[unreadable]');
+    expect(serialised).not.toContain('getterpw');
+  });
+
+  test('Proxy traps and revoked Proxies are reported instead of thrown', () => {
+    const ownKeys = new Proxy({}, { ownKeys() { throw boom('ownKeys boom'); } });
+    expect(String(redactSecrets(ownKeys))).toContain('ownKeys boom');
+
+    const getTrap = new Proxy({ a: 1 }, { get() { throw boom('get boom'); } });
+    expect(redactSecrets(getTrap).a).toContain('get boom');
+
+    const prototypeTrap = new Proxy(new Set([1]), { getPrototypeOf() { throw boom('proto boom'); } });
+    expect(String(redactSecrets(prototypeTrap))).toContain('proto boom');
+
+    const revoked = Proxy.revocable({ a: 1 }, {});
+    revoked.revoke();
+    let result;
+    expect(() => { result = redactSecrets(revoked.proxy); }).not.toThrow();
+    expect(String(result)).toContain('[unreadable]');
+  });
+
+  test('a throwing stack getter on an Error keeps name, cause and a marker', () => {
+    const error = Object.defineProperty(new Error('inner'), 'stack', { get() { throw boom('stack boom'); } });
+    error.cause = new Error('cause text');
+    const result = redactSecrets(error);
+    expect(result.name).toBe('Error');
+    expect(result.stack).toContain('stack boom');
+    expect(result.cause.message).toBe('cause text');
+  });
+
+  test('a Map key whose toString throws is marked and its value kept', () => {
+    const map = new Map([[{ toString() { throw boom('key boom'); } }, 'kept-value']]);
+    const serialised = JSON.stringify(redactSecrets(map));
+    expect(serialised).toContain('key boom');
+    expect(serialised).toContain('kept-value');
+  });
+
+  test('bigint and symbol values stay serialisable', () => {
+    const result = redactSecrets({ rows: 2n, flag: Symbol('ok') });
+    expect(() => JSON.stringify(result)).not.toThrow();
+    expect(result.rows).toBe('2');
+    expect(typeof result.flag).toBe('string');
+  });
+
+  test('the logger survives a hostile context and one call stays one line', () => {
+    const { status, output } = runInChild([
+      "const logger = require('./src/utils/logger');",
+      "logger.error('hostile context', { get status() { throw new Error('getter boom'); }, service: 'api' });",
+      "logger.error(Object.defineProperty(new Error('hostile message'), 'stack', { get() { throw new Error('stack boom'); } }));",
+    ]);
+    const lines = output.trim().split('\n');
+
+    expect(status).toBe(0);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('hostile context');
+    expect(lines[0]).toContain('service="api"');
+    expect(lines[0]).toContain('[unreadable]');
+    expect(lines[1]).toContain('hostile message');
+  });
+
+  test('console helpers survive hostile values and still redact trace output', () => {
+    const { status, output } = runInChild([
+      "require('./src/utils/logger');",
+      "console.dir({ get status() { throw new Error('dir boom'); } }, { depth: 2 });",
+      "console.table([{ get status() { throw new Error('table boom'); } }]);",
+      "console.trace('trace redis://u:tracepw@redis:6379');",
+      "console.log('survived');",
+    ]);
+
+    expect(status).toBe(0);
+    expect(output).toContain('survived');
+    expect(output).not.toContain('tracepw');
+    expect(output).toContain('redis://***@redis:6379');
+  });
+});
