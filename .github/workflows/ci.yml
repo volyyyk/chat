@@ -2278,29 +2278,25 @@ jobs:
       - k6-load
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.15
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.15.0'
+
+      # The gate is proven before it judges anything: a gate whose own rules are
+      # untested would report a verdict nobody can trust.
+      - name: Test release gate rules
+        run: node --test scripts/ci/tests/release-gate.test.mjs
+
+      # Each job's own "if:" decides whether a skip is expected on this ref, so a
+      # by-design skip (main/tag-only jobs, the manual lockfile refresh) no longer
+      # blocks the gate, while an unexpected skip, a cancel or a failure does.
+      # Jobs declared in the workflow but absent from `needs` are reported too.
       - name: Require all release checks to pass
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-          needs = json.loads(os.environ["NEEDS_JSON"])
-          optional_skipped = {"refresh-node-lockfiles"}
-          failures = []
-          for job_name, details in needs.items():
-              result = details.get("result")
-              if result == "success":
-                  continue
-              if result == "skipped" and job_name in optional_skipped:
-                  continue
-              failures.append(f"{job_name}: {result}")
-
-          if failures:
-              print("Release gate failed: " + "; ".join(failures), file=sys.stderr)
-              sys.exit(1)
-
-          print("Release gate passed: all required CI jobs succeeded.")
-          PY
+        run: node scripts/ci/release-gate.mjs
