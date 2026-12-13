@@ -27,7 +27,7 @@ export default function App() {
           const permission = 'android.permission.ACCESS_LOCAL_NETWORK';
           const status = await PermissionsAndroid.request(permission, {
             title: 'Доступ к локальной сети',
-            message: 'MedChat использует локальную сеть для подключения к серверу клиники и устройствам в вашей Wi-Fi сети.',
+            message: 'Loomed использует локальную сеть для подключения к серверу клиники и устройствам в вашей Wi-Fi сети.',
             buttonPositive: 'Разрешить',
             buttonNegative: 'Не сейчас',
           });

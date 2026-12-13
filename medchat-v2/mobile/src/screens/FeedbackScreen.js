@@ -23,7 +23,7 @@ const FeedbackScreen = ({ navigation }) => {
       Alert.alert('Обратная связь', 'Напишите сообщение');
       return;
     }
-    const url = 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('MedChat: обратная связь')
+    const url = 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('Loomed: обратная связь')
       + '&body=' + encodeURIComponent(text.trim());
     try {
       await Linking.openURL(url);

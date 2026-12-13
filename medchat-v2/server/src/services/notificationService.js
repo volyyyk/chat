@@ -150,7 +150,7 @@ class NotificationService {
 
       // Keep lock-screen and third-party push content free of message text and identity.
       const notificationTitle = 'Новое сообщение';
-      const notificationBody = 'Вам поступило новое сообщение в MedChat.';
+      const notificationBody = 'Вам поступило новое сообщение в Loomed.';
 
       // Send push notifications
       const pushResult = await this.sendPushNotification(
@@ -220,7 +220,7 @@ class NotificationService {
       const patientResult = await this.sendPushNotification(
         [appointment.patientId],
         'Напоминание о записи',
-        'У вас есть предстоящая запись. Откройте MedChat для подробностей.',
+        'У вас есть предстоящая запись. Откройте Loomed для подробностей.',
         { type: 'appointment_reminder' },
         { type: 'appointment' }
       );
@@ -229,7 +229,7 @@ class NotificationService {
       const doctorResult = await this.sendPushNotification(
         [appointment.doctorId],
         'Напоминание о записи',
-        'У вас есть предстоящая запись. Откройте MedChat для подробностей.',
+        'У вас есть предстоящая запись. Откройте Loomed для подробностей.',
         { type: 'appointment_reminder' },
         { type: 'appointment' }
       );
@@ -238,7 +238,7 @@ class NotificationService {
       const patientNotification = await models.Notification.create({
         userId: appointment.patientId,
         title: 'Напоминание о записи',
-        body: 'Откройте MedChat, чтобы посмотреть подробности записи.',
+        body: 'Откройте Loomed, чтобы посмотреть подробности записи.',
         type: 'appointment',
         data: { appointmentId },
         status: 'delivered',
@@ -248,7 +248,7 @@ class NotificationService {
       const doctorNotification = await models.Notification.create({
         userId: appointment.doctorId,
         title: 'Напоминание о записи',
-        body: 'Откройте MedChat, чтобы посмотреть подробности записи.',
+        body: 'Откройте Loomed, чтобы посмотреть подробности записи.',
         type: 'appointment',
         data: { appointmentId },
         status: 'delivered',
@@ -302,7 +302,7 @@ class NotificationService {
       const pushResult = await this.sendPushNotification(
         [userId],
         'Обновление по операции',
-        'В MedChat есть обновление по вашей операции.',
+        'В Loomed есть обновление по вашей операции.',
         { type: 'payment' },
         { type: 'payment' }
       );

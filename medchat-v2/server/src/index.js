@@ -341,7 +341,7 @@ app.use(errorHandler.errorHandler);
 const PORT = process.env.PORT || 3000;
 
 httpServer.listen(PORT, () => {
-  logger.info('MedChat Server v2.0 running on port ' + PORT);
+  logger.info('Loomed Server v2.0 running on port ' + PORT);
   logger.info('API Documentation: http://localhost:' + PORT + '/api-docs');
   logger.info('Environment: ' + (process.env.NODE_ENV || 'development'));
 });

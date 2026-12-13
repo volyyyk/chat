@@ -114,8 +114,8 @@ const GuestConnectPage = () => {
         </button>
         <span className="guest-secure-label"><span aria-hidden="true">●</span> Защищённое приглашение</span>
       </div>
-      <div className="guest-brand-mark" aria-hidden="true">M</div>
-      <h2 id="guest-connect-title">Приглашение в MedChat</h2>
+      <div className="guest-brand-mark" aria-hidden="true">L</div>
+      <h2 id="guest-connect-title">Приглашение в Loomed</h2>
       <p className="guest-intro">Подключитесь к врачу через безопасный чат.</p>
 
       {loadError && <div className="alert alert-error">{loadError}</div>}

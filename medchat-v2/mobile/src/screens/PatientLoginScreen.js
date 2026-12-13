@@ -62,7 +62,7 @@ const PatientLoginScreen = ({ navigation }) => {
               <MaterialIcons name="person" size={28} color={colors.primary[600]} />
             </View>
             <Text style={styles.title}>Вход пациента</Text>
-            <Text style={styles.subtitle}>Войдите в существующий аккаунт MedChat</Text>
+            <Text style={styles.subtitle}>Войдите в существующий аккаунт Loomed</Text>
           </View>
 
           <View style={styles.card}>

@@ -1,4 +1,4 @@
-# README_IOS — сборка MedChat для iOS (этап 3 ROADMAP_NATIVE)
+# README_IOS — сборка Loomed для iOS (этап 3 ROADMAP_NATIVE)
 
 > Каркас SwiftUI-источников для Xcode-проекта оператора. CI (джоба ios-smoke)
 > гейтит бесекретную часть: runtime-smoke Swift-обвязки ядра, typecheck

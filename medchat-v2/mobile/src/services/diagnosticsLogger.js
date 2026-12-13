@@ -72,7 +72,7 @@ export const clearDiagnostics = async () => {
 export const formatDiagnostics = async () => {
   const entries = await readDiagnostics();
   return [
-    'MedChat diagnostic report',
+    'Loomed diagnostic report',
     'Platform: ' + Platform.OS,
     'Generated: ' + new Date().toISOString(),
     'Entries: ' + entries.length,

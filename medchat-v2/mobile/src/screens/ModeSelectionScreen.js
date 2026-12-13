@@ -25,7 +25,7 @@ const ModeSelectionScreen = ({ navigation }) => {
         {/* Logo/Title */}
         <View style={styles.header}>
           <MaterialIcons name="medical-services" size={48} color={colors.primary[600]} />
-          <Text style={[textStyles.h2, styles.title]}>MedChat</Text>
+          <Text style={[textStyles.h2, styles.title]}>Loomed</Text>
           <Text style={[textStyles.bodySmall, styles.subtitle]}>
             Связь врача и пациента
           </Text>
