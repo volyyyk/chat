@@ -1,7 +1,7 @@
 {
   "name": "medcore-crypto",
   "version": "0.1.0",
-  "description": "Expo native module: MedChat core (Olm via UniFFI) for React Native",
+  "description": "Expo native module: Loomed core (Olm via UniFFI) for React Native",
   "main": "src/index.js",
   "type": "module",
   "private": true,

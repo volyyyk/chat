@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MedChat Desktop</title>
+<title>Loomed Desktop</title>
 <script>
   // Тема до отрисовки: без мигания светлой схемой при тёмной настройке.
   (function () {
@@ -203,8 +203,8 @@
 
 <div id="connect" class="screen active">
   <div class="card">
-    <h1>MedChat Desktop</h1>
-    <p class="muted">Укажите адрес API-сервера MedChat. Соединение проверяется автоматически перед входом.</p>
+    <h1>Loomed Desktop</h1>
+    <p class="muted">Укажите адрес API-сервера Loomed. Соединение проверяется автоматически перед входом.</p>
     <label for="server-url">Адрес сервера</label>
     <input id="server-url" type="text" placeholder="http://localhost:5000" autocomplete="off" />
     <button id="btn-check">Проверить и продолжить</button>
@@ -243,7 +243,7 @@
 
 <div id="main" class="screen">
   <header>
-    <span class="brand">MedChat</span>
+    <span class="brand">Loomed</span>
     <span id="me"></span>
     <span class="spacer"></span>
     <button id="btn-refresh">Обновить</button>
@@ -745,7 +745,7 @@ async function connectNext() {
     var res = await fetch(v + "/health");
     if (!res.ok) throw new Error("HTTP " + res.status);
     var hb = await res.json().catch(function () { return null; });
-    if (!hb || hb.status !== "ok") throw new Error("это не MedChat-сервер (нет status=ok)");
+    if (!hb || hb.status !== "ok") throw new Error("это не Loomed-сервер (нет status=ok)");
     state.server = v;
     localStorage.setItem("medchat.server", v);
     BallLoader.markComplete();

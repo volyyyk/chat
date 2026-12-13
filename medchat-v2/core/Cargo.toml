@@ -7,7 +7,7 @@ name = "medchat-core"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "MedChat crypto core: X25519 + NaCl box envelope primitives (E2E-compatible with tweetnacl clients)"
+description = "Loomed crypto core: X25519 + NaCl box envelope primitives (E2E-compatible with tweetnacl clients)"
 # MSRV поднят 1.77 → 1.89: vodozemac 0.11.2 требует Rust >= 1.89;
 # napi 3 требует Rust >= 1.88, bcrypt 0.19 — 1.85. CI гоняет stable,
 # но rust-version фиксирует минимальную поддерживаемую версию.

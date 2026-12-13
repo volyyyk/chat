@@ -1,4 +1,4 @@
-# README_ANDROID — Android-клиент (MedChat v2, этап 4 ROADMAP_NATIVE)
+# README_ANDROID — Android-клиент (Loomed v2, этап 4 ROADMAP_NATIVE)
 
 > Этап 4 ч.3: Gradle-проект + Compose UI. Сервисы каркаса живут в
 > app/src/main/java/medchat/android и typecheck'аются в CI (джоба

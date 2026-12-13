@@ -73,7 +73,7 @@ const PatientSetupScreen = ({ navigation }) => {
   const loadPreview = useCallback(async (value) => {
     const inviteToken = extractInviteToken(value);
     if (!inviteToken) {
-      setError('Это не ссылка MedChat. Нужна ссылка /connect?token=… или 64-символьный токен.');
+      setError('Это не ссылка Loomed. Нужна ссылка /connect?token=… или 64-символьный токен.');
       return;
     }
     setBusy(true);
@@ -264,7 +264,7 @@ const PatientSetupScreen = ({ navigation }) => {
                 <MaterialIcons name="medical-services" size={26} color={colors.primary[600]} />
               </View>
               <Text style={styles.sectionTitle}>Приглашение действительно</Text>
-              <Text style={styles.doctorName}>{preview.doctor?.fullName || 'Врач MedChat'}</Text>
+              <Text style={styles.doctorName}>{preview.doctor?.fullName || 'Врач Loomed'}</Text>
               {!!preview.doctor?.clinic?.name && (
                 <Text style={styles.muted}>{preview.doctor.clinic.name}</Text>
               )}

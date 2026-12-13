@@ -1201,7 +1201,7 @@ node stop.js [--docker]                     # остановить процес�
 - **web-build** (этап 7, web-клиент): npm install (lock-файла нет — deps
   управляются вручную) + npm run build (Vite) в medchat-v2/web;
   статический бандл build/ — артефакт medchat-web-static (релизный ассет
-  MedChat-Web-static.zip через workflow Release). E2E-конверты web-клиента
+  Loomed-Web-static.zip через workflow Release). E2E-конверты web-клиента
   байт-в-байт совместимы с остальными клиентами (tweetnacl).
 - **core-tests**: Rust-ядро medchat-v2/core — stable-тулчейн, кэш (Swatinem/rust-cache),
   два шага (с e411a54): `cargo check --tests --no-default-features
@@ -1319,7 +1319,7 @@ CRC32/Adler32/stored-deflate собираются кодом) + явный "icon
 Релизы (.github/workflows/release.yml): пуш ветки release/<tag> публикует GitHub
 Release с бинарными ассетами всех платформ из артефактов последнего зелёного
 прогона CI на main: Linux .deb + AppImage, Windows
-NSIS exe, MedChat-Web-static.zip (статика web-клиента), MedchatCore.xcframework.zip
+NSIS exe, Loomed-Web-static.zip (статика web-клиента), MedchatCore.xcframework.zip
 (iOS — для .ipa-сборки оператором, устанавливаемого .ipa нет: подпись Apple
 требует секретов), .node-ядро + UniFFI-обвязка, SHA256SUMS. Подписи (Authenticode,
 GPG, Android release-key) — оператор, паттерн честности DESKTOP_RELEASE.md.

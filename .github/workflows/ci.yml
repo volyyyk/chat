@@ -1627,7 +1627,6 @@ jobs:
           IOS_SCHEME: ${{ steps.ios-target.outputs.scheme }}
         run: |
           set -euo pipefail
-          set -o pipefail
           : "${IOS_WORKSPACE:?iOS workspace output is empty}"
           : "${IOS_SCHEME:?iOS scheme output is empty}"
           SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a

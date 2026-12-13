@@ -18,7 +18,7 @@ const Layout = ({ children }) => {
   return (
     <div className="layout">
       <aside className="sidebar">
-        <div className="sidebar-logo">MedChat</div>
+        <div className="sidebar-logo">Loomed</div>
         <nav className="sidebar-nav">
           <NavLink to="/" end>Главная</NavLink>
           <NavLink to="/chats">Чаты</NavLink>

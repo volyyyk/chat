@@ -225,7 +225,7 @@ fun MedchatApp() {
                     screen = "guest-join"
                     status = null
                 } else {
-                    status = "QR-код не содержит корректную ссылку MedChat. Используйте приглашение /connect?token=…"
+                    status = "QR-код не содержит корректную ссылку Loomed. Используйте приглашение /connect?token=…"
                 }
             }
         }
@@ -249,7 +249,7 @@ fun MedchatApp() {
                         status = if (raw.isNullOrBlank())
                             "На фото не найден QR-код приглашения. Выберите исходное фото."
                         else
-                            "QR-код не содержит корректную ссылку MedChat. Используйте приглашение /connect?token=…"
+                            "QR-код не содержит корректную ссылку Loomed. Используйте приглашение /connect?token=…"
                     }
                 }.start()
             }
@@ -665,13 +665,13 @@ fun MedchatApp() {
                         // приглашение открывается в нативном экране гостя, без системного браузера
                         }
                     } else {
-                        status = "Нужна полная ссылка MedChat вида https://сайт/connect?token=…"
+                        status = "Нужна полная ссылка Loomed вида https://сайт/connect?token=…"
                     }
                 },
                 onScanInvite = {
                     val options = ScanOptions().apply {
                         setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        setPrompt("Наведите камеру на QR-код приглашения MedChat")
+                        setPrompt("Наведите камеру на QR-код приглашения Loomed")
                         setBeepEnabled(false)
                         setOrientationLocked(false)
                     }
@@ -961,10 +961,10 @@ private fun ConnectScreen(busy: Boolean, status: String?, onConnect: (String) ->
         Column(
             modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Loomed", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Text("Подключение", style = MaterialTheme.typography.titleLarge)
             Text(
-                if (BuildConfig.DEBUG) "Укажите адрес сервера. Для локального тестового сервера можно использовать варианты ниже." else "Укажите защищённый HTTPS-адрес сервера MedChat.",
+                if (BuildConfig.DEBUG) "Укажите адрес сервера. Для локального тестового сервера можно использовать варианты ниже." else "Укажите защищённый HTTPS-адрес сервера Loomed.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.secondary)
             Card(
@@ -1047,7 +1047,7 @@ private fun ModeSelectionScreen(
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.Start) {
-            Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Loomed", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Text("Здоровье начинается с диалога", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
             Text("Как вы хотите войти?", style = MaterialTheme.typography.headlineSmall)
             Card(
@@ -1116,7 +1116,7 @@ private fun LoginScreen(
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TextButton(onClick = onBack, enabled = !busy) { Text("‹  Назад") }
-            Text("MedChat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Loomed", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Text("Вход для " + if (role == "doctor") "врача" else "пациента",
                 style = MaterialTheme.typography.headlineSmall)
             Text("Продолжите, используя данные своего аккаунта.",
@@ -1420,10 +1420,10 @@ private fun InviteScreen(
                     Text("Покажите QR-код пациенту", style = MaterialTheme.typography.titleLarge)
                     Image(
                         bitmap = qrBitmap,
-                        contentDescription = "QR-приглашение MedChat",
+                        contentDescription = "QR-приглашение Loomed",
                         modifier = Modifier.fillMaxWidth().widthIn(max = 260.dp).aspectRatio(1f))
                     Text(
-                        invite?.doctorName?.takeIf { it.isNotBlank() } ?: "Приглашение в MedChat",
+                        invite?.doctorName?.takeIf { it.isNotBlank() } ?: "Приглашение в Loomed",
                         style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Пациент откроет ссылку, ознакомится с условиями и подтвердит согласие. Регистрация не нужна.",
@@ -1436,13 +1436,13 @@ private fun InviteScreen(
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("MedChat invite", invite?.inviteUrl.orEmpty()))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Loomed invite", invite?.inviteUrl.orEmpty()))
                     actionMessage = "Ссылка скопирована"
                 }, modifier = Modifier.fillMaxWidth()) { Text("Скопировать ссылку") }
                 Button(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Приглашение в чат MedChat:\n" + invite?.inviteUrl.orEmpty())
+                        putExtra(Intent.EXTRA_TEXT, "Приглашение в чат Loomed:\n" + invite?.inviteUrl.orEmpty())
                     }
                     context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
                 }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться") }
@@ -1636,7 +1636,7 @@ private fun LogsDialog(onClose: () -> Unit) {
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                     as android.content.ClipboardManager
                 cm.setPrimaryClip(
-                    android.content.ClipData.newPlainText("MedChat logs", rows.joinToString("\n")))
+                    android.content.ClipData.newPlainText("Loomed logs", rows.joinToString("\n")))
                 android.widget.Toast.makeText(
                     context, "Логи скопированы", android.widget.Toast.LENGTH_SHORT).show()
                 onClose()

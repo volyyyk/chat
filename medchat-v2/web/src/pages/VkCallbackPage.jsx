@@ -29,7 +29,7 @@ const VkCallbackPage = () => {
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Вход через VK ID не удался');
-        if (!data.user) throw new Error('VK ID did not return a MedChat session');
+        if (!data.user) throw new Error('VK ID did not return a Loomed session');
         // The API has already set the HttpOnly session cookies.
         window.location.href = '/';
       })

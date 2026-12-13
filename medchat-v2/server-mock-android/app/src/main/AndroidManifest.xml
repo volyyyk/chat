@@ -15,7 +15,7 @@
         android:icon="@drawable/ic_medchat_launcher"
         android:roundIcon="@drawable/ic_medchat_launcher"
         android:allowBackup="false"
-        android:label="MedChat Test Server"
+        android:label="Loomed Test Server"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"

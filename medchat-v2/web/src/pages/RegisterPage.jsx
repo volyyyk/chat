@@ -59,7 +59,7 @@ const RegisterPage = () => {
     <div className="auth-page">
       <ThemeSwitch floating />
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h1>MedChat</h1>
+        <h1>Loomed</h1>
         <p className="auth-subtitle">Регистрация врача</p>
 
         {error && <div className="alert alert-error">{error}</div>}

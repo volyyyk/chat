@@ -316,7 +316,7 @@ async function dbPut(key, value) {
 
 async function getOrCreateWrappingKey() {
   if (!globalThis.crypto || !globalThis.crypto.subtle) {
-    throw new Error("Шифрование недоступно: откройте MedChat по HTTPS (или на localhost)");
+    throw new Error("Шифрование недоступно: откройте Loomed по HTTPS (или на localhost)");
   }
 
   if (!hasIndexedDB()) {

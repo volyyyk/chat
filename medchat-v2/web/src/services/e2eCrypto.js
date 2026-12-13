@@ -172,7 +172,7 @@ async function dbDelete(key) {
 
 async function getOrCreateWrappingKey({ mustExist = false } = {}) {
   if (!globalThis.crypto || !globalThis.crypto.subtle) {
-    throw new Error("Шифрование недоступно: откройте MedChat по HTTPS (или на localhost) — браузер требует защищённый контекст для Web Crypto");
+    throw new Error("Шифрование недоступно: откройте Loomed по HTTPS (или на localhost) — браузер требует защищённый контекст для Web Crypto");
   }
 
   const stored = await dbGet(WRAPPING_KEY_NAME);

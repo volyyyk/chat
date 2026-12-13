@@ -1,4 +1,4 @@
-// REST-клиент сервера MedChat (зеркало iOS ApiService.swift, контракты —
+// REST-клиент сервера Loomed (зеркало iOS ApiService.swift, контракты —
 // readme_for_AI.md §5):
 //   GET  /health
 //   POST /api/auth/login → { user, accessToken, refreshToken }
@@ -374,12 +374,12 @@ class ApiService private constructor(val baseUrl: String) {
 
     fun health() {
         val json = request("/health", authorized = false)
-        // Проверяем, что это действительно MedChat-сервер, а не чужой сервис,
+        // Проверяем, что это действительно Loomed-сервер, а не чужой сервис,
         // случайно слушающий тот же порт (иначе «подключение» проходит
         // успешно, а вход потом непонятно почему падает).
         if (json.optString("status") != "ok") {
-            ApiLog.record("GET /health -> на " + baseUrl + " отвечает не MedChat-сервер (нет status=ok)")
-            throw ApiError(0, "на " + baseUrl + " отвечает не MedChat-сервер (нет status=ok)")
+            ApiLog.record("GET /health -> на " + baseUrl + " отвечает не Loomed-сервер (нет status=ok)")
+            throw ApiError(0, "на " + baseUrl + " отвечает не Loomed-сервер (нет status=ok)")
         }
     }
 

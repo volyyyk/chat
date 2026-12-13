@@ -221,7 +221,7 @@ const ChatPage = () => {
 
   const copyDiagnostics = async () => {
     const rows = [
-      "MedChat web diagnostics",
+      "Loomed web diagnostics",
       "time=" + new Date().toISOString(),
       "origin=" + window.location.origin,
       "userAgent=" + String(navigator.userAgent || "unknown").slice(0, 180),

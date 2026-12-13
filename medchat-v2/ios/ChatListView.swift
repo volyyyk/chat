@@ -29,7 +29,7 @@ struct ChatListView: View {
                     }
                 }
             }
-            .navigationTitle("MedChat")
+            .navigationTitle("Loomed")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     ThemeMenu()

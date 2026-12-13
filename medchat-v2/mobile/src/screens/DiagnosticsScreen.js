@@ -26,7 +26,7 @@ const DiagnosticsScreen = ({ navigation }) => {
       Alert.alert('Готово', 'Диагностический отчёт скопирован. Его можно вставить в сообщение.');
     } catch (error) {
       try {
-        await Share.share({ message: await formatDiagnostics(), title: 'MedChat diagnostics' });
+        await Share.share({ message: await formatDiagnostics(), title: 'Loomed diagnostics' });
       } catch (shareError) {
         Alert.alert('Ошибка', 'Не удалось скопировать или открыть отправку отчёта.');
       }
@@ -37,7 +37,7 @@ const DiagnosticsScreen = ({ navigation }) => {
 
   const shareLogs = async () => {
     try {
-      await Share.share({ message: await formatDiagnostics(), title: 'MedChat diagnostics' });
+      await Share.share({ message: await formatDiagnostics(), title: 'Loomed diagnostics' });
     } catch (error) {
       Alert.alert('Ошибка', 'Не удалось открыть отправку отчёта.');
     }

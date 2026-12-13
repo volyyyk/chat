@@ -42,7 +42,7 @@
 
     VITE_API_URL=https://api.medchat.example.com VITE_WS_URL=wss://api.medchat.example.com npm run build
 
-Или возьмите готовый артефакт релиза MedChat-Web-static.zip (GitHub Releases) и распакуйте его в deploy/web/.
+Или возьмите готовый артефакт релиза Loomed-Web-static.zip (GitHub Releases) и распакуйте его в deploy/web/.
 
 ## 2.1 Мобильный клиент: адрес staging/production API
 
