@@ -136,6 +136,34 @@ describe('rate limiter security configuration', () => {
     expect(globalOptions.skip({})).toBe(false);
   });
 
+  test('denies the global skip to traversal hidden behind repeated encoding', () => {
+    const globalOptions = initialLimiterCalls[0][0];
+    const skipped = (requestPath) => globalOptions.skip({ path: requestPath });
+
+    // Кодирование, снятое не на первом слое, указывает на тот же защищённый
+    // маршрут: освобождение не должно зависеть от числа слоёв раскодирования.
+    expect(skipped('/static/%252e%252e/api/chats')).toBe(false);
+    expect(skipped('/static/%25252e%25252e/api/chats')).toBe(false);
+    expect(skipped('/api-docs/%252E%252E/api/auth/login')).toBe(false);
+
+    // Слэш тоже кодируется: после раскодирования получается тот же сегмент '..'.
+    expect(skipped('/static/%2e%2e%2fapi%2fchats')).toBe(false);
+    expect(skipped('/static/..%2fapi%2fchats')).toBe(false);
+    expect(skipped('/static/%252e%252e%252fapi%252fchats')).toBe(false);
+
+    // Windows-разделитель режет сегменты так же, как слэш.
+    expect(skipped('/static/..\\api\\chats')).toBe(false);
+
+    // Битая escape-последовательность не должна ни бросать, ни освобождать
+    // защищённый путь.
+    expect(() => skipped('/static/%zz')).not.toThrow();
+    expect(skipped('/static/%zz')).toBe(true);
+    expect(skipped('/static/%zz/../api/chats')).toBe(false);
+
+    // Обычные ассеты с процентом в имени остаются освобождёнными.
+    expect(skipped('/static/100%.png')).toBe(true);
+  });
+
   test('gives guest endpoints their own budget, separate from the login one', () => {
     const guestOptions = initialLimiterCalls[2][0];
 

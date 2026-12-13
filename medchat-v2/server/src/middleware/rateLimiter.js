@@ -343,15 +343,37 @@ function normaliseRequestPath(req) {
 // освобождённого префикса к защищённым обработчикам. Такие запросы не
 // освобождаются от лимита: иначе /static/../api/* долбится 404-ами мимо
 // бюджетов без ограничений.
-function hasDotDotSegment(requestPath) {
-  return requestPath.split('/').some((segment) => {
-    if (segment === '..') return true;
+//
+// Раскодирование повторяется до устойчивого значения: %2e%2e и %252e%2e
+// указывают на тот же защищённый маршрут, как только путь раскодирует ещё
+// один слой (прокси, статика, будущий код), поэтому решение об освобождении не
+// должно зависеть от числа слоёв кодирования. Ограничение в MAX_PATH_DECODE_ROUNDS
+// не даёт зациклиться на патологических входах.
+const MAX_PATH_DECODE_ROUNDS = 3;
+
+function decodePathRepeatedly(requestPath) {
+  let decoded = requestPath;
+  for (let round = 0; round < MAX_PATH_DECODE_ROUNDS && decoded.includes('%'); round += 1) {
+    let next;
     try {
-      return decodeURIComponent(segment) === '..';
+      next = decodeURIComponent(decoded);
     } catch {
-      return false;
+      // Битая escape-последовательность не раскодируется дальше: проверка идёт
+      // по тому, что удалось прочитать.
+      return decoded;
     }
-  });
+    if (next === decoded) return decoded;
+    decoded = next;
+  }
+  return decoded;
+}
+
+function hasDotDotSegment(requestPath) {
+  // '\' — разделитель пути на Windows-хостинге статики; на Linux он обычный
+  // символ, но резать по нему сегменты дешевле, чем ждать такого развёртывания.
+  return decodePathRepeatedly(requestPath)
+    .split(/[/\\]/)
+    .some((segment) => segment === '..');
 }
 
 function isRateLimitSkipPath(req) {
