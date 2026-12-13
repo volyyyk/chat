@@ -1,0 +1,114 @@
+[
+  {
+    "name": "pull-request-all-green",
+    "description": "On a PR every job without a false condition runs and passes.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  optional:\n    if: github.event_name == 'workflow_dispatch'\n    runs-on: ubuntu-latest\n  main-only-skip:\n    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/7/merge", "refName": "7/merge" },
+    "needs": { "build": { "result": "success" }, "optional": { "result": "skipped" }, "main-only-skip": { "result": "success" } },
+    "expect": { "ok": true }
+  },
+  {
+    "name": "push-main-with-expected-skips",
+    "description": "The by-design skip of the Android server mock on main must not fail the gate.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  optional:\n    if: github.event_name == 'workflow_dispatch'\n    runs-on: ubuntu-latest\n  main-only-skip:\n    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "push", "ref": "refs/heads/main", "refName": "main" },
+    "needs": { "build": { "result": "success" }, "optional": { "result": "skipped" }, "main-only-skip": { "result": "skipped" } },
+    "expect": { "ok": true }
+  },
+  {
+    "name": "tag-push-with-expected-skips",
+    "description": "Tag builds skip the server mock by design as well.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  main-only-skip:\n    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "push", "ref": "refs/tags/v1.4.0", "refName": "v1.4.0" },
+    "needs": { "build": { "result": "success" }, "main-only-skip": { "result": "skipped" } },
+    "expect": { "ok": true }
+  },
+  {
+    "name": "failure-on-a-job-that-would-skip",
+    "description": "A failure is never tolerated, even when the job's condition is false.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  main-only-skip:\n    if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "push", "ref": "refs/heads/main", "refName": "main" },
+    "needs": { "build": { "result": "success" }, "main-only-skip": { "result": "failure" } },
+    "expect": { "ok": false, "failureIncludes": ["main-only-skip"] }
+  },
+  {
+    "name": "cancelled-job",
+    "description": "A cancelled job must fail the gate.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/9/merge", "refName": "9/merge" },
+    "needs": { "build": { "result": "cancelled" } },
+    "expect": { "ok": false, "failureIncludes": ["build: expected to run on pull_request refs/pull/9/merge but reported cancelled"] }
+  },
+  {
+    "name": "unexpected-skip-on-pr",
+    "description": "A job with no condition that is skipped never passes the gate.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/9/merge", "refName": "9/merge" },
+    "needs": { "build": { "result": "skipped" } },
+    "expect": { "ok": false, "failureIncludes": ["build: expected to run"] }
+  },
+  {
+    "name": "failed-required-job",
+    "description": "A plain failure fails the gate.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "push", "ref": "refs/heads/main", "refName": "main" },
+    "needs": { "build": { "result": "failure" } },
+    "expect": { "ok": false, "failureIncludes": ["build: expected to run"] }
+  },
+  {
+    "name": "manual-run-on-feature-branch",
+    "description": "workflow_dispatch on a feature branch runs the manual job; skipping it is a failure.",
+    "workflow": "name: CI\njobs:\n  optional:\n    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/full-stack-modernization-2026-12'\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "workflow_dispatch", "ref": "refs/heads/chore/full-stack-modernization-2026-12", "refName": "chore/full-stack-modernization-2026-12" },
+    "needs": { "optional": { "result": "skipped" } },
+    "expect": { "ok": false, "failureIncludes": ["optional: expected to run"] }
+  },
+  {
+    "name": "manual-run-on-other-branch",
+    "description": "The manual job stays expected-skipped on a different branch.",
+    "workflow": "name: CI\njobs:\n  optional:\n    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/full-stack-modernization-2026-12'\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "workflow_dispatch", "ref": "refs/heads/feature/x", "refName": "feature/x" },
+    "needs": { "optional": { "result": "skipped" } },
+    "expect": { "ok": true }
+  },
+  {
+    "name": "job-declared-but-missing-from-needs",
+    "description": "A job outside the needs list is unchecked and must fail the gate.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  forgotten:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/9/merge", "refName": "9/merge" },
+    "needs": { "build": { "result": "success" } },
+    "expect": { "ok": false, "failureIncludes": ["forgotten: declared in the workflow but missing from the release gate needs list"] }
+  },
+  {
+    "name": "unknown-job-in-needs",
+    "description": "A needs entry that no longer exists in the workflow is a failure.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/9/merge", "refName": "9/merge" },
+    "needs": { "build": { "result": "success" }, "ghost": { "result": "success" } },
+    "expect": { "ok": false, "failureIncludes": ["ghost: in the release gate needs list but not declared"] }
+  },
+  {
+    "name": "missing-result",
+    "description": "An entry without a result cannot be treated as green.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/9/merge", "refName": "9/merge" },
+    "needs": { "build": {} },
+    "expect": { "ok": false, "failureIncludes": ["build: expected to run", "no result"] }
+  },
+  {
+    "name": "timed-out-job",
+    "description": "timed_out is not success and fails the gate.",
+    "workflow": "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "push", "ref": "refs/heads/main", "refName": "main" },
+    "needs": { "build": { "result": "timed_out" } },
+    "expect": { "ok": false, "failureIncludes": ["build: expected to run"] }
+  },
+  {
+    "name": "unsupported-condition",
+    "description": "A condition the gate cannot evaluate fails loudly instead of passing.",
+    "workflow": "name: CI\njobs:\n  build:\n    if: secrets.HAS_KEY != ''\n    runs-on: ubuntu-latest\n  release-gate:\n    if: always()\n    runs-on: ubuntu-latest\n",
+    "context": { "eventName": "pull_request", "ref": "refs/pull/9/merge", "refName": "9/merge" },
+    "needs": { "build": { "result": "success" } },
+    "expect": { "error": "cannot evaluate" }
+  }
+]

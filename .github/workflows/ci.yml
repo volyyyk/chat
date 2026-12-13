@@ -25,6 +25,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ci-script-tests:
+    name: CI helper scripts (unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.15
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.15.0'
+
+      # The iOS target selection helper is plain Node ESM tested with node:test
+      # fixtures, so the selection rules are proven on Linux before the macOS
+      # job spends compile minutes on the real project.
+      - name: Test the iOS target selection helper
+        run: node --test scripts/ci/tests/*.test.mjs
+
   ops-config-checks:
     name: Deployment scripts, CSP and nginx config
     runs-on: ubuntu-latest
@@ -1557,26 +1577,33 @@ jobs:
         working-directory: medchat-v2/mobile
         run: pod install --project-directory=ios
 
+      # The workspace and scheme names follow expo.name, and CocoaPods, test
+      # bundles and extensions add their own schemes. The helper accepts only
+      # the single application target whose bundle identifier matches app.json
+      # and fails on anything ambiguous; see scripts/ci/ios-target-selection.mjs.
+      - name: Select iOS application target
+        id: ios-target
+        env:
+          IOS_DIR: medchat-v2/mobile/ios
+          APP_JSON: medchat-v2/mobile/app.json
+        run: node scripts/ci/ios-target-selection.mjs --ios-dir "$IOS_DIR" --app-json "$APP_JSON"
+
       # Compile the Expo module and app for the simulator. This is a compile
       # gate only: no archive, signing, IPA or App Store packaging.
       - name: Compile Expo iOS native module (no IPA)
+        env:
+          IOS_WORKSPACE: ${{ steps.ios-target.outputs.workspace }}
+          IOS_SCHEME: ${{ steps.ios-target.outputs.scheme }}
         run: |
           set -euo pipefail
+          : "${IOS_WORKSPACE:?iOS workspace output is empty}"
+          : "${IOS_SCHEME:?iOS scheme output is empty}"
           SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
           test -f "$SIMULATOR_LIBRARY"
           lipo -info "$SIMULATOR_LIBRARY"
-          # prebuild derives the Xcode project, workspace and scheme names from
-          # expo.name, so they move with the display name. Discover them instead
-          # of hardcoding them: a rename must not break the compile gate.
-          WORKSPACE="$(find medchat-v2/mobile/ios -maxdepth 1 -name '*.xcworkspace' | sort | head -n 1)"
-          test -n "$WORKSPACE"
-          SCHEME="$(xcodebuild -workspace "$WORKSPACE" -list -json \
-            | jq -r '[.workspace.schemes[] | select(startswith("Pods") | not)] | first // empty')"
-          test -n "$SCHEME"
-          echo "workspace=$WORKSPACE scheme=$SCHEME"
           # Exercise both Apple Silicon and Intel simulator architectures.
-          xcodebuild -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
+          xcodebuild -workspace "medchat-v2/mobile/ios/$IOS_WORKSPACE" \
+            -scheme "$IOS_SCHEME" \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64'
@@ -2260,6 +2287,7 @@ jobs:
     name: Release gate
     if: always()
     needs:
+      - ci-script-tests
       - ops-config-checks
       - refresh-node-lockfiles
       - dev-compose-smoke
@@ -2287,29 +2315,25 @@ jobs:
       - k6-load
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.15
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.15.0'
+
+      # The gate is proven before it judges anything: a gate whose own rules are
+      # untested would report a verdict nobody can trust.
+      - name: Test release gate rules
+        run: node --test scripts/ci/tests/release-gate.test.mjs
+
+      # Each job's own "if:" decides whether a skip is expected on this ref, so a
+      # by-design skip (main/tag-only jobs, the manual lockfile refresh) no longer
+      # blocks the gate, while an unexpected skip, a cancel or a failure does.
+      # Jobs declared in the workflow but absent from `needs` are reported too.
       - name: Require all release checks to pass
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-          needs = json.loads(os.environ["NEEDS_JSON"])
-          optional_skipped = {"refresh-node-lockfiles"}
-          failures = []
-          for job_name, details in needs.items():
-              result = details.get("result")
-              if result == "success":
-                  continue
-              if result == "skipped" and job_name in optional_skipped:
-                  continue
-              failures.append(f"{job_name}: {result}")
-
-          if failures:
-              print("Release gate failed: " + "; ".join(failures), file=sys.stderr)
-              sys.exit(1)
-
-          print("Release gate passed: all required CI jobs succeeded.")
-          PY
+        run: node scripts/ci/release-gate.mjs
