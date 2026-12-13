@@ -436,7 +436,7 @@ Apple, Play Console и подписи Android, Authenticode/GPG-подписи �
 для УЗ-1, суточный fuzz-прогон по требованию.
 GitHub Releases: workflow Release (.github/workflows/release.yml) публикует
 Исторический GitHub Release ранее включал Android unsigned debug-APK; текущий release workflow публикует только поддерживаемые CI-артефакты без APK.
-Linux .deb + AppImage, Windows NSIS exe, Web MedChat-Web-static.zip,
+Linux .deb + AppImage, Windows NSIS exe, Web Loomed-Web-static.zip,
 iOS MedchatCore.xcframework.zip — .ipa требует подписи Apple оператора,
 uniffi-обвязка + .node-ядро, SHA256SUMS) из артефактов последнего зелёного
 прогона CI на main; триггер — пуш ветки release/<tag> (v2.0.0, ноябрь 2026).
