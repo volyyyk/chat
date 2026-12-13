@@ -339,8 +339,24 @@ function normaliseRequestPath(req) {
   return withoutTrailingSlash.toLowerCase();
 }
 
+// Сегмент '..' (в т.ч. в percent-encoding) означает попытку выйти из
+// освобождённого префикса к защищённым обработчикам. Такие запросы не
+// освобождаются от лимита: иначе /static/../api/* долбится 404-ами мимо
+// бюджетов без ограничений.
+function hasDotDotSegment(requestPath) {
+  return requestPath.split('/').some((segment) => {
+    if (segment === '..') return true;
+    try {
+      return decodeURIComponent(segment) === '..';
+    } catch {
+      return false;
+    }
+  });
+}
+
 function isRateLimitSkipPath(req) {
   const requestPath = normaliseRequestPath(req);
+  if (hasDotDotSegment(requestPath)) return false;
   if (RATE_LIMIT_SKIP_EXACT_PATHS.includes(requestPath)) return true;
   // /api-docs и /static смонтированы как префиксы: под ними живут ассеты
   // (swagger-ui.css, /static/app.js), но соседние /api-docs-foo и /statics —

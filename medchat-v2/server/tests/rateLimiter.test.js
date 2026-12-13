@@ -120,6 +120,15 @@ describe('rate limiter security configuration', () => {
     // обработчик /health, поэтому он тоже не тратит бюджет.
     expect(skipped('/HEALTH')).toBe(true);
 
+    // Сегмент '..' где угодно в пути отменяет освобождение: traversal под
+    // /static и /api-docs не должен получать безлимитный 404-проход мимо
+    // лимитера, даже если Express отдаёт на него 404.
+    expect(skipped('/static/../api/chats')).toBe(false);
+    expect(skipped('/api-docs/../api/auth/login')).toBe(false);
+    expect(skipped('/static/a/../../api/chats')).toBe(false);
+    expect(skipped('/static/%2e%2e/api/chats')).toBe(false);
+    expect(skipped('/static/%2E%2E/api/auth/login')).toBe(false);
+
     // Остальное — под общим лимитом.
     expect(skipped('/')).toBe(false);
     expect(skipped('')).toBe(false);
