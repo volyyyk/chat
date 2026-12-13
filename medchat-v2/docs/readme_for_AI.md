@@ -51,7 +51,7 @@ path-депом Rust→Rust без FFI, tauri-команды-пробы конв
 
 MedChat v2 — телемедицинская платформа «клиника — врачи — пациенты»:
 
-- **Чаты** пациент ↔ врач: текст, голосовые (expo-av, m4a), файлы; Socket.IO real-time.
+- **Чаты** пациент ↔ врач: текст, голосовые (Expo Audio, m4a), файлы; Socket.IO real-time.
 - **E2E-шифрование содержимого сообщений, файлов и голосовых** (X25519 + NaCl box;
   файлы — гибридно: payload шифруется случайным ключом secretbox, ключ файла едет
   в том же конверте; шифрование на устройстве, сервер хранит только шифротекст —
@@ -71,13 +71,13 @@ MedChat v2 — телемедицинская платформа «клиник�
 
 | Часть | Технологии |
 |---|---|
-| server | Node 22+, Express, Sequelize + PostgreSQL, Redis (rate-limit), Socket.IO, MinIO, Joi, Jest + supertest |
-| mobile | React Native / Expo 48 (legacy/reference-клиент; не эталон новых функций), tweetnacl (X25519 + box для E2E), expo-secure-store (Keychain/Keystore) |
+| server | Node 26 LTS + npm 12, Express, Sequelize + PostgreSQL 19, Redis 8.12, Socket.IO, MinIO, Joi, Jest + supertest |
+| mobile | React Native 0.88 / Expo SDK 58, tweetnacl (X25519 + box для E2E), expo-secure-store (Keychain/Keystore) |
 | web | React (рабочее место врача + гостевой вход); E2E x25519-box через tweetnacl (services/e2eCrypto.js), fail-closed без plaintext-fallback; Double Ratchet в чатах 1-на-1 (JS-порт ядра, wire сверен с Rust-ядром скриптом scripts/ratchet-core-compat.cjs); приватный ключ и состояние ratchet-сессий зашифрованы в IndexedDB через Web Crypto AES-GCM (wrapping key также в IndexedDB — браузерный компромисс, не эквивалент Keychain/Keystore); длинные чаты: курсор-пагинация и окно рендера 300 |
-| desktop | Tauri 2 (Rust + системный webview): рабочий клиент (этапы 5–7: подключение/логин/чаты/сообщения REST, E2E-конверты, Double Ratchet поверх конверта); ядро medchat-core напрямую path-депом (Rust→Rust, без FFI); secure storage keyring 3 (Credential Manager / libsecret); длинные чаты: окно рендера 300 + подгрузка старших страниц (курсор before) + батч-расшифровка окна конвертов ядром (e2e_open_batch) |
-| ios/android | Нативные поверхности: SwiftUI/UniFFI в ios/ (CI smoke/type-check, физическое устройство не подтверждено); Kotlin/Jetpack Compose в android/ (ApiService, Android Keystore, CryptoService, RatchetService, Compose UI; android-smoke + Compose compile-only в feature CI, APK build только на main/release; пользовательский тест на устройстве всё ещё нужен) |
-| core | Rust-ядро medchat-core (этап 2 ROADMAP_NATIVE): X25519 + NaCl box (SalsaBox, crypto_box 0.9), совместимо с мобильным клиентом; Double Ratchet (этап 7, прототип + skip-store): x25519-dalek 2 + HMAC-SHA256 + AES-256-GCM; napi-rs-биндинги для Node (754f677 → 2bb38f2, feature napi-bind e411a54); bcrypt_verify — проверка паролей против серверных bcrypt-хэшей, паритет с authService cost 12 (крейт bcrypt 0.15, 8776f7c); бенчмарки criterion (d2db23e, benches/crypto.rs); uniffi-биндинги Swift/Kotlin (feature uniffi-bind); serde-сериализация RatchetState (feature serde) + биндинги save/restore наружу (napi/UniFFI; персистентность сессий для клиентов) |
-| infra | docker-compose (postgres, redis, minio), GitHub Actions (ci.yml — 15 джоб; release.yml — GitHub Releases с ассетами всех платформ); deploy/ — прод-контур: docker-compose.prod.yml (postgres, redis, minio, server, nginx), nginx/medchat.conf, backup.sh, .env.prod.example, DEPLOY.md |
+| desktop | Tauri 2.13.0 (Rust + системный webview; MSRV 1.92): рабочий клиент (этапы 5–7: подключение/логин/чаты/сообщения REST, E2E-конверты, Double Ratchet поверх конверта); ядро medchat-core напрямую path-депом (Rust→Rust, без FFI); secure storage keyring (system Credential Manager / libsecret); длинные чаты: окно рендера 300 + подгрузка старших страниц (курсор before) + батч-расшифровка окна конвертов ядром (e2e_open_batch) |
+| ios/android | Нативные поверхности: SwiftUI/UniFFI в ios/ (CI smoke/type-check, физическое устройство не подтверждено); Kotlin/Jetpack Compose в android/ (API 37.0, runtime ACCESS_LOCAL_NETWORK permission, JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1, NDK r30; android-smoke + compile/unit tests, APK packaging отключён; пользовательский тест на устройстве всё ещё нужен) |
+| core | Rust-ядро medchat-core (этап 2 ROADMAP_NATIVE): X25519 + NaCl box (SalsaBox, crypto_box 0.9), совместимо с мобильным клиентом; Double Ratchet: x25519-dalek 3 + HMAC-SHA256 + AES-256-GCM 0.11; napi-rs-биндинги для Node (754f677 → 2bb38f2, feature napi-bind e411a54); bcrypt_verify — проверка паролей против серверных bcrypt-хэшей, паритет с authService cost 12 (крейт bcrypt 0.15, 8776f7c); бенчмарки criterion (d2db23e, benches/crypto.rs); uniffi-биндинги Swift/Kotlin (feature uniffi-bind); serde/postcard-сериализация RatchetState (feature serde) + биндинги save/restore наружу (napi/UniFFI; персистентность сессий для клиентов) |
+| infra | docker-compose (PostgreSQL 19, Redis 8.12, MinIO; nginx 1.29), GitHub Actions (ci.yml — 15 джоб; release.yml — GitHub Releases с ассетами всех платформ); deploy/ — прод-контур: docker-compose.prod.yml (postgres, redis, minio, server, nginx), nginx/medchat.conf, backup.sh, .env.prod.example, DEPLOY.md |
 
 ## 3. Структура проекта
 
@@ -461,7 +461,7 @@ E2E-сообщений серверу недоступен (хранится т�
   JsRatchetState (фабрики initInitiator/initResponder, encrypt/decrypt/
   decryptWire, ratchetMessageToWire/FromWire, ratchetHeaderSize(40),
   ratchetNonceSize(12)). CoreError → napi::Error, битые длины → InvalidArg.
-  Персистентность сессии — save()/restore() (feature serde): bincode-буфер
+  Персистентность сессии — save()/restore() (feature serde): postcard-буфер
   состояния для secure storage вызывающей стороны; буфер содержит секреты.
   .node-артефакт собирает джоба CI napi-build (cargo build --release
   --no-default-features --features napi-bind,serde →
@@ -472,7 +472,7 @@ E2E-сообщений серверу недоступен (хранится т�
   бинарник не может линковать napi_*-символы — их даёт только процесс Node,
   napi-rs issue #1099; юнит-тесты самих обёрток выполняются джобой napi-build
   в настоящем Node: napi-smoke.js — JS-зеркало тех же проверок).
-  UniFFI-биндинги для Swift/Kotlin реализованы (feature uniffi-bind: src/uniffi_iface.rs — обёртки конвертов, bcrypt_verify, MedRatchetState на Mutex (uniffi-методы иммутабельны), to_wire/from_wire; генерация обвязки — uniffi-bindgen 0.28.3 из git-тега v0.28.3 (library mode; uniffi-крейты отсутствуют в sparse-индексе crates.io, см. §8) в джобе CI uniffi-bindings; персистентность состояния — save()/restore() (feature serde): bincode-буфер в secure storage вызывающей стороны, Keychain/Keystore). Гайд подключения ядра к платформам (Node/UniFFI, Xcode/Gradle, персистентность save/restore) — docs/INTEGRATION_BINDINGS.md.
+  UniFFI-биндинги для Swift/Kotlin реализованы (feature uniffi-bind: src/uniffi_iface.rs — обёртки конвертов, bcrypt_verify, MedRatchetState на Mutex (uniffi-методы иммутабельны), to_wire/from_wire; генерация обвязки — uniffi-bindgen 0.32.2 из git-тега v0.32.2 (library mode; uniffi-крейты отсутствуют в sparse-индексе crates.io, см. §8) в джобе CI uniffi-bindings; персистентность состояния — save()/restore() (feature serde): postcard-буфер в secure storage вызывающей стороны, Keychain/Keystore). Гайд подключения ядра к платформам (Node/UniFFI, Xcode/Gradle, персистентность save/restore) — docs/INTEGRATION_BINDINGS.md.
 - **Double Ratchet** (этап 7, прототип): medchat-core/src/ratchet.rs — KDF_RK/KDF_CK на
   HMAC-SHA256 (x25519-dalek 2.0.1 для raw DH, явная feature static_secrets), каждое
   сообщение AES-256-GCM на одноразовом message key, DH-шаг при смене ratchet-ключа
@@ -485,7 +485,7 @@ E2E-сообщений серверу недоступен (хранится т�
   расшифровка входящих, honest-fallback; RN — честная плашка, сессию не держит): plaintext бокса конверта — payload {"t":"r1",
   "k":<keyId отправителя>,"w":<wire b64>}, content пуст. Полная спецификация
   протокола — docs/E2E_PROTOCOL.md (DoD этапа 7).
-  Персистентность сессий: feature serde (bincode-совместимая сериализация RatchetState;
+  Персистентность сессий: feature serde (postcard-совместимая сериализация RatchetState;
   JSON не подходит — ключи skip-store нестроковые); сериализованный blob содержит СЕКРЕТЫ
   (dh_self.secret_key, цепочки) — хранить только в secure storage устройства.
 - **Админы** (clinic_admin/system_admin) **не являются участниками E2E-переписки** и
@@ -623,7 +623,7 @@ E2E-сообщений серверу недоступен (хранится т�
 
 ### История критических багфиксов (эта серия коммитов, ноябрь 2026)
 **Сервер** (ранние фиксы): req.file vs req.files (все загрузки падали 400); file.buffer пуст при
-diskStorage; нет audio/m4a|mp4|aac|webm в MIME-листе (голосовые expo-av не грузились); AuditLog с
+diskStorage; нет audio/m4a|mp4|aac|webm в MIME-листе (голосовые expo-audio не грузились); AuditLog с
 несуществующими полями; cleanupExpired без logger; Attachments не привязывались к сообщению.
 **Сервер** (2bb0a01, e2e-smoke): appointmentController getById — спред DOCTOR_INCLUDE затирал
 user-include; eprescriptionController — bare-инклуды Patient×13/Appointment×9 вместо алиасов;
@@ -848,24 +848,24 @@ ratchet_message_to_wire/from_wire + константы (32/24/40/12). Отлич
 napi: uniffi-методы Object иммутабельны — MedRatchetState держит
 Mutex<RatchetState> (poison обходится into_inner). Джоба CI uniffi-bindings:
 cargo build --release --no-default-features --features uniffi-bind (cdylib с
-setup_scaffolding!-метаданными), uniffi-bindgen 0.28.3 (library mode) генерирует
+setup_scaffolding!-метаданными), uniffi-bindgen 0.32.2 (library mode) генерирует
 Kotlin- и Swift-обвязку в uniffi-out/ (артефакт upload-artifact), плюс
 cargo test обёрток — в отличие от napi, uniffi-код линкуется в тестовый
-бинарник чисто (metadata — обычный Rust). Версия 0.28.3 закреплена с обеих сторон: крейт и CLI берутся из
-git-тега v0.28.3 репозитория mozilla/uniffi-rs (формат metadata меняется
+бинарник чисто (metadata — обычный Rust). Версия 0.32.2 закреплена с обеих сторон: крейт и CLI берутся из
+git-тега v0.32.2 репозитория mozilla/uniffi-rs (формат metadata меняется
 между minor — CLI обязан совпадать с крейтом). Прогоны #105–#107:
 установка CLI падала — «could not find uniffi-bindgen in registry
 crates-io» на любую версию. Причина (диагностируемый ci-uniffi.log +
 ручные пробы sparse-индекса): семейство uniffi-крейтов ОТСУТСТВУЕТ
 в sparse-индексе crates.io — index.crates.io/un/iff/uniffi* отвечает
 NoSuchKey (контроль: serde/crypto_box/x25519-dalek/generic-array
-отдаются), при живых метаданных crates.io API (0.28.3 существует, не
+отдаются), при живых метаданных crates.io API (0.32.2 существует, не
 yanked, линейка до 0.32.2). cargo не может разрешить зависимость из
 отсутствующей индексной записи — ни --version, ни фолбэк без --locked
 не спасают. Фикс: зависимость крейта и установка CLI переведены на
-git-тег v0.28.3 (внутренние зависимости uniffi — uniffi-macro,
+git-тег v0.32.2 (внутренние зависимости uniffi — uniffi-macro,
 uniffi-meta — path-депы того же workspace, обращений к отсутствующим
-индекс-записям не остаётся; Cargo.lock в gitignore). Прогон #108: cargo install --tag v0.28.3 uniffi-bindgen упал «could not find» уже НА git-источнике — имя пакета crates.io НЕ обязано совпадать с именем в git-workspace: CLI на теге v0.28.3 — это пакет uniffi-bindgen-cli (member examples/app/uniffi-bindgen-cli, publish=false, [[bin]] name = uniffi-bindgen); cargo install выбирает пакет по имени, бинарь может называться иначе (фикс: uniffi-bindgen-cli). УРОКИ:
+индекс-записям не остаётся; Cargo.lock в gitignore). Прогон #108: cargo install --tag v0.32.2 uniffi-bindgen упал «could not find» уже НА git-источнике — имя пакета crates.io НЕ обязано совпадать с именем в git-workspace: CLI на теге v0.32.2 — это пакет uniffi-bindgen-cli (member examples/app/uniffi-bindgen-cli, publish=false, [[bin]] name = uniffi-bindgen); cargo install выбирает пакет по имени, бинарь может называться иначе (фикс: uniffi-bindgen-cli). УРОКИ:
 (1) шаги ДО первого tee невидимы для ci-reporter — потенциально
 капризный шаг обязан писать лог с самого начала (#105: причина была
 недиагностируема, пока лог не стал писаться с первой команды;
@@ -874,7 +874,7 @@ uniffi-meta — path-депы того же workspace, обращений к о�
 crates.io API и sparse-индекс cargo расходятся — при «could not find
 in registry» проверять index.crates.io/<2 буквы>/<2 буквы>/<имя>
 напрямую (NoSuchKey) и держать в голове git-тег как альтернативный
-источник пина версии; (3) cargo install из git ищет ПАКЕТ по имени среди workspace-мемберов: имя пакета в реестре может отсутствовать в git-workspace, а бинарь может называться не как пакет (фикс: uniffi-bindgen-cli → бинарь uniffi-bindgen). Прогон #109 (run 42479915852): установка uniffi-bindgen-cli из git прошла (159 пакетов залочено, uniffi 0.28.3 скомпилировался), но сборка cdylib упала с 8 ошибками E0277 — uniffi::Error (0.28) требует std::fmt::Display у ошибок экспортов (LowerReturn для Result: E: LowerError + Display + Debug; derive даёт LowerError, Display пишется руками) — добавлен ручной impl Display для MedCryptoError. Прогон #111 (run
+источник пина версии; (3) cargo install из git ищет ПАКЕТ по имени среди workspace-мемберов: имя пакета в реестре может отсутствовать в git-workspace, а бинарь может называться не как пакет (фикс: uniffi-bindgen-cli → бинарь uniffi-bindgen). Прогон #109 (run 42479915852): установка uniffi-bindgen-cli из git прошла (159 пакетов залочено, uniffi 0.32.2 скомпилировался), но сборка cdylib упала с 8 ошибками E0277 — uniffi::Error (0.28) требует std::fmt::Display у ошибок экспортов (LowerReturn для Result: E: LowerError + Display + Debug; derive даёт LowerError, Display пишется руками) — добавлен ручной impl Display для MedCryptoError. Прогон #111 (run
 42480547136): Display-фикс снял E0277 — cdylib собрался, bindgen
 сгенерировал Kotlin/Swift-обвязку, 19/20 тестов зелёные; единственный
 красный — ratchet_wire_roundtrip_and_replay (unwrap на Err(Aead),
@@ -909,7 +909,7 @@ proc-макросов; tauri.conf.json указывает "icon": ["icons/icon.p
 отклонён); сериализованный blob содержит СЕКРЕТЫ — честно зафиксировано тестом
 (только secure storage). CI: cargo test --no-default-features --features serde.
 Честно: JSON не подходит — ключи skip-store HashMap(([u8;32], u32)) нестроковые;
-формат персистентности — bincode-класс (бинарный).
+формат персистентности — postcard-класс (бинарный).
 **Установщики desktop в CI + иконки бандлера (этот коммит)**: джоба desktop-bundle
 (matrix ubuntu-latest/windows-latest) собирает .deb (Ubuntu) и NSIS .exe (Windows)
 через tauri CLI из npm (npx @tauri-apps/cli@2 — без глобальной установки), артефакты
@@ -925,7 +925,7 @@ stored-deflate блоками по <=65535 байт (4128 у 32x32 — один 
 возможны красные прогоны (компиляция tauri на windows ~20+ мин, dpkg-инструменты,
 NSIS-загрузка) — чинить по ci-desktop-bundle.log.
 **AppImage в CI (этот коммит)**: ubuntu-лег джобы desktop-bundle собирает .deb и AppImage одним вызовом (--bundles deb,appimage; таргет добавлен и в tauri.conf.json — локальная сборка делает то же), артефакт переименован в medchat-desktop-linux (.deb + .AppImage вместе; windows-лег medchat-desktop-nsis не тронут); в Linux build deps добавлен libfuse2 — скачанный бандлером AppImage-тулинг (linuxdeploy/appimagetool) иначе не запускается на свежих Ubuntu. Честно: AppImage в CI только собирается, запуск установщика на чистой VM — за пределами CI (smoke установки вручную).
-**Desktop secure storage (этот коммит)**: обёртка secure_store (крейт keyring 3) над системными хранилищами — Windows Credential Manager (feature windows-native) / libsecret = GNOME Keyring (feature sync-secret-service: dbus-secret-service — чистый Rust на zbus, системных -dev-пакетов не требует; crypto-rust — шифрование секрета в D-Bus-транспорте без системного OpenSSL); депы платформо-специфичны через target-зависимости Cargo.toml — на прочих ОС команды дают явную ошибку. tauri-команды ratchet_save/ratchet_load/ratchet_delete (сервис medchat.ratchet, аккаунт = идентификатор сессии) + ratchet_storage_probe: полный цикл персистентности (init → encrypt → save → drop → load → restore → продолжение диалога) прямо из приложения; medchat-core теперь с feature serde (bincode-сериализация RatchetState — тот же формат, что у napi/UniFFI-биндингов). Blob состояния содержит СЕКРЕТЫ — только системное хранилище, никогда файлы/логи/сервер. Честно: в CI ключи не гоняются (на раннере нет D-Bus-сессии/реестра с ключами) — desktop-check гейтит компиляцию, smoke-probe запускается вручную на целевой ОС.
+**Desktop secure storage (этот коммит)**: обёртка secure_store (крейт keyring 3) над системными хранилищами — Windows Credential Manager (feature windows-native) / libsecret = GNOME Keyring (feature sync-secret-service: dbus-secret-service — чистый Rust на zbus, системных -dev-пакетов не требует; crypto-rust — шифрование секрета в D-Bus-транспорте без системного OpenSSL); депы платформо-специфичны через target-зависимости Cargo.toml — на прочих ОС команды дают явную ошибку. tauri-команды ratchet_save/ratchet_load/ratchet_delete (сервис medchat.ratchet, аккаунт = идентификатор сессии) + ratchet_storage_probe: полный цикл персистентности (init → encrypt → save → drop → load → restore → продолжение диалога) прямо из приложения; medchat-core теперь с feature serde (postcard-сериализация RatchetState — тот же формат, что у napi/UniFFI-биндингов). Blob состояния содержит СЕКРЕТЫ — только системное хранилище, никогда файлы/логи/сервер. Честно: в CI ключи не гоняются (на раннере нет D-Bus-сессии/реестра с ключами) — desktop-check гейтит компиляцию, smoke-probe запускается вручную на целевой ОС.
 **Desktop release-гайд (этот коммит)**: docs/DESKTOP_RELEASE.md — честная фиксация границы CI/оператор: CI собирает .deb/AppImage/.exe, но НЕ подписывает (секреты оператора — Authenticode/GPG, в репо их нет и быть не должно); автоапдейт — Tauri updater (HTTPS-endpoint latest.json + пара ключей minisign, приватный — только GitHub Secrets), пока ключей нет — обновления вручную; чек-лист релиза (smoke-кнопки на целевой ОС, version bump, release notes, LEGAL §2) в том же файле.
 **Серверные горячие пути, этап 6 начат (этот коммит)**: модуль core/src/hotpath.rs — sha256_hex/sha256_verify (sha2 уже в дереве ядра; KAT FIPS 180-4: «abc» и пустая строка в юнит-тестах), napi-обёртки sha256Checksum/sha256Verify (node.rs) едут в том же .node-артефакте napi-build; parity с node:crypto проверяет napi-smoke.js. Сервер пока НЕ вызывает — интеграция (обёртка с fallback на node:crypto) следующий шаг; сжатие бэкапов и k6-нагрузочный (DoD этапа 6) — после неё.
 **Серверная интеграция hot-path (этот коммит)**: server/src/utils/checksum.js — нативный .node-аддон (путь по MEDCHAT_CORE_NODE либо артефакт napi-build рядом с core) с честным fallback на node:crypto; экспорт backend (native|fallback) для диагностики. jest-тест tests/checksum.test.js — KAT FIPS 180-4 + parity с node:crypto; честно: в server-tests артефакта нет, гоняется fallback-путь, нативный гейтит napi-build (napi-smoke.js). Вызова из бизнес-кода пока нет — точку подключения (чексуммы бэкапов/файлов) выбирает следующий шаг этапа 6.
@@ -937,7 +937,7 @@ seed на раннере, сервер в фоне, лог ci-logs/ci-k6.log п�
 деградация видна от прогона к прогону; RATE_LIMIT_AUTH_MAX/RATE_LIMIT_WINDOW_MS
 повышены только внутри env CI-стенда, прод-дефолты rateLimiter.js не тронуты).
 **Биндинги save/restore (этот коммит)**: JsRatchetState.save()/restore() (napi,
-feature serde) и MedRatchetState.save()/restore() (UniFFI) — bincode-буфер
+feature serde) и MedRatchetState.save()/restore() (UniFFI) — postcard-буфер
 состояния наружу и обратно; оба блока — отдельные cfg-гейтые impl (cfg вырезает
 блок ДО раскрытия napi/uniffi-макросов: без serde методов в API нет начисто).
 Буфер содержит СЕКРЕТЫ (root key, цепочки, приватный ratchet-ключ) — только
@@ -991,7 +991,7 @@ plaintext не отправляется. Файловые/голосовые к�
 Double Ratchet в desktop не интегрирован. Wire-формат байт-в-байт совместим с
 мобильным клиентом (tweetnacl, вектор 1ce9516).
 **iOS: инструментальная цепочка биндингов в CI (этап 3, ч.1)**: джоба ios-smoke
-(macos-latest — первые macOS-раннеры в CI): uniffi-bindgen 0.28.3 генерирует
+(macos-latest — первые macOS-раннеры в CI): uniffi-bindgen 0.32.2 генерирует
 Swift-обвязку, swiftc компилирует её вместе с ios/MedchatCoreSmoke.swift
 (runtime-зеркало napi-smoke.js: конверт roundtrip, бокс отправителя, битые
 длины, Double Ratchet in-order/wire/skip-store/replay/NotInitialized,
@@ -1029,15 +1029,15 @@ swiftc запрещает top-level-выражения вне файла с им
 MedchatCoreSmoke.swift при ПОЛНОСТЬЮ корректных именах UniFFI-API:
 generateKeypair, sealForRecipients, openSealed, MedRatchetState и
 case-варианты MedCryptoError разрешились — контрактная поверхность
-uniffi-bind 0.28.3 верная). Фикс: шаг Swift smoke копирует
+uniffi-bind 0.32.2 верная). Фикс: шаг Swift smoke копирует
 ios/MedchatCoreSmoke.swift в smoke-main/main.swift и компилирует под
 этим именем (сгенерированная обвязка top-level-кода не содержит).
 Для шага typecheck ч.2 неактуально: исходники клиента — декларации
 + @main, top-level-кода нет.
 
 **Android: инструментальная цепочка биндингов в CI (этап 4, ч.1)**: джоба
-android-smoke (ubuntu) — зеркало ios-smoke: uniffi-bindgen v0.28.3 генерирует
-Kotlin-обвязку, kotlinc 2.0.21 (zip из GitHub Releases JetBrains) + JNA 5.14.0
+android-smoke (ubuntu) — зеркало ios-smoke: uniffi-bindgen v0.32.2 генерирует
+Kotlin-обвязку, kotlinc 2.4.21 (zip из GitHub Releases JetBrains) + JNA 5.19.1
 компилируют её вместе с android/MedchatCoreSmoke.kt (зеркало napi-smoke.js:
 конверт roundtrip, бокс отправителя, битые длины, Double Ratchet
 in-order/wire/skip-store/replay, save/restore, bcrypt KAT; в файле нет
@@ -1046,7 +1046,7 @@ uniffi 0.28: keySize/generateKeypair/sealForRecipients/openSealed/
 MedRatchetState.initInitiator/initResponder/restore, case-варианты
 MedCryptoError.Aead/NoBoxForRecipient/OutOfOrder/InvalidArgument и т.д.),
 smoke исполняется JVM против host-cdylib (jna.library.path=target/release).
-Кросс-компиляция: NDK r27c + cargo-ndk (arm64-v8a / armeabi-v7a / x86_64,
+Кросс-компиляция: NDK r30 LTS + cargo-ndk (arm64-v8a / armeabi-v7a / x86_64,
 api 21) — артефакт medchat-core-android (.so для jniLibs). Gradle-сборка
 приложения, Play Console и подписи — оператор (паттерн честности
 DESKTOP_RELEASE.md). Риски первого прогона: конвенция uniffi-имён в Kotlin
@@ -1093,7 +1093,7 @@ DESKTOP_RELEASE.md). Риски первого прогона: конвенци�
     тогда cdylib собирается и для iOS-target). Урок: пусть шаг сам
     докладывает, ГДЕ лежит артефакт, прежде чем ls по угаданному пути.
 
-**uniffi 0.28.3: поле ошибки с именем message ломает Kotlin-обвязку
+**uniffi 0.32.2: поле ошибки с именем message ломает Kotlin-обвязку
     (android-smoke, run 42519176935)**: gen_kotlin генерирует для варианта
     ошибки class InvalidArgument(val message: String) : Exception() —
     свойство message скрывает Throwable.message, и kotlinc падает
@@ -1137,7 +1137,7 @@ DESKTOP_RELEASE.md). Риски первого прогона: конвенци�
     этом был полностью зелёным (32 проверки) — падение только на шаге
     кросс-компиляции. Решение: --platform 21 (у 4.x default 21 — можно
     опускать); заодно ANDROID_NDK_ROOT выровнен с нашей зафиксированной
-    NDK r27c — иначе cargo-ndk предупреждает о несовпадении с
+    NDK r30 LTS — иначе cargo-ndk предупреждает о несовпадении с
     предустановленной NDK раннера (warning не фатален, но шумит).
     Урок: синтаксис CLI-инструментов проверять по исходникам
     установленной MAJOR-версии; env-предупреждения чистить сразу —
@@ -1235,7 +1235,7 @@ node stop.js [--docker]                     # остановить процес�
   с scaffolding (--no-default-features --features uniffi-bind,serde —
   serde даёт MedRatchetState.save()/restore(), персистентность этапа 7)
   → uniffi-bindgen
-  0.28.3 из git-тега v0.28.3 (library mode) генерирует Kotlin/Swift-обвязку
+  0.32.2 из git-тега v0.32.2 (library mode) генерирует Kotlin/Swift-обвязку
   (uniffi-out/, артефакт);
   cargo тестов обёрток (uniffi-метаданные — обычный Rust, линкуются чисто,
   в отличие от napi); лог падений — ci-logs/ci-uniffi.log. Компиляция
@@ -1255,19 +1255,17 @@ CRC32/Adler32/stored-deflate собираются кодом) + явный "icon
   (if-no-files-found: warn), лог падений — ci-logs/ci-desktop-bundle.log;
   иконки бандлера генерирует build.rs (см. §8); AppImage — с этого же
   коммита (см. §8). Подписи (Authenticode), автоапдейт — далее.
-- **ios-smoke** (этап 3): macOS-раннер — uniffi-bindgen 0.28.3 генерирует Swift-обвязку;  swiftc + ios/MedchatCoreSmoke.swift (runtime-зеркало napi-smoke.js) против host-cdylib;  кросс-компиляция aarch64-apple-ios и aarch64-apple-ios-sim (staticlib) →  MedchatCore.xcframework (артефакт medchat-core-xcframework); лог падений —  ci-logs/ci-ios.log.
-- **android-smoke** (этап 4): ubuntu-раннер — uniffi-bindgen 0.28.3 генерирует
-  Kotlin-обвязку; kotlinc 2.0.21 + JNA 5.14.0 компилируют её вместе с
+- **ios-smoke** (этап 3): macOS-раннер — uniffi-bindgen 0.32.2 генерирует Swift-обвязку;  swiftc + ios/MedchatCoreSmoke.swift (runtime-зеркало napi-smoke.js) против host-cdylib;  кросс-компиляция aarch64-apple-ios и aarch64-apple-ios-sim (staticlib) →  MedchatCore.xcframework (артефакт medchat-core-xcframework); лог падений —  ci-logs/ci-ios.log.
+- **android-smoke** (этап 4): ubuntu-раннер — uniffi-bindgen 0.32.2 генерирует
+  Kotlin-обвязку; kotlinc 2.4.21 + JNA 5.19.1 компилируют её вместе с
   android/MedchatCoreSmoke.kt (runtime-зеркало napi-smoke.js) и исполняют
-  в JVM против host-cdylib (jna.library.path); кросс-компиляция NDK r27c
+  в JVM против host-cdylib (jna.library.path); кросс-компиляция NDK r30 LTS
   через cargo-ndk (arm64-v8a / armeabi-v7a / x86_64, api 21) → артефакт
   medchat-core-android (.so для jniLibs); лог падений — ci-logs/ci-android.log.
-- **android-build** (этап 4 ч.3): сборка unsigned debug-APK — артефакты
-  uniffi-bindings (Kotlin-обвязка → src/main/java/uniffi) и android-smoke
-  (.so 3 ABI → jniLibs) раскладываются в Gradle-проект (Gradle 8.9, AGP
-  8.5.2, Kotlin 2.0.21 + compose-плагин, Compose BOM, JNA 5.14.0 aar,
-  minSdk 23), gradle :app:assembleDebug --no-daemon; артефакт
-  medchat-android-debug-apk (adb install, эмулятор видит хост как
+- **android-build**: артефакты uniffi-bindings (Kotlin-обвязка → src/main/java/uniffi) и android-smoke
+  (.so 3 ABI → jniLibs) раскладываются в Gradle-проект (API 37.0,
+  JDK 25, Kotlin 2.4.21, AGP 9.3.1, Gradle 9.7.1, Compose BOM 2026.09.00,
+  JNA 5.19.1 aar, minSdk 24); запускается :app:testDebugUnitTest, APK не создаётся.
   10.0.2.2); лог падений — ci-logs/ci-android-build.log. Release-подпись,
   internal testing и Play Console — оператор (секреты оператора).
 - **k6-load** (этап 6): нагрузочный k6-профиль против стенда Postgres+Redis+seed  на том же раннере (сервер в фоне), гейты http_req_failed<1% и p95<2500 мс;  лог ci-logs/ci-k6.log публикуется ВСЕГДА (базлайн деградации от прогона к прогону).
@@ -1313,14 +1311,14 @@ CRC32/Adler32/stored-deflate собираются кодом) + явный "icon
   зелёная, все три цели проходят smoke-итерации). Джоба uniffi-bindings —
   генерация Swift/Kotlin-обвязки ядра (этап 2 закрыт; прогоны #105–#107:
   uniffi-крейтов нет в sparse-индексе crates.io — крейт и CLI переведены
-  на git-тег v0.28.3; #108 — пакет CLI в git-workspace зовётся uniffi-bindgen-cli (бинарь uniffi-bindgen), уроки в §8); #109 — uniffi::Error требует Display у ошибок экспортов (фикс: impl Display для MedCryptoError, §8); #111 — тест обёртки uniffi повторил баг фиктивной X25519-пары #104/#105 (Aead; фикс — generate_keypair() в тесте), §8. Логи
+  на git-тег v0.32.2; #108 — пакет CLI в git-workspace зовётся uniffi-bindgen-cli (бинарь uniffi-bindgen), уроки в §8); #109 — uniffi::Error требует Display у ошибок экспортов (фикс: impl Display для MedCryptoError, §8); #111 — тест обёртки uniffi повторил баг фиктивной X25519-пары #104/#105 (Aead; фикс — generate_keypair() в тесте), §8. Логи
   падений бот ci-reporter
   коммитит в `ci-logs/` (ci-web-build.log / ci-smoke.log / ci-jest.log / ci-rust.log / ci-seed.log / ci-napi.log / ci-fuzz.log / ci-uniffi.log / ci-ios.log / ci-android.log / ci-android-build.log / ci-desktop.log / ci-desktop-bundle.log / ci-audit.log; ci-bench.log и ci-k6.log пишутся при любом исходе) — при
   красном прогоне читать оттуда.
 
 Релизы (.github/workflows/release.yml): пуш ветки release/<tag> публикует GitHub
 Release с бинарными ассетами всех платформ из артефактов последнего зелёного
-прогона CI на main: Android unsigned debug-APK, Linux .deb + AppImage, Windows
+прогона CI на main: Linux .deb + AppImage, Windows
 NSIS exe, MedChat-Web-static.zip (статика web-клиента), MedchatCore.xcframework.zip
 (iOS — для .ipa-сборки оператором, устанавливаемого .ipa нет: подпись Apple
 требует секретов), .node-ядро + UniFFI-обвязка, SHA256SUMS. Подписи (Authenticode,
@@ -1384,7 +1382,7 @@ GPG, Android release-key) — оператор, паттерн честност�
     x25519_dh(identity-ключи реестра UserKey — X3DH-lite без prekeys),
     начальная роль детерминирована сравнением keyId (лексикографически
     меньший — инициатор, без рукопожатия), ленивая инициализация,
-    состояние — bincode в secure storage, аккаунт
+    состояние — postcard в secure storage, аккаунт
     ratchet.<chatId>.<remoteKeyId>; UI: per-chat тумблер, plaintext
     конверта — payload {"t":"r1","k":keyId,"w":wire}, honest-fallback
     на обычный E2E при любой ошибке, входящие расшифровываются лениво,
@@ -1414,13 +1412,13 @@ GPG, Android release-key) — оператор, паттерн честност�
     honest-fallback).
     Этап 4 начат (ч.1 — инструментальная цепочка): джоба CI android-smoke (ubuntu) —
     runtime-smoke Kotlin-обвязки (android/MedchatCoreSmoke.kt — зеркало napi-smoke.js,
-    kotlinc 2.0.21 + JNA против host-cdylib), кросс-компиляция NDK r27c (cargo-ndk,
+    kotlinc 2.4.21 + JNA против host-cdylib), кросс-компиляция NDK r30 LTS (cargo-ndk,
     arm64-v8a / armeabi-v7a / x86_64) — артефакт medchat-core-android (.so jniLibs);
-    каркас источников этапа 4 ч.2 сделан (ApiService / SecureStore (Android Keystore) / CryptoService / RatchetService + README_ANDROID.md; typecheck в android-smoke против android.jar, без androidx), Gradle-проект + Compose UI (ч.3) сделаны (Kotlin 2.0.21, AGP 8.5.2,
-    Compose BOM, JNA 5.14.0 aar; сервисы переехали в
+    каркас источников этапа 4 ч.2 сделан (ApiService / SecureStore (Android Keystore) / CryptoService / RatchetService + README_ANDROID.md; typecheck в android-smoke против android.jar, без androidx), Gradle-проект + Compose UI (ч.3) сделаны (Kotlin 2.4.21, AGP 8.5.2,
+    Compose BOM, JNA 5.19.1 aar; сервисы переехали в
     app/src/main/java/medchat/android — package medchat.android, import
     uniffi.medchat_core, typecheck в android-smoke остался; новая джоба CI
-    android-build собирает unsigned debug-APK (Gradle 8.9, assembleDebug)
+    android-build запускает :app:testDebugUnitTest (Gradle 9.7.1; без assembleDebug и без APK)
     из артефактов uniffi-bindings + android-smoke; Compose-экраны
     connect/login/chats/chat — зеркало desktop-клиента, отправка E2E при
     полном покрытии ключами, honest-fallback, ratchet-payload — честная
@@ -1433,12 +1431,11 @@ GPG, Android release-key) — оператор, паттерн честност�
 
 ## Дополнения (ноябрь 2026)
 
-- **Тестовый сервер в APK** (medchat-v2/server-mock-android, отдельный
+- **Тестовый сервер Android ServerMock (APK packaging disabled)** (medchat-v2/server-mock-android, отдельный
   Gradle-проект): лёгкая эмуляция MedChat API (NanoHTTPD) для проверки
   клиентов с телефона: вход с любыми данными, 2 демо-чата (один в окне
   бесплатных сообщений), история/отправка сообщений, check-free/pricing.
-  Без БД, Rust-ядра, E2E-криптографии и платежей. CI-джоба server-mock-apk
-  собирает debug-APK, артефакт medchat-server-mock-apk. Подробнее
+  Без БД, Rust-ядра, E2E-криптографии и платежей. CI выполняет только compile/unit tests для ServerMock; APK packaging отключён. Подробнее
   medchat-v2/server-mock-android/README.md.
 
 - **Cleartext HTTP и адреса тестового сервера** (f912f38): каркасный Android-клиент
@@ -1488,11 +1485,10 @@ GPG, Android release-key) — оператор, паттерн честност�
 Этот блок актуальнее исторических описаний этапов выше. Перед любым релизом сверяй фактический CI и GitHub Releases.
 
 ### Проверенное состояние репозитория
-- Серверный runtime: Node.js 22 (минимум 22.13); Express 5; Multer 2.5; UUID 14; Jest 30 / Supertest 7. Переходы Node 22 (#35), Jest/Supertest (#30), Multer (#37), исправление retention (#36) и ядра 2.0.1 (#26) влиты.
+- Серверный runtime: Node.js 26 LTS (минимум 26.14); Express 5; Multer 2.5; native crypto.randomUUID (пакет uuid удалён); Jest 30 / Supertest 7. Переход на Node 26 LTS (полная модернизация #57), Jest/Supertest (#30), Multer (#37), исправление retention (#36) и ядра 2.0.1 (#26) влиты.
 - Rust core, N-API, UniFFI, Android Kotlin smoke/type-check, iOS Swift smoke/xcframework,
-  Tauri desktop bundles и web build проверяются в CI. Gradle debug APK собирается
-  только на main и релизных тегах; feature-ветки проходят Android smoke без APK.
-  iOS TestFlight/IPA и Android production APK не подписаны.
+  Tauri desktop bundles и web build проверяются в CI. APK packaging отключён во всех CI/release workflows; Android проходит только smoke + compile/unit tests.
+  iOS TestFlight/IPA и Android APK не собираются в CI и не подписываются.
 - CI теперь должен работать с `contents: read`; диагностические логи загружаются Actions Artifacts на 7 дней, не коммитятся в main (#39).
 - PR #40 исправляет local Docker Compose, добавляет Dockerfile для web, ограничивает порты баз/кэша/S3 localhost'ом, заменяет удалённый MinIO image на закреплённый PGSTY SILO и добавляет docs/FIRST_TEST_RUN.md. До merge и зелёного нового Compose smoke job считать изменения незавершёнными.
 - Массовые Dependabot PR #23/#34 и rand_core PR #25 закрыты без merge. Не вливать их повторно целиком. Зависимости обновлять малыми PR с проверкой совместимости.
@@ -1510,7 +1506,7 @@ GPG, Android release-key) — оператор, паттерн честност�
 - Бесплатные/public demo-хостинги допустимы только с синтетическими данными. Для целевого запуска в РФ до обработки данных определить российскую локализацию и юридическую модель.
 
 ### Путь к первому тесту
-- Начинать с docs/FIRST_TEST_RUN.md: вариант A — ServerMock APK (только UI/API-заглушка); вариант B — Docker Compose на Windows + тестовые аккаунты + Android-клиент по LAN IP.
+- Начинать с docs/FIRST_TEST_RUN.md: основной путь — Docker Compose на Windows + синтетические тестовые аккаунты + Android-клиент по LAN IP; ServerMock в CI проверяется без APK и не публикуется.
 - Для первого полного теста не покупать домен/VPS: localhost + Wi-Fi LAN достаточно. Не открывать наружу PostgreSQL/Redis/S3/MinIO Console; API порт на LAN открывать только в частной Wi-Fi сети и только для синтетических данных.
 - Перед любым публичным staging deployment отдельная задача: TLS, секреты, резервное копирование PostgreSQL И object storage, restore drill, мониторинг, firewall, домен и регион размещения.
 

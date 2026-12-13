@@ -12,6 +12,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, PanResponder } from 'react-native';
 import Svg, { Path, Circle, Ellipse, G, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { colors } from '../styles/colors';
+
+const art = colors.illustration;
 
 const MIN_MS = 5000;
 
@@ -326,9 +329,9 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
           <Svg width={size.w} height={size.h}>
             <Defs>
               <RadialGradient id="ballGrad" cx="40%" cy="35%" rx="70%" ry="70%">
-                <Stop offset="0" stopColor={phase === 'error' ? '#f6b0b0' : '#b9f0d8'} />
-                <Stop offset="0.55" stopColor={phase === 'error' ? '#e26d6d' : '#6fd6ab'} />
-                <Stop offset="1" stopColor={phase === 'error' ? '#b03a2e' : '#3cae87'} />
+                <Stop offset="0" stopColor={phase === 'error' ? art.error.soft : art.success.soft} />
+                <Stop offset="0.55" stopColor={phase === 'error' ? art.error.mid : art.success.mid} />
+                <Stop offset="1" stopColor={phase === 'error' ? art.error.deep : art.success.deep} />
               </RadialGradient>
             </Defs>
             {sim.drops.map((dr, i) => (
@@ -357,11 +360,11 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
               return (
                 <G>
                   <Ellipse cx={c.x - sim.r * 0.34} cy={c.y - sim.r * 0.42} rx={sim.r * 0.34} ry={sim.r * 0.2} fill="rgba(255,255,255,.55)" />
-                  <Ellipse cx={c.x - sim.r * 0.34} cy={c.y - sim.r * 0.08} rx={3.4} ry={4.6 * eyeOpen * squeeze} fill="#1f2430" />
-                  <Ellipse cx={c.x + sim.r * 0.34} cy={c.y - sim.r * 0.08} rx={3.4} ry={4.6 * eyeOpen * squeeze} fill="#1f2430" />
+                  <Ellipse cx={c.x - sim.r * 0.34} cy={c.y - sim.r * 0.08} rx={3.4} ry={4.6 * eyeOpen * squeeze} fill={art.ink} />
+                  <Ellipse cx={c.x + sim.r * 0.34} cy={c.y - sim.r * 0.08} rx={3.4} ry={4.6 * eyeOpen * squeeze} fill={art.ink} />
                   <Path
                     d={'M ' + (c.x - 4.5) + ' ' + (c.y + sim.r * 0.22) + ' A 4.5 4.5 0 0 0 ' + (c.x + 4.5) + ' ' + (c.y + sim.r * 0.22)}
-                    stroke="#1f2430"
+                    stroke={art.ink}
                     strokeWidth={1.6}
                     fill="none"
                     strokeLinecap="round"
@@ -374,14 +377,14 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
                           ' L ' + (c.x - sim.r * 0.34 + 5) + ' ' + (c.y - sim.r * 0.08 - 3) +
                           ' M ' + (c.x + sim.r * 0.34 + 7) + ' ' + (c.y - sim.r * 0.08 - 10) +
                           ' L ' + (c.x + sim.r * 0.34 - 5) + ' ' + (c.y - sim.r * 0.08 - 3)}
-                        stroke="#1f2430"
+                        stroke={art.ink}
                         strokeWidth={2.4}
                         fill="none"
                         strokeLinecap="round"
                       />
                       <Path
                         d={'M ' + (c.x - 5.5) + ' ' + (c.y + sim.r * 0.42) + ' A 5.5 5.5 0 0 1 ' + (c.x + 5.5) + ' ' + (c.y + sim.r * 0.42)}
-                        stroke="#1f2430"
+                        stroke={art.ink}
                         strokeWidth={1.6}
                         fill="none"
                         strokeLinecap="round"
@@ -395,7 +398,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
               const pp = sim.pegPos(i);
               return (
                 <G key={'p' + i}>
-                  <Circle cx={pp.x} cy={pp.y} r={sim.pegR} fill="#2f3542" />
+                  <Circle cx={pp.x} cy={pp.y} r={sim.pegR} fill={art.inkSoft} />
                   <Circle cx={pp.x - sim.pegR * 0.3} cy={pp.y - sim.pegR * 0.3} r={sim.pegR * 0.28} fill="rgba(255,255,255,.35)" />
                 </G>
               );
@@ -407,7 +410,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
         <Text style={styles.status}>Подключение… {pct}%</Text>
       )}
       {phase === 'error' && (
-        <Text style={[styles.status, { color: '#b03a2e', fontWeight: '700' }]}>Ошибка</Text>
+        <Text style={[styles.status, { color: art.error.deep, fontWeight: '700' }]}>Ошибка</Text>
       )}
       {(phase === 'plop' || phase === 'burst' || phase === 'done') && (
         <View style={styles.doneWrap} pointerEvents={phase === 'done' ? 'auto' : 'none'}>
@@ -436,7 +439,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
 const styles = StyleSheet.create({
   wrap: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#f6f7fb',
+    backgroundColor: art.screen,
   },
   status: {
     position: 'absolute',
@@ -444,7 +447,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     textAlign: 'center',
-    color: '#6b7280',
+    color: colors.gray[500],
     fontSize: 15,
   },
   doneWrap: {
@@ -462,24 +465,24 @@ const styles = StyleSheet.create({
   doneText: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#16213a',
+    color: art.heading,
   },
   replay: {
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#d7dbe4',
+    borderColor: art.hairline,
   },
   next: {
     marginTop: 12,
     paddingVertical: 12,
     paddingHorizontal: 40,
     borderRadius: 10,
-    backgroundColor: '#3b82f6',
+    backgroundColor: colors.primary[500],
   },
   nextText: {
-    color: '#fff',
+    color: colors.text.primaryInverse,
     fontSize: 16,
     fontWeight: '600',
   },

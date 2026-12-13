@@ -6,7 +6,7 @@
 
 const Joi = require('joi');
 
-const DATA_TYPES = ['chats', 'files', 'contacts', 'settings', 'all'];
+const DATA_TYPES = ['chats', 'files', 'settings', 'all'];
 
 // Create backup schema
 const createBackupSchema = Joi.object({
@@ -15,7 +15,7 @@ const createBackupSchema = Joi.object({
   password: Joi.string().min(8).max(100).required(),
   confirmPassword: Joi.string().min(8).max(100).required().valid(Joi.ref('password')),
   dataTypes: Joi.array().items(Joi.string().valid(...DATA_TYPES))
-    .default(['chats', 'files', 'contacts', 'settings']),
+    .default(['chats', 'files', 'settings']),
   format: Joi.string().valid('json', 'zip', 'enc').default('json'),
 });
 
@@ -43,7 +43,7 @@ const exportBackupSchema = Joi.object({
   name: Joi.string().min(2).max(255).optional(),
   password: Joi.string().min(8).max(100).optional(),
   dataTypes: Joi.array().items(Joi.string().valid(...DATA_TYPES))
-    .default(['chats', 'files', 'contacts', 'settings']),
+    .default(['chats', 'files', 'settings']),
   format: Joi.string().valid('json', 'zip').default('json'),
 });
 

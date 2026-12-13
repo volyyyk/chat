@@ -92,6 +92,173 @@ describe('HttpOnly browser authentication cookies', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  test('rejects a cross-site browser request from a foreign Origin', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      origin: 'https://attacker.example',
+      'sec-fetch-site': 'cross-site',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('rejects an opaque Origin from a sandboxed frame', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      origin: 'null',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('rejects cookie-auth requests that carry neither Origin nor Sec-Fetch-Site', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('allows same-origin requests when a reverse proxy keeps Host without the port', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      origin: 'https://app.medchat.example',
+    });
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, {}, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects a same-host Origin that names another port', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      origin: 'https://app.medchat.example:8443',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('rejects an http Origin for the same host on an HTTPS request', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      origin: 'http://app.medchat.example',
+      'x-forwarded-proto': 'https',
+    });
+    req.secure = true;
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    // Схема — часть origin: страница по http на том же домене не распоряжается
+    // HTTPS-cookie, даже если Host совпадает.
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('accepts the HTTPS Origin behind a TLS-terminating proxy', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      origin: 'https://app.medchat.example',
+      'x-forwarded-proto': 'https',
+    });
+    req.secure = true;
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, {}, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps accepting older browsers that send Sec-Fetch-Site without Origin', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      host: 'app.medchat.example',
+      'sec-fetch-site': 'same-origin',
+    });
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, {}, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('treats staging as production for origin trust and Secure cookies', () => {
+    process.env.NODE_ENV = 'staging';
+    process.env.APP_ENV = 'staging';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+
+    expect(authCookie.isTrustedOrigin('http://127.0.0.1:3000')).toBe(false);
+    expect(authCookie.isTrustedOrigin('https://app.medchat.example')).toBe(true);
+
+    const calls = [];
+    authCookie.setAuthCookies({ cookie: (...args) => calls.push(args) }, {
+      accessToken: 'access-test',
+      refreshToken: 'refresh-test',
+    });
+    expect(calls[0][2]).toEqual(expect.objectContaining({ secure: true }));
+  });
+
   test('sets HttpOnly, Secure, SameSite cookies with narrow paths and clears them', () => {
     process.env.NODE_ENV = 'production';
     process.env.AUTH_COOKIE_SECURE = 'true';
@@ -174,5 +341,112 @@ describe('HttpOnly browser authentication cookies', () => {
     expect(calls.map((call) => call[0])).toEqual(['medchat_access', 'medchat_access', 'medchat_refresh']);
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ user: { id: 'patient-1' } });
+  });
+
+  test('trusts same-origin browser requests even without CORS_ORIGINS in production', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.CORS_ORIGINS;
+    delete process.env.CORS_ORIGIN;
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://medchat.example',
+      'sec-fetch-site': 'same-origin',
+      host: 'medchat.example',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects a foreign Origin even when Sec-Fetch-Site claims same-origin', () => {
+    // Origin приходит от страницы-источника, поэтому проверяется раньше
+    // Sec-Fetch-Site: чужой Origin нельзя пропустить по заголовку браузера.
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://evil.example',
+      'sec-fetch-site': 'same-origin',
+      host: 'app.medchat.example',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('trusts a proxied request whose Origin matches the Host it arrived on', () => {
+    // Превью живёт на произвольном домене, которого нет в CORS_ORIGINS, а прокси
+    // (as nginx) сохраняет Host, поэтому same-origin виден по совпадению Origin и Host.
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'http://preview-check.vercel.run:3000',
+      host: 'preview-check.vercel.run:3000',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects a foreign Origin even when the request carries our Host', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://attacker.example',
+      host: 'app.medchat.example',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('still rejects cross-site requests that claim to be same-site', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGINS = 'https://app.medchat.example';
+    const req = request({
+      'x-requested-with': 'MedChat-Web',
+      origin: 'https://attacker.example',
+      'sec-fetch-site': 'cross-site',
+    });
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+    const next = jest.fn();
+
+    authCookie.csrfGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
   });
 });

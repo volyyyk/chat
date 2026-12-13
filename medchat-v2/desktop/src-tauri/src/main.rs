@@ -12,7 +12,7 @@
 // сессии: encrypt -> save (secure storage) -> restore -> продолжение
 // диалога. Secure storage (этап 5): секреты Double Ratchet — ТОЛЬКО
 // системные хранилища (Windows Credential Manager / libsecret = GNOME
-// Keyring) через крейт keyring 3 (см. Cargo.toml). UI — рабочий клиент (ui/index.html): подключение к серверу
+// Keyring) через keyring-core и выбранные платформенные store crates (см. Cargo.toml). UI — рабочий клиент (ui/index.html): подключение к серверу
 // (адрес + GET /health), логин, чаты, чтение и отправка сообщений — REST;
 // пробы ядра — панель «Ядро» в сайдбаре. E2E-конверты (этап 7) — полный
 // клиентский путь: пара X25519 устройства в secure storage (сервис
@@ -23,7 +23,7 @@
 // ratchet_decrypt — ленивая сессия с устройством собеседника (ss из
 // identity-ключей реестра UserKey, роль детерминирована сравнением keyId),
 // wire едет внутри plaintext конверта как {"t":"r1","k":keyId,"w":wire},
-// состояние сессии — bincode в secure storage (medchat.ratchet).
+// состояние сессии — postcard в secure storage (medchat.ratchet); старые bincode-сессии читаются для миграции.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -75,46 +75,100 @@ fn ratchet_probe() -> Result<String, String> {
     }
 }
 
+// Initialize the platform credential store lazily. The Linux Secret Service
+// may be unavailable while the desktop UI starts (for example, before a
+// keyring daemon is unlocked); that must not prevent the app from opening.
+// Failed initialization is not cached, so a later secret operation can retry.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn ensure_secure_store() -> Result<(), String> {
+    static READY: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    static INIT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    if READY.get().is_some() {
+        return Ok(());
+    }
+
+    let _guard = INIT_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if READY.get().is_some() {
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let store = zbus_secret_service_keyring_store::Store::new()
+            .map_err(|error| format!("initialize Linux Secret Service store: {error}"))?;
+        keyring_core::set_default_store(store);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let store = windows_native_keyring_store::Store::new()
+            .map_err(|error| format!("initialize Windows Credential Manager: {error}"))?;
+        keyring_core::set_default_store(store);
+    }
+
+    let _ = READY.set(());
+    Ok(())
+}
+
 // ----- Secure storage (этап 5): Credential Manager / libsecret -----
 
-/// Обёртка над системным secure storage (keyring 3). Сервис фиксированный,
+/// Обёртка над системным secure storage (keyring-core). Сервис фиксированный,
 /// аккаунт — идентификатор сессии/собеседника. Blob состояния Double
 /// Ratchet содержит СЕКРЕТЫ — хранить можно ТОЛЬКО здесь, никогда
 /// в файлах, логах или на сервере. На платформах вне windows/linux
 /// (целевые ОС desktop — их две) команды возвращают явную ошибку.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod secure_store {
-    use keyring::Entry;
+    use keyring_core::Entry;
 
     const SERVICE: &str = "medchat.ratchet";
 
     pub fn save(account: &str, blob: &[u8]) -> Result<(), String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.set_secret(blob).map_err(|e| format!("keyring set: {e}"))
     }
 
     pub fn load(account: &str) -> Result<Vec<u8>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.get_secret().map_err(|e| format!("keyring get: {e}"))
     }
 
     pub fn load_optional(account: &str) -> Result<Option<Vec<u8>>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_secret() {
             Ok(blob) => Ok(Some(blob)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(error) => Err(format!("keyring get: {error}")),
         }
     }
 
     pub fn delete(account: &str) -> Result<(), String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.delete_credential().map_err(|e| format!("keyring delete: {e}"))
     }
 }
 
-/// Сохранить blob состояния Double Ratchet (bincode, feature serde ядра)
+/// Сохранить blob состояния Double Ratchet (postcard, feature serde ядра)
 /// в системное secure storage. Blob содержит секреты сессии.
+
+/// Serialize new Double Ratchet state using the same postcard format as medchat-core.
+fn encode_ratchet_state(state: &medchat_core::RatchetState) -> Result<Vec<u8>, String> {
+    postcard::to_allocvec(state).map_err(|e| format!("serialize: {e}"))
+}
+
+/// Read postcard snapshots first; fall back to bincode 1 for existing desktop sessions.
+fn decode_ratchet_state(blob: &[u8]) -> Result<medchat_core::RatchetState, String> {
+    if let Ok(state) = postcard::from_bytes(blob) {
+        return Ok(state);
+    }
+    bincode::deserialize(blob).map_err(|e| format!("session parse: {e}"))
+}
+
 #[tauri::command]
 fn ratchet_save(account: String, blob: Vec<u8>) -> Result<(), String> {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -176,16 +230,14 @@ fn ratchet_storage_probe() -> Result<String, String> {
             .map_err(|e| format!("encrypt: {e}"))?;
         bob.decrypt(&m1).map_err(|e| format!("decrypt: {e}"))?;
 
-        // «выключение приложения»: состояние -> bincode -> secure storage
-        let blob = bincode::serialize(&alice)
-            .map_err(|e| format!("serialize: {e}"))?;
+        // «выключение приложения»: состояние -> postcard -> secure storage
+        let blob = encode_ratchet_state(&alice)?;
         secure_store::save("probe", &blob)?;
 
-        // «включение»: secure storage -> bincode -> состояние; ключ чистим
+        // «включение»: secure storage -> postcard -> состояние; ключ чистим
         let restored = secure_store::load("probe")?;
         secure_store::delete("probe")?;
-        let mut alice2: RatchetState = bincode::deserialize(&restored)
-            .map_err(|e| format!("deserialize: {e}"))?;
+        let mut alice2: RatchetState = decode_ratchet_state(&restored)?;
 
         // диалог продолжается с восстановленного состояния
         let m2 = alice2
@@ -272,25 +324,28 @@ fn decode_e2e_key_record(blob: &[u8]) -> Result<(E2eKeyRecord, medchat_core::Key
 /// (не пересекается с ratchet-сессиями medchat.ratchet), аккаунт — e2e.<userId>.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod e2e_store {
-    use keyring::Entry;
+    use keyring_core::Entry;
 
     const SERVICE: &str = "medchat.e2e";
 
     pub fn save(account: &str, blob: &[u8]) -> Result<(), String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.set_secret(blob).map_err(|e| format!("keyring set: {e}"))
     }
 
     pub fn load(account: &str) -> Result<Vec<u8>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         entry.get_secret().map_err(|e| format!("keyring get: {e}"))
     }
 
     pub fn load_optional(account: &str) -> Result<Option<Vec<u8>>, String> {
+        crate::ensure_secure_store()?;
         let entry = Entry::new(SERVICE, account).map_err(|e| format!("keyring entry: {e}"))?;
         match entry.get_secret() {
             Ok(blob) => Ok(Some(blob)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(error) => Err(format!("keyring get: {error}")),
         }
     }
@@ -549,7 +604,7 @@ fn ensure_ratchet_session(
     their_public: &[u8; 32],
 ) -> Result<medchat_core::RatchetState, String> {
     match secure_store::load_optional(account)? {
-        Some(blob) => return bincode::deserialize(&blob).map_err(|e| format!("session parse: {e}")),
+        Some(blob) => return decode_ratchet_state(&blob),
         None => {}
     }
     let ss = medchat_core::x25519_dh(&my.secret_key, their_public);
@@ -592,7 +647,7 @@ fn ratchet_encrypt(
         let msg = state
             .encrypt(plaintext.as_bytes())
             .map_err(|e| format!("ratchet encrypt: {e}"))?;
-        let blob = bincode::serialize(&state).map_err(|e| format!("serialize: {e}"))?;
+        let blob = encode_ratchet_state(&state)?;
         secure_store::save(&account, &blob)?;
         Ok(b64_encode(&msg.to_wire()))
     }
@@ -638,7 +693,7 @@ fn ratchet_decrypt(
         let plain = state
             .decrypt(&parsed)
             .map_err(|e| format!("ratchet decrypt: {e}"))?;
-        let blob = bincode::serialize(&state).map_err(|e| format!("serialize: {e}"))?;
+        let blob = encode_ratchet_state(&state)?;
         secure_store::save(&account, &blob)?;
         String::from_utf8(plain).map_err(|_| "ratchet plaintext не является UTF-8".to_string())
     }
@@ -672,21 +727,24 @@ mod olm_store {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     impl RawKv for KeyringKv {
         fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
-            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            crate::ensure_secure_store()?;
+            let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             match entry.get_secret() {
                 Ok(v) => Ok(Some(v)),
-                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(keyring_core::Error::NoEntry) => Ok(None),
                 Err(e) => Err(format!("keyring get: {e}")),
             }
         }
         fn put(&self, key: &str, value: &[u8]) -> Result<(), String> {
-            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            crate::ensure_secure_store()?;
+            let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             entry.set_secret(value).map_err(|e| format!("keyring set: {e}"))
         }
         fn delete(&self, key: &str) -> Result<(), String> {
-            let entry = keyring::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
+            crate::ensure_secure_store()?;
+            let entry = keyring_core::Entry::new(self.0, key).map_err(|e| format!("keyring entry: {e}"))?;
             match entry.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
                 Err(e) => Err(format!("keyring delete: {e}")),
             }
         }
@@ -843,4 +901,22 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+
+#[cfg(test)]
+mod ratchet_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_bincode_state_to_postcard() {
+        let peer = generate_keypair();
+        let state = medchat_core::RatchetState::init_initiator(&[7u8; 32], &peer.public_key);
+        let legacy = bincode::serialize(&state).expect("legacy bincode encoding");
+        let restored = decode_ratchet_state(&legacy).expect("legacy bincode fallback");
+        let current = encode_ratchet_state(&restored).expect("postcard encoding");
+        let mut round_tripped = decode_ratchet_state(&current).expect("postcard decoding");
+        let message = round_tripped.encrypt(b"persistence-migration").expect("ratchet encrypt");
+        assert!(!message.to_wire().is_empty());
+    }
 }

@@ -8,6 +8,7 @@ const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const PaymentService = require('../services/paymentService');
 const BalanceService = require('../services/balanceService');
+const { assertCanCreditTestBalance } = require('../utils/moneyAccess');
 
 class PaymentController {
   /**
@@ -137,6 +138,10 @@ class PaymentController {
         case 'package':
         case 'deposit': {
           // Buying a package / depositing funds: add money to the test balance
+          // SECURITY: no provider is charged here, so this is a balance credit
+          // and only an administrator (or an opted-in demo) may do it.
+          assertCanCreditTestBalance(req);
+
           const depositAmount = Number(amount);
           if (!(depositAmount > 0)) {
             throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');

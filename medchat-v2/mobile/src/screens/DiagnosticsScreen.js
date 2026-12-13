@@ -70,7 +70,7 @@ const DiagnosticsScreen = ({ navigation }) => {
       </View>
       <View style={styles.actions}>
         <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.action]} onPress={copyLogs} disabled={busy}>
-          <MaterialIcons name="content-copy" size={18} color="#fff" />
+          <MaterialIcons name="content-copy" size={18} color={colors.text.primaryInverse} />
           <Text style={buttonStyles.buttonPrimaryText}>{busy ? 'Подготовка…' : 'Скопировать журнал'}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[buttonStyles.buttonSecondary, styles.action]} onPress={shareLogs}>

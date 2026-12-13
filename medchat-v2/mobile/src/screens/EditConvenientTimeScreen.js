@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator,
+  KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { useAuth } from '../hooks/useAuth';
@@ -43,27 +44,35 @@ const EditConvenientTimeScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader title="Удобное время ответа" navigation={navigation} />
-      <View style={styles.content}>
-        <Text style={textStyles.bodySmall}>
-          Этот текст пациенты видят в вашей карточке, например: «Отвечаю в течение 2 часов с 9:00 до 18:00».
-        </Text>
-        <TextInput
-          style={styles.input}
-          value={text}
-          onChangeText={setText}
-          multiline
-          maxLength={255}
-        />
-        <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={save} disabled={saving}>
-          {saving ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Сохранить</Text>}
-        </TouchableOpacity>
-      </View>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={80}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={textStyles.bodySmall}>
+            Этот текст пациенты видят в вашей карточке, например: «Отвечаю в течение 2 часов с 9:00 до 18:00».
+          </Text>
+          <TextInput
+            style={styles.input}
+            accessibilityLabel="Удобное время ответа"
+            value={text}
+            onChangeText={setText}
+            multiline
+            maxLength={255}
+          />
+          <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={save} disabled={saving}>
+            {saving ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Сохранить</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
   content: { padding: spacing[4] },
   input: {
     borderWidth: 1, borderColor: colors.border.primary, borderRadius: spacing[2],

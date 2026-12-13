@@ -3,6 +3,8 @@
  * API endpoints, WebSocket URLs, and app settings
  */
 
+const { qr: qrColors } = require('../styles/colors');
+
 // Dev server host: on a real phone "localhost" is the phone itself, so use the
 // machine that serves the Expo bundle (hostUri = "<PC LAN IP>:8081"). Override with
 // expo.extra.apiUrl in app.json (e.g. "http://192.168.1.115:3000").
@@ -15,12 +17,15 @@ try {
 const expoExtra = (Constants && Constants.expoConfig && Constants.expoConfig.extra) || {};
 const expoHostUri = Constants && Constants.expoConfig && Constants.expoConfig.hostUri;
 const devHost = expoHostUri ? String(expoHostUri).split(':')[0] : 'localhost';
-const DEV_API_URL = expoExtra.apiUrl || `http://${devHost}:3000`;
+const normalizeBaseUrl = (value) => (value ? String(value).replace(/\/+$/, '') : value);
+const API_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL || expoExtra.apiUrl);
+const WS_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_WS_URL || expoExtra.wsUrl || API_URL_OVERRIDE);
+const DEV_API_URL = API_URL_OVERRIDE || `http://${devHost}:3000`;
 
 // Development configuration (local server)
 const DEV_CONFIG = {
   API_BASE_URL: DEV_API_URL,
-  WS_BASE_URL: DEV_API_URL,
+  WS_BASE_URL: WS_URL_OVERRIDE || DEV_API_URL,
   MINIO_ENDPOINT: devHost,
   MINIO_PORT: 9000,
   MINIO_USE_SSL: false,
@@ -28,8 +33,8 @@ const DEV_CONFIG = {
 
 // Production configuration (replace with your production server)
 const PROD_CONFIG = {
-  API_BASE_URL: 'https://api.medchat.ru',
-  WS_BASE_URL: 'https://api.medchat.ru',
+  API_BASE_URL: API_URL_OVERRIDE || 'https://api.medchat.ru',
+  WS_BASE_URL: WS_URL_OVERRIDE || 'https://api.medchat.ru',
   MINIO_ENDPOINT: 'storage.medchat.ru',
   MINIO_PORT: 443,
   MINIO_USE_SSL: true,
@@ -37,8 +42,8 @@ const PROD_CONFIG = {
 
 // Staging configuration
 const STAGING_CONFIG = {
-  API_BASE_URL: 'https://staging-api.medchat.ru',
-  WS_BASE_URL: 'https://staging-api.medchat.ru',
+  API_BASE_URL: API_URL_OVERRIDE || 'https://staging-api.medchat.ru',
+  WS_BASE_URL: WS_URL_OVERRIDE || 'https://staging-api.medchat.ru',
   MINIO_ENDPOINT: 'staging-storage.medchat.ru',
   MINIO_PORT: 443,
   MINIO_USE_SSL: true,
@@ -98,17 +103,19 @@ const config = {
   NOTIFICATION_TITLE: 'MedChat',
 
   // Payment settings (test mode)
-  TEST_BALANCE_ENABLED: true,
+  // The server is authoritative; hide test-only UI in production by default.
+  TEST_BALANCE_ENABLED: process.env.EXPO_PUBLIC_TEST_BALANCE_ENABLED === 'true'
+    || !['production', 'staging'].includes((process.env.NODE_ENV || 'development').toLowerCase()),
   MESSAGE_COST_RUB: 50, // 50 RUB per message after free period
   FREE_MESSAGE_DAYS: 30, // Free messages for 30 days after appointment
   DOCTOR_SHARE_PERCENT: 80, // 80% to doctor (matches server)
   CLINIC_SHARE_PERCENT: 20, // 20% to clinic
 
   // Backup settings
-  BACKUP_ENCRYPTION: 'AES-256-CBC',
-  BACKUP_PBKDF2_ITERATIONS: 100000,
-  BACKUP_SALT_LENGTH: 16,
-  BACKUP_IV_LENGTH: 16,
+  BACKUP_ENCRYPTION: 'AES-256-GCM',
+  BACKUP_PBKDF2_ITERATIONS: 600000,
+  BACKUP_SALT_LENGTH: 32,
+  BACKUP_IV_LENGTH: 12,
 
   // Legal compliance
   TERMS_VERSION: '1.0',
@@ -150,8 +157,8 @@ const config = {
 
   // QR code settings
   QR_CODE_SIZE: 256,
-  QR_CODE_COLOR: '#000000',
-  QR_CODE_BACKGROUND: '#ffffff',
+  QR_CODE_COLOR: qrColors.foreground,
+  QR_CODE_BACKGROUND: qrColors.background,
 
   // Animation settings
   ANIMATION_DURATION: 300,

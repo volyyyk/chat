@@ -3,8 +3,8 @@
 > Этап 4 ч.3: Gradle-проект + Compose UI. Сервисы каркаса живут в
 > app/src/main/java/medchat/android и typecheck'аются в CI (джоба
 > android-smoke, kotlinc против android.jar, без androidx); джоба
-> feature-ветки проходят Compose compile + JVM unit tests без APK; job assembleDebug
-> ограничена main/release. В этой рабочей ветке APK не собирается.
+> android-build выполняет Compose compile + JVM unit tests без APK на всех
+> ветках. APK packaging отключён в CI и release workflow.
 > Release-подпись и Play Console
 > — оператор (паттерн честности DESKTOP_RELEASE.md: гейтится всё, что
 > не требует секретов оператора).
@@ -12,9 +12,9 @@
 ## Что здесь
 
 - settings.gradle.kts / build.gradle.kts / gradle.properties — Gradle
-  8.9, AGP 8.5.2, Kotlin 2.0.21 (Compose-компилятор плагином Kotlin),
-  Compose BOM 2024.09.03, JNA 5.14.0 aar, minSdk 23 (Keystore API),
-  compile/target 34. Gradle wrapper НЕ коммитится: CI ставит Gradle
+  9.7.1, AGP 9.3.1, Kotlin 2.4.21 (Compose-компилятор плагином Kotlin),
+  Compose BOM 2026.09.00, JNA 5.19.1 aar, minSdk 24 (Keystore API),
+  compile/target 37. Gradle wrapper НЕ коммитится: CI ставит Gradle
   setup-градл-экшеном, локально — gradle wrapper (см. ниже).
 - app/src/main/java/medchat/android/ApiService.kt — REST-клиент
   (HttpURLConnection + org.json): /health, /api/auth/login,
@@ -57,12 +57,11 @@
 - android-smoke: обвязка + MedchatCoreSmoke.kt исполняются в JVM через
   JNA против host-cdylib; сервисы компилируются kotlinc против
   android.jar (androidx не участвует; пакет обвязки гейтится явно —
-  uniffi.medchat_core); кросс-компиляция .so (cargo-ndk, NDK r27c,
+  uniffi.medchat_core); кросс-компиляция .so (cargo-ndk, NDK r30 LTS,
   arm64-v8a / armeabi-v7a / x86_64, api 21) — артефакт
   medchat-core-android.
-- android-build (только main/tags): собирает unsigned debug-APK;
-  feature-ветки запускают Android Compose compile + JVM unit tests, не
-  вызывая assembleDebug.
+- android-build: запускает :app:testDebugUnitTest на всех ветках;
+  assembleDebug/assembleRelease и APK artifacts не выполняются.
 - HTTP разрешён только в debug build type через manifest placeholder;
   default и release конфигурации явно выключают cleartext, поэтому
   production требует HTTPS (Android platform policy).
@@ -71,11 +70,11 @@
 
 1. Собрать ядро и обвязку (docs/INTEGRATION_BINDINGS.md §3.1):
    cargo build --release --no-default-features --features uniffi-bind,serde
-   (host) + cargo-ndk для трёх ABI; uniffi-bindgen v0.28.3
+   (host) + cargo-ndk для трёх ABI; uniffi-bindgen v0.32.2
    --language kotlin (та же версия, что крейт).
 2. Раскладка: uniffi-out/kotlin/uniffi → app/src/main/java/uniffi;
    .so → app/src/main/jniLibs/<abi>/libmedchat_core.so.
-3. gradle :app:assembleDebug (Gradle 8.9+, JDK 17; локально удобно
+3. gradle :app:assembleDebug (Gradle 9.7.1, JDK 25; локально удобно
    сгенерировать wrapper: gradle wrapper → ./gradlew assembleDebug).
 4. Тест: сервер npm run seed:test + npm start; эмулятор видит хост как
    10.0.2.2 (адрес http://10.0.2.2:5000); тест-аккаунты
@@ -86,8 +85,9 @@
 - Double Ratchet склеян с UI-путём отправки (этап 7 закрыт);
   отвечающая сторона не пишет первой до первого входящего
   (NotInitialized) — уходит обычный E2E-конверт, чат не ломается.
-- minSdk 23: .so собирается с api 21, но SecureStore (KeyGenParameterSpec,
+- minSdk 24: .so собирается с api 21, но SecureStore (KeyGenParameterSpec,
   AES-GCM в AndroidKeyStore) требует API 23+.
+- Android 17+ (targetSdk 37): `ACCESS_LOCAL_NETWORK` объявлен в manifest и запрашивается runtime; без разрешения клиент не подключится к LAN-серверу.
 - allowBackup=false: секреты не должны уходить в облачный бэкап.
 - Cleartext HTTP включается только в debug build type через
   manifestPlaceholders; release принудительно использует HTTPS.

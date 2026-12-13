@@ -2,9 +2,9 @@
 
 ## 1. Состав системы
 
-- **server/** — Node.js 22+, Express, Socket.IO, PostgreSQL, Redis, MinIO
-- **web/** — React 18 (кабинет врача для ПК)
-- **mobile/** — React Native / Expo (пациенты и врачи)
+- **server/** — Node.js 26 LTS, Express, Socket.IO, PostgreSQL, Redis, MinIO
+- **web/** — React 19.3 (кабинет врача для ПК)
+- **mobile/** — React Native 0.88 / Expo SDK 58 (пациенты и врачи)
 
 ## 2. Быстрый старт (Docker)
 
@@ -25,12 +25,12 @@ docker compose up -d
 | Переменная | Назначение |
 |---|---|
 | DATABASE_URL | Подключение PostgreSQL (только РФ-хостинг) |
-| REDIS_URL | Кэш, rate limiting |
+| REDIS_URL | Кэш и rate limiting; для managed Redis используйте `rediss://user:password@host:port` с паролем внутри URL и проверкой TLS-сертификата. Если URL задан, отдельный `REDIS_PASSWORD` не используется |
 | JWT_SECRET, JWT_REFRESH_SECRET | Секреты токенов (min 32 символа) |
 | MINIO_ENDPOINT/ACCESS_KEY/SECRET | Хранилище файлов |
 | CORS_ORIGIN | Разрешенные источники (web-кабинет, мобильные) |
 | FILE_TTL_DAYS | Автоудаление файлов врача (по умолчанию 3) |
-| TEST_BALANCE_ENABLED | Тестовый баланс платежей (true до подключения эквайринга) |
+| TEST_BALANCE_ENABLED | Только для dev или изолированного staging; в production обязательно `false` |
 
 ## 4. Запуск без Docker
 
@@ -58,7 +58,7 @@ npm start
 - ежедневные резервные копии PostgreSQL + MinIO с шифрованием;
 - мониторинг: uptime + журнал Winston (ротация 10 МБ × 5 файлов);
 - rate limiting уже включен (express-rate-limit + Redis);
-- health check: GET /health для балансировщика.
+- liveness: GET /health; readiness для балансировщика: GET /ready (проверяет PostgreSQL, Redis и MinIO).
 
 ## 6. Регуляторные шаги (обязательны перед боевым запуском)
 
@@ -72,7 +72,4 @@ npm start
 
 ## 7. Отключение тестового баланса
 
-Платежи сейчас работают на тестовом балансе
-(TEST_BALANCE_ENABLED=true). Для подключения реальных платежей
-замените реализацию paymentService на gateway-адаптер и добавьте
-webhook-обработчик (маршрут /api/webhooks уже подготовлен).
+Реальные платёжные шлюзы не интегрированы. Тестовый баланс разрешён в development и в изолированном staging с `NODE_ENV=production`, `APP_ENV=staging`, `TEST_BALANCE_ENABLED=true` и только синтетическими данными. В production оставляйте `TEST_BALANCE_ENABLED=false`. До реализации provider-specific подписи, идемпотентности и обработки событий платёжные webhooks возвращают `503 WEBHOOK_NOT_CONFIGURED`.

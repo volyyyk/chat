@@ -1,0 +1,41 @@
+# EAS archive root: medchat-v2/mobile.
+# Keep application sources and the generated native module artifacts staged by CI.
+.git/
+**/.git/
+node_modules/
+**/node_modules/
+.expo/
+**/.expo/
+web-build/
+coverage/
+dist/
+**/coverage/
+**/dist/
+*.log
+**/*.log
+
+# Local secrets, signing material and local databases must never enter an archive.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/.backup.env
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.crt
+**/*.cer
+**/*.p12
+**/*.p8
+**/*.jks
+**/*.keystore
+**/*.mobileprovision
+**/*.sqlite
+**/*.db
+**/tmp/
+**/temp/
+
+# Do not exclude *.so, *.a or MedchatCore.xcframework:
+# native Rust/UniFFI binaries are intentionally staged here for EAS builds.

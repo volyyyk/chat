@@ -1,11 +1,8 @@
-// Корень Gradle-проекта (этап 4 ч.3). Версии зафиксированы: Kotlin
-// 2.0.21 — тот же, что kotlinc в джобе android-smoke; Compose-компилятор
-// — плагином Kotlin (org.jetbrains.kotlin.plugin.compose, Kotlin 2.0+);
-// AGP 8.13.0 собирается Gradle 9.1 (джоба CI android-build); Gradle 9.1
-// нужен, потому что Android Studio поставляет JDK 21+/25, а Gradle 8.9
-// отказывается стартовать на JDK новее 22.
+// Корень Gradle-проекта (этап 4 ч.3). Версии зафиксированы: Kotlin 2.4.21 (совместимая stable-линия для AGP 9.3.1) и Compose Compiler plugin.
+// AGP 9.3.1 использует встроенную поддержку Kotlin; kotlin-android plugin
+// удалён согласно миграции AGP 9+. Gradle 9.7.1 — последний патч в диапазоне,
+// полностью поддерживаемом Kotlin 2.4.21. CI выполняется на JDK 25.
 plugins {
-    id("com.android.application") version "8.13.0" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
 }

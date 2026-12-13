@@ -10,7 +10,7 @@ class BackupService {
    * Create encrypted cloud backup
    * @param {string} password - User password used to encrypt the backup
    */
-  static async create(token, password, dataTypes = ['all'], type = 'manual') {
+  static async create(token, password, confirmPassword, dataTypes = ['all'], type = 'manual') {
     try {
       const response = await fetch(API_BASE_URL + '/api/backups', {
         method: 'POST',
@@ -18,7 +18,14 @@ class BackupService {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token,
         },
-        body: JSON.stringify({ password, dataTypes, type }),
+        body: JSON.stringify({
+          name: type === 'auto' ? 'Автоматическая резервная копия' : 'Резервная копия',
+          description: 'Зашифрованная резервная копия MedChat',
+          password,
+          confirmPassword,
+          dataTypes,
+          format: 'json',
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Backup failed');
@@ -101,7 +108,7 @@ class BackupService {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token,
         },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, permanent: true }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Failed to delete backup');
@@ -112,10 +119,12 @@ class BackupService {
   }
 
   /**
-   * Download backup file
+   * URL of a stored backup file. Callers must fetch it with an Authorization
+   * header: the token never goes in the query string, where it lands in logs,
+   * proxy caches and browser history.
    */
-  static getDownloadUrl(token, backupId) {
-    return API_BASE_URL + '/api/backups/' + backupId + '/download?token=' + encodeURIComponent(token);
+  static getDownloadUrl(backupId) {
+    return API_BASE_URL + '/api/backups/' + backupId + '/download';
   }
 
   /**

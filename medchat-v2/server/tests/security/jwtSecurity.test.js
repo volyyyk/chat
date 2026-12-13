@@ -15,9 +15,11 @@ jest.mock('../../src/utils/logger', () => ({
 
 jest.mock('../../src/models', () => ({
   User: { findByPk: jest.fn() },
+  Session: { findOne: jest.fn() },
   Doctor: {},
   Patient: {},
   Clinic: {},
+  Sequelize: { Op: { in: '$in', gt: '$gt' } },
 }));
 
 const jwt = require('jsonwebtoken');
@@ -48,6 +50,7 @@ const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 beforeEach(() => {
   jest.clearAllMocks();
   models.User.findByPk.mockResolvedValue(activeUser);
+  models.Session.findOne.mockResolvedValue({ id: 'active-session', token: 'hashed-token' });
 });
 
 describe('JWT security (middleware/auth.js)', () => {
@@ -56,6 +59,14 @@ describe('JWT security (middleware/auth.js)', () => {
     const res = await request(app).get('/api/secure').set('Authorization', 'Bearer ' + token);
     expect(res.status).toBe(200);
     expect(res.body.userId).toBe('u-patient-1');
+  });
+
+  test('rejects a valid JWT when its server-side session has been revoked', async () => {
+    models.Session.findOne.mockResolvedValue(null);
+    const token = jwt.sign({ id: 'u-patient-1', role: 'patient' }, process.env.JWT_SECRET, { expiresIn: '5m' });
+    const res = await request(app).get('/api/secure').set('Authorization', 'Bearer ' + token);
+    expect(res.status).toBe(401);
+    expect(res.body.message).toMatch(/session/i);
   });
 
   test('rejects a forged alg:none token', async () => {

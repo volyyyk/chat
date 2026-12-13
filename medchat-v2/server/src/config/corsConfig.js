@@ -18,6 +18,8 @@
 // отвергают '*', а без credentials он открывал бы API любому сайту.
 'use strict';
 
+const { isProductionLike } = require('../utils/runtimeEnvironment');
+
 // localhost-порты dev-стека: API :3000, WS :3001, веб :3002, RN-web :19006,
 // Metro :8081 (Expo); 127.0.0.1 — вариант записи того же хоста.
 const DEV_LOCALHOST_ORIGINS = [
@@ -56,7 +58,7 @@ function resolveCorsOrigin(logger) {
   const configured = configuredOrigins();
   if (configured) return configured;
 
-  if (process.env.NODE_ENV === 'production') {
+  if (isProductionLike()) {
     logger.warn(
       'CORS_ORIGINS не задан при NODE_ENV=production: кросс-доменные запросы ' +
         'запрещены (CORS-заголовки не выдаются). Укажите домены через запятую, ' +

@@ -3,13 +3,13 @@
  * Scan doctor QR code or enter clinic/doctor code manually
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, ActivityIndicator,
+  SafeAreaView, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { Alert } from '../utils/alert';
-import { BarCodeScanner } from 'expo-barcode-scanner';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../hooks/useAuth';
@@ -21,7 +21,7 @@ import { parseTransferQr, receiveTransfer } from '../services/transferService';
 
 const AddChatScreen = ({ navigation }) => {
   const { token, user, applySession } = useAuth();
-  const [hasPermission, setHasPermission] = useState(null);
+  const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [patientLogin, setPatientLogin] = useState('');
@@ -29,13 +29,6 @@ const AddChatScreen = ({ navigation }) => {
   const [pendingCode, setPendingCode] = useState(null);
   const [mode, setMode] = useState('add'); // add | transfer
   const [transferBusy, setTransferBusy] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const { status } = await BarCodeScanner.requestPermissionsAsync();
-      setHasPermission(status === 'granted');
-    })();
-  }, []);
 
   // Create chat from a scanned or manually entered code
   const createChat = async (code) => {
@@ -147,33 +140,42 @@ const AddChatScreen = ({ navigation }) => {
           </TouchableOpacity>
           <Text style={[textStyles.h4, styles.headerTitle]}>Новый чат</Text>
         </View>
-        <View style={styles.formContainer}>
-          <Text style={[textStyles.bodySmall, styles.hint]}>
-            Код: {pendingCode}
-          </Text>
-          <Text style={[textStyles.bodySmall, styles.hint]}>
-            Введите уникальный логин (его увидит врач, чтобы опознать вас)
-          </Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Ваш логин, например: Петров1980"
-            placeholderTextColor={colors.text.tertiary}
-            value={patientLogin}
-            onChangeText={setPatientLogin}
-            autoCapitalize="none"
-          />
-          <TouchableOpacity
-            style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
-            onPress={() => createChat(pendingCode)}
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={buttonStyles.buttonPrimaryText}>Добавить чат</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={80}
+        >
+          <ScrollView contentContainerStyle={styles.formContainer} keyboardShouldPersistTaps="handled">
+            <Text style={[textStyles.bodySmall, styles.hint]}>
+              Код: {pendingCode}
+            </Text>
+            <Text style={[textStyles.bodySmall, styles.hint]}>
+              Введите уникальный логин (его увидит врач, чтобы опознать вас)
+            </Text>
+            <TextInput
+              style={styles.input}
+              accessibilityLabel="Ваш логин"
+              placeholder="Ваш логин, например: Петров1980"
+              placeholderTextColor={colors.text.tertiary}
+              value={patientLogin}
+              onChangeText={setPatientLogin}
+              autoCapitalize="none"
+            />
+            <TouchableOpacity
+              style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
+              onPress={() => createChat(pendingCode)}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color={colors.text.primaryInverse} />
+              ) : (
+                <Text style={buttonStyles.buttonPrimaryText}>Добавить чат</Text>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -189,7 +191,7 @@ const AddChatScreen = ({ navigation }) => {
     );
   }
 
-  if (hasPermission === null) {
+  if (!permission) {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={colors.primary[600]} />
@@ -197,7 +199,7 @@ const AddChatScreen = ({ navigation }) => {
     );
   }
 
-  if (hasPermission === false) {
+  if (!permission.granted) {
     return (
       <SafeAreaView style={styles.center}>
         <MaterialIcons name="no-photography" size={48} color={colors.error[500]} />
@@ -239,37 +241,56 @@ const AddChatScreen = ({ navigation }) => {
       </View>
 
       <View style={styles.scannerContainer}>
-        <BarCodeScanner
-          onBarCodeScanned={scanned ? undefined : handleBarCodeScanned}
-          style={StyleSheet.absoluteFillObject}
-          barCodeTypes={[BarCodeScanner.Constants.BarCodeType.qr]}
-        />
-        <View style={styles.scannerFrame} />
-        <Text style={[textStyles.bodySmall, styles.scannerHint]}>
-          {mode === 'transfer' ? 'Отсканируйте QR переноса со старого устройства' : 'Наведите камеру на QR-код врача'}
-        </Text>
+        {permission?.granted ? (
+          <>
+            <CameraView
+              onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <View style={styles.scannerFrame} />
+            <Text style={[textStyles.bodySmall, styles.scannerHint]}>
+              {mode === 'transfer' ? 'Отсканируйте QR переноса со старого устройства' : 'Наведите камеру на QR-код врача'}
+            </Text>
+          </>
+        ) : (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing[6] }}>
+            <Text style={[textStyles.bodySmall, styles.scannerHint]}>Для сканирования QR-кода нужен доступ к камере</Text>
+            <TouchableOpacity style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium]} onPress={requestPermission}>
+              <Text style={buttonStyles.buttonPrimaryText}>Разрешить доступ к камере</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {mode === 'add' && (
-      <View style={styles.manualContainer}>
-        <Text style={[textStyles.bodySmall, styles.manualTitle]}>
-          Или введите код клиники или врача:
-        </Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Например: CLN-8F2A1D"
-          placeholderTextColor={colors.text.tertiary}
-          value={manualCode}
-          onChangeText={setManualCode}
-          autoCapitalize="characters"
-        />
-        <TouchableOpacity
-          style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
-          onPress={handleManualCode}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={140}
         >
-          <Text style={buttonStyles.buttonPrimaryText}>Продолжить</Text>
-        </TouchableOpacity>
-      </View>
+          <View style={styles.manualContainer}>
+            <Text style={[textStyles.bodySmall, styles.manualTitle]}>
+              Или введите код клиники или врача:
+            </Text>
+            <TextInput
+              style={styles.input}
+              accessibilityLabel="Код клиники или врача"
+              placeholder="Например: CLN-8F2A1D"
+              placeholderTextColor={colors.text.tertiary}
+              value={manualCode}
+              onChangeText={setManualCode}
+              autoCapitalize="characters"
+            />
+            <TouchableOpacity
+              style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
+              accessibilityRole="button"
+              onPress={handleManualCode}
+            >
+              <Text style={buttonStyles.buttonPrimaryText}>Продолжить</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
       )}
     </SafeAreaView>
   );
@@ -277,6 +298,7 @@ const AddChatScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background.primary },
+  flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing[4], backgroundColor: colors.background.primary },
   header: {
     flexDirection: 'row', alignItems: 'center',
@@ -286,7 +308,7 @@ const styles = StyleSheet.create({
   headerTitle: { color: colors.text.primary },
   scannerContainer: {
     height: 300, margin: spacing[4], borderRadius: spacing[3],
-    overflow: 'hidden', backgroundColor: '#000',
+    overflow: 'hidden', backgroundColor: colors.overlay.opaque,
   },
   scannerFrame: {
     position: 'absolute', top: 80, left: 60, right: 60, bottom: 80,
@@ -294,7 +316,7 @@ const styles = StyleSheet.create({
   },
   scannerHint: {
     position: 'absolute', bottom: spacing[3], left: 0, right: 0,
-    textAlign: 'center', color: '#fff',
+    textAlign: 'center', color: colors.text.primaryInverse,
   },
   modeToggle: {
     flexDirection: 'row', marginHorizontal: spacing[4], marginTop: spacing[2],
@@ -304,7 +326,7 @@ const styles = StyleSheet.create({
   modeButton: { flex: 1, alignItems: 'center', paddingVertical: spacing[2], borderRadius: spacing[2] },
   modeButtonActive: { backgroundColor: colors.primary[600] },
   modeButtonText: { color: colors.text.secondary, fontSize: 14 },
-  modeButtonTextActive: { color: '#fff', fontWeight: '600' },
+  modeButtonTextActive: { color: colors.text.primaryInverse, fontWeight: '600' },
   manualContainer: { padding: spacing[4] },
   manualTitle: { color: colors.text.secondary, marginBottom: spacing[2] },
   input: {

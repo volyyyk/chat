@@ -8,11 +8,11 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 description = "MedChat crypto core: X25519 + NaCl box envelope primitives (E2E-compatible with tweetnacl clients)"
-# MSRV поднят 1.77 → 1.88: napi 3 требует Rust >= 1.88 (гайд v2->v3,
-# napi.rs/docs/more/v2-v3-migration-guide); bcrypt 0.19 — 1.85; postcard
-# 1.0 (MSRV ниже) на floor не влияет.
+# MSRV поднят 1.77 → 1.89: vodozemac 0.11.2 требует Rust >= 1.89;
+# napi 3 требует Rust >= 1.88, bcrypt 0.19 — 1.85. CI гоняет stable,
+# но rust-version фиксирует минимальную поддерживаемую версию.
 # CI гоняет stable — фактический floor определяется зависимостями.
-rust-version = "1.88"
+rust-version = "1.89"
 
 # cdylib — .node-аддон для Node.js (napi-rs), rlib — cargo test и внутренние
 # пользователи ядра (тесты, будущие UniFFI-оболочки).
@@ -20,20 +20,20 @@ rust-version = "1.88"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# napi-биндинги (src/node.rs) — отдельная feature. Причина: `cargo test`
-# линкует ИСПОЛНЯЕМЫЙ тестовый бинарник, а napi_*-символы в рантайме даёт
-# только процесс Node; дистрибутив Node не содержит libnode.so (napi-rs
-# issue #1099), поэтому линковщик не может разрешить их в тестовом
-# бинарнике. Тесты логики ядра гоняются с --no-default-features (без
-# биндингов линкуются чисто), компиляция node.rs и его #[cfg(test)]-кода
-# проверяется в CI через `cargo check --tests` (type-check без линковки —
-# ловит ошибки типов вроде E0277). Обычная разработка и сборка .node-артефакта
-# (napi build) используют default: napi-bind включён.
+# napi-биндинги (src/node.rs) — отдельная feature, НЕ default. Причина:
+# `cargo test` линкует ИСПОЛНЯЕМЫЙ тестовый бинарник, а napi_*-символы в
+# рантайме даёт только процесс Node; дистрибутив Node не содержит libnode.so
+# (napi-rs issue #1099), поэтому линковщик не может разрешить их в тестовом
+# бинарнике. С default без биндингов `cargo test` линкуется и проходит чисто;
+# node.rs и его #[cfg(test)]-код проверяются в CI через `cargo check --tests`
+# (type-check без линковки — ловит ошибки типов вроде E0277). .node-артефакт
+# собирается явно: `cargo build --release --features napi-bind` (в CI — с
+# --no-default-features --features napi-bind,serde).
 # Windows-gnu: napi 3 ищет libnode.dll (или LIBNODE_PATH) и падает в build.rs
 # без него — это ограничение самого napi, а не крейта; официальный дистрибутив
 # Node для Windows его не содержит. Собирать .node на Windows-gnu нельзя,
 # поддерживаемый путь — Linux (CI-джоба napi) или MSVC-тулчейн.
-default = ["napi-bind"]
+default = []
 napi-bind = ["dep:napi", "dep:napi-derive"]
 # UniFFI-биндинги (src/uniffi_iface.rs) — Swift/Kotlin (этап 2). НЕ
 # default: scaffolding/metadata не нужны в обычных прогонах ядра и сборке
@@ -129,7 +129,7 @@ napi-build = "2"
 criterion = "0.8"
 # Временный диагностический helper: выводит имя повреждённого UNIFFI_META symbol.
 uniffi_bindgen = { git = "https://github.com/mozilla/uniffi-rs", tag = "v0.32.2" }
-camino = "1.0.8"
+camino = "1.2.6"
 # postcard 1.0 — сериализационные тесты RatchetState (feature serde):
 # бинарный формат с произвольными ключами HashMap (JSON нестроковые
 # ключи не умеет); тот же формат, что в либе ([dependencies]).

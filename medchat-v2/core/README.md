@@ -25,7 +25,9 @@
 ```bash
 cd medchat-v2/core
 cargo test
-cargo build --release
+# .node-аддон для Node (napi): биндинги не входят в default, иначе `cargo test`
+# не линкуется — тестовому бинарнику нужны napi_*-символы из процесса Node
+cargo build --release --features napi-bind
 ```
 
 Тесты покрывают: roundtrip для нескольких получателей, отказ на чужом ключе,

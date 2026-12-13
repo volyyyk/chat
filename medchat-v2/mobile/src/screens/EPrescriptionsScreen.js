@@ -9,6 +9,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet, SafeAreaView,
   ActivityIndicator, RefreshControl, TextInput, Modal, ScrollView,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -286,11 +287,19 @@ const EPrescriptionsScreen = ({ navigation }) => {
       )}
 
       <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <View style={[cardStyles.cardBase, styles.modalContent]}>
             <View style={styles.modalHeader}>
               <Text style={[textStyles.h5, styles.modalTitle]}>Новый рецепт</Text>
-              <TouchableOpacity onPress={() => setShowCreate(false)} style={styles.modalClose}>
+              <TouchableOpacity
+                onPress={() => setShowCreate(false)}
+                style={styles.modalClose}
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть окно нового рецепта"
+              >
                 <MaterialIcons name="close" size={24} color={colors.text.primary} />
               </TouchableOpacity>
             </View>
@@ -311,6 +320,9 @@ const EPrescriptionsScreen = ({ navigation }) => {
                       styles.patientChip,
                       form.patientId === p.id && styles.patientChipSelected,
                     ]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: form.patientId === p.id }}
+                    accessibilityLabel={`Пациент ${p.name}`}
                     onPress={() => setForm({ ...form, patientId: p.id, patientName: p.name })}
                   >
                     <Text
@@ -329,6 +341,7 @@ const EPrescriptionsScreen = ({ navigation }) => {
             <Text style={[textStyles.caption, styles.label]}>Диагноз</Text>
             <TextInput
               style={styles.input}
+              accessibilityLabel="Диагноз"
               placeholder="Диагноз"
               placeholderTextColor={colors.text.tertiary}
               value={form.diagnosis}
@@ -338,6 +351,7 @@ const EPrescriptionsScreen = ({ navigation }) => {
             <Text style={[textStyles.caption, styles.label]}>Назначения (каждое с новой строки)</Text>
             <TextInput
               style={[styles.input, styles.multilineInput]}
+              accessibilityLabel="Назначения, каждое с новой строки"
               placeholder={'Парацетамол 500мг\nИбупрофен 200мг'}
               placeholderTextColor={colors.text.tertiary}
               value={form.medications}
@@ -348,6 +362,7 @@ const EPrescriptionsScreen = ({ navigation }) => {
             <Text style={[textStyles.caption, styles.label]}>Рекомендации</Text>
             <TextInput
               style={[styles.input, styles.multilineInput]}
+              accessibilityLabel="Рекомендации"
               placeholder="Рекомендации"
               placeholderTextColor={colors.text.tertiary}
               value={form.recommendations}
@@ -357,17 +372,19 @@ const EPrescriptionsScreen = ({ navigation }) => {
 
             <TouchableOpacity
               style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.createButton]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isSaving, busy: isSaving }}
               onPress={handleCreate}
               disabled={isSaving}
             >
               {isSaving ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={colors.text.primaryInverse} />
               ) : (
                 <Text style={buttonStyles.buttonPrimaryText}>Создать рецепт</Text>
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

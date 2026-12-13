@@ -17,7 +17,7 @@ import {
   View,
   SafeAreaView,
 } from 'react-native';
-import { BarCodeScanner } from 'expo-barcode-scanner';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
 import config from '../config/config';
@@ -42,7 +42,7 @@ const extractInviteToken = (value) => {
 
 const PatientSetupScreen = ({ navigation }) => {
   const { applySession } = useAuth();
-  const [permission, setPermission] = useState(null);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [manualLink, setManualLink] = useState('');
   const [token, setToken] = useState('');
@@ -60,13 +60,11 @@ const PatientSetupScreen = ({ navigation }) => {
 
   const requestCamera = useCallback(async () => {
     try {
-      const result = await BarCodeScanner.requestPermissionsAsync();
-      setPermission(result.status === 'granted');
+      await requestCameraPermission();
     } catch (err) {
-      setPermission(false);
       setError('Не удалось запросить доступ к камере. Можно вставить ссылку вручную.');
     }
-  }, []);
+  }, [requestCameraPermission]);
 
   useEffect(() => {
     requestCamera();
@@ -204,10 +202,11 @@ const PatientSetupScreen = ({ navigation }) => {
           {!preview && (
             <>
               <View style={styles.scannerCard}>
-                {permission === true ? (
+                {cameraPermission?.granted ? (
                   <View style={styles.scannerFrame}>
-                    <BarCodeScanner
-                      onBarCodeScanned={scanned || busy ? undefined : handleScan}
+                    <CameraView
+                      onBarcodeScanned={scanned || busy ? undefined : handleScan}
+                      barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                       style={StyleSheet.absoluteFillObject}
                     />
                     <View style={styles.scanGuide}>
@@ -217,7 +216,7 @@ const PatientSetupScreen = ({ navigation }) => {
                       <View style={styles.cornerBR} />
                     </View>
                     <View style={styles.scannerCaption}>
-                      <MaterialIcons name="qr-code-scanner" size={20} color="#FFFFFF" />
+                      <MaterialIcons name="qr-code-scanner" size={20} color={colors.text.primaryInverse} />
                       <Text style={styles.scannerCaptionText}>Наведите камеру на QR-код врача</Text>
                     </View>
                   </View>
@@ -306,7 +305,7 @@ const PatientSetupScreen = ({ navigation }) => {
                 disabled={!consent || busy}
                 onPress={join}
               >
-                {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Войти в чат с врачом</Text>}
+                {busy ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.primaryButtonText}>Войти в чат с врачом</Text>}
               </TouchableOpacity>
               <TouchableOpacity onPress={clearPreview} style={styles.textButton}>
                 <Text style={styles.textButtonLabel}>Сканировать другой QR-код</Text>
@@ -338,14 +337,14 @@ const styles = StyleSheet.create({
   title: { color: colors.text.primary, fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.5, flexShrink: 1 },
   subtitle: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, marginTop: 4 },
   scannerCard: { overflow: 'hidden', backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary },
-  scannerFrame: { height: 290, overflow: 'hidden', backgroundColor: '#111827' },
+  scannerFrame: { height: 290, overflow: 'hidden', backgroundColor: colors.gray[900] },
   scanGuide: { position: 'absolute', left: '18%', right: '18%', top: '16%', bottom: '16%' },
-  cornerTL: { position: 'absolute', left: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderLeftWidth: 4, borderColor: '#FFFFFF', borderTopLeftRadius: 8 },
-  cornerTR: { position: 'absolute', right: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderRightWidth: 4, borderColor: '#FFFFFF', borderTopRightRadius: 8 },
-  cornerBL: { position: 'absolute', left: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderLeftWidth: 4, borderColor: '#FFFFFF', borderBottomLeftRadius: 8 },
-  cornerBR: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderRightWidth: 4, borderColor: '#FFFFFF', borderBottomRightRadius: 8 },
+  cornerTL: { position: 'absolute', left: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderLeftWidth: 4, borderColor: colors.text.primaryInverse, borderTopLeftRadius: 8 },
+  cornerTR: { position: 'absolute', right: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderRightWidth: 4, borderColor: colors.text.primaryInverse, borderTopRightRadius: 8 },
+  cornerBL: { position: 'absolute', left: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderLeftWidth: 4, borderColor: colors.text.primaryInverse, borderBottomLeftRadius: 8 },
+  cornerBR: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderRightWidth: 4, borderColor: colors.text.primaryInverse, borderBottomRightRadius: 8 },
   scannerCaption: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 13, backgroundColor: 'rgba(16,24,40,0.72)' },
-  scannerCaptionText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  scannerCaptionText: { color: colors.text.primaryInverse, fontSize: 13, fontWeight: '600' },
   permissionState: { padding: 24, alignItems: 'center', gap: 10 },
   permissionTitle: { color: colors.text.primary, fontSize: 16, fontWeight: '700' },
   manualCard: { padding: 18, borderRadius: 20, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 10 },
@@ -357,7 +356,7 @@ const styles = StyleSheet.create({
   description: { color: colors.text.secondary, fontSize: 14, lineHeight: 21, marginVertical: 4 },
   input: { width: '100%', minHeight: 48, paddingHorizontal: 14, borderRadius: 13, borderWidth: 1, borderColor: colors.border.primary, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15 },
   primaryButton: { minHeight: 48, borderRadius: 13, backgroundColor: colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  primaryButtonText: { color: colors.text.primaryInverse, fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   secondaryButton: { minHeight: 48, borderRadius: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary[50] },
   secondaryButtonText: { color: colors.primary[700], fontSize: 13, lineHeight: 19, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   disabledButton: { opacity: 0.45 },

@@ -9,8 +9,9 @@ const AuthService = require('../services/authService');
 const { validate } = require('../middleware/validation');
 const { authenticate } = require('../middleware/auth');
 const crypto = require('crypto');
-const logger = require('../utils/logger');
 const authCookie = require('../utils/authCookie');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
+const { hashOneTimeToken, safeHexEqual } = require('../utils/oneTimeToken');
 const { authSchema, registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, changePasswordSchema, refreshTokenSchema, phoneRequestSchema, phoneVerifySchema } = require('../validators/auth');
 
 function rejectUntrustedCookieRequest(req, res) {
@@ -297,7 +298,7 @@ router.post('/forgot-password', validate(forgotPasswordSchema), async (req, res,
   try {
     const { email } = req.body;
     const result = await AuthService.forgotPassword(email);
-    res.json(result);
+    res.status(result.deliveryConfigured === false ? 503 : 200).json(result);
   } catch (error) {
     next(error);
   }
@@ -486,23 +487,20 @@ router.post('/verify-email', async (req, res, next) => {
  */
 router.post('/resend-verification', authenticate(), async (req, res, next) => {
   try {
+    if (isProductionLike()) {
+      return res.status(503).json({
+        code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+        error: 'Email delivery is not configured in this environment',
+      });
+    }
     const userId = req.user.id;
     const models = require('../models');
-    
     const user = await models.User.findByPk(userId);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.emailVerified) return res.json({ message: 'Email is already verified' });
 
-    if (user.emailVerified) {
-      return res.json({ message: 'Email is already verified' });
-    }
-
-    // Generate new verification token
     const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date();
-    expiresAt.setHours(expiresAt.getHours() + 24);
-
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await models.VerificationToken.create({
       token,
       userId: user.id,
@@ -510,15 +508,15 @@ router.post('/resend-verification', authenticate(), async (req, res, next) => {
       type: 'email_verification',
     });
 
-    // In production, send email
-    logger.info(`Verification token for ${user.email}: ${token}`);
-
-    res.json({ message: 'Verification email resent' });
+    // Development/test only: no external email is sent by this build.
+    res.json({
+      message: 'Verification token generated for development; no email was sent',
+      devToken: token,
+    });
   } catch (error) {
     next(error);
   }
 });
-
 /**
  * @swagger
  * /api/auth/phone/request-code:
@@ -529,12 +527,20 @@ router.post('/resend-verification', authenticate(), async (req, res, next) => {
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: SMS code sent (devCode is returned outside production)
+ *         description: SMS code is exposed only in development/test; staging and production require a configured provider
  *       400:
  *         description: No phone number provided
+ *       503:
+ *         description: SMS provider is not configured
  */
 router.post('/phone/request-code', authenticate(), validate(phoneRequestSchema), async (req, res, next) => {
   try {
+    if (isProductionLike()) {
+      return res.status(503).json({
+        code: 'SMS_PROVIDER_NOT_CONFIGURED',
+        error: 'SMS delivery is not configured in this environment',
+      });
+    }
     const userId = req.user.id;
     const models = require('../models');
 
@@ -562,10 +568,10 @@ router.post('/phone/request-code', authenticate(), validate(phoneRequestSchema),
       { where: { userId: user.id, type: 'phone', usedAt: null } }
     );
 
-    // Одноразовый код: 6 цифр, срок жизни 10 минут. Токен = hex-соль:код,
-    // чтобы код не хранился в БД в открытом виде как отдельное поле.
+    // Одноразовый код: 6 цифр, срок жизни 10 минут. В БД сохраняется только
+    // HMAC digest, привязанный к пользователю; сам OTP не раскрывается при dump БД.
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-    const token = `${crypto.randomBytes(16).toString("hex")}:${code}`;
+    const token = hashOneTimeToken(code, 'phone-verification', user.id);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await models.VerificationToken.create({
@@ -575,12 +581,9 @@ router.post('/phone/request-code', authenticate(), validate(phoneRequestSchema),
       type: 'phone',
     });
 
-    // Доставка: заглушка (реальный SMS-гейт или Госуслуги — оператор, LEGAL.md §5).
-    logger.info(`SMS verification code for ${user.email}: ${code}`);
-
     const response = { message: 'SMS verification code sent', phone };
-    // Тестовый режим: код возвращается в ответе (только вне production).
-    if (process.env.NODE_ENV !== 'production') {
+    // Dev/test only. Staging and production are treated as production-like.
+    if (!isProductionLike()) {
       response.devCode = code;
     }
     res.json(response);
@@ -618,16 +621,32 @@ router.post('/phone/verify', authenticate(), validate(phoneVerifySchema), async 
       return res.status(400).json({ error: 'Verification code not found or already used' });
     }
 
-    const expected = verificationToken.token.split(':').pop();
-    if (expected !== String(code)) {
+    const expected = hashOneTimeToken(code, 'phone-verification', userId);
+    if (!safeHexEqual(verificationToken.token, expected)) {
       return res.status(400).json({ error: 'Invalid verification code' });
     }
 
-    if (verificationToken.expiresAt < new Date()) {
+    const consumedAt = new Date();
+    if (verificationToken.expiresAt < consumedAt) {
       return res.status(400).json({ error: 'Verification code has expired' });
     }
 
-    await verificationToken.update({ usedAt: new Date() });
+    // Atomically claim the code so concurrent requests cannot reuse it.
+    const [consumedRows] = await models.VerificationToken.update(
+      { usedAt: consumedAt },
+      {
+        where: {
+          id: verificationToken.id,
+          userId,
+          type: 'phone',
+          usedAt: null,
+          expiresAt: { [models.Sequelize.Op.gt]: consumedAt },
+        },
+      }
+    );
+    if (consumedRows !== 1) {
+      return res.status(400).json({ error: 'Verification code is invalid, expired, or already used' });
+    }
 
     const user = await models.User.findByPk(userId);
     if (!user) {

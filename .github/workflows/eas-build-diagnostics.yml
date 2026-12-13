@@ -1,0 +1,130 @@
+name: EAS build diagnostics
+
+on:
+  push:
+    branches: [chore/full-stack-modernization-2026-12]
+    paths:
+      - .github/workflows/eas-build-diagnostics.yml
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: EAS build ID to inspect
+        required: false
+        default: 8a8c4da1-69e0-4362-96f9-51669351a4b5
+
+permissions:
+  contents: read
+
+jobs:
+  download-build-logs:
+    name: Download EAS build logs
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_BUILD_ID: ${{ github.event.inputs.build_id || '8a8c4da1-69e0-4362-96f9-51669351a4b5' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Install app dependencies
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+
+      - name: Resolve EAS build metadata and log locations
+        working-directory: medchat-v2/mobile
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@latest build:view "$EAS_BUILD_ID" --json > "$RUNNER_TEMP/eas-build-view.json"
+          echo "===== EAS build metadata ($EAS_BUILD_ID) ====="
+          cat "$RUNNER_TEMP/eas-build-view.json"
+          echo
+          echo "===== Candidate log URLs ====="
+          jq -r '.. | strings | select(test("^https://"))' "$RUNNER_TEMP/eas-build-view.json" \
+            | sort -u | awk 'tolower($0) ~ /log/'
+
+      - name: Download build log files
+        run: |
+          set -euo pipefail
+          DIAG="$RUNNER_TEMP/eas-build-logs"
+          mkdir -p "$DIAG"
+          jq -r '.. | strings | select(test("^https://"))' "$RUNNER_TEMP/eas-build-view.json" \
+            | sort -u | awk 'tolower($0) ~ /log/' > "$RUNNER_TEMP/log-urls.txt"
+          n=0
+          while IFS= read -r url; do
+            [ -n "$url" ] || continue
+            n=$((n + 1))
+            out="$DIAG/log-$n.txt"
+            # EAS serves these logs with Content-Encoding: br.
+            if curl -fsSL --compressed --retry 3 -o "$out" "$url"; then
+              echo "downloaded $url -> $out ($(wc -c < "$out") bytes)"
+            else
+              echo "failed to download: $url" >&2
+              rm -f "$out"
+            fi
+          done < "$RUNNER_TEMP/log-urls.txt"
+          shopt -s nullglob
+          downloaded=("$DIAG"/*)
+          if [ ${#downloaded[@]} -gt 0 ]; then
+            du -h "${downloaded[@]}"
+          else
+            echo "no log files downloaded"
+          fi
+
+      - name: Print first real Gradle error with context
+        run: |
+          set -euo pipefail
+          DIAG="$RUNNER_TEMP/eas-build-logs"
+          echo "===== First failure markers ====="
+          markers="$RUNNER_TEMP/gradle-markers.txt"
+          # grep exits 1 when nothing matches: that is a diagnostic answer, not a
+          # failure. Any other non-zero exit is a real error and fails the step.
+          status=0
+          grep -RniE -m 40 \
+            'What went wrong|FAILURE: Build failed|Execution failed for task|Could not resolve|Could not find|Unresolved reference|No matching variant|Caused by:|Unsupported class file major version|Minimum supported Gradle version|OutOfMemoryError' \
+            "$DIAG" --include='*.txt' > "$markers" 2>/dev/null || status=$?
+          if [ "$status" -gt 1 ]; then
+            echo "grep failed with exit code $status" >&2
+            exit "$status"
+          fi
+          if [ -s "$markers" ]; then
+            head -n 80 "$markers"
+          else
+            echo "no markers found"
+          fi
+
+          echo
+          echo "===== Tail of the largest log ====="
+          shopt -s nullglob
+          largest=""
+          largest_size=0
+          for candidate in "$DIAG"/*.txt; do
+            size=$(wc -c < "$candidate")
+            if [ "$size" -gt "$largest_size" ]; then
+              largest_size=$size
+              largest=$candidate
+            fi
+          done
+          if [ -n "$largest" ]; then
+            echo "file: $largest"
+            tail -n 300 "$largest"
+          else
+            echo "no log files to show"
+          fi
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eas-build-logs
+          path: ${{ runner.temp }}/eas-build-logs
+          if-no-files-found: warn
+          retention-days: 7

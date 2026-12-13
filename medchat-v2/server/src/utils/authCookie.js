@@ -1,6 +1,7 @@
 'use strict';
 
 const corsConfig = require('../config/corsConfig');
+const { isProductionLike } = require('./runtimeEnvironment');
 
 const ACCESS_COOKIE = 'medchat_access';
 const REFRESH_COOKIE = 'medchat_refresh';
@@ -38,26 +39,68 @@ function isTrustedOrigin(origin) {
   // Вне production локальные адреса разработки доверены всегда, даже если
   // CORS_ORIGINS задан боевым доменом: иначе превью на localhost не может
   // сохранить cookie-сессию и молча падает обратно на экран входа.
-  const allowed = process.env.NODE_ENV === 'production'
+  const allowed = isProductionLike()
     ? configured
     : [...corsConfig.DEV_LOCALHOST_ORIGINS, ...configured];
   return allowed.includes(origin);
 }
 
+// Запрос пришёл по HTTPS? req.secure учитывает trust proxy; X-Forwarded-Proto
+// читаем и без него: подделка этого заголовка может только ужесточить проверку.
+function isSecureRequest(req) {
+  if (req.secure === true) return true;
+  const forwarded = typeof req.get === 'function' ? req.get('x-forwarded-proto') : undefined;
+  if (typeof forwarded !== 'string') return false;
+  return forwarded.split(',')[0].trim().toLowerCase() === 'https';
+}
+
+// Origin — это origin страницы, с которой ушёл запрос. Если он совпадает с
+// Host, на который запрос пришёл, браузер отправил его со своего же origin:
+// превью и стенды живут на произвольных доменах и в CORS_ORIGINS не попадают,
+// а кросс-сайтовая страница пришлёт здесь свой origin и будет отвергнута.
+// Опираться на Host можно потому, что прокси его сохраняет (nginx: Host $host).
+function isSameOriginRequest(req, origin) {
+  if (!origin || origin === 'null') return false;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = typeof req.get === 'function' ? req.get('host') : undefined;
+  if (!host) return false;
+  // Схема тоже часть origin. HTTP-страница на том же домене не должна
+  // распоряжаться HTTPS-cookie: иначе сравнение только по Host пропускало бы
+  // кросс-схемный запрос, пришедший со страницы по http (даунгрейд/перехват).
+  if (parsed.protocol !== 'https:' && isSecureRequest(req)) return false;
+  const withPort = (value) => {
+    const lower = String(value).toLowerCase();
+    const separator = lower.lastIndexOf(':');
+    const hasPort = separator > lower.lastIndexOf(']');
+    const name = hasPort ? lower.slice(0, separator) : lower;
+    const port = hasPort ? lower.slice(separator + 1) : (parsed.protocol === 'https:' ? '443' : '80');
+    return `${name}:${port}`;
+  };
+  return withPort(host) === withPort(parsed.host);
+}
+
 function isTrustedWebRequest(req) {
-  const origin = typeof req.get === 'function' ? req.get('Origin') : req.headers?.origin;
-  if (origin) return isTrustedOrigin(origin);
-  const fetchSite = typeof req.get === 'function'
-    ? req.get('Sec-Fetch-Site')
-    : req.headers?.['sec-fetch-site'];
-  return fetchSite === 'same-origin' || fetchSite === 'same-site';
+  const header = (name) => (typeof req.get === 'function' ? req.get(name) : req.headers?.[name.toLowerCase()]);
+  // Присланный Origin проверяем первым: если он чужой, заголовку Sec-Fetch-Site
+  // верить нельзя. Sec-Fetch-Site выставляет сам браузер, поэтому same-origin
+  // без Origin доверяем и без CORS_ORIGINS: иначе развёртывание web+API на одном
+  // домене отбивает собственный вход 403.
+  const origin = header('Origin');
+  if (origin) return isSameOriginRequest(req, origin) || isTrustedOrigin(origin);
+  if (header('Sec-Fetch-Site') === 'same-origin') return true;
+  return header('Sec-Fetch-Site') === 'same-site';
 }
 
 function cookieBaseOptions(path) {
-  if (process.env.NODE_ENV === 'production' && process.env.AUTH_COOKIE_SECURE === 'false') {
+  if (isProductionLike() && process.env.AUTH_COOKIE_SECURE === 'false') {
     throw new Error('AUTH_COOKIE_SECURE cannot be disabled in production');
   }
-  const secure = process.env.NODE_ENV === 'production' || process.env.AUTH_COOKIE_SECURE === 'true';
+  const secure = isProductionLike() || process.env.AUTH_COOKIE_SECURE === 'true';
   const sameSite = String(process.env.AUTH_COOKIE_SAME_SITE || 'lax').toLowerCase();
   if (!['strict', 'lax', 'none'].includes(sameSite)) {
     throw new Error('AUTH_COOKIE_SAME_SITE must be strict, lax, or none');
@@ -117,7 +160,12 @@ function sendAuthResult(req, res, result, status = 200) {
     accessToken: result.accessToken || result.token,
     refreshToken: result.refreshToken,
   });
-  const { accessToken, refreshToken, token, ...safeBody } = result;
+  const {
+    accessToken: _accessToken,
+    refreshToken: _refreshToken,
+    token: _token,
+    ...safeBody
+  } = result;
   return res.status(status).json(safeBody);
 }
 

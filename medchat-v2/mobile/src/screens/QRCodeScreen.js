@@ -166,7 +166,7 @@ const QRCodeScreen = ({ navigation }) => {
             disabled={!invite}
             onPress={handleShare}
           >
-            <MaterialIcons name="share" size={19} color="#FFFFFF" />
+            <MaterialIcons name="share" size={19} color={colors.text.primaryInverse} />
             <Text style={styles.primaryText}>Поделиться</Text>
           </TouchableOpacity>
         </View>
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   doctorName: { color: colors.text.primary, fontSize: 16, fontWeight: '700' },
   muted: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   qrCard: { alignItems: 'center', padding: 20, gap: 12, backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary },
-  qrImage: { width: '100%', maxWidth: 250, aspectRatio: 1, backgroundColor: '#FFFFFF' },
+  qrImage: { width: '100%', maxWidth: 250, aspectRatio: 1, backgroundColor: colors.surface.primary },
   qrTitle: { color: colors.text.primary, fontSize: 17, fontWeight: '700' },
   linkBox: { width: '100%', padding: 12, borderRadius: 12, backgroundColor: colors.background.secondary },
   linkText: { color: colors.primary[700], fontSize: 12, lineHeight: 18 },
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   secondaryButton: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 13, backgroundColor: colors.primary[50] },
   secondaryText: { color: colors.primary[700], fontSize: 13, lineHeight: 18, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   primaryButton: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 13, backgroundColor: colors.primary[600] },
-  primaryText: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  primaryText: { color: colors.text.primaryInverse, fontSize: 13, lineHeight: 18, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   disabled: { opacity: 0.45 },
   refreshButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   refreshText: { color: colors.text.secondary, fontSize: 13, fontWeight: '600' },

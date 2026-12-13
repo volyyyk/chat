@@ -35,7 +35,7 @@ module.exports = (sequelize, DataTypes) => {
         field: 'user_agent',
       },
       deviceType: {
-        type: DataTypes.ENUM('mobile', 'web', 'desktop', 'tablet'),
+        type: DataTypes.ENUM('mobile', 'web', 'desktop', 'tablet', 'unknown'),
         allowNull: true,
         field: 'device_type',
       },

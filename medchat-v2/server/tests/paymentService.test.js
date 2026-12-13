@@ -5,6 +5,10 @@
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 
+// Значение приходит из окружения запуска: тесты возвращают его, чтобы
+// NEW_CHAT_FREE_HOURS='0' из одного теста не утёк в соседние файлы worker'а.
+const INITIAL_NEW_CHAT_FREE_HOURS = process.env.NEW_CHAT_FREE_HOURS;
+
 jest.mock('../src/models', () => {
   const mockModels = {
     Chat: { findByPk: jest.fn(), findOne: jest.fn() },
@@ -35,8 +39,16 @@ describe('PaymentService', () => {
     delete process.env.MESSAGE_PRICE_RUB;
     delete process.env.FREE_MESSAGE_DAYS;
     delete process.env.DOCTOR_SHARE_PERCENT;
+    if (INITIAL_NEW_CHAT_FREE_HOURS === undefined) delete process.env.NEW_CHAT_FREE_HOURS;
+    else process.env.NEW_CHAT_FREE_HOURS = INITIAL_NEW_CHAT_FREE_HOURS;
   });
-    delete process.env.NEW_CHAT_FREE_HOURS;
+
+  // NEW_CHAT_FREE_HOURS читается при каждом вызове resolveMessageFree, поэтому
+  // значение из теста возвращаем к исходному, чтобы не задеть соседние тесты.
+  afterAll(() => {
+    if (INITIAL_NEW_CHAT_FREE_HOURS === undefined) delete process.env.NEW_CHAT_FREE_HOURS;
+    else process.env.NEW_CHAT_FREE_HOURS = INITIAL_NEW_CHAT_FREE_HOURS;
+  });
 
   describe('findChat', () => {
     test('resolves a chat by UUID primary key', async () => {

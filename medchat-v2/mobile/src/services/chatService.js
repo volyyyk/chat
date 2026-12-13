@@ -351,7 +351,7 @@ class ChatService {
    * Upload file (multipart). Returns the raw file record on success
    * or { success: false, message } on failure.
    */
-  async uploadFile(tokenArg, chatId, file) {
+  async uploadFile(tokenArg, chatId, file, options = {}) {
     const token = tokenArg || this.token;
     try {
       const formData = new FormData();
@@ -361,8 +361,11 @@ class ChatService {
         type: file.type || 'application/octet-stream',
       });
       formData.append('chatId', chatId);
-      formData.append('type', 'patient_upload');
-      formData.append('visibility', 'shared');
+      formData.append('type', options.type || 'patient_upload');
+      formData.append('category', options.category || 'document');
+      formData.append('visibility', options.visibility || 'shared');
+      if (options.autoDelete !== undefined) formData.append('autoDelete', String(options.autoDelete));
+      if (options.deleteAfterDays !== undefined) formData.append('deleteAfterDays', String(options.deleteAfterDays));
 
       // NOTE: do not set Content-Type manually - React Native must set
       // the multipart boundary itself, otherwise the request fails.
@@ -370,6 +373,7 @@ class ChatService {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
+          'X-MedChat-E2E-File': '2',
         },
         body: formData,
       });

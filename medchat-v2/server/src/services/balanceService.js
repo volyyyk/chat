@@ -7,8 +7,24 @@
 
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
+const { isTestBalanceEnabled } = require('../utils/runtimeEnvironment');
 
 class BalanceService {
+  /**
+   * Test credits are useful in development and isolated staging only.
+   * Production must opt in explicitly; the production env template keeps
+   * this disabled because no real payment provider is integrated yet.
+   */
+  static assertTestBalanceEnabled() {
+    if (!isTestBalanceEnabled()) {
+      throw new AppError(
+        'Test balance is disabled for this environment; enable it only in isolated staging with synthetic data.',
+        503,
+        'TEST_BALANCE_DISABLED'
+      );
+    }
+  }
+
   /**
    * Get or create a balance row, locked for the current transaction.
    * @private
@@ -66,12 +82,13 @@ class BalanceService {
   /**
    * Deposit to user balance (test balance only)
    */
-  static async deposit(userId, amount, currency = 'RUB', description = 'Test deposit') {
+  static async deposit(userId, amount, currency = 'RUB', description = 'Test deposit', options = {}) {
+    this.assertTestBalanceEnabled();
     if (!(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
 
-    return models.sequelize.transaction(async (t) => {
+    const run = async (t) => {
       const balance = await this.getOrCreateBalance(userId, currency, t);
 
       const balanceBefore = Number(balance.amount);
@@ -113,13 +130,18 @@ class BalanceService {
         },
         transaction,
       };
-    });
+    };
+
+    // Reuse a caller's transaction for atomic workflows such as refunds.
+    if (options.transaction) return run(options.transaction);
+    return models.sequelize.transaction(run);
   }
 
   /**
    * Withdraw from user balance
    */
   static async withdraw(userId, amount, currency = 'RUB', description = 'Withdrawal') {
+    this.assertTestBalanceEnabled();
     if (!(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
@@ -181,6 +203,7 @@ class BalanceService {
    * @returns {Promise<{success: boolean, error?: string, balanceBefore?: number, balanceAfter?: number}>}
    */
   static async charge(userId, amount, currency = 'RUB', description = '', options = {}) {
+    this.assertTestBalanceEnabled();
     const t = options.transaction || null;
     const amt = Number(amount);
 
@@ -233,6 +256,7 @@ class BalanceService {
    * Transfer balance between users (atomic)
    */
   static async transfer(fromUserId, toUserId, amount, currency = 'RUB', description = 'Transfer') {
+    this.assertTestBalanceEnabled();
     if (!(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
@@ -286,6 +310,7 @@ class BalanceService {
    * Reserve balance for a transaction
    */
   static async reserve(userId, amount, currency = 'RUB', reference) {
+    this.assertTestBalanceEnabled();
     return models.sequelize.transaction(async (t) => {
       const balance = await this.getOrCreateBalance(userId, currency, t);
 

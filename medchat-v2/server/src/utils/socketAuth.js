@@ -17,12 +17,19 @@ function unauthorized(message) {
   return error;
 }
 
+// Только схема Bearer: любой другой scheme (Basic, Token, ...) токеном не
+// считается, иначе заголовок с чужим токеном проходил бы в verifyToken.
+function bearerToken(headerValue) {
+  const match = /^Bearer\s+(\S+)$/i.exec(String(headerValue || '').trim());
+  return match ? match[1] : null;
+}
+
 // Токен ищем в том же порядке, что и HTTP-слой: handshake.auth.token,
 // Authorization: Bearer, затем HttpOnly-cookie (только с доверенного origin).
 function extractToken(handshake = {}) {
   const headers = handshake.headers || {};
   const authToken = handshake.auth && handshake.auth.token;
-  const bearer = headers.authorization ? String(headers.authorization).split(' ')[1] : null;
+  const bearer = bearerToken(headers.authorization);
   const cookieToken = authCookie.isTrustedOrigin(headers.origin)
     ? authCookie.getAccessToken({ headers })
     : null;
@@ -30,7 +37,7 @@ function extractToken(handshake = {}) {
   return authToken || bearer || cookieToken || null;
 }
 
-function authenticateSocket(socket, next) {
+async function authenticateSocket(socket, next) {
   const token = extractToken(socket.handshake);
 
   if (!token) {
@@ -38,7 +45,19 @@ function authenticateSocket(socket, next) {
   }
 
   try {
-    socket.user = authService.verifyToken(token);
+    const user = authService.verifyToken(token);
+
+    // Keep WebSocket authorization at least as strict as HTTP authorization:
+    // revoked/expired sessions and disabled or role-changed accounts must not
+    // retain realtime access after their bearer token has been issued.
+    if (!(await authService.isSessionActive(user.id, token))) {
+      return next(unauthorized('Authentication error'));
+    }
+    if (!(await authService.isUserActive(user.id, user))) {
+      return next(unauthorized('Authentication error'));
+    }
+
+    socket.user = user;
     return next();
   } catch {
     return next(unauthorized('Authentication error'));
