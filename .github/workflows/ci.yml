@@ -133,6 +133,43 @@ jobs:
           CI_BACKUP_RESTORE_SMOKE: YES
         run: bash tests/backup-restore-smoke.sh
 
+      - name: Release gate tolerates only by-design skips
+        run: |
+          set -euo pipefail
+          # Проверяем сам скрипт release-gate из ci.yml, а не его копию.
+          gate_script="$(awk '
+            /^      - name: Require all release checks to pass$/ { step = 1 }
+            step && /^          python3 - <<.PY.$/ { body = 1; next }
+            body && /^          PY$/ { exit }
+            body { sub(/^          /, ""); print }
+          ' .github/workflows/ci.yml)"
+          test -n "$gate_script"
+
+          gate() {
+            GITHUB_REF="$1" NEEDS_JSON="$2" python3 -c "$gate_script" > /dev/null 2>&1
+          }
+          expect_pass() {
+            gate "$1" "$2" || { echo "release gate unexpectedly failed: $3" >&2; exit 1; }
+            echo "ok: $3"
+          }
+          expect_fail() {
+            if gate "$1" "$2"; then echo "release gate unexpectedly passed: $3" >&2; exit 1; fi
+            echo "ok: $3"
+          }
+
+          mock_skipped='{"refresh-node-lockfiles":{"result":"skipped"},"server-mock-compile":{"result":"skipped"},"server-tests":{"result":"success"}}'
+          all_passed='{"refresh-node-lockfiles":{"result":"skipped"},"server-mock-compile":{"result":"success"},"server-tests":{"result":"success"}}'
+          mock_failed='{"refresh-node-lockfiles":{"result":"skipped"},"server-mock-compile":{"result":"failure"},"server-tests":{"result":"success"}}'
+          other_skipped='{"refresh-node-lockfiles":{"result":"skipped"},"server-mock-compile":{"result":"success"},"server-tests":{"result":"skipped"}}'
+
+          expect_pass refs/heads/main "$mock_skipped" "main may skip server-mock-compile"
+          expect_pass refs/tags/v1.0.0 "$mock_skipped" "tags may skip server-mock-compile"
+          expect_fail refs/pull/62/merge "$mock_skipped" "pull requests may not skip server-mock-compile"
+          expect_fail refs/heads/fix/example "$mock_skipped" "branches may not skip server-mock-compile"
+          expect_fail refs/heads/main "$mock_failed" "a failed server-mock-compile still fails the gate on main"
+          expect_pass refs/pull/62/merge "$all_passed" "pull requests pass when every job succeeds"
+          expect_fail refs/pull/62/merge "$other_skipped" "other skipped jobs still fail the gate"
+
   refresh-node-lockfiles:
     name: Refresh all npm and Cargo dependency manifests and locks
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/full-stack-modernization-2026-12'
@@ -2281,6 +2318,7 @@ jobs:
       - name: Require all release checks to pass
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
           python3 - <<'PY'
           import json
@@ -2288,7 +2326,12 @@ jobs:
           import sys
 
           needs = json.loads(os.environ["NEEDS_JSON"])
+          ref = os.environ.get("GITHUB_REF", "")
           optional_skipped = {"refresh-node-lockfiles"}
+          # server-mock-compile пропускается по собственному if только на main и
+          # тегах; на pull request и остальных ветках его пропуск остаётся ошибкой.
+          if ref == "refs/heads/main" or ref.startswith("refs/tags/"):
+              optional_skipped.add("server-mock-compile")
           failures = []
           for job_name, details in needs.items():
               result = details.get("result")
