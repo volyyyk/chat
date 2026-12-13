@@ -89,6 +89,44 @@ describe('rate limiter security configuration', () => {
     expect(rateLimiter.options).toBe(globalOptions);
   });
 
+  test('keeps the global skip on segment boundaries, not string prefixes', () => {
+    const globalOptions = initialLimiterCalls[0][0];
+    const skipped = (requestPath) => globalOptions.skip({ path: requestPath });
+
+    // Освобождены только сами health-эндпоинты. /healthz и /readiness — другие
+    // маршруты, и они обязаны тратить общий бюджет, иначе по ним можно
+    // бесконечно долбить 404 мимо лимитера.
+    expect(skipped('/health')).toBe(true);
+    expect(skipped('/health/')).toBe(true);
+    expect(skipped('/ready')).toBe(true);
+    expect(skipped('/ready/')).toBe(true);
+    expect(skipped('/healthz')).toBe(false);
+    expect(skipped('/readiness')).toBe(false);
+    expect(skipped('/health/detailed')).toBe(false);
+    expect(skipped('/ready/status')).toBe(false);
+
+    // Swagger UI и статика смонтированы префиксами: их ассеты освобождены, а
+    // соседние пути с тем же началом строки — нет.
+    expect(skipped('/api-docs')).toBe(true);
+    expect(skipped('/api-docs/')).toBe(true);
+    expect(skipped('/api-docs/swagger-ui.css')).toBe(true);
+    expect(skipped('/api-docs-foo')).toBe(false);
+    expect(skipped('/static')).toBe(true);
+    expect(skipped('/static/app.js')).toBe(true);
+    expect(skipped('/statics')).toBe(false);
+    expect(skipped('/static-foo/app.js')).toBe(false);
+
+    // Express по умолчанию не строг к регистру: /HEALTH обслуживает тот же
+    // обработчик /health, поэтому он тоже не тратит бюджет.
+    expect(skipped('/HEALTH')).toBe(true);
+
+    // Остальное — под общим лимитом.
+    expect(skipped('/')).toBe(false);
+    expect(skipped('')).toBe(false);
+    expect(skipped('/api/chats')).toBe(false);
+    expect(globalOptions.skip({})).toBe(false);
+  });
+
   test('gives guest endpoints their own budget, separate from the login one', () => {
     const guestOptions = initialLimiterCalls[2][0];
 
