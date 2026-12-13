@@ -1503,7 +1503,11 @@ jobs:
     name: Expo SDK 58 iOS native module compile (no IPA)
     runs-on: macos-latest
     needs: [ios-smoke, uniffi-bindings]
-    timeout-minutes: 40
+    # Observed runtime of this job: 19-29 min over 16 green runs (2026-12-13).
+    # 40 min was too tight: one run still compiled at 40m33s and was killed,
+    # failing the job and the release gate. 60 min keeps ~2x headroom over the
+    # slowest green run while still bounding a hung build.
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
