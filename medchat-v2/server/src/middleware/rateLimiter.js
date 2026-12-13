@@ -326,6 +326,68 @@ function secondsUntilReset(rateLimitInfo) {
   return Math.max(0, Math.ceil((resetMs - Date.now()) / 1000));
 }
 
+// Пути вне общего лимита. Проверка идёт по границе сегмента, а не по префиксу
+// строки: иначе /health освобождал /healthz, /ready — /readiness, а /api-docs —
+// любой /api-docs-*. Express по умолчанию не строг ни к регистру, ни к
+// завершающему слэшу, поэтому /health и /health/ — один и тот же обработчик.
+const RATE_LIMIT_SKIP_EXACT_PATHS = ['/health', '/ready'];
+const RATE_LIMIT_SKIP_PREFIX_PATHS = ['/api-docs', '/static'];
+
+function normaliseRequestPath(req) {
+  const raw = req && typeof req.path === 'string' ? req.path : '';
+  const withoutTrailingSlash = raw.length > 1 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
+  return withoutTrailingSlash.toLowerCase();
+}
+
+// Сегмент '..' (в т.ч. в percent-encoding) означает попытку выйти из
+// освобождённого префикса к защищённым обработчикам. Такие запросы не
+// освобождаются от лимита: иначе /static/../api/* долбится 404-ами мимо
+// бюджетов без ограничений.
+//
+// Раскодирование повторяется до устойчивого значения: %2e%2e и %252e%2e
+// указывают на тот же защищённый маршрут, как только путь раскодирует ещё
+// один слой (прокси, статика, будущий код), поэтому решение об освобождении не
+// должно зависеть от числа слоёв кодирования. Ограничение в MAX_PATH_DECODE_ROUNDS
+// не даёт зациклиться на патологических входах.
+const MAX_PATH_DECODE_ROUNDS = 3;
+
+function decodePathRepeatedly(requestPath) {
+  let decoded = requestPath;
+  for (let round = 0; round < MAX_PATH_DECODE_ROUNDS && decoded.includes('%'); round += 1) {
+    let next;
+    try {
+      next = decodeURIComponent(decoded);
+    } catch {
+      // Битая escape-последовательность не раскодируется дальше: проверка идёт
+      // по тому, что удалось прочитать.
+      return decoded;
+    }
+    if (next === decoded) return decoded;
+    decoded = next;
+  }
+  return decoded;
+}
+
+function hasDotDotSegment(requestPath) {
+  // '\' — разделитель пути на Windows-хостинге статики; на Linux он обычный
+  // символ, но резать по нему сегменты дешевле, чем ждать такого развёртывания.
+  return decodePathRepeatedly(requestPath)
+    .split(/[/\\]/)
+    .some((segment) => segment === '..');
+}
+
+function isRateLimitSkipPath(req) {
+  const requestPath = normaliseRequestPath(req);
+  if (hasDotDotSegment(requestPath)) return false;
+  if (RATE_LIMIT_SKIP_EXACT_PATHS.includes(requestPath)) return true;
+  // /api-docs и /static смонтированы как префиксы: под ними живут ассеты
+  // (swagger-ui.css, /static/app.js), но соседние /api-docs-foo и /statics —
+  // уже не они.
+  return RATE_LIMIT_SKIP_PREFIX_PATHS.some(
+    (prefix) => requestPath === prefix || requestPath.startsWith(prefix + '/')
+  );
+}
+
 // Rate limiting configuration
 const rateLimiter = rateLimit({
   ...baseOptions,
@@ -333,16 +395,7 @@ const rateLimiter = rateLimit({
   limit: positiveIntFromEnv('RATE_LIMIT_MAX_REQUESTS', 300), // 300 requests per window
   store: createRateLimitStore('global'),
   passOnStoreError: false, // fail closed if the Redis-backed limiter store errors
-  skip: (req) => {
-    // Skip rate limiting for certain paths
-    const skipPaths = [
-      '/health',
-      '/ready',
-      '/api-docs',
-      '/static',
-    ];
-    return skipPaths.some((path) => req.path.startsWith(path));
-  },
+  skip: isRateLimitSkipPath,
   handler: (req, res) => {
     res.status(429).json({
       error: {
