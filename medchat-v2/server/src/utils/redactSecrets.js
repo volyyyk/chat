@@ -37,7 +37,17 @@ const JWT = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g;
 // a message by a caller cannot smuggle a credential past the key-name check.
 const BARE_KEY_VALUE = /\b([A-Za-z0-9_.-]{2,64})=([^\s,;&"'}]+)/g;
 
-const JSON_PAIR = /"([^"\\]{1,64})"\s*:\s*"([^"\\]*)"/g;
+// A sensitive key in stringified JSON. The value may be an escaped string or a
+// bare scalar, so a numeric or boolean value is masked as well as a string one.
+const JSON_PAIR = /"([^"\\]{1,64})"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null)/g;
+
+// Shapes produced by util.inspect and pasted into a message: an unquoted key
+// with a colon, a single-quoted key, and a Map or Set pair written as key => value.
+const INSPECT_PAIR = /(['"]?)([A-Za-z_$][\w$.-]{1,63})\1\s*(=>|:)\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|[^\n,;}]+)/g;
+
+// Values the dedicated header rules already own; masking them again would eat
+// the scheme word an operator needs to read the line.
+const AUTH_VALUE = /^(?:Bearer|Basic|Token|Digest|SSWS|Api-?Key)\b/i;
 
 function isSensitiveName(name) {
   if (typeof name !== 'string' || name.length === 0) return false;
@@ -61,6 +71,13 @@ function redactString(value) {
       shouldMaskQueryName(name) ? `${separator}${name}=${MASK}` : match
     )
     .replace(JSON_PAIR, (match, name) => (isSensitiveName(name) ? `"${name}":"${MASK}"` : match))
+    .replace(INSPECT_PAIR, (match, quote, name, separator, rawValue) => {
+      if (!isSensitiveName(name)) return match;
+      const scheme = rawValue.replace(/^['"]/, '');
+      if (AUTH_VALUE.test(scheme)) return match;
+      const masked = /^['"]/.test(rawValue) ? `${rawValue[0]}${MASK}${rawValue[0]}` : MASK;
+      return `${quote}${name}${quote}${separator}${masked}`;
+    })
     .replace(BARE_KEY_VALUE, (match, name) => (shouldMaskQueryName(name) ? `${name}=${MASK}` : match))
     .replace(BEARER, `$1 ${MASK}`)
     .replace(BASIC, `$1${MASK}`)
@@ -130,4 +147,4 @@ function formatError(error) {
   return redactString(String(error));
 }
 
-module.exports = { redactString, redactSecrets, formatError, MASK };
+module.exports = { redactString, redactSecrets, formatError, isSensitiveName, MASK };
