@@ -1561,13 +1561,22 @@ jobs:
       # gate only: no archive, signing, IPA or App Store packaging.
       - name: Compile Expo iOS native module (no IPA)
         run: |
-          set -o pipefail
+          set -euo pipefail
           SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
           test -f "$SIMULATOR_LIBRARY"
           lipo -info "$SIMULATOR_LIBRARY"
+          # prebuild derives the Xcode project, workspace and scheme names from
+          # expo.name, so they move with the display name. Discover them instead
+          # of hardcoding them: a rename must not break the compile gate.
+          WORKSPACE="$(find medchat-v2/mobile/ios -maxdepth 1 -name '*.xcworkspace' | sort | head -n 1)"
+          test -n "$WORKSPACE"
+          SCHEME="$(xcodebuild -workspace "$WORKSPACE" -list -json \
+            | jq -r '[.workspace.schemes[] | select(startswith("Pods") | not)] | first // empty')"
+          test -n "$SCHEME"
+          echo "workspace=$WORKSPACE scheme=$SCHEME"
           # Exercise both Apple Silicon and Intel simulator architectures.
-          xcodebuild -workspace medchat-v2/mobile/ios/MedChat.xcworkspace \
-            -scheme MedChat \
+          xcodebuild -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64'
