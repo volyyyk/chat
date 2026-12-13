@@ -6,7 +6,7 @@
  */
 
 const winston = require('winston');
-const { redactString, redactSecrets } = require('./redactSecrets');
+const { redactString, redactSecrets, isSensitiveName, MASK } = require('./redactSecrets');
 const level = process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug');
 
 const logger = winston.createLogger({
@@ -19,7 +19,9 @@ const logger = winston.createLogger({
         ? ' ' + redactString(info.stack)
         : Object.keys(info)
             .filter((k) => !['timestamp', 'level', 'message'].includes(k))
-            .map((k) => k + '=' + JSON.stringify(redactSecrets(info[k])))
+            // A meta key is checked by name before its value is walked: winston
+            // passes { token } straight through, so the value alone is not enough.
+            .map((k) => k + '=' + JSON.stringify(isSensitiveName(k) ? MASK : redactSecrets(info[k])))
             .join(' ');
       return info.timestamp + ' [' + info.level + '] ' + redactString(String(info.message)) + (ctx ? ' ' + ctx : '');
     })
@@ -56,7 +58,10 @@ function sanitizeConsoleArg(arg) {
   }
 }
 
-for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+// Legacy console.* calls are the other way out of the process. The inspect
+// helpers are wrapped too: console.dir and console.table print objects without
+// going through console.log, so leaving them out would keep a way to leak.
+for (const method of ['log', 'info', 'warn', 'error', 'debug', 'dir', 'table', 'assert']) {
   const write = console[method].bind(console);
   console[method] = (...args) => write(...args.map(sanitizeConsoleArg));
 }

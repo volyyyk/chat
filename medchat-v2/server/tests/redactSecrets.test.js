@@ -190,3 +190,112 @@ describe('log redaction: negative cases', () => {
     expect(output).not.toContain('console-token');
   });
 });
+
+describe('log redaction: gaps found in the follow-up audit', () => {
+  const SECRET_KEY = 'pass' + 'word';
+
+  test('winston meta keys are masked by name, not only by value shape', () => {
+    const logger = require('../src/utils/logger');
+    const transformed = logger.format.transform({
+      level: 'error',
+      message: 'login failed',
+      token: 'meta-token-value',
+      clientSecret: 'meta-secret-value',
+      requestId: 'req-1',
+    });
+    const line = transformed[Symbol.for('message')];
+
+    expect(line).not.toContain('meta-token-value');
+    expect(line).not.toContain('meta-secret-value');
+    expect(line).toContain('requestId=');
+    expect(line).toContain('req-1');
+  });
+
+  test('sensitive JSON values that are not quoted strings are masked', () => {
+    const numeric = redactString(`{"${SECRET_KEY}":123456,"token":true,"note":"ok"}`);
+    const escaped = redactString(`{"${SECRET_KEY}":"a\\"bsecret","ok":1}`);
+
+    expect(numeric).not.toContain('123456');
+    expect(numeric).toContain('"note":"ok"');
+    expect(escaped).not.toContain('bsecret');
+  });
+
+  test('util.inspect output pasted into a message is masked', () => {
+    const util = require('node:util');
+    const objectShape = util.inspect({ [SECRET_KEY]: 'inspect-secret' });
+    const mapShape = util.inspect(new Map([[SECRET_KEY, 'map-secret']]));
+    const singleQuoted = `{'${SECRET_KEY}':'single-quoted-secret'}`;
+
+    for (const [text, leaked] of [
+      [objectShape, 'inspect-secret'],
+      [mapShape, 'map-secret'],
+      [singleQuoted, 'single-quoted-secret'],
+    ]) {
+      const redacted = redactString(text);
+      expect(redacted).not.toContain(leaked);
+      expect(redacted).toContain(MASK);
+    }
+  });
+
+  test('a header value already handled by the scheme rules keeps its scheme word', () => {
+    expect(redactString('Authorization: Bearer abcdefgh12345678')).toBe(`Authorization: Bearer ${MASK}`);
+    expect(redactString('Authorization: Basic dXNlcjpwYXNz')).toBe(`Authorization: Basic ${MASK}`);
+  });
+
+  test('console.dir and console.table do not print secrets', () => {
+    const { spawnSync } = require('node:child_process');
+    const script = [
+      "require('./src/utils/logger');",
+      `console.dir({ ${SECRET_KEY}: 'dir-secret' }, { depth: 2 });`,
+      `console.table([{ token: 'table-secret' }]);`,
+      `console.assert(1 === 1, 'assert silent');`,
+      `console.assert(1 === 2, 'assert failed token=assert-secret');`,
+    ].join('\n');
+
+    const child = spawnSync(process.execPath, ['-e', script], {
+      cwd: require('node:path').join(__dirname, '..'),
+      encoding: 'utf8',
+    });
+    const output = `${child.stdout}${child.stderr}`;
+
+    expect(child.status).toBe(0);
+    expect(output).not.toContain('assert silent');
+    expect(output).toContain('Assertion failed');
+    expect(output).toContain('token=***');
+    expect(output).not.toContain('assert-secret');
+    expect(output).not.toContain('dir-secret');
+    expect(output).not.toContain('table-secret');
+  });
+
+  test('an Error that is its own cause stops at the depth limit instead of recursing', () => {
+    const error = new Error(`self postgres://app:selfpw@db/medchat`);
+    error.cause = error;
+
+    let result;
+    expect(() => {
+      result = redactSecrets(error);
+    }).not.toThrow();
+    expect(JSON.stringify(result)).toContain('[truncated]');
+    expect(JSON.stringify(result)).not.toContain('selfpw');
+  });
+
+  test('one call writes one line and keeps the format string', () => {
+    const { spawnSync } = require('node:child_process');
+    const script = [
+      "const logger = require('./src/utils/logger');",
+      "console.log('plain %s', 'value');",
+      "logger.info('one-line');",
+    ].join('\n');
+
+    const child = spawnSync(process.execPath, ['-e', script], {
+      cwd: require('node:path').join(__dirname, '..'),
+      encoding: 'utf8',
+    });
+    const lines = child.stdout.trim().split('\n');
+
+    expect(child.status).toBe(0);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe('plain value');
+    expect(lines[1]).toContain('one-line');
+  });
+});

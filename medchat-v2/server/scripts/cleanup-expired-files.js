@@ -8,6 +8,7 @@
  * duplicate cleanup loops when the server is horizontally scaled.
  */
 async function runCleanup() {
+  const { redactString } = require('../src/utils/redactSecrets');
   const models = require('../src/models');
   const FileCleanupService = require('../src/services/fileCleanupService');
 
@@ -20,13 +21,13 @@ async function runCleanup() {
       exitCode = 1;
     }
   } catch (error) {
-    process.stderr.write('Expired-file cleanup failed: ' + (error.message || 'unknown error') + '\n');
+    process.stderr.write('Expired-file cleanup failed: ' + redactString(error.message || 'unknown error') + '\n');
     exitCode = 1;
   } finally {
     try {
       await models.sequelize.close();
     } catch (error) {
-      process.stderr.write('Database connection close failed: ' + (error.message || 'unknown error') + '\n');
+      process.stderr.write('Database connection close failed: ' + redactString(error.message || 'unknown error') + '\n');
       exitCode = 1;
     }
   }
