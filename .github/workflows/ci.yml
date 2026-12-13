@@ -149,7 +149,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
 
@@ -364,7 +364,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -459,7 +459,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -521,7 +521,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       # Pull-request job above regenerates and validates web/mobile lockfiles;
       # this build must use the committed lockfile without mutating it.
@@ -626,7 +626,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -692,7 +692,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           cache: npm
           cache-dependency-path: medchat-v2/web/package-lock.json
 
@@ -1418,7 +1418,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -1512,7 +1512,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
@@ -2038,7 +2038,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       # Прогрев кэша бандлера (инцидент с 09:00 UTC 2026-11-08: GitHub
       # Releases CDN часами отдаёт 504 на binary-releases tauri-apps; runs
@@ -2183,7 +2183,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           package-manager-cache: false
-          node-version: '26.14.0'
+          node-version: '26.15.0'
 
       - name: Install npm 12.2.3
         run: npm install --global npm@12.2.3
