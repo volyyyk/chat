@@ -33,11 +33,16 @@ function cleanupUploadedFiles(req) {
   const paths = [...new Set(files.map((file) => file.path))];
 
   for (const filePath of paths) {
-    fs.unlink(filePath, (error) => {
-      if (error && error.code !== 'ENOENT') {
+    try {
+      // Synchronous on purpose: the 400 response is sent immediately after this
+      // call, and a callback unlink could still be pending at that point — the
+      // rejected upload would then survive until the fs thread pool got to it.
+      fs.unlinkSync(filePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
         logger.warn('Failed to remove rejected temporary upload:', error.message);
       }
-    });
+    }
   }
 }
 
