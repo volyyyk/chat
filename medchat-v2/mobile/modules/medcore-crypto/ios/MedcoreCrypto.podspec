@@ -8,7 +8,7 @@ Pod::Spec.new do |s|
   s.summary        = package['description']
   s.description    = package['description']
   s.license        = package['license']
-  s.author         = 'MedChat'
+  s.author         = 'Loomed'
   s.homepage       = 'https://github.com/volyyyk/chat'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
