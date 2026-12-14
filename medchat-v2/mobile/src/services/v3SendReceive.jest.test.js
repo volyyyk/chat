@@ -278,3 +278,41 @@ test('relayAck: only v3 envelopes are acknowledged per device key', () => {
   expect(relayAck.deviceKeyForEnvelope({ alg: 'olm-v1' }, 'device-bob-1')).toBe('');
   expect(relayAck.deviceKeyForEnvelope({ alg: 'v3' }, undefined)).toBe('');
 });
+
+test('relayAck: a file saved on the phone is acknowledged for this device', async () => {
+  const calls = [];
+  const request = async (path, body) => {
+    calls.push({ path, body });
+    return { purged: true };
+  };
+
+  const outcome = await relayAck.ackFileSaved({ request, fileId: 'file-1', deviceKeyId: 'device-bob-1' });
+
+  expect(calls).toEqual([{ path: '/api/files/file-1/ack', body: { deviceKeyId: 'device-bob-1' } }]);
+  expect(outcome).toMatchObject({ purged: true, error: null });
+});
+
+test('relayAck: a legacy file falls back to a user-level acknowledgement', async () => {
+  const calls = [];
+  const request = async (path, body) => {
+    calls.push({ path, body });
+    if (body.deviceKeyId) throw new Error('HTTP 403');
+    return { purged: true };
+  };
+
+  const outcome = await relayAck.ackFileSaved({ request, fileId: 'file-2', deviceKeyId: 'device-bob-1' });
+
+  expect(calls.map((c) => c.body)).toEqual([{ deviceKeyId: 'device-bob-1' }, {}]);
+  expect(outcome).toMatchObject({ purged: true, error: null });
+});
+
+test('relayAck: a file acknowledgement that fails twice reports the error', async () => {
+  const request = async () => {
+    throw new Error('HTTP 503');
+  };
+
+  const outcome = await relayAck.ackFileSaved({ request, fileId: 'file-3', deviceKeyId: '' });
+
+  expect(outcome.acked).toBe(false);
+  expect(outcome.error.message).toBe('HTTP 503');
+});

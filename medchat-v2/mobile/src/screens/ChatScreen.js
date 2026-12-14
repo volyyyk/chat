@@ -22,7 +22,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paymentService } from '../services/paymentService';
-import { fetchAndDecryptFile, bytesToBase64, getChatKeys, chatFingerprint } from '../services/e2eCryptoService';
+import { fetchAndDecryptFile, bytesToBase64, getChatKeys, chatFingerprint, getLocalKeyPair } from '../services/e2eCryptoService';
+import { apiRequest } from '../services/apiRequest';
+import { ackFileSaved } from '../services/relayAck';
 
 // Common MIME -> extension map for staging decrypted / downloaded files in
 // the app cache; the extension decides how the OS opens the file.
@@ -125,6 +127,8 @@ const ChatScreen = ({ navigation, route }) => {
   // Decrypted / downloaded file cache for the current screen session:
   // message id -> local file:// URI (avoids re-downloading on every tap).
   const localFilesRef = useRef({});
+  // file id -> уже подтверждено релею в этой сессии (ack идемпотентен, но лишние запросы не нужны).
+  const ackedFilesRef = useRef({});
 
   const flatListRef = useRef(null);
 
@@ -320,8 +324,21 @@ const ChatScreen = ({ navigation, route }) => {
     }
 
     localFilesRef.current[cacheKey] = localUri;
+
+    // Копия файла уже на устройстве: подтверждаем релею получение, чтобы он
+    // удалил свою. Без ack файл живёт до 72-часовой очистки.
+    if (file.id && !ackedFilesRef.current[file.id]) {
+      ackedFilesRef.current[file.id] = true;
+      const pair = user ? await getLocalKeyPair(user.id) : null;
+      const deviceKeyId = item.fileKey && pair && pair.keyId ? String(pair.keyId) : '';
+      ackFileSaved({
+        request: (path, body) => apiRequest(token, 'POST', path, body),
+        fileId: file.id,
+        deviceKeyId,
+      }).catch(() => {});
+    }
     return localUri;
-  }, []);
+  }, [user]);
 
   // Open / share a document message (E2E or legacy)
   const handleDownloadFile = useCallback(async (item) => {

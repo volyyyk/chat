@@ -11,6 +11,29 @@ export function deviceKeyForEnvelope(envelope, myKeyId) {
   return String(myKeyId);
 }
 
+/**
+ * Файл уже записан на устройство — подтверждаем доставку. Строка доставки
+ * бывает на устройство (v3-вложение) или на пользователя (legacy), поэтому
+ * при отказе по ключу устройства повторяем без него; обе попытки идемпотентны.
+ */
+export async function ackFileSaved({ request, fileId, deviceKeyId }) {
+  const attempt = async (keyId) => {
+    const result = await request(`/api/files/${fileId}/ack`, keyId ? { deviceKeyId: keyId } : {});
+    return result || {};
+  };
+
+  try {
+    return { ...(await attempt(deviceKeyId)), error: null };
+  } catch (error) {
+    if (!deviceKeyId) return { acked: false, purged: false, error };
+    try {
+      return { ...(await attempt('')), error: null };
+    } catch (retryError) {
+      return { acked: false, purged: false, error: retryError };
+    }
+  }
+}
+
 export async function saveThenAck({ save, ack }) {
   if (typeof save !== 'function' || typeof ack !== 'function') {
     throw new TypeError('saveThenAck requires save and ack functions');
