@@ -87,8 +87,8 @@ const QRCodeScreen = ({ navigation }) => {
     if (!invite?.inviteUrl) return;
     try {
       await Share.share({
-        title: 'Приглашение в MedChat',
-        message: 'Приглашение в защищённый чат MedChat:\n' + invite.inviteUrl,
+        title: 'Приглашение в Loomed',
+        message: 'Приглашение в защищённый чат Loomed:\n' + invite.inviteUrl,
       });
     } catch (err) {
       setError('Не удалось поделиться приглашением');
@@ -96,7 +96,7 @@ const QRCodeScreen = ({ navigation }) => {
   };
 
   const doctorName = invite?.doctor?.fullName ||
-    [user?.lastName, user?.firstName].filter(Boolean).join(' ') || 'Врач MedChat';
+    [user?.lastName, user?.firstName].filter(Boolean).join(' ') || 'Врач Loomed';
   const clinicName = invite?.doctor?.clinic?.name || user?.clinic?.name || 'Клиника';
 
   return (

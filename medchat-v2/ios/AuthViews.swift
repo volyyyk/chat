@@ -12,8 +12,8 @@ struct ConnectView: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack { Spacer(); ThemeMenu() }
-            Text("MedChat").font(.largeTitle.bold())
-            Text("Укажите адрес API-сервера MedChat. Соединение проверяется автоматически перед входом.")
+            Text("Loomed").font(.largeTitle.bold())
+            Text("Укажите адрес API-сервера Loomed. Соединение проверяется автоматически перед входом.")
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

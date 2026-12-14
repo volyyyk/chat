@@ -387,7 +387,7 @@ const SettingsScreen = ({ navigation }) => {
           <>
             {renderSettingItem(
               'info',
-              'О MedChat',
+              'О Loomed',
               `Версия ${config.APP_VERSION}`,
               () => navigation.navigate('About')
             )}

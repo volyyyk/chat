@@ -12,7 +12,7 @@ const AboutScreen = ({ navigation }) => {
     <SafeAreaView style={styles.container}>
       <ScreenHeader title="О приложении" navigation={navigation} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[textStyles.h2, { marginBottom: spacing[2] }]}>MedChat</Text>
+        <Text style={[textStyles.h2, { marginBottom: spacing[2] }]}>Loomed</Text>
         <Text style={[textStyles.body, { marginBottom: spacing[3] }]}>
           Безопасная телемедицина со сквозным шифрованием. Общайтесь с врачами из дома.
           Храните историю и файлы в одном месте.

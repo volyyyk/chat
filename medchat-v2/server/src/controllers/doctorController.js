@@ -6,7 +6,6 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { validate } = require('../middleware/validation');
-const CryptoService = require('../services/cryptoService');
 
 class DoctorController {
   /**
@@ -501,7 +500,10 @@ class DoctorController {
   }
 
   /**
-   * Generate new encryption keys for doctor
+   * Register a client-generated public key for the doctor (legacy route).
+   * The private key never leaves the device: this endpoint only stores the
+   * public half that the client generated on device. New clients should use
+   * POST /api/keys (per-device keys).
    * @param {Object} req - Request object
    * @param {Object} res - Response object
    */
@@ -512,18 +514,21 @@ class DoctorController {
         throw new AppError('Doctor profile not found', 404, 'NOT_FOUND');
       }
 
-      // Generate new key pair
-      const keyPair = CryptoService.generateX25519KeyPair();
+      const { publicKey } = req.body || {};
+      const raw = publicKey ? Buffer.from(publicKey, 'base64') : null;
+      if (!raw || raw.length !== 32) {
+        throw new AppError(
+          'publicKey must be a base64-encoded 32-byte X25519 key generated on the client device; the server no longer creates encryption keys',
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
 
-      // Update user with new keys
-      await models.User.update({
-        publicKey: keyPair.publicKey,
-        privateKey: keyPair.privateKey,
-      }, { where: { id: req.user.id } });
+      await models.User.update({ publicKey }, { where: { id: req.user.id } });
 
       res.json({
-        message: 'Encryption keys generated successfully',
-        publicKey: keyPair.publicKey,
+        message: 'Public key registered successfully',
+        publicKey,
       });
     } catch (error) {
       next(error);

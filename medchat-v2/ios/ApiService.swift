@@ -1,6 +1,6 @@
 import Foundation
 
-// REST-клиент сервера MedChat (контракты — readme_for_AI.md §5):
+// REST-клиент сервера Loomed (контракты — readme_for_AI.md §5):
 //   GET  /health
 //   POST /api/auth/login → { user, accessToken }
 //   GET  /api/auth/me → sanitizeUser

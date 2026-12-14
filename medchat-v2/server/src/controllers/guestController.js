@@ -236,6 +236,8 @@ class GuestController {
         patientId: created.patient.id,
       };
       const accessToken = AuthService.generateToken(tokenPayload);
+      // authenticate() only accepts a token with an active Session row behind it.
+      await AuthService.createAccessSession(created.user.id, accessToken, req);
       const refreshToken = await AuthService.generateRefreshToken({
         id: created.user.id,
         email: created.user.email,
@@ -298,6 +300,8 @@ class GuestController {
         patientId: patient ? patient.id : null,
       };
       const accessToken = AuthService.generateToken(tokenPayload);
+      // authenticate() only accepts a token with an active Session row behind it.
+      await AuthService.createAccessSession(user.id, accessToken, req);
       const refreshToken = await AuthService.generateRefreshToken({
         id: user.id,
         email: user.email,
@@ -385,26 +389,38 @@ class GuestController {
       if (!TOKEN_RE.test(token)) {
         throw new AppError('Некорректный токен переноса', 400, 'VALIDATION_ERROR');
       }
-      const record = await models.DataTransfer.findOne({ where: { token } });
-      if (!record) {
-        throw new AppError('Перенос не найден', 404, 'NOT_FOUND');
-      }
-      if (record.consumedAt) {
-        throw new AppError('Токен переноса уже использован', 410, 'TRANSFER_USED');
-      }
-      if (record.expiresAt <= new Date()) {
-        throw new AppError('Срок действия переноса истёк', 410, 'TRANSFER_EXPIRED');
-      }
-      if (!record.payload) {
-        throw new AppError('Данные переноса ещё не загружены со старого устройства', 409, 'TRANSFER_NOT_READY');
-      }
-      const user = await models.User.findByPk(record.userId);
-      if (!user || user.status !== 'active') {
-        throw new AppError('Пользователь недоступен', 410, 'GUEST_INACTIVE');
-      }
-      const patient = await models.Patient.findOne({ where: { userId: user.id } });
-      const payload = record.payload;
-      await record.update({ consumedAt: new Date(), payload: null });
+      // Single use has to survive two devices tapping "continue" at once: the
+      // row is locked and claimed inside one transaction, so only the first
+      // request sees the blob and gets a session.
+      const claimed = await models.sequelize.transaction(async (transaction) => {
+        const record = await models.DataTransfer.findOne({
+          where: { token },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!record) {
+          throw new AppError('Перенос не найден', 404, 'NOT_FOUND');
+        }
+        if (record.consumedAt) {
+          throw new AppError('Токен переноса уже использован', 410, 'TRANSFER_USED');
+        }
+        if (record.expiresAt <= new Date()) {
+          throw new AppError('Срок действия переноса истёк', 410, 'TRANSFER_EXPIRED');
+        }
+        if (!record.payload) {
+          throw new AppError('Данные переноса ещё не загружены со старого устройства', 409, 'TRANSFER_NOT_READY');
+        }
+        const user = await models.User.findByPk(record.userId, { transaction });
+        if (!user || user.status !== 'active') {
+          throw new AppError('Пользователь недоступен', 410, 'GUEST_INACTIVE');
+        }
+        const patient = await models.Patient.findOne({ where: { userId: user.id }, transaction });
+        const payload = record.payload;
+        await record.update({ consumedAt: new Date(), payload: null }, { transaction });
+        return { user, patient, payload };
+      });
+
+      const { user, patient, payload } = claimed;
 
       const tokenPayload = {
         id: user.id,
@@ -414,6 +430,8 @@ class GuestController {
         patientId: patient ? patient.id : null,
       };
       const accessToken = AuthService.generateToken(tokenPayload);
+      // authenticate() only accepts a token with an active Session row behind it.
+      await AuthService.createAccessSession(user.id, accessToken, req);
       const refreshToken = await AuthService.generateRefreshToken({
         id: user.id,
         email: user.email,

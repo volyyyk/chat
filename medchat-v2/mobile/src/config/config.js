@@ -68,7 +68,7 @@ const config = {
   ...getConfig(),
 
   // App settings
-  APP_NAME: 'MedChat',
+  APP_NAME: 'Loomed',
   APP_VERSION: '2.0.1',
 
   // Encryption settings
@@ -100,7 +100,7 @@ const config = {
   REFRESH_TOKEN_EXPIRY: '7d',
 
   // Notification settings
-  NOTIFICATION_TITLE: 'MedChat',
+  NOTIFICATION_TITLE: 'Loomed',
 
   // Payment settings (test mode)
   // The server is authoritative; hide test-only UI in production by default.

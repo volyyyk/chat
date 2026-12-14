@@ -20,7 +20,7 @@ class BackupService {
         },
         body: JSON.stringify({
           name: type === 'auto' ? 'Автоматическая резервная копия' : 'Резервная копия',
-          description: 'Зашифрованная резервная копия MedChat',
+          description: 'Зашифрованная резервная копия Loomed',
           password,
           confirmPassword,
           dataTypes,

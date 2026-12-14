@@ -64,21 +64,52 @@ function assertCanRefund(req, transaction) {
 }
 
 /**
- * A refund may not exceed what the original transaction captured.
+ * A refund row is a completed transaction as well, so without this rule it can
+ * be refunded again: the balance is credited a second time with no capture
+ * behind it. That is money creation, not a reversal.
+ * @param {object} transaction - the row the caller wants to refund
+ */
+function assertRefundableTransaction(transaction) {
+  if (transaction && transaction.type === 'refund') {
+    throw new AppError(
+      'A refund transaction cannot be refunded',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+}
+
+/**
+ * A refund may not exceed what the original transaction captured and has not
+ * already paid back. Partial refunds are allowed: the remainder stays
+ * refundable until the full amount has been returned.
+ * @param {object} transaction - the original transaction
+ * @param {number} [requestedAmount] - omit to refund everything still owed
+ * @param {number} [alreadyRefunded] - sum of refunds already paid out for it
  * @returns {number} the validated refund amount
  */
-function assertRefundableAmount(transaction, requestedAmount) {
+function assertRefundableAmount(transaction, requestedAmount, alreadyRefunded = 0) {
   const original = Number(transaction.amount);
+  const refunded = Number(alreadyRefunded) || 0;
+  const remaining = original - refunded;
   const amount =
     requestedAmount === undefined || requestedAmount === null
-      ? original
+      ? remaining
       : Number(requestedAmount);
+
+  if (remaining <= 0) {
+    throw new AppError(
+      'Transaction has already been fully refunded',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new AppError('Refund amount must be positive', 400, 'VALIDATION_ERROR');
   }
 
-  if (Number.isFinite(original) && amount > original) {
+  if (Number.isFinite(original) && amount > remaining) {
     throw new AppError(
       'Refund amount cannot exceed the original transaction amount',
       400,
@@ -95,5 +126,6 @@ module.exports = {
   assertCanCreditTestBalance,
   canRefundTransaction,
   assertCanRefund,
+  assertRefundableTransaction,
   assertRefundableAmount,
 };

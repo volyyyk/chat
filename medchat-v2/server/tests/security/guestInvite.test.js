@@ -27,6 +27,9 @@ jest.mock('../../src/services/authService', () => ({
   hashPassword: jest.fn().mockResolvedValue('hashed-password'),
   generateToken: jest.fn().mockReturnValue('access-token-test'),
   generateRefreshToken: jest.fn().mockResolvedValue('refresh-token-test'),
+  // A returned access token only works while a Session row backs it, which is
+  // what authenticate() checks, so the guest flows create one.
+  createAccessSession: jest.fn().mockResolvedValue({}),
 }));
 
 jest.mock('../../src/services/cryptoService', () => ({

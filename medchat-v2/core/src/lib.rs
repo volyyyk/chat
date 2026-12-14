@@ -30,6 +30,8 @@ use crypto_box::{Nonce, PublicKey, SalsaBox, SecretKey};
 pub mod ratchet;
 #[cfg(feature = "olm")]
 pub mod olm;
+#[cfg(feature = "pq")]
+pub mod pq;
 pub use ratchet::{RatchetMessage, RatchetState};
 
 // Серверные горячие пути (этап 6 ROADMAP_NATIVE.md): CPU-bound операции

@@ -175,7 +175,7 @@ const ChatsPage = () => {
     }
 
     const image = doc.createElement('img');
-    image.alt = 'QR-код приглашения MedChat';
+    image.alt = 'QR-код приглашения Loomed';
     image.width = 360;
     image.height = 360;
     image.src = qrImage;
@@ -251,7 +251,7 @@ const ChatsPage = () => {
           <h3 style={{ marginTop: 0 }}>Приглашение создано</h3>
           <p className="muted" style={{ fontSize: 14 }}>
             Покажите QR-код пациенту или скачайте картинку и отправьте её в мессенджер:
-            пациент откроет фото в приложении MedChat (галерея вместо камеры), даст согласие
+            пациент откроет фото в приложении Loomed (галерея вместо камеры), даст согласие
             на обработку персональных данных и сразу попадёт в чат с вами, без регистрации.
           </p>
           <img src={invite.qrImage} alt="QR-код приглашения" width={220} height={220} style={{ display: 'block' }} />

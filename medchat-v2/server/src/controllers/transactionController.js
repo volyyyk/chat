@@ -16,6 +16,7 @@ const BalanceService = require('../services/balanceService');
 const {
   assertCanCreditTestBalance,
   assertCanRefund,
+  assertRefundableTransaction,
   assertRefundableAmount,
 } = require('../utils/moneyAccess');
 const { Op } = require('sequelize');
@@ -307,59 +308,93 @@ class TransactionController {
         reason,
       } = req.body;
 
-      const transaction = await models.Transaction.findOne({ where: { id: transactionId } });
+      // INTEGRITY: the status check, the refund row, the original row and the
+      // balance credit commit together or not at all, and the original row is
+      // locked so two concurrent refunds cannot both see "completed" and pay
+      // the same money out twice.
+      const refund = await models.sequelize.transaction(async (t) => {
+        const transaction = await models.Transaction.findOne({
+          where: { id: transactionId },
+          lock: t.LOCK.UPDATE,
+          transaction: t,
+        });
 
-      if (!transaction) {
-        throw new AppError('Transaction not found', 404, 'NOT_FOUND');
-      }
+        if (!transaction) {
+          throw new AppError('Transaction not found', 404, 'NOT_FOUND');
+        }
 
-      // SECURITY: a refund pays money back out of the platform. A payer must not
-      // be able to refund their own completed transaction (services already
-      // delivered), so only admins may refund.
-      assertCanRefund(req, transaction);
+        // SECURITY: a refund pays money back out of the platform. A payer must not
+        // be able to refund their own completed transaction (services already
+        // delivered), so only admins may refund.
+        assertCanRefund(req, transaction);
 
-      if (transaction.status !== 'completed') {
-        throw new AppError('Only completed transactions can be refunded', 400, 'VALIDATION_ERROR');
-      }
+        // INTEGRITY: a refund row is itself a completed transaction; refunding it
+        // again would credit the balance with no capture behind it.
+        assertRefundableTransaction(transaction);
 
-      const refundAmount = assertRefundableAmount(transaction, amount);
+        if (transaction.status !== 'completed') {
+          throw new AppError('Only completed transactions can be refunded', 400, 'VALIDATION_ERROR');
+        }
 
-      // SECURITY: the refund stays in the currency of the original transaction;
-      // a client-supplied currency would credit the wrong wallet.
-      const currency = transaction.currency;
+        const alreadyRefunded = Number(
+          (await models.Transaction.sum('amount', {
+            where: { type: 'refund', referenceId: transaction.id },
+            transaction: t,
+          })) || 0
+        );
 
-      // Create refund transaction
-      const refund = await models.Transaction.create({
-        userId: transaction.userId,
-        doctorId: transaction.doctorId,
-        clinicId: transaction.clinicId,
-        patientId: transaction.patientId,
-        chatId: transaction.chatId,
-        type: 'refund',
-        amount: refundAmount,
-        currency,
-        paymentMethod: transaction.paymentMethod,
-        status: 'completed',
-        description: 'Refund for transaction ' + transactionId + (reason ? ': ' + reason : ''),
-        referenceId: transaction.id,
-        createdBy: req.user.id,
+        const refundAmount = assertRefundableAmount(transaction, amount, alreadyRefunded);
+
+        // SECURITY: the refund stays in the currency of the original transaction;
+        // a client-supplied currency would credit the wrong wallet.
+        const currency = transaction.currency;
+
+        // Create refund transaction
+        const created = await models.Transaction.create({
+          userId: transaction.userId,
+          doctorId: transaction.doctorId,
+          clinicId: transaction.clinicId,
+          patientId: transaction.patientId,
+          chatId: transaction.chatId,
+          type: 'refund',
+          amount: refundAmount,
+          currency,
+          paymentMethod: transaction.paymentMethod,
+          status: 'completed',
+          description: 'Refund for transaction ' + transactionId + (reason ? ': ' + reason : ''),
+          referenceId: transaction.id,
+          createdBy: req.user.id,
+        }, { transaction: t });
+
+        // A partial refund leaves the rest refundable; the transaction is only
+        // settled once the full captured amount has gone back.
+        const fullyRefunded = alreadyRefunded + refundAmount >= Number(transaction.amount);
+
+        await transaction.update(
+          fullyRefunded
+            ? {
+              status: 'refunded',
+              refundedAt: new Date(),
+              refundedBy: req.user.id,
+              refundReason: reason,
+            }
+            : { refundedBy: req.user.id, refundReason: reason },
+          { transaction: t }
+        );
+
+        // Return money to balance inside the same transaction. The balance
+        // service re-checks the declared refund source, so an alternate caller
+        // cannot skip the refund-of-a-refund rule.
+        await BalanceService.deposit(
+          transaction.userId,
+          refundAmount,
+          currency,
+          'Refund for transaction ' + transactionId,
+          { transaction: t, refundSource: transaction }
+        );
+
+        return created;
       });
-
-      // Update original transaction
-      await transaction.update({
-        status: 'refunded',
-        refundedAt: new Date(),
-        refundedBy: req.user.id,
-        refundReason: reason,
-      });
-
-      // Return money to balance
-      await BalanceService.deposit(
-        transaction.userId,
-        refundAmount,
-        currency,
-        'Refund for transaction ' + transactionId
-      );
 
       res.json({
         success: true,

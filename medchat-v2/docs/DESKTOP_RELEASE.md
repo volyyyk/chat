@@ -28,7 +28,7 @@
 
 ```bash
 osslsigncode sign -sha256 -t http://timestamp.digicert.com \
-  -in MedChat_0.1.0_x64-setup.exe -out MedChat_0.1.0_x64-setup-signed.exe
+  -in Loomed_0.1.0_x64-setup.exe -out Loomed_0.1.0_x64-setup-signed.exe
 ```
 
 - Без Authenticode-подписи Windows SmartScreen показывает предупреждение

@@ -121,7 +121,7 @@ const DoctorLoginScreen = ({ navigation }) => {
           {/* Logo */}
           <View style={styles.logoContainer}>
             <MaterialIcons name="local-hospital" size={64} color={colors.primary[600]} />
-            <Text style={[textStyles.h2, styles.logoTitle]}>MedChat</Text>
+            <Text style={[textStyles.h2, styles.logoTitle]}>Loomed</Text>
             <Text style={[textStyles.bodySmall, styles.logoSubtitle]}>
               Для медицинских работников
             </Text>

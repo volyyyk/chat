@@ -101,7 +101,7 @@ describe('NotificationService provider delivery contracts', () => {
     expect(models.Notification.create).toHaveBeenCalledWith(expect.objectContaining({
       userId: 'patient-1',
       title: 'Новое сообщение',
-      body: 'Вам поступило новое сообщение в MedChat.',
+      body: 'Вам поступило новое сообщение в Loomed.',
       type: 'message',
       data: { chatId: 'chat-1', messageId: 'message-1' },
       status: 'delivered',
@@ -166,7 +166,7 @@ describe('in-app notification delivery status', () => {
     for (const [record] of models.Notification.create.mock.calls) {
       expect(record).toEqual(expect.objectContaining({
         title: 'Напоминание о записи',
-        body: 'Откройте MedChat, чтобы посмотреть подробности записи.',
+        body: 'Откройте Loomed, чтобы посмотреть подробности записи.',
         data: { appointmentId: 'appointment-1' },
         status: 'delivered',
         deliveredAt: expect.any(Date),

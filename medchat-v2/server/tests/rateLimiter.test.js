@@ -89,6 +89,81 @@ describe('rate limiter security configuration', () => {
     expect(rateLimiter.options).toBe(globalOptions);
   });
 
+  test('keeps the global skip on segment boundaries, not string prefixes', () => {
+    const globalOptions = initialLimiterCalls[0][0];
+    const skipped = (requestPath) => globalOptions.skip({ path: requestPath });
+
+    // Освобождены только сами health-эндпоинты. /healthz и /readiness — другие
+    // маршруты, и они обязаны тратить общий бюджет, иначе по ним можно
+    // бесконечно долбить 404 мимо лимитера.
+    expect(skipped('/health')).toBe(true);
+    expect(skipped('/health/')).toBe(true);
+    expect(skipped('/ready')).toBe(true);
+    expect(skipped('/ready/')).toBe(true);
+    expect(skipped('/healthz')).toBe(false);
+    expect(skipped('/readiness')).toBe(false);
+    expect(skipped('/health/detailed')).toBe(false);
+    expect(skipped('/ready/status')).toBe(false);
+
+    // Swagger UI и статика смонтированы префиксами: их ассеты освобождены, а
+    // соседние пути с тем же началом строки — нет.
+    expect(skipped('/api-docs')).toBe(true);
+    expect(skipped('/api-docs/')).toBe(true);
+    expect(skipped('/api-docs/swagger-ui.css')).toBe(true);
+    expect(skipped('/api-docs-foo')).toBe(false);
+    expect(skipped('/static')).toBe(true);
+    expect(skipped('/static/app.js')).toBe(true);
+    expect(skipped('/statics')).toBe(false);
+    expect(skipped('/static-foo/app.js')).toBe(false);
+
+    // Express по умолчанию не строг к регистру: /HEALTH обслуживает тот же
+    // обработчик /health, поэтому он тоже не тратит бюджет.
+    expect(skipped('/HEALTH')).toBe(true);
+
+    // Сегмент '..' где угодно в пути отменяет освобождение: traversal под
+    // /static и /api-docs не должен получать безлимитный 404-проход мимо
+    // лимитера, даже если Express отдаёт на него 404.
+    expect(skipped('/static/../api/chats')).toBe(false);
+    expect(skipped('/api-docs/../api/auth/login')).toBe(false);
+    expect(skipped('/static/a/../../api/chats')).toBe(false);
+    expect(skipped('/static/%2e%2e/api/chats')).toBe(false);
+    expect(skipped('/static/%2E%2E/api/auth/login')).toBe(false);
+
+    // Остальное — под общим лимитом.
+    expect(skipped('/')).toBe(false);
+    expect(skipped('')).toBe(false);
+    expect(skipped('/api/chats')).toBe(false);
+    expect(globalOptions.skip({})).toBe(false);
+  });
+
+  test('denies the global skip to traversal hidden behind repeated encoding', () => {
+    const globalOptions = initialLimiterCalls[0][0];
+    const skipped = (requestPath) => globalOptions.skip({ path: requestPath });
+
+    // Кодирование, снятое не на первом слое, указывает на тот же защищённый
+    // маршрут: освобождение не должно зависеть от числа слоёв раскодирования.
+    expect(skipped('/static/%252e%252e/api/chats')).toBe(false);
+    expect(skipped('/static/%25252e%25252e/api/chats')).toBe(false);
+    expect(skipped('/api-docs/%252E%252E/api/auth/login')).toBe(false);
+
+    // Слэш тоже кодируется: после раскодирования получается тот же сегмент '..'.
+    expect(skipped('/static/%2e%2e%2fapi%2fchats')).toBe(false);
+    expect(skipped('/static/..%2fapi%2fchats')).toBe(false);
+    expect(skipped('/static/%252e%252e%252fapi%252fchats')).toBe(false);
+
+    // Windows-разделитель режет сегменты так же, как слэш.
+    expect(skipped('/static/..\\api\\chats')).toBe(false);
+
+    // Битая escape-последовательность не должна ни бросать, ни освобождать
+    // защищённый путь.
+    expect(() => skipped('/static/%zz')).not.toThrow();
+    expect(skipped('/static/%zz')).toBe(true);
+    expect(skipped('/static/%zz/../api/chats')).toBe(false);
+
+    // Обычные ассеты с процентом в имени остаются освобождёнными.
+    expect(skipped('/static/100%.png')).toBe(true);
+  });
+
   test('gives guest endpoints their own budget, separate from the login one', () => {
     const guestOptions = initialLimiterCalls[2][0];
 

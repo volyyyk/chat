@@ -178,7 +178,7 @@ async function ensureEnumValue() {
 }
 
 async function main() {
-  console.log('Seeding MedChat test data...');
+  console.log('Seeding Loomed test data...');
 
   await models.sequelize.sync();
 
@@ -382,7 +382,7 @@ async function main() {
 
   console.log('');
   console.log('==============================================');
-  console.log('  Тестовые данные MedChat созданы / обновлены');
+  console.log('  Тестовые данные Loomed созданы / обновлены');
   console.log('==============================================');
   console.log('Клиника: ' + clinic.name + '  код: ' + CLINIC_CODE);
   console.log('');

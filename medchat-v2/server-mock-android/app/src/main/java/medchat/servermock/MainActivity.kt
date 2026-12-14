@@ -112,7 +112,7 @@ private fun ServerScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("MedChat: тестовый сервер", style = MaterialTheme.typography.headlineSmall)
+        Text("Loomed: тестовый сервер", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Лёгкая эмуляция MedChat API для проверки клиентов с телефона. " +
                 "Любой пароль принимается: email с «doctor» даёт роль врача, остальные — пациента. " +

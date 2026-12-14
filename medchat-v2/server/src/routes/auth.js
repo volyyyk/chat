@@ -149,6 +149,9 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
       return res.status(201).json({ user: AuthService.sanitizeUser(user) });
     }
 
+    // authenticate() only accepts a token with an active Session row behind it.
+    await AuthService.createAccessSession(user.id, accessToken, req);
+
     authCookie.sendAuthResult(req, res, {
       user: AuthService.sanitizeUser(user),
       accessToken,

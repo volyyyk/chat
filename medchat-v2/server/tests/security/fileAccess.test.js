@@ -30,6 +30,7 @@ jest.mock('../../src/models', () => ({
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
   Session: { create: jest.fn(), destroy: jest.fn() },
   Sequelize: { Op: { or: 'or', and: 'and', in: 'in', iLike: 'iLike', gt: 'gt', lt: 'lt' } },
+  sequelize: { transaction: jest.fn((callback) => callback({ LOCK: { UPDATE: 'UPDATE' } })) },
 }));
 
 const request = require('supertest');
@@ -385,7 +386,10 @@ describe('Data transfer (controllers/guestController.js)', () => {
     expect(res.body.payload).toBe('NONCE+CIPHERTEXT');
     expect(res.body.token).toBeTruthy();
     expect(res.body.refreshToken).toBeTruthy();
-    expect(t.update).toHaveBeenCalledWith(expect.objectContaining({ consumedAt: expect.any(Date), payload: null }));
+    expect(t.update).toHaveBeenCalledWith(
+      expect.objectContaining({ consumedAt: expect.any(Date), payload: null }),
+      expect.objectContaining({ transaction: expect.anything() })
+    );
   });
 
   test('потребление без загруженного blob отклоняется (409)', async () => {

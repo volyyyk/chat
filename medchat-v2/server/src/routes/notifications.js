@@ -37,7 +37,7 @@ router.put('/mark-all-read', asyncRoute(async (req, res) => {
 // POST /api/notifications/send-test (own account only; test mode helper)
 router.post('/send-test', asyncRoute(async (req, res) => {
   const result = await NotificationService.sendPushNotification(
-    [req.user.id], 'MedChat', 'Тестовое уведомление', { test: true }
+    [req.user.id], 'Loomed', 'Тестовое уведомление', { test: true }
   );
   const status = result.configured === false
     ? 503

@@ -3,6 +3,8 @@
  * Catches all errors, logs them and returns a consistent JSON response.
  */
 
+const { redactString } = require('../utils/redactSecrets');
+
 // Use the app logger if available, fall back to console so the handler
 // itself can never crash (previously logger was used without import).
 let logger;
@@ -79,7 +81,7 @@ const ErrorHandler = {
       code,
       status,
       method: req.method,
-      url: req.originalUrl,
+      url: redactString(String(req.originalUrl || '')),
       requestId: req.requestId || undefined,
       userId: req.user && req.user.id ? req.user.id : undefined,
       stack: status === 500 ? err.stack : undefined,
