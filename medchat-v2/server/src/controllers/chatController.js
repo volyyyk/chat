@@ -490,11 +490,26 @@ class ChatController {
 
       // Create message. For E2E messages content stays empty on the server:
       // the plaintext exists only on sender and recipient devices.
-      const message = await models.Message.create({
-        chatId: id,
-        senderId: userId,
-        receiverId,
-        content: isE2E ? '' : (content || ''),
+      // Idempotency: a client that retries after a network error sends the
+      // same clientMessageId; the unique index (chat, sender, client_message_id)
+      // makes the second insert fail atomically and we return the original.
+      let clientMessageId = req.body.clientMessageId;
+      if (clientMessageId !== undefined && clientMessageId !== null && clientMessageId !== '') {
+        if (typeof clientMessageId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientMessageId)) {
+          throw new AppError('clientMessageId must be a UUID', 400, 'VALIDATION_ERROR');
+        }
+      } else {
+        clientMessageId = null;
+      }
+
+      let message;
+      try {
+        message = await models.Message.create({
+          chatId: id,
+          senderId: userId,
+          receiverId,
+          clientMessageId,
+          content: isE2E ? '' : (content || ''),
         type: type || 'text',
         priority: priority || 'normal',
         attachments: attachments || [],
@@ -512,7 +527,31 @@ class ChatController {
           ? 'mobile'
           : (['mobile', 'web', 'desktop'].includes(clientType) ? clientType : null),
         clientVersion,
-      });
+        });
+      } catch (err) {
+        // Duplicate clientMessageId: another retry already created the row.
+        // Return the original message instead of surfacing a 500 or creating
+        // a duplicate (the unique index made this race-free at the DB level).
+        if (
+          clientMessageId &&
+          (err.name === 'SequelizeUniqueConstraintError' || err.original?.code === '23505')
+        ) {
+          const existing = await models.Message.findOne({
+            where: { chatId: id, senderId: userId, clientMessageId },
+          });
+          if (existing) {
+            const fullExisting = await models.Message.findByPk(existing.id, {
+              include: [
+                { model: models.User, as: 'sender', attributes: ['id', 'firstName', 'lastName', 'avatar'] },
+                { model: models.User, as: 'receiver', attributes: ['id', 'firstName', 'lastName', 'avatar'] },
+                { model: models.File, as: 'files' },
+              ],
+            });
+            return res.status(200).json({ ...fullExisting.toJSON(), deduplicated: true });
+          }
+        }
+        throw err;
+      }
 
       // Link transaction to the message (for the charge path)
       if (usedTransaction && !usedTransaction.messageId) {

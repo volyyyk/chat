@@ -13,6 +13,14 @@ module.exports = (sequelize, DataTypes) => {
         primaryKey: true,
         allowNull: false,
       },
+      // Client-side idempotency key (UUID from the sender's device). Repeated
+      // sends after a network error return the original message instead of
+      // creating a duplicate. Unique per (chat, sender) via migration 0007.
+      clientMessageId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'client_message_id',
+      },
       // Message content
       content: {
         type: DataTypes.TEXT,
