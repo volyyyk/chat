@@ -32,6 +32,8 @@ pub mod ratchet;
 pub mod olm;
 #[cfg(feature = "pq")]
 pub mod pq;
+#[cfg(feature = "pq-envelope")]
+pub mod pq_envelope;
 pub use ratchet::{RatchetMessage, RatchetState};
 
 // Серверные горячие пути (этап 6 ROADMAP_NATIVE.md): CPU-bound операции

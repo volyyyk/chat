@@ -52,6 +52,11 @@ olm = ["dep:vodozemac"]
 # (FIPS 203) через RustCrypto ml-kem + HKDF-SHA256. НЕ default: прототип,
 # не подключён к рабочим конвертам; включается явно (cargo test --features pq).
 pq = ["dep:ml-kem", "dep:hkdf"]
+# Конверт v3 (src/pq_envelope.rs): подписанный AEAD-конверт с AAD-привязкой к
+# чату/отправителю/получателю и опциональным гибридным PQ-режимом поверх pq.rs.
+# XChaCha20-Poly1305 (24-байтный nonce — безопасен при потоковой записи),
+# Ed25519-подпись отправителя, JSON-сериализация wire-формата.
+pq-envelope = ["pq", "dep:chacha20poly1305", "dep:ed25519-dalek", "dep:base64", "dep:serde", "dep:serde_json"]
 
 [dependencies]
 crypto_box = "0.9"
@@ -79,6 +84,15 @@ vodozemac = { version = "0.11.2", optional = true }
 ml-kem = { version = "0.2", optional = true }
 # HKDF-SHA256 для гибридной деривации (X25519-секрет || ML-KEM-секрет).
 hkdf = { version = "0.13", optional = true }
+# Конверт v3 (src/pq_envelope.rs): XChaCha20-Poly1305 с AAD (24-байтный nonce
+# вместо 12 в AES-GCM — нет риска коллизии nonce на больших объёмах),
+# Ed25519-подпись/проверка отправителя, base64 для wire-полей, serde_json для
+# самого конверта. Фича pq-envelope; клиенты (mobile/web) реализуют тот же
+# формат через @noble/* и сверяются с векторами из этого модуля.
+chacha20poly1305 = { version = "0.10", optional = true }
+ed25519-dalek = { version = "2", features = ["rand_core"], optional = true }
+base64 = { version = "0.22", optional = true }
+serde_json = { version = "1", optional = true }
 # bcrypt (src/lib.rs::bcrypt_verify): проверка паролей в формате OpenBSD
 # ($2a$/$2b$/$2y$, любой cost) — паритет с сервером (нативный bcrypt-пакет,
 # cost 12 в authService). Pure Rust (крейт blowfish), НЕ гейтится за

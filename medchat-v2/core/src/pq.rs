@@ -32,6 +32,8 @@ pub const PQ_WIRE_VERSION: u8 = 1;
 pub const X25519_KEY_LEN: usize = 32;
 pub const MLKEM768_EK_LEN: usize = 1184;
 pub const MLKEM768_CT_LEN: usize = 1088;
+/// FIPS 203 ML-KEM-768 decapsulation key encoding.
+pub const MLKEM768_DK_LEN: usize = 2400;
 /// x25519 public key || ML-KEM-768 encapsulation key.
 pub const PQ_PUBLIC_KEY_LEN: usize = X25519_KEY_LEN + MLKEM768_EK_LEN;
 /// version || x25519 ephemeral public key || ML-KEM-768 ciphertext.
@@ -97,6 +99,40 @@ impl PqKeyPair {
 
     pub fn public(&self) -> &PqPublicKey {
         &self.public
+    }
+
+    /// Export the secret half (X25519 scalar, ML-KEM-768 decapsulation key).
+    ///
+    /// Only for local persistence behind the device key store and for the
+    /// cross-language vector generator — it never crosses the wire.
+    pub fn to_secret_bytes(&self) -> ([u8; X25519_KEY_LEN], Vec<u8>) {
+        (
+            self.x25519_secret.to_bytes(),
+            self.mlkem_dk.as_bytes().to_vec(),
+        )
+    }
+
+    /// Rebuild a key pair from [`PqKeyPair::to_secret_bytes`].
+    pub fn from_secret_bytes(
+        x25519_secret: [u8; X25519_KEY_LEN],
+        mlkem_dk: &[u8],
+    ) -> Result<Self, PqError> {
+        type DkArray = Array<u8, <DecapsulationKey<MlKem768Params> as EncodedSizeUser>::EncodedSize>;
+        let dk_array = DkArray::try_from(mlkem_dk).map_err(|_| PqError::InvalidLength)?;
+        let mlkem_dk = DecapsulationKey::<MlKem768Params>::from_bytes(&dk_array);
+        let x25519_secret = StaticSecret::from(x25519_secret);
+        let x25519_public = X25519PublicKey::from(&x25519_secret);
+        let encoded_ek = mlkem_dk.encapsulation_key().as_bytes();
+        let mut mlkem = [0u8; MLKEM768_EK_LEN];
+        mlkem.copy_from_slice(encoded_ek.as_slice());
+        Ok(Self {
+            x25519_secret,
+            mlkem_dk,
+            public: PqPublicKey {
+                x25519: x25519_public.to_bytes(),
+                mlkem,
+            },
+        })
     }
 
     /// Recover the shared secret from a wire-format ciphertext.
