@@ -11,11 +11,11 @@ import {
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useAuth } from '../hooks/useAuth';
 import { useChat } from '../hooks/useChat';
-import { fetchAndDecryptFile, bytesToBase64 } from '../services/e2eCryptoService';
+import { ensureDeliveredFile } from '../services/incomingFiles';
+import { apiRequest } from '../services/apiRequest';
 import { fileService } from '../services/fileService';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
@@ -40,7 +40,7 @@ const formatDate = (iso) => {
 
 const PatientFilesScreen = ({ navigation, route }) => {
   const { chatId, patientId, patientName } = route.params || {};
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { sendFile, messages } = useChat(chatId);
   const [files, setFiles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -142,22 +142,21 @@ const PatientFilesScreen = ({ navigation, route }) => {
       if (!linkedMessage || !linkedMessage.fileKey) {
         throw new Error('Не найден ключ E2E. Убедитесь, что сообщение с файлом загружено и доступно на этом устройстве.');
       }
-      const payload = await fetchAndDecryptFile(
-        fileService.getDownloadUrl(file.id),
-        linkedMessage.fileKey,
-        { Authorization: 'Bearer ' + token }
-      );
-      if (!payload) throw new Error('Файл не удалось расшифровать: данные повреждены или ключ недоступен.');
-
-      const originalName = getDisplayName(file).replace(/[\\/:*?"<>|]/g, '_');
-      const target = FileSystem.cacheDirectory + Date.now() + '-' + originalName;
-      await FileSystem.writeAsStringAsync(target, bytesToBase64(payload), {
-        encoding: FileSystem.EncodingType.Base64,
+      // Долговременная копия в каталоге приложения; из кэша делиться файлом
+      // нельзя — ОС вправе очистить его в любой момент.
+      const localUri = await ensureDeliveredFile({
+        item: linkedMessage,
+        file: linkedMessage.file,
+        token,
+        userId: user && user.id,
+        request: (path, body) => apiRequest(token, 'POST', path, body),
       });
+      if (!localUri) throw new Error('Файл не удалось расшифровать: данные повреждены или ключ недоступен.');
+
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(target);
+        await Sharing.shareAsync(localUri);
       } else {
-        Alert.alert('Готово', 'Файл расшифрован и сохранён: ' + target);
+        Alert.alert('Готово', 'Файл расшифрован и сохранён в хранилище приложения');
       }
     } catch (err) {
       Alert.alert('Ошибка', err.message || 'Не удалось скачать и расшифровать файл');

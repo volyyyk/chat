@@ -47,8 +47,16 @@ const deleteMessageSchema = Joi.object({
 });
 
 // "Delete for both" schemas: the tombstone payload is ids and a signature.
+// The command carries the client-chosen commandId, the signing device key id
+// and the base64 Ed25519 signature over the canonical command (MCT1).
 const deleteEverywhereSchema = Joi.object({
-  signature: Joi.string().max(2048).optional().allow(null, ''),
+  signature: Joi.string().max(2048).required(),
+  commandId: Joi.string().uuid().required(),
+  initiatorDeviceKeyId: Joi.string().max(128).required(),
+  // The instant the device signed (format MCT1). The server verifies the
+  // signature over this value instead of minting its own, then checks it for
+  // freshness and stores it as the command's verified window.
+  signedAt: Joi.string().isoDate().required(),
 });
 
 const pendingDeletionsSchema = Joi.object({

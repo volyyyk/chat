@@ -22,49 +22,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { paymentService } from '../services/paymentService';
-import { fetchAndDecryptFile, bytesToBase64, getChatKeys, chatFingerprint, getLocalKeyPair } from '../services/e2eCryptoService';
+import { getChatKeys, chatFingerprint } from '../services/e2eCryptoService';
 import { apiRequest } from '../services/apiRequest';
-import { ackFileSaved } from '../services/relayAck';
+import { ensureDeliveredFile } from '../services/incomingFiles';
 import { highlightTriggers } from '../services/triggerHighlight';
 import { statusLabel } from '../services/messageStatus';
-
-// Common MIME -> extension map for staging decrypted / downloaded files in
-// the app cache; the extension decides how the OS opens the file.
-const MIME_EXTENSIONS = {
-  'audio/m4a': '.m4a',
-  'audio/mp4': '.m4a',
-  'audio/mpeg': '.mp3',
-  'audio/wav': '.wav',
-  'audio/aac': '.aac',
-  'audio/ogg': '.ogg',
-  'audio/webm': '.weba',
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-  'application/pdf': '.pdf',
-  'text/plain': '.txt',
-  'text/csv': '.csv',
-  'application/msword': '.doc',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
-  'video/mp4': '.mp4',
-  'video/quicktime': '.mov',
-};
-
-const extensionFor = (item, file) => {
-  const mime = String(
-    (item && item.fileMimeType) || (file && (file.type || file.mimeType)) || ''
-  )
-    .split(';')[0]
-    .trim()
-    .toLowerCase();
-  if (MIME_EXTENSIONS[mime]) return MIME_EXTENSIONS[mime];
-  const name = String((item && item.content) || (file && file.name) || '');
-  const dot = name.lastIndexOf('.');
-  if (dot > 0 && dot > name.length - 8) return name.slice(dot).toLowerCase();
-  return mime.indexOf('audio') === 0 ? '.m4a' : '.bin';
-};
 
 // Honest marker for Double Ratchet payloads (этап 7 ROADMAP_NATIVE):
 // desktop- и iOS-клиенты при включённом тумблере кладут ratchet-wire внутрь
@@ -129,11 +91,6 @@ const ChatScreen = ({ navigation, route }) => {
   const audioPlayer = useAudioPlayer(null);
   const audioPlayerStatus = useAudioPlayerStatus(audioPlayer);
   const recordingTimerRef = useRef(null);
-  // Decrypted / downloaded file cache for the current screen session:
-  // message id -> local file:// URI (avoids re-downloading on every tap).
-  const localFilesRef = useRef({});
-  // file id -> уже подтверждено релею в этой сессии (ack идемпотентен, но лишние запросы не нужны).
-  const ackedFilesRef = useRef({});
 
   const flatListRef = useRef(null);
 
@@ -300,49 +257,19 @@ const ChatScreen = ({ navigation, route }) => {
   }, [recording, audioRecorder, sendFile]);
 
   // Resolve a message file to a LOCAL file:// URI.
-  // E2E files: download the wire bytes with the auth header, decrypt
-  // on-device and stage the plaintext in the cache. Legacy plaintext files:
-  // download once with the auth header (player / share components cannot
-  // attach Authorization themselves). Results are cached per message.
+  // Файл сохраняется в долговременный каталог приложения, и только после этого
+  // уходит ack на релей; кэш получением не считается.
   const resolveLocalFileUri = useCallback(async (item) => {
     const file = item && item.file;
     if (!file) return null;
-    const remoteUrl = file.url || file.uri;
-    if (!remoteUrl) return null;
-
-    const cacheKey = item.fileKey ? item.id : file.id || remoteUrl;
-    if (localFilesRef.current[cacheKey]) return localFilesRef.current[cacheKey];
-
     const token = await AsyncStorage.getItem('authToken');
-    const headers = token ? { Authorization: 'Bearer ' + token } : {};
-    const localUri = `${FileSystem.cacheDirectory}e2e-view-${cacheKey}${extensionFor(item, file)}`;
-
-    if (item.fileKey) {
-      const payload = await fetchAndDecryptFile(remoteUrl, item.fileKey, headers);
-      if (!payload) return null;
-      await FileSystem.writeAsStringAsync(localUri, bytesToBase64(payload), {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-    } else {
-      const result = await FileSystem.downloadAsync(remoteUrl, localUri, { headers });
-      if (!result || !result.uri) return null;
-    }
-
-    localFilesRef.current[cacheKey] = localUri;
-
-    // Копия файла уже на устройстве: подтверждаем релею получение, чтобы он
-    // удалил свою. Без ack файл живёт до 72-часовой очистки.
-    if (file.id && !ackedFilesRef.current[file.id]) {
-      ackedFilesRef.current[file.id] = true;
-      const pair = user ? await getLocalKeyPair(user.id) : null;
-      const deviceKeyId = item.fileKey && pair && pair.keyId ? String(pair.keyId) : '';
-      ackFileSaved({
-        request: (path, body) => apiRequest(token, 'POST', path, body),
-        fileId: file.id,
-        deviceKeyId,
-      }).catch(() => {});
-    }
-    return localUri;
+    return ensureDeliveredFile({
+      item,
+      file,
+      token,
+      userId: user && user.id,
+      request: (path, body) => apiRequest(token, 'POST', path, body),
+    });
   }, [user]);
 
   // Open / share a document message (E2E or legacy)
@@ -362,7 +289,7 @@ const ChatScreen = ({ navigation, route }) => {
           dialogTitle: item.content || 'Файл',
         });
       } else {
-        Alert.alert('Файл сохранён', 'Файл сохранён в кэш приложения');
+        Alert.alert('Файл сохранён', 'Файл сохранён в хранилище приложения');
       }
     } catch (err) {
       console.error('Error opening file:', err);

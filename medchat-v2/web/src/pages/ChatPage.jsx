@@ -771,7 +771,24 @@ const ChatPage = () => {
   const handleDeleteEverywhere = async (m) => {
     setDeletingEverywhereId(m.id);
     try {
-      await requestDeleteEverywhere(api, m.id, null);
+      // Команда подписывается Ed25519-ключом устройства; без v3-идентичности
+      // сервер её не примет — не отправляем и не удаляем ничего.
+      const identity = v3Ref.current && v3Ref.current.identity;
+      if (!identity || !identity.signingSecretKey) {
+        throw new Error("Удаление недоступно: устройство не имеет ключа подписи");
+      }
+      const keyId = v3Ref.current.keyId;
+      if (!keyId) {
+        throw new Error("Удаление недоступно: устройство не зарегистрировано");
+      }
+      const chatIdForCommand = m.chatId || chatId;
+      await requestDeleteEverywhere(api, m.id, {
+        commandId: crypto.randomUUID(),
+        signingSecretKey: identity.signingSecretKey,
+        keyId,
+        userId: user.id,
+        chatId: chatIdForCommand,
+      });
       // Своя копия тоже удаляется: «у обоих» значит у обоих, включая отправителя.
       await deleteFromArchive(m.id);
       setMessages((prev) => prev.filter((x) => x.id !== m.id));

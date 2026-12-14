@@ -10,11 +10,17 @@ class DeletionCommandController {
   static async create(req, res, next) {
     try {
       const { id } = req.params;
-      const signature = req.body && req.body.signature ? String(req.body.signature) : null;
+      const signature = String(req.body.signature);
+      const commandId = String(req.body.commandId);
+      const initiatorDeviceKeyId = String(req.body.initiatorDeviceKeyId);
+      const signedAt = String(req.body.signedAt);
       const result = await deletionCommandService.requestEverywhereDeletion({
         messageId: id,
         requesterId: req.user.id,
         signature,
+        commandId,
+        initiatorDeviceKeyId,
+        signedAt,
       });
 
       // Push the tombstone to any device that is connected right now; offline

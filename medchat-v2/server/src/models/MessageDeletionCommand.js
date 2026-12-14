@@ -44,11 +44,28 @@ module.exports = (sequelize, DataTypes) => {
         defaultValue: '',
         field: 'device_key_id',
       },
-      // Signature of the issuing device over the canonical tombstone
-      // (messageId + chatId + scope). Empty means the requester did not sign.
+      // Signature of the issuing device over the canonical tombstone (format
+      // MCT1, see src/utils/tombstoneSignature.js). The server rejects an
+      // unsigned or badly signed command; null only exists for rows written
+      // before verification was enforced.
       signature: {
         type: DataTypes.TEXT,
         allowNull: true,
+      },
+      // Client-chosen id shared by every per-device row of one command; a
+      // replayed command carries a different id than the signed original.
+      commandId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'command_id',
+      },
+      // The instant the device signed, kept apart from the database insert
+      // time so a repeated command is verified against the exact bytes that
+      // were signed. Null only for rows written before signatures existed.
+      signedCreatedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'signed_created_at',
       },
       ackedAt: {
         type: DataTypes.DATE,

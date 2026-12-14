@@ -38,10 +38,12 @@ import {
   buildFileMessageContent,
   parseFileMessageContent,
   getLocalKeyPair,
+  ensureV3Identity,
 } from '../services/e2eCryptoService';
 import { apiRequest } from '../services/apiRequest';
 import { database } from '../services/database';
 import { saveThenAck, deviceKeyForEnvelope } from '../services/relayAck';
+import { ensureDeliveredFile } from '../services/incomingFiles';
 import {
   syncPendingDeletions,
   requestDeleteEverywhere,
@@ -367,13 +369,24 @@ export const useChat = (chatId) => {
    * источником правды для устройств, которые сейчас офлайн.
    */
   const deleteForBoth = useCallback(async (messageId) => {
-    // Подпись tombstone здесь не отправляется: сервер пока только сохраняет
-    // поле signature и не проверяет его, поэтому unsigned-строка выдавалась бы
-    // за подпись. Удаление защищено авторизацией участника чата.
-    await requestDeleteEverywhere(deletionRequest, messageId, null);
+    // Команда подписывается Ed25519-ключом устройства (тот же, что подписывает
+    // конверты v3); сервер проверяет подпись и отклоняет неподписанное. Без
+    // идентичности удаление не отправляется и локальная копия не трогается.
+    const identity = await ensureV3Identity(myUserRef.current.id).catch(() => null);
+    const keyId = await deviceKeyIdForDeletion();
+    if (!identity || !identity.signingSecretKey || !keyId) {
+      throw new Error('Удаление недоступно: устройство не имеет ключа подписи');
+    }
+    await requestDeleteEverywhere(deletionRequest, messageId, {
+      commandId: randomCommandId(),
+      signingSecretKey: identity.signingSecretKey,
+      keyId,
+      userId: myUserRef.current.id,
+      chatId,
+    });
     await database.deleteMessage(messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
-  }, [deletionRequest]);
+  }, [deletionRequest, chatId]);
 
   // ---- E2E: participant user ids of the current chat (null on failure) ----
   const getParticipantUserIds = useCallback(async () => {
@@ -526,6 +539,31 @@ export const useChat = (chatId) => {
               reason: outcome.error && outcome.error.message ? outcome.error.message : 'unknown',
             });
           }
+        }
+
+        // Файлы, пришедшие по REST (телефон был офлайн), сохраняются так же,
+        // как при живом сокете: сначала долговременная запись, затем ack файла.
+        const deliveredFiles = mapped.filter((item) => item.file && item.verified);
+        if (deliveredFiles.length > 0) {
+          (async () => {
+            const token = await getToken();
+            for (const item of deliveredFiles) {
+              try {
+                await ensureDeliveredFile({
+                  item,
+                  file: item.file,
+                  token,
+                  userId: myUser && myUser.id,
+                  request: (path, body) => apiRequest(token, 'POST', path, body),
+                });
+              } catch (error) {
+                logDiagnostic('file.persist_failed', {
+                  messageId: item.id,
+                  reason: error && error.message ? error.message : 'unknown',
+                });
+              }
+            }
+          })().catch(() => {});
         }
       }
 
@@ -993,6 +1031,27 @@ export const useChat = (chatId) => {
 
       setMessages((prev) => (prev.some((m) => m.id === mapped.id) ? prev : [mapped, ...prev]));
       markMessagesAsRead();
+
+      // Файл сохраняется автоматически после доставки, даже если врач не открыл
+      // чат: байты ложатся в долговременный каталог, и только потом уходит ack.
+      if (mapped.file) {
+        getToken()
+          .then((token) =>
+            ensureDeliveredFile({
+              item: mapped,
+              file: mapped.file,
+              token,
+              userId: myUser && myUser.id,
+              request: (path, body) => apiRequest(token, 'POST', path, body),
+            })
+          )
+          .catch((error) => {
+            logDiagnostic('file.persist_failed', {
+              messageId: mapped.id,
+              reason: error && error.message ? error.message : 'unknown',
+            });
+          });
+      }
     };
 
     const handleUserTyping = (data) => {

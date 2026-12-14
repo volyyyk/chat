@@ -10,6 +10,37 @@
  * проверялась node-тестами без сборки Vite.
  */
 
+import { ed25519 } from "@noble/curves/ed25519";
+
+/** Ed25519 возвращает байты, сервер принимает подпись в base64. */
+function toBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+/** Семь дней — тот же срок, что сервер хранит неисполненные tombstone. */
+export const COMMAND_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Каноническая форма команды под подписью: те же поля и порядок, что в MCT1. */
+export function canonicalTombstoneBytes(fields) {
+  const createdAt = new Date(fields.createdAt).toISOString();
+  const expiresAt = new Date(fields.expiresAt).toISOString();
+  const lines = [
+    "MCT1",
+    String(fields.commandId),
+    String(fields.messageId),
+    String(fields.chatId),
+    String(fields.initiatorUserId),
+    String(fields.initiatorDeviceKeyId),
+    String(fields.scope),
+    String(fields.targets),
+    createdAt,
+    expiresAt,
+  ];
+  return new TextEncoder().encode(lines.join("\n"));
+}
+
 /**
  * Pending-команды этого устройства. deviceKeyId опускается для legacy-ящиков:
  * сервер сам отвечает на user-level строки.
@@ -71,9 +102,37 @@ export async function syncPendingDeletions(api, deviceKeyId, { deleteLocal } = {
 
 /**
  * Запросить «удалить у обоих» от имени этого устройства.
+ *
+ * Команда подписывается Ed25519-ключом устройства (формат MCT1, сервер
+ * проверяет её по зарегистрированному `signingPublicKey`): подпись покрывает
+ * id команды, сообщение, чат, инициатора, устройство, scope, правило
+ * адресатов и сроки. Без подписи сервер отклоняет команду.
+ *
+ * @param signing {{commandId: string, signingSecretKey: Uint8Array(32), keyId: string}}
  */
-export async function requestDeleteEverywhere(api, messageId, signature) {
+export async function requestDeleteEverywhere(api, messageId, signing) {
+  if (!signing || !signing.commandId || !signing.signingSecretKey || !signing.keyId) {
+    throw new TypeError('requestDeleteEverywhere requires commandId, signingSecretKey and keyId');
+  }
+  const commandId = String(signing.commandId);
+  const fields = {
+    commandId,
+    messageId,
+    chatId: String(signing.chatId),
+    initiatorUserId: String(signing.userId),
+    initiatorDeviceKeyId: String(signing.keyId),
+    scope: 'everywhere',
+    targets: 'server-derived',
+    createdAt: signing.createdAt || new Date(),
+  };
+  fields.expiresAt = new Date(
+    new Date(fields.createdAt).getTime() + COMMAND_TTL_MS
+  );
+  const signature = toBase64(ed25519.sign(canonicalTombstoneBytes(fields), signing.signingSecretKey));
   return api.post(`/api/messages/${messageId}/delete-everywhere`, {
-    signature: signature || undefined,
+    signature,
+    commandId,
+    initiatorDeviceKeyId: String(signing.keyId),
+    signedAt: new Date(fields.createdAt).toISOString(),
   });
 }

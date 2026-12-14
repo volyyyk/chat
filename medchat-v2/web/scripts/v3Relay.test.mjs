@@ -10,6 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
@@ -317,26 +318,61 @@ test('deletionCommands: only tombstones in this device pending list are acknowle
   assert.equal(result.unacked[0].command.id, 'cmd-b');
 });
 
-test('deletionCommands: requestDeleteEverywhere posts to the message tombstone route', async () => {
+test('deletionCommands: delete-everywhere is signed by the device or not sent at all', async () => {
   const deletionCommands = await import('../src/services/deletionCommands.js');
+  const { ed25519 } = await import('@noble/curves/ed25519');
   const calls = [];
   const api = { post: async (path, body) => { calls.push([path, body]); return { messageId: 'm-1', commands: [] }; } };
 
-  await deletionCommands.requestDeleteEverywhere(api, 'm-1', 'sig-123');
-  assert.deepEqual(calls[0], ['/api/messages/m-1/delete-everywhere', { signature: 'sig-123' }]);
+  // Без ключа устройства команда не уходит: неподписанную сервер отклонит,
+  // а подделывать доказательство устройства нельзя.
+  await assert.rejects(
+    () => deletionCommands.requestDeleteEverywhere(api, 'm-1', null),
+    /commandId, signingSecretKey and keyId/
+  );
+  assert.equal(calls.length, 0, 'nothing is sent without a signing key');
 
-  await deletionCommands.requestDeleteEverywhere(api, 'm-1', null);
-  assert.deepEqual(calls[1], ['/api/messages/m-1/delete-everywhere', { signature: undefined }]);
-});
+  const secret = ed25519.utils.randomPrivateKey();
+  const publicKey = ed25519.getPublicKey(secret);
+  const commandId = randomUUID();
 
-test('deletionCommands: signing of tombstones is not faked', async () => {
-  // Сервер пока сохраняет подпись, но не проверяет её, поэтому клиент не
-  // отправляет поле signature: подделывать доказательство устройства нельзя.
-  const deletionCommands = await import('../src/services/deletionCommands.js');
-  const bodies = [];
-  const api = { post: async (path, body) => { bodies.push(body); return {}; } };
-  await deletionCommands.requestDeleteEverywhere(api, 'm-1', null);
-  assert.equal(bodies[0].signature, undefined);
+  await deletionCommands.requestDeleteEverywhere(api, 'm-1', {
+    commandId,
+    keyId: 'device-a',
+    userId: 'user-a',
+    chatId: 'chat-a',
+    signingSecretKey: secret,
+  });
+
+  const [path, body] = calls[0];
+  assert.equal(path, '/api/messages/m-1/delete-everywhere');
+  assert.equal(body.commandId, commandId);
+  assert.equal(body.initiatorDeviceKeyId, 'device-a');
+  assert.equal(typeof body.signedAt, 'string');
+
+  // Байты, которые сервер выведет заново, проверяются открытым ключом устройства.
+  const createdAt = new Date(body.signedAt);
+  const fields = {
+    commandId,
+    messageId: 'm-1',
+    chatId: 'chat-a',
+    initiatorUserId: 'user-a',
+    initiatorDeviceKeyId: 'device-a',
+    scope: 'everywhere',
+    targets: 'server-derived',
+    createdAt,
+    expiresAt: new Date(createdAt.getTime() + deletionCommands.COMMAND_TTL_MS),
+  };
+  const signature = Uint8Array.from(Buffer.from(body.signature, 'base64'));
+  assert.equal(
+    ed25519.verify(signature, deletionCommands.canonicalTombstoneBytes(fields), publicKey),
+    true
+  );
+  // Перенос команды в другой чат подпись ломает.
+  assert.equal(
+    ed25519.verify(signature, deletionCommands.canonicalTombstoneBytes({ ...fields, chatId: 'chat-b' }), publicKey),
+    false
+  );
 });
 
 // ---- Statuses (§6.2) and local trigger highlighting (§7.1) ----

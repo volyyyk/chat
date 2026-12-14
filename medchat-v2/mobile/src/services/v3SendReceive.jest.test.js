@@ -387,13 +387,54 @@ test('deletionCommands: sync applies only the pending tombstones of this key', a
   expect(result.unacked.map((u) => u.command.id)).toEqual(['cmd-b']);
 });
 
-test('deletionCommands: delete-everywhere goes to the tombstone route with no fake signature', async () => {
+test('deletionCommands: delete-everywhere is signed by the device or not sent at all', async () => {
   const seen = [];
   const request = async (path, body) => { seen.push([path, body]); return {}; };
 
-  await deletionCommands.requestDeleteEverywhere(request, 'm-1', null);
+  // No key material: nothing is sent, so the server never sees an unsigned
+  // command pretending to be authenticated.
+  await expect(deletionCommands.requestDeleteEverywhere(request, 'm-1', null)).rejects.toThrow(
+    /commandId, signingSecretKey and keyId/
+  );
+  expect(seen).toEqual([]);
 
-  expect(seen).toEqual([['/api/messages/m-1/delete-everywhere', { signature: undefined }]]);
+  const { ed25519 } = require('@noble/curves/ed25519');
+  const secret = ed25519.utils.randomPrivateKey();
+  const publicKey = ed25519.getPublicKey(secret);
+  const commandId = deletionCommands.randomCommandId();
+
+  await deletionCommands.requestDeleteEverywhere(request, 'm-1', {
+    commandId,
+    keyId: 'device-a',
+    userId: 'user-a',
+    chatId: 'chat-a',
+    signingSecretKey: secret,
+  });
+
+  const [path, body] = seen[0];
+  expect(path).toBe('/api/messages/m-1/delete-everywhere');
+  expect(body).toMatchObject({ commandId, initiatorDeviceKeyId: 'device-a' });
+  expect(typeof body.signedAt).toBe('string');
+
+  // The bytes the server will re-derive verify against the device's public key.
+  const fields = {
+    commandId,
+    messageId: 'm-1',
+    chatId: 'chat-a',
+    initiatorUserId: 'user-a',
+    initiatorDeviceKeyId: 'device-a',
+    scope: 'everywhere',
+    targets: 'server-derived',
+    createdAt: new Date(body.signedAt),
+    expiresAt: new Date(new Date(body.signedAt).getTime() + deletionCommands.COMMAND_TTL_MS),
+  };
+  const bytes = deletionCommands.canonicalTombstoneBytes(fields);
+  const signature = Buffer.from(body.signature, 'base64');
+  expect(ed25519.verify(signature, bytes, publicKey)).toBe(true);
+
+  // A different chat in the same command no longer verifies.
+  const moved = deletionCommands.canonicalTombstoneBytes({ ...fields, chatId: 'chat-b' });
+  expect(ed25519.verify(signature, moved, publicKey)).toBe(false);
 });
 
 // ---- Statuses (§6.2) and local trigger highlighting (§7.1) ----
