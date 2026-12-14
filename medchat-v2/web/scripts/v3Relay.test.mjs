@@ -120,3 +120,90 @@ test('the relay rejects a bundle bound to another chat', () => {
   assert.equal(decision.ok, false);
   assert.equal(decision.code, 'E2E_ENVELOPE_MISBOUND');
 });
+
+// ---- Temporary relay: ack only after the message is safe on this device ----
+
+const relayAck = await import('../src/services/relayAck.js');
+const localArchive = await import('../src/services/localArchive.js');
+
+test('saveThenAck never acknowledges when the local write failed', async () => {
+  const calls = [];
+  const outcome = await relayAck.saveThenAck({
+    save: async () => {
+      calls.push('save');
+      throw new Error('quota exceeded');
+    },
+    ack: async () => {
+      calls.push('ack');
+      return { purged: true };
+    },
+  });
+
+  assert.deepEqual(calls, ['save']);
+  assert.equal(outcome.saved, false);
+  assert.equal(outcome.acked, false);
+  assert.equal(outcome.error.message, 'quota exceeded');
+});
+
+test('saveThenAck resolves the local write before it confirms receipt', async () => {
+  const calls = [];
+  const outcome = await relayAck.saveThenAck({
+    save: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      calls.push('save');
+    },
+    ack: async () => {
+      calls.push('ack');
+      return { purged: true, remaining: 0 };
+    },
+  });
+
+  assert.deepEqual(calls, ['save', 'ack']);
+  assert.equal(outcome.saved, true);
+  assert.equal(outcome.acked, true);
+  assert.equal(outcome.purged, true);
+});
+
+test('a failed ack keeps the saved copy and reports the error', async () => {
+  const outcome = await relayAck.saveThenAck({
+    save: async () => {},
+    ack: async () => {
+      throw new Error('HTTP 503');
+    },
+  });
+
+  assert.equal(outcome.saved, true);
+  assert.equal(outcome.acked, false);
+  assert.equal(outcome.purged, false);
+  assert.equal(outcome.error.message, 'HTTP 503');
+});
+
+test('only a v3 envelope is acknowledged for this device key', () => {
+  assert.equal(relayAck.deviceKeyForEnvelope({ alg: 'v3' }, 'device-bob-1'), 'device-bob-1');
+  assert.equal(relayAck.deviceKeyForEnvelope({ alg: 'v3' }, null), '');
+  assert.equal(relayAck.deviceKeyForEnvelope({ alg: 'olm-v1' }, 'device-bob-1'), '');
+  assert.equal(relayAck.deviceKeyForEnvelope(null, 'device-bob-1'), '');
+});
+
+test('the archive keeps a delivered message the relay has already purged', async () => {
+  const chatId = 'chat-archive-contract';
+  await localArchive.clearArchive(chatId);
+  const delivered = { id: 'm-archived', chatId, createdAt: '2026-12-14T10:00:00.000Z', metadata: { e2e: {} } };
+  await localArchive.archiveMessages(chatId, [delivered]);
+
+  const stored = await localArchive.archivedMessages(chatId);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].id, 'm-archived');
+
+  const serverRow = { id: 'm-server', chatId, createdAt: '2026-12-14T09:00:00.000Z' };
+  const merged = localArchive.mergeArchived([serverRow], stored);
+  assert.deepEqual(merged.map((m) => m.id), ['m-server', 'm-archived']);
+
+  const duplicate = [{ id: 'm-archived', chatId, createdAt: '2026-12-14T11:00:00.000Z', fromServer: true }];
+  const deduped = localArchive.mergeArchived(duplicate, stored);
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].fromServer, true, 'the server copy wins over the archive copy');
+
+  await localArchive.clearArchive(chatId);
+  assert.deepEqual(await localArchive.archivedMessages(chatId), []);
+});

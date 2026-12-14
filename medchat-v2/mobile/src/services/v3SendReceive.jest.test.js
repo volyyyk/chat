@@ -221,3 +221,60 @@ test('a tampered v3 envelope does not decrypt', async () => {
 
   await expect(svc.decryptAnyEnvelope(svc.getEnvelope(message), message, ME)).resolves.toBeNull();
 });
+
+// ---- Temporary relay: the phone must save before it acknowledges ----
+
+const relayAck = require('./relayAck');
+
+test('relayAck: a failed local write sends no ack at all', async () => {
+  const calls = [];
+  const outcome = await relayAck.saveThenAck({
+    save: async () => {
+      calls.push('save');
+      throw new Error('disk full');
+    },
+    ack: async () => {
+      calls.push('ack');
+      return { purged: true };
+    },
+  });
+
+  expect(calls).toEqual(['save']);
+  expect(outcome).toMatchObject({ saved: false, acked: false, purged: false });
+  expect(outcome.error.message).toBe('disk full');
+});
+
+test('relayAck: the SQLite write resolves before the ack leaves the phone', async () => {
+  const calls = [];
+  const outcome = await relayAck.saveThenAck({
+    save: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      calls.push('save');
+    },
+    ack: async () => {
+      calls.push('ack');
+      return { purged: true, remaining: 0 };
+    },
+  });
+
+  expect(calls).toEqual(['save', 'ack']);
+  expect(outcome).toMatchObject({ saved: true, acked: true, purged: true });
+});
+
+test('relayAck: an ack failure keeps the local copy for a retry', async () => {
+  const outcome = await relayAck.saveThenAck({
+    save: async () => {},
+    ack: async () => {
+      throw new Error('HTTP 503');
+    },
+  });
+
+  expect(outcome).toMatchObject({ saved: true, acked: false });
+  expect(outcome.error.message).toBe('HTTP 503');
+});
+
+test('relayAck: only v3 envelopes are acknowledged per device key', () => {
+  expect(relayAck.deviceKeyForEnvelope({ alg: 'v3' }, 'device-bob-1')).toBe('device-bob-1');
+  expect(relayAck.deviceKeyForEnvelope({ alg: 'olm-v1' }, 'device-bob-1')).toBe('');
+  expect(relayAck.deviceKeyForEnvelope({ alg: 'v3' }, undefined)).toBe('');
+});

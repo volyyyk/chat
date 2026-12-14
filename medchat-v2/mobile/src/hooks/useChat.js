@@ -37,7 +37,11 @@ import {
   encryptFilePayload,
   buildFileMessageContent,
   parseFileMessageContent,
+  getLocalKeyPair,
 } from '../services/e2eCryptoService';
+import { apiRequest } from '../services/apiRequest';
+import { database } from '../services/database';
+import { saveThenAck, deviceKeyForEnvelope } from '../services/relayAck';
 import * as FileSystem from 'expo-file-system/legacy';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 
@@ -138,6 +142,9 @@ const mapMessageWithE2E = async (msg, myUser) => {
   } else {
     mapped.content = '🔒 Зашифрованное сообщение';
   }
+  // Открытый текст получен, значит конверт проверен: только такую копию можно
+  // записать на диск и подтвердить релею.
+  mapped.verified = !!plain;
   return mapped;
 };
 
@@ -401,9 +408,48 @@ export const useChat = (chatId) => {
       const rows = (result.data && result.data.data) || [];
       // Olm-сессия двигается по порядку: расшифровываем последовательно.
       const mapped = [];
+      const pendingAck = [];
       for (const m of rows) {
         const item = await mapMessageWithE2E(m, myUser);
-        if (item) mapped.push(item);
+        if (!item) continue;
+        mapped.push(item);
+        if (item.verified) pendingAck.push({ row: m, item });
+      }
+
+      // Релей мог уже удалить доставленное; копия на этом устройстве остаётся.
+      // На первой странице добавляем её к серверным строкам (сервер главнее).
+      if (reset) {
+        const local = await database.getMessagesForChat(chatId, 200, 0).catch(() => []);
+        const seen = new Set(mapped.map((m) => m.id));
+        for (const item of local) {
+          if (!item || !item.id || seen.has(item.id)) continue;
+          seen.add(item.id);
+          mapped.push({ ...item, verified: false, fromArchive: true });
+        }
+
+        // История, пришедшая по REST (телефон был офлайн), подтверждается тем
+        // же порядком: запись в SQLite → ack на релей.
+        for (const { row, item } of pendingAck) {
+          const envelope = getEnvelope(row);
+          if (!envelope) continue;
+          const outcome = await saveThenAck({
+            save: () => database.saveMessage(item),
+            ack: async () => {
+              const token = await getToken();
+              const pair = myUser ? await getLocalKeyPair(myUser.id) : null;
+              return apiRequest(token, 'POST', `/api/messages/${item.id}/ack`, {
+                deviceKeyId: deviceKeyForEnvelope(envelope, pair && pair.keyId),
+              });
+            },
+          });
+          if (!outcome.acked) {
+            logDiagnostic('relay.ack_failed', {
+              messageId: item.id,
+              saved: outcome.saved,
+              reason: outcome.error && outcome.error.message ? outcome.error.message : 'unknown',
+            });
+          }
+        }
       }
 
       // Server returns chronological order; the FlatList is inverted,
@@ -835,6 +881,29 @@ export const useChat = (chatId) => {
 
       const mapped = await mapMessageWithE2E(msg, myUser);
       if (!mapped || disposed) return;
+
+      const envelope = getEnvelope(msg);
+      if (envelope && mapped.verified) {
+        // Релей удаляет свою копию по последнему ack: сначала запись в SQLite,
+        // только потом подтверждение. Не сохранилось — ack не уходит.
+        const outcome = await saveThenAck({
+          save: () => database.saveMessage(mapped),
+          ack: async () => {
+            const token = await getToken();
+            const pair = myUser ? await getLocalKeyPair(myUser.id) : null;
+            return apiRequest(token, 'POST', `/api/messages/${mapped.id}/ack`, {
+              deviceKeyId: deviceKeyForEnvelope(envelope, pair && pair.keyId),
+            });
+          },
+        });
+        if (!outcome.acked) {
+          logDiagnostic('relay.ack_failed', {
+            messageId: mapped.id,
+            saved: outcome.saved,
+            reason: outcome.error && outcome.error.message ? outcome.error.message : 'unknown',
+          });
+        }
+      }
 
       setMessages((prev) => (prev.some((m) => m.id === mapped.id) ? prev : [mapped, ...prev]));
       markMessagesAsRead();

@@ -21,6 +21,8 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { io } from "socket.io-client";
 import { WS_URL } from "../config";
 import { api, getToken } from "../services/api";
+import { archiveMessages, archivedMessages, mergeArchived } from "../services/localArchive";
+import { saveThenAck, deviceKeyForEnvelope } from "../services/relayAck";
 import { useAuth } from "../context/AuthContext";
 
 const cleanName = (value) =>
@@ -198,7 +200,9 @@ function decorateV3Message(m, env, myUserId, keys, chatId, v3) {
       guard: v3.guard,
     });
     if (v3.persist) v3.persist();
-    return { ...m, displayText: plain, e2e: true, e2eV3: true };
+    // Подпись проверена и текст получен: только такую копию можно архивировать
+    // и подтверждать релею.
+    return { ...m, displayText: plain, e2e: true, e2eV3: true, verified: true };
   } catch (e) {
     const replay = e instanceof V3ChatError && e.code === "Replay";
     return {
@@ -280,7 +284,7 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
   if (plain === null && boxForMe !== false) {
     displayText = "🔒 Не удалось расшифровать на этом устройстве";
   }
-  return { ...m, displayText, e2e: true, ratchet };
+  return { ...m, displayText, e2e: true, ratchet, verified: plain !== null && boxForMe !== false };
 }
 
 const ChatPage = () => {
@@ -502,6 +506,11 @@ const ChatPage = () => {
       // был лишний .reverse() — сообщения рисовались новыми сверху.
       const msgs = await api.get("/api/chats/" + chatId + "/messages?limit=" + PAGE_SIZE);
       let list = msgs.data || [];
+      // Локальный архив: релей уже мог удалить доставленное, но копия на этом
+      // устройстве остаётся и проходит ту же проверку при показе.
+      const archived = await archivedMessages(chatId).catch(() => []);
+      const merged = mergeArchived(list, archived);
+      list = merged;
       if (user && user.id) {
         // Olm-сессия двигается по порядку: расшифровываем последовательно.
         const decorated = [];
@@ -510,6 +519,30 @@ const ChatPage = () => {
       }
       setMessages(list);
       setRemainingOlder(Math.max(0, ((msgs.pagination && msgs.pagination.total) || list.length) - list.length));
+      if (user && user.id) {
+        // Всё, что пришло с сервера и расшифровалось, дозаписываем в архив.
+        const toArchive = merged.filter((row) => !archived.some((a) => a.id === row.id));
+        if (toArchive.length) await archiveMessages(chatId, toArchive).catch(() => 0);
+        // История, пришедшая по REST (устройство было офлайн), подтверждается
+        // тем же порядком: запись уже в архиве → ack на релей.
+        for (const row of list) {
+          const env = getEnvelope(row);
+          if (!env || !row.verified) continue;
+          const outcome = await saveThenAck({
+            save: () => archiveMessages(chatId, [row]),
+            ack: () =>
+              api.post(`/api/messages/${row.id}/ack`, {
+                deviceKeyId: deviceKeyForEnvelope(env, v3Ref.current && v3Ref.current.keyId),
+              }),
+          });
+          if (!outcome.acked) {
+            recordDiagnostic("relay_ack_failed", {
+              messageId: row.id,
+              reason: outcome.error && outcome.error.message ? outcome.error.message : "unknown",
+            });
+          }
+        }
+      }
       setViewStart(Math.max(0, list.length - RENDER_CAP));
       scrollBottomRef.current = true;
     } catch (err) {
@@ -605,6 +638,23 @@ const ChatPage = () => {
         scrollBottomRef.current = true;
       }
       setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      if (env && m.verified) {
+        // Релей удаляет копию по последнему ack: сначала запись в архив, потом
+        // подтверждение. Без архива ack не уходит, иначе копий не останется.
+        const outcome = await saveThenAck({
+          save: () => archiveMessages(chatId, [message]),
+          ack: () =>
+            api.post(`/api/messages/${message.id}/ack`, {
+              deviceKeyId: deviceKeyForEnvelope(env, v3Ref.current && v3Ref.current.keyId),
+            }),
+        });
+        if (!outcome.acked) {
+          recordDiagnostic(outcome.saved ? "relay_ack_failed" : "relay_archive_failed", {
+            messageId: message.id,
+            reason: outcome.error && outcome.error.message ? outcome.error.message : "unknown",
+          });
+        }
+      }
     });
     socket.on("messageRead", () => loadChat());
 
