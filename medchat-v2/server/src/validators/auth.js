@@ -58,6 +58,11 @@ const registerSchema = Joi.object({
     'otolaryngologist', 'psychiatrist', 'endocrinologist',
     'gastroenterologist', 'oncologist', 'other'
   ).optional().allow(null, ''),
+  // Free-text specialty, required from clients only when category is 'other'.
+  customSpecialty: Joi.string().trim().min(2).max(100).optional().allow(null, '').messages({
+    'string.min': 'Custom specialty must be at least 2 characters long',
+    'string.max': 'Custom specialty must be at most 100 characters long',
+  }),
   consentGiven: Joi.boolean().default(true),
   consentVersion: Joi.string().optional(),
 });
