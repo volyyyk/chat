@@ -46,6 +46,19 @@ const deleteMessageSchema = Joi.object({
   reason: Joi.string().max(255).optional().allow(null, ''),
 });
 
+// "Delete for both" schemas: the tombstone payload is ids and a signature.
+const deleteEverywhereSchema = Joi.object({
+  signature: Joi.string().max(2048).optional().allow(null, ''),
+});
+
+const pendingDeletionsSchema = Joi.object({
+  deviceKeyId: Joi.string().max(128).optional().allow('', null),
+});
+
+const ackDeletionSchema = Joi.object({
+  deviceKeyId: Joi.string().max(128).optional().allow('', null),
+});
+
 // Flag message schema
 const flagMessageSchema = Joi.object({
   reason: Joi.string().max(255).required(),
@@ -57,5 +70,8 @@ module.exports = {
   listMessageSchema,
   markMessageAsReadSchema,
   deleteMessageSchema,
+  deleteEverywhereSchema,
+  pendingDeletionsSchema,
+  ackDeletionSchema,
   flagMessageSchema,
 };

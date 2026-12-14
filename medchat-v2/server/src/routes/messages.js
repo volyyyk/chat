@@ -9,6 +9,7 @@ const express = require('express');
 const router = express.Router();
 const MessageController = require('../controllers/messageController');
 const RelayController = require('../controllers/relayController');
+const DeletionCommandController = require('../controllers/deletionCommandController');
 const { validate } = require('../middleware/validation');
 const { authenticate, isSystemAdmin } = require('../middleware/auth');
 const {
@@ -16,6 +17,9 @@ const {
   listMessageSchema,
   markMessageAsReadSchema,
   deleteMessageSchema,
+  deleteEverywhereSchema,
+  pendingDeletionsSchema,
+  ackDeletionSchema,
   flagMessageSchema,
 } = require('../validators/message');
 
@@ -33,6 +37,11 @@ router.post('/decrypt', MessageController.decryptMessage);
 // Ephemeral relay: TTL sweeper (cron/admin) and per-device acknowledgements.
 router.post('/relay/sweep', isSystemAdmin(), RelayController.sweep);
 router.post('/:id/ack', RelayController.ackMessage);
+
+// "Delete for both": tombstones fanned out per device, applied before ack.
+router.post('/:id/delete-everywhere', validate(deleteEverywhereSchema), DeletionCommandController.create);
+router.post('/deletions/pending', validate(pendingDeletionsSchema), DeletionCommandController.listPending);
+router.post('/deletions/:id/ack', validate(ackDeletionSchema), DeletionCommandController.ack);
 
 // Parameterized paths
 router.get('/:id', MessageController.getById);

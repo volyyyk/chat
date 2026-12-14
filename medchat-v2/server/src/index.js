@@ -32,6 +32,7 @@ const socketAuth = require('./utils/socketAuth');
 const { minioClient, bucketName } = require('./config/minio');
 const { checkReadiness } = require('./services/readinessService');
 const relayService = require('./services/relayService');
+const deletionCommandService = require('./services/deletionCommandService');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -354,6 +355,12 @@ const relaySweeper = setInterval(() => {
   relayService
     .sweepExpired()
     .then((summary) => {
+      // Tombstones outlive payloads by a few days; sweep them on the same tick.
+      deletionCommandService
+        .sweepExpired()
+        .catch((error) =>
+          logger.error('Deletion command sweep failed', { message: error.message })
+        );
       if (
         summary.purgedMessages ||
         summary.purgedFiles ||
