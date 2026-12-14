@@ -13,7 +13,7 @@ const request = require('supertest');
 const bcrypt = require('bcrypt');
 
 const { app: expressApp, httpServer } = require('../../src/index');
-const { models, resetDatabase } = require('./setup/fixtures');
+const { models, resetDatabase, createPatient } = require('./setup/fixtures');
 
 jest.setTimeout(60000);
 
@@ -172,5 +172,47 @@ describe('payment webhook through the real app', () => {
     expect(replay.status).toBe(first.status);
     expect(replay.body.code).toBe(first.body.code);
     expect(await models.Transaction.count()).toBe(before);
+  });
+});
+
+describe('one-time guest transfer token', () => {
+  test('concurrent consumes open exactly one session', async () => {
+    const { user } = await createPatient();
+    const token = crypto.randomBytes(32).toString('hex');
+
+    await models.DataTransfer.create({
+      token,
+      userId: user.id,
+      payload: 'encrypted-key-blob',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(expressApp).post('/api/guest/transfer/consume').send({ token })
+      )
+    );
+
+    const statuses = attempts.map((response) => response.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    expect(statuses.filter((status) => status === 410)).toHaveLength(4);
+    expect(await models.Session.count({ where: { userId: user.id } })).toBe(1);
+  });
+});
+
+describe('the access token issued at registration', () => {
+  test('is accepted by an authenticated endpoint', async () => {
+    const created = await request(expressApp)
+      .post('/api/auth/register')
+      .send(registration('registered-token@integration.test'));
+
+    expect(created.status).toBeLessThan(300);
+
+    const token = created.body.accessToken || created.body.token;
+    expect(typeof token).toBe('string');
+
+    const me = await request(expressApp).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+
+    expect(me.status).toBe(200);
   });
 });
