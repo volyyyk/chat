@@ -14,6 +14,7 @@ const {
   uploadOlmKeysSchema,
   keyBackupSchema,
   keyBackupParamsSchema,
+  verifyDeviceSchema,
 } = require('../validators/key');
 
 // All key routes require authentication
@@ -142,5 +143,13 @@ router.delete(
 );
 
 router.delete('/:keyId', KeyController.deactivateKey);
+
+/**
+ * Safety-number confirmations. A user records that they compared safety
+ * numbers with a peer device; the list is private to that user.
+ */
+router.post('/verifications', validate(verifyDeviceSchema), KeyController.verifyDevice);
+router.get('/verifications', KeyController.listVerifications);
+router.delete('/verifications/:targetKeyId', KeyController.revokeVerification);
 
 module.exports = router;

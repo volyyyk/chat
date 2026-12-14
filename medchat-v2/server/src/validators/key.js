@@ -61,12 +61,24 @@ const keyBackupParamsSchema = Joi.object({
   keyId: Joi.string().min(8).max(64).required(),
 });
 
+// Out-of-band confirmation of a peer device (safety numbers / QR).
+// The number is what the user compared on screen: digits and spaces only.
+const verifyDeviceSchema = Joi.object({
+  keyId: Joi.string().min(8).max(64).required(),
+  targetKeyId: Joi.string().min(8).max(64).required(),
+  safetyNumber: Joi.string()
+    .pattern(/^[0-9 ]{12,120}$/)
+    .required(),
+  method: Joi.string().valid('qr', 'numeric', 'manual').default('manual'),
+});
+
 module.exports = {
   registerKeySchema,
   uploadOlmKeysSchema,
   claimOlmKeySchema,
   keyBackupSchema,
   keyBackupParamsSchema,
+  verifyDeviceSchema,
   MAX_BACKUP_BYTES,
   MIN_BACKUP_BYTES,
 };

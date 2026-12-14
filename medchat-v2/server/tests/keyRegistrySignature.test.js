@@ -11,9 +11,10 @@ jest.mock('../src/models', () => {
     sequelize: { transaction },
     UserKey: { findOrCreate: jest.fn(), findOne: jest.fn(), findAll: jest.fn(), update: jest.fn() },
     Chat: { findByPk: jest.fn() },
-    ChatParticipant: { findAll: jest.fn() },
+    ChatParticipant: { findAll: jest.fn(), findOne: jest.fn() },
     Doctor: { findByPk: jest.fn() },
     Patient: { findByPk: jest.fn() },
+    DeviceVerification: { findOrCreate: jest.fn(), findAll: jest.fn(), destroy: jest.fn() },
   };
 });
 
@@ -185,5 +186,134 @@ describe('key directory exposure', () => {
     const [row] = res.json.mock.calls[0][0].data;
     expect(row.fingerprint).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(row.signingPublicKey).toBe(key.signingPublicKey);
+  });
+});
+
+/**
+ * Safety-number confirmations: a user records that they compared numbers with
+ * a peer device; the record is private, and only peers in a shared chat can be
+ * verified (no device-existence probing).
+ */
+describe('device verification (safety numbers)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  function verificationRecord(values) {
+    return {
+      ...values,
+      update: jest.fn().mockImplementation(async function update(next) {
+        Object.assign(this, next);
+        return this;
+      }),
+    };
+  }
+
+  function call(method, req) {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    return KeysController[method]({ user: { id: 'u-1' }, query: {}, params: {}, ...req }, res, next).then(
+      () => ({ res, next })
+    );
+  }
+
+  const body = {
+    keyId: 'device-1',
+    targetKeyId: 'peer-device-1',
+    safetyNumber: '12345 67890 12345 67890 12345 67890 12345 67890 12345 67890 1234 5678',
+    method: 'numeric',
+  };
+
+  function peerKeys() {
+    models.UserKey.findOne
+      .mockResolvedValueOnce(makeKey({ userId: 'u-1', keyId: 'device-1' }))
+      .mockResolvedValueOnce(makeKey({ id: 'k-2', userId: 'u-2', keyId: 'peer-device-1' }));
+  }
+
+  test('records a confirmation for a peer device in a shared chat', async () => {
+    peerKeys();
+    models.ChatParticipant.findAll.mockResolvedValue([{ chatId: 'chat-1' }]);
+    models.ChatParticipant.findOne.mockResolvedValue({ chatId: 'chat-1' });
+    const record = verificationRecord({
+      userId: 'u-1',
+      keyId: 'device-1',
+      targetKeyId: 'peer-device-1',
+      targetUserId: 'u-2',
+      safetyNumber: body.safetyNumber,
+      method: 'numeric',
+      verifiedAt: new Date('2026-12-01T00:00:00Z'),
+    });
+    models.DeviceVerification.findOrCreate.mockResolvedValue([record, true]);
+
+    const { res, next } = await call('verifyDevice', { body });
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      keyId: 'device-1',
+      targetKeyId: 'peer-device-1',
+      targetUserId: 'u-2',
+      method: 'numeric',
+    });
+  });
+
+  test('refuses an unknown or inactive own device', async () => {
+    models.UserKey.findOne.mockResolvedValue(null);
+    const { next } = await call('verifyDevice', { body });
+    expect(next.mock.calls[0][0].code).toBe('NOT_FOUND');
+    expect(models.DeviceVerification.findOrCreate).not.toHaveBeenCalled();
+  });
+
+  test('refuses a device of a user outside the caller\'s chats', async () => {
+    peerKeys();
+    models.ChatParticipant.findAll.mockResolvedValue([{ chatId: 'chat-1' }]);
+    models.ChatParticipant.findOne.mockResolvedValue(null);
+    const { next } = await call('verifyDevice', { body });
+    expect(next.mock.calls[0][0].code).toBe('NOT_FOUND');
+    expect(models.DeviceVerification.findOrCreate).not.toHaveBeenCalled();
+  });
+
+  test('refuses verifying one of the caller\'s own devices', async () => {
+    models.UserKey.findOne
+      .mockResolvedValueOnce(makeKey({ userId: 'u-1', keyId: 'device-1' }))
+      .mockResolvedValueOnce(makeKey({ userId: 'u-1', keyId: 'device-2' }));
+    const { next } = await call('verifyDevice', {
+      body: { ...body, targetKeyId: 'device-2' },
+    });
+    expect(next.mock.calls[0][0].code).toBe('NOT_FOUND');
+  });
+
+  test('lists only the caller\'s own confirmations', async () => {
+    models.DeviceVerification.findAll.mockResolvedValue([
+      verificationRecord({
+        keyId: 'device-1',
+        targetKeyId: 'peer-device-1',
+        targetUserId: 'u-2',
+        safetyNumber: body.safetyNumber,
+        method: 'numeric',
+        verifiedAt: new Date('2026-12-01T00:00:00Z'),
+      }),
+    ]);
+    const { res, next } = await call('listVerifications', {});
+    expect(next).not.toHaveBeenCalled();
+    expect(models.DeviceVerification.findAll.mock.calls[0][0].where.userId).toBe('u-1');
+    expect(res.json.mock.calls[0][0].data).toHaveLength(1);
+  });
+
+  test('revoking removes the caller\'s confirmation only', async () => {
+    models.DeviceVerification.destroy.mockResolvedValue(1);
+    const { res, next } = await call('revokeVerification', {
+      params: { targetKeyId: 'peer-device-1' },
+    });
+    expect(next).not.toHaveBeenCalled();
+    expect(models.DeviceVerification.destroy.mock.calls[0][0].where).toEqual({
+      userId: 'u-1',
+      targetKeyId: 'peer-device-1',
+    });
+    expect(res.json).toHaveBeenCalledWith({ message: 'Verification revoked' });
+
+    models.DeviceVerification.destroy.mockResolvedValue(0);
+    const missing = await call('revokeVerification', { params: { targetKeyId: 'ghost' } });
+    expect(missing.next.mock.calls[0][0].code).toBe('NOT_FOUND');
   });
 });

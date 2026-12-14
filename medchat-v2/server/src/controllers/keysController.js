@@ -13,6 +13,7 @@
  */
 
 const models = require('../models');
+const { Op } = require('sequelize');
 const { AppError } = require('../middleware/errorHandler');
 const { canAccessChat } = require('../utils/chatAccess');
 const { keyFingerprint, signingFingerprint } = require('../utils/keyFingerprint');
@@ -23,6 +24,17 @@ function withFingerprints(key) {
     ...plain,
     fingerprint: keyFingerprint(plain),
     signingFingerprint: signingFingerprint(plain),
+  };
+}
+
+function serializeVerification(record) {
+  return {
+    keyId: record.keyId,
+    targetKeyId: record.targetKeyId,
+    targetUserId: record.targetUserId,
+    safetyNumber: record.safetyNumber,
+    method: record.method,
+    verifiedAt: record.verifiedAt,
   };
 }
 
@@ -186,11 +198,103 @@ class KeyController {
 
 
   /**
+   * Record that the caller verified a peer device out of band (safety number
+   * or QR). Only the fact and the compared number are stored.
+   * POST /api/keys/verifications
+   */
+  static async verifyDevice(req, res, next) {
+    try {
+      const { keyId, targetKeyId, safetyNumber, method } = req.body;
+      const ownKey = await models.UserKey.findOne({
+        where: { userId: req.user.id, keyId, isActive: true },
+      });
+      if (!ownKey) {
+        throw new AppError('Key not found', 404, 'NOT_FOUND');
+      }
+      const targetKey = await models.UserKey.findOne({
+        where: { keyId: targetKeyId, isActive: true },
+      });
+      if (!targetKey || String(targetKey.userId) === String(req.user.id)) {
+        throw new AppError('Target device not found', 404, 'NOT_FOUND');
+      }
+      const myChats = await models.ChatParticipant.findAll({
+        where: { userId: req.user.id },
+        attributes: ['chatId'],
+      });
+      const chatIds = myChats.map((row) => row.chatId);
+      const shared =
+        chatIds.length > 0
+          ? await models.ChatParticipant.findOne({
+              where: { userId: targetKey.userId, chatId: { [Op.in]: chatIds } },
+            })
+          : null;
+      if (!shared) {
+        // Someone outside the target's chats must not learn that it exists.
+        throw new AppError('Target device not found', 404, 'NOT_FOUND');
+      }
+      const [record] = await models.DeviceVerification.findOrCreate({
+        where: { userId: req.user.id, keyId, targetKeyId },
+        defaults: {
+          targetUserId: targetKey.userId,
+          safetyNumber,
+          method: method || 'manual',
+          verifiedAt: new Date(),
+        },
+      });
+      if (record.safetyNumber !== safetyNumber || record.method !== (method || 'manual')) {
+        await record.update({
+          safetyNumber,
+          method: method || 'manual',
+          verifiedAt: new Date(),
+        });
+      }
+      res.status(201).json({ data: serializeVerification(record) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * The caller's own device confirmations. GET /api/keys/verifications
+   */
+  static async listVerifications(req, res, next) {
+    try {
+      const where = { userId: req.user.id };
+      if (req.query.keyId) where.keyId = String(req.query.keyId);
+      const rows = await models.DeviceVerification.findAll({
+        where,
+        order: [['verifiedAt', 'DESC']],
+      });
+      res.json({ data: rows.map(serializeVerification) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Forget a confirmation (e.g. the peer rotated its key).
+   * DELETE /api/keys/verifications/:targetKeyId
+   */
+  static async revokeVerification(req, res, next) {
+    try {
+      const { targetKeyId } = req.params;
+      const removed = await models.DeviceVerification.destroy({
+        where: { userId: req.user.id, targetKeyId },
+      });
+      if (!removed) {
+        throw new AppError('Verification not found', 404, 'NOT_FOUND');
+      }
+      res.json({ message: 'Verification revoked' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * User ids that take part in a chat: caller-independent set of explicit
    * participants plus doctor/patient profile owners.
    */
-  static async chatUserIds(chat) {
-    const userIds = new Set();
+  static async chatUserIds(chat) {    const userIds = new Set();
     const participants = await models.ChatParticipant.findAll({
       where: { chatId: chat.id },
       attributes: ['userId'],
