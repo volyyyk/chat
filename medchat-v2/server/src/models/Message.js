@@ -110,6 +110,18 @@ module.exports = (sequelize, DataTypes) => {
         field: 'delivered_to',
         comment: 'Array of user IDs who have received this message',
       },
+      // Ephemeral relay: the payload may leave the server only after every
+      // addressed device acknowledged it, and never later than expiresAt.
+      expiresAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'expires_at',
+      },
+      purgedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'purged_at',
+      },
       // Message priority
       priority: {
         type: DataTypes.ENUM('low', 'normal', 'high', 'urgent'),

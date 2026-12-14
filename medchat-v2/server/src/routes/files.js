@@ -5,6 +5,7 @@
 const express = require('express');
 const router = express.Router();
 const FileController = require('../controllers/fileController');
+const RelayController = require('../controllers/relayController');
 const { validate } = require('../middleware/validation');
 const { authenticate, authorize, isDoctor } = require('../middleware/auth');
 const {
@@ -277,6 +278,9 @@ router.delete('/:id', FileController.delete);
  *               $ref: '#/components/schemas/FileMetadata'
  */
 router.get('/:id/metadata', FileController.getMetadata);
+// Per-device acknowledgement: called only after the device verified and saved
+// the complete file locally, so the relay may then drop its copy.
+router.post('/:id/ack', RelayController.ackFile);
 
 /**
  * @swagger

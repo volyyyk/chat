@@ -8,6 +8,7 @@
 const express = require('express');
 const router = express.Router();
 const MessageController = require('../controllers/messageController');
+const RelayController = require('../controllers/relayController');
 const { validate } = require('../middleware/validation');
 const { authenticate, isSystemAdmin } = require('../middleware/auth');
 const {
@@ -29,6 +30,9 @@ router.get('/search', MessageController.search);
 router.get('/flagged', isSystemAdmin(), MessageController.getFlagged);
 router.post('/encrypt', MessageController.encryptMessage);
 router.post('/decrypt', MessageController.decryptMessage);
+// Ephemeral relay: TTL sweeper (cron/admin) and per-device acknowledgements.
+router.post('/relay/sweep', isSystemAdmin(), RelayController.sweep);
+router.post('/:id/ack', RelayController.ackMessage);
 
 // Parameterized paths
 router.get('/:id', MessageController.getById);

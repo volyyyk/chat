@@ -31,6 +31,7 @@ const authCookie = require('./utils/authCookie');
 const socketAuth = require('./utils/socketAuth');
 const { minioClient, bucketName } = require('./config/minio');
 const { checkReadiness } = require('./services/readinessService');
+const relayService = require('./services/relayService');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -345,6 +346,27 @@ httpServer.listen(PORT, () => {
   logger.info('API Documentation: http://localhost:' + PORT + '/api-docs');
   logger.info('Environment: ' + (process.env.NODE_ENV || 'development'));
 });
+
+// Ephemeral relay sweeper: undelivered payloads never outlive their 72h TTL.
+// unref() keeps the interval from holding the process open on its own.
+const relaySweepIntervalMs = Number(process.env.RELAY_SWEEP_INTERVAL_MS || 60 * 60 * 1000);
+const relaySweeper = setInterval(() => {
+  relayService
+    .sweepExpired()
+    .then((summary) => {
+      if (
+        summary.purgedMessages ||
+        summary.purgedFiles ||
+        summary.expiredDeliveries ||
+        summary.expiredFileDeliveries ||
+        summary.orphanFiles
+      ) {
+        logger.info('Relay TTL sweep', summary);
+      }
+    })
+    .catch((error) => logger.error('Relay TTL sweep failed', { message: error.message }));
+}, relaySweepIntervalMs);
+if (typeof relaySweeper.unref === 'function') relaySweeper.unref();
 
 // Graceful shutdown: close HTTP/Socket.IO first, then shared dependencies.
 let shutdownPromise;

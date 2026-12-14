@@ -13,7 +13,9 @@ jest.mock('../src/models', () => ({
   Clinic: {},
   User: {},
   UserKey: { findOne: jest.fn().mockResolvedValue(null), findAll: jest.fn().mockResolvedValue([]) },
-  File: { update: jest.fn() },
+  File: { update: jest.fn(), findAll: jest.fn().mockResolvedValue([]) },
+  MessageDelivery: { bulkCreate: jest.fn().mockResolvedValue([]) },
+  FileDelivery: { bulkCreate: jest.fn().mockResolvedValue([]) },
   Sequelize: { literal: jest.fn((s) => s), Op: { in: 'in' } },
 }));
 jest.mock('../src/utils/chatAccess', () => ({

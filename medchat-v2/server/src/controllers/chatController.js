@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { AppError } = require('../middleware/errorHandler');
 const CryptoService = require('../services/cryptoService');
 const PaymentService = require('../services/paymentService');
+const relayService = require('../services/relayService');
 const { canAccessChat } = require('../utils/chatAccess');
 const { validateE2EEnvelope, isE2ERequired, isUserContentType } = require('../utils/e2eEnvelope');
 const {
@@ -639,6 +640,9 @@ class ChatController {
           ? 'mobile'
           : (['mobile', 'web', 'desktop'].includes(clientType) ? clientType : null),
         clientVersion,
+        // Ephemeral relay: the payload may live on the server only until every
+        // addressed device acknowledges it, and never longer than 72 hours.
+        expiresAt: relayService.relayExpiry(),
         });
       } catch (err) {
         // Duplicate clientMessageId: another retry already created the row.
@@ -677,6 +681,20 @@ class ChatController {
           { messageId: message.id },
           { where: { id: { [models.Sequelize.Op.in]: attachments } } }
         ).catch(() => {});
+      }
+
+      // Ephemeral relay: this payload may live on the server only until every
+      // addressed device acknowledges it, and never longer than 72 hours.
+      const participantUserIds = [doctorUserId, patientUserId].filter(Boolean).map(String);
+      await relayService.createDeliveriesForMessage(message, { participantUserIds });
+      if (Array.isArray(attachments) && attachments.length > 0) {
+        const attachedFiles = await models.File.findAll({
+          where: { id: { [models.Sequelize.Op.in]: attachments } },
+          attributes: ['id'],
+        });
+        for (const file of attachedFiles) {
+          await relayService.createDeliveriesForFile(file, { participantUserIds });
+        }
       }
 
       // Update chat last message + unread counters in one atomic update.
