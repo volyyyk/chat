@@ -16,6 +16,8 @@
  * It checks shape and sizes, and (for v2) verifies the sender signature.
  */
 
+const { validateDeviceEnvelopeBundle } = require('./envelopeV3');
+
 // E2E envelope sanity limits (defensive; clients send far less).
 // Один бокс на устройство ("userId:keyId"), поэтому лимит считается с запасом
 // на несколько устройств у каждого участника.
@@ -41,6 +43,10 @@ const ED25519_SIG_RE = /^[A-Za-z0-9+/]{86}==$/;
  */
 function validateE2EEnvelope(envelope) {
   if (typeof envelope !== 'object' || envelope === null) return 'envelope must be an object';
+  // Protocol v3 carries one envelope per recipient device in a bundle.
+  if (envelope.v === 3 && Array.isArray(envelope.envelopes)) {
+    return validateDeviceEnvelopeBundle(envelope);
+  }
   if (envelope.v !== 1 && envelope.v !== 2) return 'envelope.v must be 1 or 2';
   const isV2 = envelope.v === 2;
   if (envelope.alg !== 'x25519-box' && envelope.alg !== 'olm-v1') {

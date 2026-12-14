@@ -12,7 +12,7 @@ jest.mock('../src/models', () => ({
   Patient: {},
   Clinic: {},
   User: {},
-  UserKey: { findOne: jest.fn().mockResolvedValue(null) },
+  UserKey: { findOne: jest.fn().mockResolvedValue(null), findAll: jest.fn().mockResolvedValue([]) },
   File: { update: jest.fn() },
   Sequelize: { literal: jest.fn((s) => s), Op: { in: 'in' } },
 }));
@@ -198,5 +198,175 @@ describe('sendMessage sender authentication (signed envelopes)', () => {
     const { res, next } = await run({ type: 'text', envelope: olmEnvelope() });
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+});
+
+/**
+ * Protocol v3 over the chat send path: one envelope per recipient DEVICE,
+ * Ed25519-signed, covering every active device. Real signatures, no stubs.
+ */
+describe('sendMessage with a v3 device bundle', () => {
+  const nacl = require('tweetnacl');
+  const { envelopeV3SignedBytes } = require('../src/utils/envelopeV3');
+
+  const seed = Buffer.alloc(32, 0x11);
+  const sender = nacl.sign.keyPair.fromSeed(seed);
+  const senderSigningKey = Buffer.from(sender.publicKey).toString('base64');
+
+  function deviceEnvelope(overrides = {}) {
+    const base = {
+      v: 3,
+      alg: 'x25519-xchacha20poly1305-ed25519',
+      chat: 'chat-1',
+      fromUser: 'u1',
+      from: 'alice-1',
+      to: 'bob-1',
+      seq: 1,
+      epk: Buffer.alloc(32, 1).toString('base64'),
+      nonce: Buffer.alloc(24, 2).toString('base64'),
+      ct: Buffer.alloc(32, 3).toString('base64'),
+      ...overrides,
+    };
+    const sig = Buffer.from(
+      nacl.sign.detached(envelopeV3SignedBytes(base), sender.secretKey)
+    ).toString('base64');
+    return { ...base, sig };
+  }
+
+  function bundle(envelopes) {
+    return { v: 3, envelopes };
+  }
+
+  function devices(extra = []) {
+    return [
+      {
+        userId: 'u1',
+        keyId: 'alice-1',
+        publicKey: 'x',
+        algorithm: 'x25519-box',
+        signingPublicKey: senderSigningKey,
+      },
+      { userId: 'u2', keyId: 'bob-1', publicKey: 'y', algorithm: 'x25519-box', signingPublicKey: null },
+      ...extra,
+    ];
+  }
+
+  beforeEach(() => {
+    process.env.E2E_REQUIRED = 'true';
+    models.Chat.findByPk.mockResolvedValue({
+      id: 'chat-1',
+      doctor: { userId: 'u2' },
+      patient: { userId: 'u1' },
+      update: jest.fn().mockResolvedValue(undefined),
+    });
+    models.Message.create.mockReset().mockResolvedValue({ id: 'm1' });
+    models.Message.findByPk.mockReset().mockResolvedValue({ id: 'm1', toJSON: () => ({ id: 'm1' }) });
+    models.UserKey.findAll.mockReset().mockResolvedValue(devices());
+  });
+  afterEach(() => {
+    delete process.env.E2E_REQUIRED;
+  });
+
+  test('a signed bundle covering every device is stored', async () => {
+    const envelope = bundle([deviceEnvelope()]);
+    const { res, next } = await run({ type: 'text', envelope });
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    const arg = models.Message.create.mock.calls[0][0];
+    expect(arg.isEncrypted).toBe(true);
+    expect(arg.content).toBe('');
+    expect(arg.metadata.e2e).toEqual(envelope);
+  });
+
+  test('a tampered ciphertext breaks the signature and is rejected', async () => {
+    const envelope = deviceEnvelope();
+    envelope.ct = Buffer.alloc(32, 4).toString('base64');
+    const { next } = await run({ type: 'text', envelope: bundle([envelope]) });
+    expect(next.mock.calls[0][0].code).toBe('E2E_SIGNATURE_INVALID');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('a bundle that skips an active device is rejected', async () => {
+    models.UserKey.findAll.mockResolvedValue(
+      devices([
+        { userId: 'u2', keyId: 'bob-2', publicKey: 'z', algorithm: 'x25519-box', signingPublicKey: null },
+      ])
+    );
+    const { next } = await run({ type: 'text', envelope: bundle([deviceEnvelope()]) });
+    const err = next.mock.calls[0][0];
+    expect(err.code).toBe('E2E_DEVICE_UNCOVERED');
+    expect(err.message).toContain('bob-2');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('an envelope for an unknown device is rejected', async () => {
+    const { next } = await run({
+      type: 'text',
+      envelope: bundle([deviceEnvelope({ to: 'carol-9' })]),
+    });
+    expect(next.mock.calls[0][0].code).toBe('E2E_UNKNOWN_DEVICE');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('an envelope bound to another chat is rejected', async () => {
+    const { next } = await run({
+      type: 'text',
+      envelope: bundle([deviceEnvelope({ chat: 'chat-2' })]),
+    });
+    expect(next.mock.calls[0][0].code).toBe('E2E_ENVELOPE_MISBOUND');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('a classic envelope for a hybrid-capable device is rejected', async () => {
+    models.UserKey.findAll.mockResolvedValue([
+      {
+        userId: 'u1',
+        keyId: 'alice-1',
+        publicKey: 'x',
+        algorithm: 'x25519-box',
+        signingPublicKey: senderSigningKey,
+      },
+      {
+        userId: 'u2',
+        keyId: 'bob-1',
+        publicKey: 'y',
+        algorithm: 'pqxdh-mlkem768-x25519',
+        signingPublicKey: null,
+      },
+    ]);
+    const { next } = await run({ type: 'text', envelope: bundle([deviceEnvelope()]) });
+    expect(next.mock.calls[0][0].code).toBe('E2E_DOWNGRADE_REJECTED');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('a hybrid envelope to a hybrid-capable device is accepted', async () => {
+    const pqct = Buffer.alloc(1121, 0);
+    pqct[0] = 1;
+    const hybrid = deviceEnvelope({
+      alg: 'pqxdh-mlkem768-x25519-xchacha20poly1305-ed25519',
+      pqct: pqct.toString('base64'),
+    });
+    models.UserKey.findAll.mockResolvedValue([
+      {
+        userId: 'u1',
+        keyId: 'alice-1',
+        publicKey: 'x',
+        algorithm: 'x25519-box',
+        signingPublicKey: senderSigningKey,
+      },
+      {
+        userId: 'u2',
+        keyId: 'bob-1',
+        publicKey: 'y',
+        algorithm: 'pqxdh-mlkem768-x25519',
+        signingPublicKey: null,
+      },
+    ]);
+    const { res, next } = await run({ type: 'text', envelope: bundle([hybrid]) });
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(models.Message.create.mock.calls[0][0].metadata.e2e.envelopes[0].pqct).toBe(
+      pqct.toString('base64')
+    );
   });
 });

@@ -49,7 +49,7 @@ fn main() {
                 "ciphertextBase64": encrypted[index],
             }))
             .collect::<Vec<_>>(),
-        "ciphertextSha256": digest,
+        "ciphertextSha256": digest.clone(),
         "manifest": {
             "v": FILE_FORMAT_VERSION,
             "fileId": file_id,

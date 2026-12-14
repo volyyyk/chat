@@ -7,6 +7,7 @@ jest.mock('../src/models', () => ({
   Patient: { findByPk: jest.fn() },
   User: { findAll: jest.fn() },
   File: {},
+  UserKey: { findAll: jest.fn() },
   Message: {
     findAll: jest.fn(),
     findAndCountAll: jest.fn(),
@@ -191,5 +192,40 @@ describe('GET /api/chats/:id/messages with cursor', () => {
 
     expect(response.status).toBe(200);
     expect(models.Message.findAndCountAll).toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/chats/:id/messages with a v3 device bundle', () => {
+  test('returns only the envelopes addressed to the reader\'s own devices', async () => {
+    const row = message('m1', '2026-12-01T10:00:00.000Z');
+    row.metadata = {
+      e2e: {
+        v: 3,
+        envelopes: [
+          { to: 'doctor-device', ct: 'QUJD' },
+          { to: 'patient-device', ct: 'REVG' },
+        ],
+      },
+    };
+    models.Message.findAndCountAll.mockResolvedValue({ rows: [row], count: 1 });
+    models.UserKey.findAll.mockResolvedValue([{ keyId: 'doctor-device' }]);
+
+    const response = await request(app).get('/api/chats/chat-1/messages');
+
+    expect(response.status).toBe(200);
+    expect(row.metadata.e2e.envelopes).toEqual([{ to: 'doctor-device', ct: 'QUJD' }]);
+    expect(models.UserKey.findAll).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaves v1 and v2 metadata untouched and skips the key lookup', async () => {
+    const row = message('m1', '2026-12-01T10:00:00.000Z');
+    row.metadata = { e2e: { v: 2, alg: 'x25519-box', boxes: { 'doctor-user': 'QUJD' } } };
+    models.Message.findAndCountAll.mockResolvedValue({ rows: [row], count: 1 });
+
+    const response = await request(app).get('/api/chats/chat-1/messages');
+
+    expect(response.status).toBe(200);
+    expect(row.metadata.e2e.boxes).toEqual({ 'doctor-user': 'QUJD' });
+    expect(models.UserKey.findAll).not.toHaveBeenCalled();
   });
 });

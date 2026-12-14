@@ -15,6 +15,67 @@ const {
   areEnvelopeSignaturesRequired,
 } = require('../utils/envelopeSignature');
 const { parseMessageWindow, applyMessageWindow, encodeCursor } = require('../utils/messageCursor');
+const {
+  evaluateEnvelopeV3,
+  filterE2eMetadataForDevices,
+} = require('../utils/envelopeV3');
+
+async function activeDeviceKeysOf(userIds) {
+  return models.UserKey.findAll({
+    where: { userId: userIds, isActive: true },
+    attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey'],
+  });
+}
+
+async function activeDeviceKeyIds(userId) {
+  const keys = await models.UserKey.findAll({
+    where: { userId: String(userId), isActive: true },
+    attributes: ['keyId'],
+  });
+  return new Set(keys.map((key) => String(key.keyId)));
+}
+
+/**
+ * Verify a v3 device bundle before it is stored: every envelope must be signed
+ * by the sending device, bound to this chat and sender, addressed to an active
+ * device of a participant, and the bundle must cover every other active device
+ * (a silently skipped device is a downgrade, not a success).
+ */
+async function verifyDeviceEnvelopeBundle(bundle, { chatId, senderUserId, participantIds }) {
+  const deviceKeys = await activeDeviceKeysOf(participantIds);
+  const byKeyId = new Map(deviceKeys.map((key) => [String(key.keyId), key]));
+  const senderKeyId = String(bundle.envelopes[0].from);
+  const senderDevice = byKeyId.get(senderKeyId) || null;
+  for (const entry of bundle.envelopes) {
+    const recipientDevice = byKeyId.get(String(entry.to));
+    if (!recipientDevice) {
+      return {
+        ok: false,
+        code: 'E2E_UNKNOWN_DEVICE',
+        message: 'envelope.to ' + entry.to + ' is not an active device in this chat',
+      };
+    }
+    const decision = evaluateEnvelopeV3(entry, senderDevice, {
+      chatId,
+      senderUserId,
+      requireSignature: true,
+      recipientDevice,
+    });
+    if (!decision.ok) return decision;
+  }
+  const covered = new Set(bundle.envelopes.map((entry) => String(entry.to)));
+  const missing = deviceKeys
+    .map((key) => String(key.keyId))
+    .filter((keyId) => keyId !== senderKeyId && !covered.has(keyId));
+  if (missing.length) {
+    return {
+      ok: false,
+      code: 'E2E_DEVICE_UNCOVERED',
+      message: 'envelope bundle is missing active device(s): ' + missing.join(', '),
+    };
+  }
+  return { ok: true };
+}
 
 const CHAT_INCLUDE = [
   { model: models.Doctor, as: 'doctor', include: [{ model: models.User, as: 'user' }] },
@@ -183,6 +244,11 @@ class ChatController {
           attributes: ['id', 'senderId', 'type', 'isEncrypted', 'content', 'metadata'],
         });
         const byId = new Map(lastMessages.map((m) => [String(m.id), m]));
+        const previewDeviceIds = lastMessages.some(
+          (m) => m.metadata && m.metadata.e2e && m.metadata.e2e.v === 3
+        )
+          ? await activeDeviceKeyIds(String(req.user.id))
+          : null;
         chats.rows.forEach((chat) => {
           const msg = byId.get(String(chat.lastMessageId));
           if (!msg) return;
@@ -192,7 +258,9 @@ class ChatController {
             type: msg.type,
             isEncrypted: Boolean(msg.isEncrypted),
             content: msg.isEncrypted ? '' : msg.content || '',
-            metadata: msg.metadata || null,
+            metadata: previewDeviceIds
+              ? filterE2eMetadataForDevices(msg.metadata, previewDeviceIds)
+              : msg.metadata || null,
           });
         });
       }
@@ -333,6 +401,19 @@ class ChatController {
         pagination.totalPages = Math.ceil(messages.count / window.limit);
       }
 
+      // v3 device envelopes: a user receives only envelopes addressed to their
+      // own devices; ciphertext for other devices never leaves the relay.
+      if (ordered.some((row) => row.metadata && row.metadata.e2e && row.metadata.e2e.v === 3)) {
+        const deviceIds = await activeDeviceKeyIds(String(req.user.id));
+        ordered.forEach((row) => {
+          if (row.metadata && row.metadata.e2e && row.metadata.e2e.v === 3) {
+            const filtered = filterE2eMetadataForDevices(row.metadata, deviceIds);
+            if (typeof row.setDataValue === 'function') row.setDataValue('metadata', filtered);
+            else row.metadata = filtered;
+          }
+        });
+      }
+
       res.json({ data: ordered, pagination });
     } catch (error) {
       next(error);
@@ -379,6 +460,12 @@ class ChatController {
 
       // E2E: the server must never receive plaintext for envelope messages
       const isE2E = envelope !== undefined && envelope !== null;
+      // v3 carries one envelope per recipient DEVICE instead of per-user boxes.
+      const isDeviceBundle = isE2E && envelope.v === 3;
+      // Determine receiver
+      const doctorUserId = chat.doctor && chat.doctor.userId;
+      const patientUserId = chat.patient && chat.patient.userId;
+      const receiverId = userId === doctorUserId ? patientUserId : doctorUserId;
       // 'system' messages are generated by the server only: a client that
       // posts type=system must never succeed (it would otherwise bypass the
       // E2E gate below, which intentionally exempts the server-only type).
@@ -410,7 +497,7 @@ class ChatController {
         // that verifies against the sender device's registered signing key, and
         // a device that has such a key can never fall back to unsigned v1
         // (no silent downgrade).
-        if (envelope.from) {
+        if (!isDeviceBundle && envelope.from) {
           const senderDeviceKey = await models.UserKey.findOne({
             where: { userId, keyId: envelope.from, isActive: true },
             attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey'],
@@ -422,6 +509,16 @@ class ChatController {
             throw new AppError(signatureDecision.message, 400, signatureDecision.code);
           }
         }
+        if (isDeviceBundle) {
+          const bundleDecision = await verifyDeviceEnvelopeBundle(envelope, {
+            chatId: String(id),
+            senderUserId: String(userId),
+            participantIds: [doctorUserId, patientUserId].filter(Boolean).map(String),
+          });
+          if (!bundleDecision.ok) {
+            throw new AppError(bundleDecision.message, 400, bundleDecision.code);
+          }
+        }
         if (content && String(content).trim() !== '') {
           throw new AppError(
             'content must be empty for E2E messages (send ciphertext in envelope.boxes)',
@@ -429,7 +526,7 @@ class ChatController {
             'VALIDATION_ERROR'
           );
         }
-        if (!envelope.boxes[userId]) {
+        if (!isDeviceBundle && !envelope.boxes[userId]) {
           throw new AppError(
             'E2E envelope must include a box for the sender (own devices/history)',
             400,
@@ -438,12 +535,7 @@ class ChatController {
         }
       }
 
-      // Determine receiver
-      const doctorUserId = chat.doctor && chat.doctor.userId;
-      const patientUserId = chat.patient && chat.patient.userId;
-      const receiverId = userId === doctorUserId ? patientUserId : doctorUserId;
-
-      if (isE2E) {
+      if (isE2E && !isDeviceBundle) {
         const participantIds = [doctorUserId, patientUserId].filter(Boolean).map(String);
         const missingBoxes = participantIds.filter((participantId) => !envelope.boxes[participantId]);
         if (missingBoxes.length) {
@@ -623,9 +715,27 @@ class ChatController {
         const io = req.app.get('io');
         if (io) {
           const messageJson = fullMessage.toJSON();
-          io.to('chat:' + id).emit('newMessage', messageJson);
-          if (receiverId) {
-            io.to('user:' + receiverId).emit('newMessage', messageJson);
+          const e2eMeta = messageJson.metadata && messageJson.metadata.e2e;
+          if (e2eMeta && e2eMeta.v === 3) {
+            // v3: each user's sockets receive only the envelopes for their own
+            // devices, so one participant's ciphertext never lands on another's.
+            const senderDeviceIds = await activeDeviceKeyIds(String(userId));
+            io.to('user:' + userId).emit('newMessage', {
+              ...messageJson,
+              metadata: filterE2eMetadataForDevices(messageJson.metadata, senderDeviceIds),
+            });
+            if (receiverId) {
+              const receiverDeviceIds = await activeDeviceKeyIds(String(receiverId));
+              io.to('user:' + receiverId).emit('newMessage', {
+                ...messageJson,
+                metadata: filterE2eMetadataForDevices(messageJson.metadata, receiverDeviceIds),
+              });
+            }
+          } else {
+            io.to('chat:' + id).emit('newMessage', messageJson);
+            if (receiverId) {
+              io.to('user:' + receiverId).emit('newMessage', messageJson);
+            }
           }
           io.to('chat:' + id).emit('chatUpdated', {
             chatId: id,
