@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
+import ThreadMark from '../components/ThreadMark';
 
 const DashboardPage = () => {
   const [chats, setChats] = useState([]);
@@ -29,7 +30,15 @@ const DashboardPage = () => {
 
   return (
     <div>
-      <h2>Кабинет врача</h2>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">ПЕРЕПИСКА</p>
+          <h2>Кабинет врача</h2>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          Переписка хранится на устройствах
+        </p>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="grid">
@@ -46,8 +55,17 @@ const DashboardPage = () => {
       </div>
 
       <h3 className="section-title">Последние чаты</h3>
-      <div className="card" style={{ padding: 0 }}>
-        {chats.length === 0 && <div style={{ padding: 20 }} className="muted">Пока нет чатов</div>}
+      <div className="card" style={{ padding: chats.length === 0 ? 8 : 0 }}>
+        {chats.length === 0 && (
+          <div className="empty" style={{ border: 'none', background: 'transparent' }}>
+            <ThreadMark size={56} strands={5} label="" />
+            <p className="empty-title">Пока нет переписки</p>
+            <p className="empty-text">
+              Пригласите пациента по QR — он подключится без регистрации и напишет в чат.
+            </p>
+            <Link to="/chats" className="btn btn-primary btn-small">Пригласить пациента</Link>
+          </div>
+        )}
         {chats.map((chat) => (
           <Link key={chat.id} to={'/chats/' + chat.id} className="chat-list-item" style={{ textDecoration: 'none', color: 'inherit' }}>
             <div className="info">

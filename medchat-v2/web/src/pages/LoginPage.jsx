@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../config';
 import LoaderBall from '../components/LoaderBall';
+import ThreadMark from '../components/ThreadMark';
 import ThemeSwitch from '../components/ThemeSwitch';
 
 const LoginPage = () => {
@@ -161,7 +162,17 @@ const LoginPage = () => {
     <div className="auth-page">
       <ThemeSwitch floating />
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h1>Loomed</h1>
+        <div className="auth-brand">
+          <div className="thread-stage">
+            <ThreadMark size={76} strands={5} animated tilt />
+          </div>
+          <p className="eyebrow">LOOMED · ПЕРЕПИСКА О ЗДОРОВЬЕ</p>
+          <h1 className="auth-headline">Спокойный разговор, который остаётся между вами</h1>
+          <p className="auth-body">
+            Врач и пациент видят только нужное: имя, тему, вложение. Переписка хранится
+            на устройствах, сервер лишь передаёт её.
+          </p>
+        </div>
         <p className="auth-subtitle">Вход для врачей</p>
 
         {error && <div className="alert alert-error">{error}</div>}

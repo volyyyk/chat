@@ -17,8 +17,10 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
+import ThreadMark from '../components/ThreadMark';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
+import { displayFamily } from '../styles/typography';
 
 const PatientLoginScreen = ({ navigation }) => {
   const { login, isLoading } = useAuth();
@@ -58,9 +60,8 @@ const PatientLoginScreen = ({ navigation }) => {
           </TouchableOpacity>
 
           <View style={styles.brand}>
-            <View style={styles.brandIcon}>
-              <MaterialIcons name="person" size={28} color={colors.primary[600]} />
-            </View>
+            <ThreadMark size={56} strands={3} />
+            <Text style={styles.eyebrow}>LOOMED · ПАЦИЕНТ</Text>
             <Text style={styles.title}>Вход пациента</Text>
             <Text style={styles.subtitle}>Войдите в существующий аккаунт Loomed</Text>
           </View>
@@ -148,12 +149,12 @@ const styles = StyleSheet.create({
   backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 4, alignSelf: 'flex-start' },
   backText: { color: colors.text.secondary, fontSize: 14, fontWeight: '600' },
   brand: { alignItems: 'center', marginTop: spacing[6], marginBottom: spacing[5] },
-  brandIcon: { width: 58, height: 58, borderRadius: 19, backgroundColor: colors.primary[50], alignItems: 'center', justifyContent: 'center', marginBottom: 13 },
-  title: { color: colors.text.primary, fontSize: 27, fontWeight: '700', letterSpacing: -0.6 },
+  eyebrow: { marginTop: spacing[3], color: colors.text.tertiary, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase' },
+  title: { marginTop: spacing[1], color: colors.text.primary, fontFamily: displayFamily, fontSize: 28, lineHeight: 34, fontWeight: '600', letterSpacing: -0.3, textAlign: 'center' },
   subtitle: { marginTop: 5, color: colors.text.secondary, fontSize: 13, textAlign: 'center' },
-  card: { padding: 20, backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary, gap: 12 },
+  card: { padding: 20, backgroundColor: colors.surface.primary, borderRadius: colors.radius.large, borderWidth: 1, borderColor: colors.border.primary, gap: 12 },
   label: { marginTop: 4, marginBottom: 2, color: colors.text.secondary, fontSize: 13, lineHeight: 19, fontWeight: '600' },
-  input: { minHeight: 52, paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border.primary, borderRadius: 13, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15, lineHeight: 22 },
+  input: { minHeight: 48, paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border.primary, borderRadius: colors.radius.small, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15, lineHeight: 22 },
   passwordRow: { position: 'relative', justifyContent: 'center' },
   passwordInput: { paddingRight: 48 },
   eyeButton: { position: 'absolute', right: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

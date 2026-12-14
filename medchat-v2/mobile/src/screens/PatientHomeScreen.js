@@ -255,7 +255,7 @@ const PatientHomeScreen = ({ navigation }) => {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={[textStyles.h2, styles.headerTitle]}>Главная</Text>
+          <Text style={[textStyles.displayHeading, styles.headerTitle]}>Главная</Text>
           <View style={styles.headerActions}>
             <TouchableOpacity onPress={handleSettingsPress} style={styles.headerAction}>
               <MaterialIcons name="settings" size={24} color={colors.text.primary} />

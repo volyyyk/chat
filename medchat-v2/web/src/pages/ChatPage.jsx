@@ -180,20 +180,20 @@ function decorateV3Message(m, env, myUserId, keys, chatId, v3) {
     return {
       ...m,
       displayText: own
-        ? "🔒 E2EE v3: отправлено с этого устройства"
-        : "🔒 Сообщение адресовано другому устройству (здесь не расшифровывается)",
+        ? "E2EE v3: отправлено с этого устройства"
+        : "Сообщение адресовано другому устройству (здесь не расшифровывается)",
       e2e: true,
       e2eV3: true,
     };
   }
   if (!v3.identity) {
-    return { ...m, displayText: "🔒 Ключ этого устройства недоступен", e2e: true, e2eV3: true };
+    return { ...m, displayText: "Ключ этого устройства недоступен", e2e: true, e2eV3: true };
   }
   const sender = (keys || []).find(
     (k) => String(k.userId) === String(m.senderId) && k.keyId === env.from
   );
   if (!sender || !sender.signingPublicKey) {
-    return { ...m, displayText: "🔒 Нет ключа подписи отправителя", e2e: true, e2eV3: true };
+    return { ...m, displayText: "Нет ключа подписи отправителя", e2e: true, e2eV3: true };
   }
   try {
     const plain = openDeviceEnvelope({
@@ -213,8 +213,8 @@ function decorateV3Message(m, env, myUserId, keys, chatId, v3) {
     return {
       ...m,
       displayText: replay
-        ? "🔒 Повторная доставка отклонена (E2EE v3)"
-        : "🔒 Не удалось расшифровать (E2EE v3): " + (e.message || "ошибка"),
+        ? "Повторная доставка отклонена (E2EE v3)"
+        : "Не удалось расшифровать (E2EE v3): " + (e.message || "ошибка"),
       e2e: true,
       e2eV3: true,
     };
@@ -248,12 +248,12 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
   } catch (e) {
     plain = null;
   }
-  let displayText = "🔒 Зашифрованное сообщение";
+  let displayText = "Зашифрованное сообщение";
   // x25519-box адресует конверт конкретным устройствам: если моей коробки нет,
   // сообщение зашифровано для другого устройства и здесь не расшифруется.
   const boxForMe = env.alg === "olm-v1" ? null : Boolean(env.boxes && env.boxes[myUserId]);
   if (boxForMe === false) {
-    displayText = "🔒 Сообщение с другого устройства (здесь не расшифровывается)";
+    displayText = "Сообщение с другого устройства (здесь не расшифровывается)";
   }
   let ratchet = false;
   let fileAttachment = null;
@@ -262,7 +262,7 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
     if (ratchetPayload) {
       ratchet = true;
       if (String(m.senderId) === String(myUserId)) {
-        displayText = "🔒 Double Ratchet: сообщение отправлено с этого устройства";
+        displayText = "Double Ratchet: сообщение отправлено с этого устройства";
       } else {
         const senderKey = (keys || []).find(
           (k) => String(k.userId) === String(m.senderId) && k.keyId === ratchetPayload.k
@@ -275,24 +275,33 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
             sender: { userId: String(m.senderId), publicKey: senderKey && senderKey.publicKey },
           });
         } catch (ratchetError) {
-          displayText = "🔒 Double Ratchet: это сообщение не расшифровалось на этом устройстве";
+          displayText = "Double Ratchet: это сообщение не расшифровалось на этом устройстве";
         }
       }
     } else {
       const file = parseFileMessageContent(plain);
       if (file) {
         fileAttachment = file;
-        displayText = "📎 " + file.text + " (файл внутри E2E)";
+        displayText = file.text + " (файл внутри E2E)";
       } else {
         displayText = plain;
       }
     }
   }
   if (plain === null && boxForMe !== false) {
-    displayText = "🔒 Не удалось расшифровать на этом устройстве";
+    displayText = "Не удалось расшифровать на этом устройстве";
   }
   return { ...m, displayText, e2e: true, ratchet, fileAttachment, verified: plain !== null && boxForMe !== false };
 }
+
+// Тон статуса доставки: смысл несёт слово, цвет только поддерживает (DESIGN.md §10).
+const statusTone = (label) => {
+  if (!label) return "";
+  if (label.startsWith("Прочитано")) return "msg-status--read";
+  if (label.startsWith("Принято")) return "msg-status--delivered";
+  if (label.startsWith("Ошибка") || label.startsWith("Не доставлено")) return "msg-status--failed";
+  return "msg-status--pending";
+};
 
 const ChatPage = () => {
   const { chatId } = useParams();
@@ -1113,6 +1122,7 @@ const ChatPage = () => {
             </button>
             <div className="chat-avatar" aria-hidden="true">{initialsOf(patientName)}</div>
             <div>
+              <p className="eyebrow" style={{ marginBottom: 2 }}>ПЕРЕПИСКА · СКВОЗНОЕ ШИФРОВАНИЕ</p>
               <div style={{ fontWeight: 600 }}>{patientName}</div>
               <div className="muted">{convenience ? "Отвечает: " + convenience : "Чат с пациентом"}</div>
             </div>
@@ -1185,7 +1195,7 @@ const ChatPage = () => {
         {chat && (
           <div className="convenience-note" style={{ alignSelf: "center", margin: "10px 18px" }}>
             {chatE2e
-              ? "🔒 E2E: сообщения этого чата шифруются на устройстве"
+              ? "E2E: сообщения этого чата шифруются на устройстве"
               : keyRegistrationError
                 ? "Ключ этого устройства не зарегистрирован — отправка заблокирована"
                 : keyFetchError
@@ -1213,7 +1223,7 @@ const ChatPage = () => {
         )}
 
         {ratchetNotice && (
-          <div className="convenience-note" style={{ alignSelf: "center", margin: "4px 18px", color: "#8a5a00" }}>
+          <div className="convenience-note" style={{ alignSelf: "center", margin: "4px 18px", color: "var(--warning)" }}>
             {ratchetNotice}
           </div>
         )}
@@ -1250,12 +1260,17 @@ const ChatPage = () => {
                   )}
                 </div>
               )}
-              <div className="message-meta" style={{ color: m.senderType === "doctor" ? "rgba(255,255,255,0.7)" : undefined }}>
+              <div className="message-meta">
                 {m.createdAt ? new Date(m.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
                 {(m.isPaid || m.paymentStatus === "paid") ? " · оплачено" : ""}
-                {m.e2e ? " · 🔒" : ""}
-                {ownMessageStatus(m) ? " · " + ownMessageStatus(m) : ""}
+                {m.e2e ? " · защищено" : ""}
               </div>
+              {ownMessageStatus(m) && (
+                <div className={"msg-status " + statusTone(ownMessageStatus(m))} aria-live="polite">
+                  <span className="dot" aria-hidden="true" />
+                  {ownMessageStatus(m)}
+                </div>
+              )}
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {(m.fileAttachment || (m.files && m.files.length > 0)) && (
                   <button

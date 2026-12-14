@@ -7,12 +7,14 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { Alert } from '../utils/alert';
 import LoaderBall from '../components/LoaderBall';
+import ThreadMark from '../components/ThreadMark';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
 import { useForm } from '../hooks/useForm';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles } from '../styles/commonStyles';
+import { displayFamily } from '../styles/typography';
 import { validationSchemas } from '../hooks/useForm';
 
 const DoctorLoginScreen = ({ navigation }) => {
@@ -118,12 +120,13 @@ const DoctorLoginScreen = ({ navigation }) => {
             <Text style={[textStyles.h3, styles.title]}>Вход для врачей</Text>
           </View>
 
-          {/* Logo */}
+          {/* Знак бренда: нить из точки в узел */}
           <View style={styles.logoContainer}>
-            <MaterialIcons name="local-hospital" size={64} color={colors.primary[600]} />
-            <Text style={[textStyles.h2, styles.logoTitle]}>Loomed</Text>
+            <ThreadMark size={72} strands={5} animated />
+            <Text style={styles.brandEyebrow}>LOOMED · ПЕРЕПИСКА О ЗДОРОВЬЕ</Text>
+            <Text style={styles.brandWordmark}>Спокойный разговор</Text>
             <Text style={[textStyles.bodySmall, styles.logoSubtitle]}>
-              Для медицинских работников
+              Вход для медицинских работников
             </Text>
           </View>
 
@@ -275,9 +278,22 @@ const styles = StyleSheet.create({
     marginBottom: spacing[6],
   },
   
-  logoTitle: {
+  brandWordmark: {
+    marginTop: spacing[2],
+    fontFamily: displayFamily,
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.2,
+    color: colors.text.primary,
+  },
+
+  brandEyebrow: {
     marginTop: spacing[3],
-    color: colors.primary[600],
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: colors.text.tertiary,
   },
   
   logoSubtitle: {

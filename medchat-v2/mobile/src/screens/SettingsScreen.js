@@ -252,7 +252,7 @@ const SettingsScreen = ({ navigation }) => {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <MaterialIcons name="arrow-back" size={24} color={colors.text.primary} />
           </TouchableOpacity>
-          <Text style={[textStyles.h3, styles.headerTitle]}>Настройки</Text>
+          <Text style={[textStyles.displayHeading, styles.headerTitle]}>Настройки</Text>
         </View>
 
         {/* User info */}

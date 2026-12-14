@@ -6,7 +6,7 @@
 import { StyleSheet } from 'react-native';
 import { spacing } from './spacing';
 import { colors } from './colors';
-import { fontWeights, fontSizes, lineHeights } from './typography';
+import { fontWeights, fontSizes, lineHeights, displayFamily } from './typography';
 
 // Base styles
 const baseStyles = StyleSheet.create({
@@ -475,6 +475,32 @@ const textStyles = StyleSheet.create({
     color: colors.text.danger,
   },
   
+  // Антиква: заголовки экранов и брендовые надписи (DESIGN.md §5)
+  displayTitle: {
+    fontFamily: displayFamily,
+    fontSize: fontSizes['4xl'],
+    lineHeight: lineHeights.tight * fontSizes['4xl'],
+    letterSpacing: -0.2,
+    color: colors.text.primary,
+  },
+
+  displayHeading: {
+    fontFamily: displayFamily,
+    fontSize: fontSizes['3xl'] - 2,
+    lineHeight: lineHeights.snug * fontSizes['3xl'],
+    letterSpacing: -0.1,
+    color: colors.text.primary,
+  },
+
+  eyebrow: {
+    fontFamily: fontWeights.medium,
+    fontSize: fontSizes.xs + 1,
+    lineHeight: fontSizes.xs + 6,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: colors.text.tertiary,
+  },
+
   // Combined text styles
   h1: {
     fontFamily: fontWeights.bold,

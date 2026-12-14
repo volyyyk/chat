@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ThemeSwitch from '../components/ThemeSwitch';
+import ThreadMark from '../components/ThreadMark';
 
 const SPECIALTIES = [
   { value: 'therapist', label: 'Терапевт' },
@@ -59,8 +60,14 @@ const RegisterPage = () => {
     <div className="auth-page">
       <ThemeSwitch floating />
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h1>Loomed</h1>
-        <p className="auth-subtitle">Регистрация врача</p>
+        <div className="auth-brand">
+          <ThreadMark size={64} strands={5} animated />
+          <p className="eyebrow">LOOMED · КАБИНЕТ ВРАЧА</p>
+          <h1 className="auth-headline">Регистрация врача</h1>
+          <p className="auth-body">
+            Аккаунт активируется после подтверждения администратором клиники.
+          </p>
+        </div>
 
         {error && <div className="alert alert-error">{error}</div>}
 

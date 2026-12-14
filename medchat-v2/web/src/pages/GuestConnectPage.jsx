@@ -11,6 +11,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
 import ThemeSwitch from '../components/ThemeSwitch';
+import ThreadMark from '../components/ThreadMark';
 
 const GuestConnectPage = () => {
   const [searchParams] = useSearchParams();
@@ -114,9 +115,12 @@ const GuestConnectPage = () => {
         </button>
         <span className="guest-secure-label"><span aria-hidden="true">●</span> Защищённое приглашение</span>
       </div>
-      <div className="guest-brand-mark" aria-hidden="true">L</div>
-      <h2 id="guest-connect-title">Приглашение в Loomed</h2>
-      <p className="guest-intro">Подключитесь к врачу через безопасный чат.</p>
+      <div className="guest-brand">
+        <ThreadMark size={56} strands={3} />
+        <p className="eyebrow">LOOMED · ПРИГЛАШЕНИЕ</p>
+      </div>
+      <h2 id="guest-connect-title">Переписка с врачом</h2>
+      <p className="guest-intro">Подключитесь к врачу через безопасный чат. Сообщения хранятся на вашем устройстве.</p>
 
       {loadError && <div className="alert alert-error">{loadError}</div>}
       {error && <div className="alert alert-error">{error}</div>}

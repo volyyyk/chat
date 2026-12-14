@@ -60,7 +60,13 @@ const FilesPage = () => {
 
   return (
     <div>
-      <h2>Файлы {chatId ? 'пациента' : ''}</h2>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">ВЛОЖЕНИЯ</p>
+          <h2>Файлы {chatId ? 'пациента' : ''}</h2>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Хранятся 3 дня, затем удаляются с релея</p>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
 

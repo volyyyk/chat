@@ -25,6 +25,7 @@ import { ensureRegisteredKey } from '../services/e2eCryptoService';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
+import { displayFamily } from '../styles/typography';
 
 const extractInviteToken = (value) => {
   const raw = String(value || '').trim();
@@ -194,6 +195,7 @@ const PatientSetupScreen = ({ navigation }) => {
               <MaterialIcons name="arrow-back" size={23} color={colors.text.primary} />
             </TouchableOpacity>
             <View style={styles.headerCopy}>
+              <Text style={styles.eyebrow}>ПОДКЛЮЧЕНИЕ</Text>
               <Text style={styles.title}>Подключение к врачу</Text>
               <Text style={styles.subtitle}>Отсканируйте QR-код или вставьте ссылку-приглашение</Text>
             </View>
@@ -330,34 +332,35 @@ const styles = StyleSheet.create({
   content: { padding: spacing[4], paddingBottom: spacing[8], gap: spacing[4] },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing[3], marginBottom: spacing[2] },
   backButton: {
-    width: 42, height: 42, borderRadius: 14, backgroundColor: colors.surface.primary,
+    width: 44, height: 44, borderRadius: colors.radius.small, backgroundColor: colors.surface.primary,
     borderWidth: 1, borderColor: colors.border.primary, alignItems: 'center', justifyContent: 'center',
   },
   headerCopy: { flex: 1, paddingTop: 2 },
-  title: { color: colors.text.primary, fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.5, flexShrink: 1 },
+  eyebrow: { color: colors.text.tertiary, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 4 },
+  title: { color: colors.text.primary, fontFamily: displayFamily, fontSize: 26, lineHeight: 32, fontWeight: '600', letterSpacing: -0.3, flexShrink: 1 },
   subtitle: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, marginTop: 4 },
-  scannerCard: { overflow: 'hidden', backgroundColor: colors.surface.primary, borderRadius: 22, borderWidth: 1, borderColor: colors.border.primary },
+  scannerCard: { overflow: 'hidden', backgroundColor: colors.surface.primary, borderRadius: colors.radius.large, borderWidth: 1, borderColor: colors.border.primary },
   scannerFrame: { height: 290, overflow: 'hidden', backgroundColor: colors.gray[900] },
   scanGuide: { position: 'absolute', left: '18%', right: '18%', top: '16%', bottom: '16%' },
-  cornerTL: { position: 'absolute', left: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderLeftWidth: 4, borderColor: colors.text.primaryInverse, borderTopLeftRadius: 8 },
-  cornerTR: { position: 'absolute', right: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderRightWidth: 4, borderColor: colors.text.primaryInverse, borderTopRightRadius: 8 },
-  cornerBL: { position: 'absolute', left: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderLeftWidth: 4, borderColor: colors.text.primaryInverse, borderBottomLeftRadius: 8 },
-  cornerBR: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderRightWidth: 4, borderColor: colors.text.primaryInverse, borderBottomRightRadius: 8 },
+  cornerTL: { position: 'absolute', left: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderLeftWidth: 4, borderColor: colors.text.primaryInverse, borderTopLeftRadius: colors.radius.small },
+  cornerTR: { position: 'absolute', right: 0, top: 0, width: 30, height: 30, borderTopWidth: 4, borderRightWidth: 4, borderColor: colors.text.primaryInverse, borderTopRightRadius: colors.radius.small },
+  cornerBL: { position: 'absolute', left: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderLeftWidth: 4, borderColor: colors.text.primaryInverse, borderBottomLeftRadius: colors.radius.small },
+  cornerBR: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderBottomWidth: 4, borderRightWidth: 4, borderColor: colors.text.primaryInverse, borderBottomRightRadius: colors.radius.small },
   scannerCaption: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 13, backgroundColor: 'rgba(16,24,40,0.72)' },
   scannerCaptionText: { color: colors.text.primaryInverse, fontSize: 13, fontWeight: '600' },
   permissionState: { padding: 24, alignItems: 'center', gap: 10 },
   permissionTitle: { color: colors.text.primary, fontSize: 16, fontWeight: '700' },
-  manualCard: { padding: 18, borderRadius: 20, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 10 },
-  previewCard: { padding: 20, borderRadius: 22, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 12 },
-  previewIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: colors.primary[50], alignItems: 'center', justifyContent: 'center' },
-  sectionTitle: { color: colors.text.primary, fontSize: 17, fontWeight: '700' },
-  doctorName: { color: colors.text.primary, fontSize: 20, fontWeight: '700' },
+  manualCard: { padding: 18, borderRadius: colors.radius.large, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 10 },
+  previewCard: { padding: 20, borderRadius: colors.radius.large, backgroundColor: colors.surface.primary, borderWidth: 1, borderColor: colors.border.primary, gap: 12 },
+  previewIcon: { width: 52, height: 52, borderRadius: colors.radius.small, backgroundColor: colors.primary[50], alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { color: colors.text.primary, fontFamily: displayFamily, fontSize: 18, fontWeight: '600' },
+  doctorName: { color: colors.text.primary, fontFamily: displayFamily, fontSize: 20, fontWeight: '600' },
   muted: { color: colors.text.secondary, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   description: { color: colors.text.secondary, fontSize: 14, lineHeight: 21, marginVertical: 4 },
-  input: { width: '100%', minHeight: 48, paddingHorizontal: 14, borderRadius: 13, borderWidth: 1, borderColor: colors.border.primary, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15 },
-  primaryButton: { minHeight: 48, borderRadius: 13, backgroundColor: colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  input: { width: '100%', minHeight: 48, paddingHorizontal: 14, borderRadius: colors.radius.small, borderWidth: 1, borderColor: colors.border.primary, color: colors.text.primary, backgroundColor: colors.surface.primary, fontSize: 15 },
+  primaryButton: { minHeight: 44, borderRadius: colors.radius.small, backgroundColor: colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   primaryButtonText: { color: colors.text.primaryInverse, fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
-  secondaryButton: { minHeight: 48, borderRadius: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary[50] },
+  secondaryButton: { minHeight: 44, borderRadius: colors.radius.small, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary[50] },
   secondaryButtonText: { color: colors.primary[700], fontSize: 13, lineHeight: 19, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   disabledButton: { opacity: 0.45 },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginVertical: 4 },

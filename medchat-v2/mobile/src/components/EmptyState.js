@@ -5,14 +5,13 @@
 
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles } from '../styles/commonStyles';
+import ThreadMark from './ThreadMark';
 
 const EmptyState = ({
-  icon = 'inbox',
-  title = 'Нет данных',
+  title = 'Пока ничего нет',
   subtitle = '',
   showButton = false,
   buttonText = '',
@@ -21,8 +20,8 @@ const EmptyState = ({
 }) => {
   return (
     <View style={[styles.container, style]}>
-      <MaterialIcons name={icon} size={48} color={colors.text.tertiary} />
-      <Text style={[textStyles.h4, styles.title]}>{title}</Text>
+      <ThreadMark size={64} strands={5} />
+      <Text style={[textStyles.displayHeading, styles.title]}>{title}</Text>
       {subtitle ? (
         <Text style={[textStyles.bodySmall, styles.subtitle]}>
           {subtitle}
@@ -50,7 +49,8 @@ const styles = StyleSheet.create({
   
   title: {
     marginTop: spacing[3],
-    color: colors.text.secondary,
+    textAlign: 'center',
+    color: colors.text.primary,
   },
   
   subtitle: {

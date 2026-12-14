@@ -1,41 +1,63 @@
+/* Loomed — «Тихая клиника». Единственный источник значений: здесь и ниже.
+   Все компоненты используют только эти переменные; hex в правилах запрещён. */
 :root {
   color-scheme: light;
-  --primary: #0062CC;
-  --primary-hover: #0051D5;
-  --primary-fill: #0062CC;
-  --primary-fill-hover: #0051D5;
-  --on-primary: #FFFFFF;
-  --primary-light: #E5F0FF;
-  --secondary: #6C6C70;
-  --warning: #8A4B00;
-  --error: #C4160B;
-  --success: #0B6B2D;
-  --text: #1C1C1E;
-  --text-secondary: #636366;
-  --text-muted: #6C6C70;
-  --bg: #F2F2F7;
-  --surface: #FFFFFF;
-  --surface-soft: #F7F7FA;
-  --surface-glass: rgba(255, 255, 255, .92);
-  --border: #D1D1D6;
-  --border-soft: rgba(228, 231, 236, .9);
-  --hero-glow: rgba(219, 234, 254, .72);
-  --danger-bg: #FFF2F1;
-  --danger-border: #FFD4D2;
-  --warning-bg: #FFF7E5;
-  --warning-border: #FFE0A3;
-  --radius: 18px;
-  --radius-sm: 11px;
-  --radius-lg: 26px;
-  --shadow-card: 0 1px 2px rgba(28, 28, 30, .035), 0 12px 32px rgba(28, 28, 30, .055);
-  --shadow-lift: 0 2px 5px rgba(28, 28, 30, .025), 0 22px 60px rgba(28, 28, 30, .08);
-  --focus-ring: 0 0 0 4px rgba(0, 122, 255, .16);
-  --trigger-symptom-bg: #FDECEA;
-  --trigger-symptom-fg: #8A1C10;
-  --trigger-improvement-bg: #E8F7EC;
-  --trigger-improvement-fg: #0B5A28;
-  --trigger-question-bg: #E8F1FF;
-  --trigger-question-fg: #123C7A;
+  /* Типографика: антиква говорит, гротеск работает. Обе гарнитуры локальные. */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif;
+  /* Бумага и чернила */
+  --bg: #F7F4EF;
+  --surface: #FFFCF7;
+  --surface-soft: #F1ECE2;
+  --surface-glass: rgba(255, 252, 247, .92);
+  --text: #1B211F;
+  --text-secondary: #464E48;
+  --text-muted: #636A62;
+  --border: #DFD8CB;
+  --border-soft: rgba(223, 216, 203, .85);
+  /* Один акцент — и он же нить */
+  --primary: #2F6B5A;
+  --primary-hover: #245A4B;
+  --primary-fill: #2F6B5A;
+  --primary-fill-hover: #245A4B;
+  --on-primary: #FFFDF9;
+  --primary-light: #E4EDE7;
+  --on-accent: #FFFDF9;
+  --accent-ink: #1E4A3D;
+  --accent-soft: #E9F0EA;
+  --thread: #2F6B5A;
+  --thread-glow: rgba(47, 107, 90, .16);
+  --hero-glow: rgba(47, 107, 90, .10);
+  --secondary: #55605A;
+  --success: #26614F;
+  --warning: #7A5310;
+  --error: #9B2C1F;
+  --danger-bg: #FBEFEC;
+  --danger-border: #EBCFC7;
+  --warning-bg: #FBF3E2;
+  --warning-border: #EBDCBB;
+  --info-bg: #F1ECE2;
+  --info-border: #DFD8CB;
+  /* Геометрия: два радиуса, бумажная тень, никаких подушек */
+  --radius: 10px;
+  --radius-sm: 4px;
+  --radius-lg: 16px;
+  --shadow-card: 0 1px 0 rgba(27, 33, 31, .05), 0 12px 28px -22px rgba(27, 33, 31, .45);
+  --shadow-lift: 0 2px 6px -2px rgba(27, 33, 31, .10), 0 24px 48px -28px rgba(27, 33, 31, .40);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px rgba(47, 107, 90, .5);
+  /* Движение */
+  --dur-feedback: 140ms;
+  --dur-state: 220ms;
+  --dur-scene: 340ms;
+  --dur-thread: 1100ms;
+  --ease-out: cubic-bezier(.2, .7, .3, 1);
+  --ease-in: cubic-bezier(.4, 0, .7, .2);
+  --trigger-symptom-bg: #F7EDEA;
+  --trigger-symptom-fg: #7A2E20;
+  --trigger-improvement-bg: #E7EFE9;
+  --trigger-improvement-fg: #24513F;
+  --trigger-question-bg: #EFEDE6;
+  --trigger-question-fg: #4A4F48;
 }
 
 /* Тёмная схема: вечерние приёмы и планшеты у койки. Тот же акцент, приглушённые
@@ -43,51 +65,57 @@
    выбор пользователя, либо системная схема. */
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --primary: #6FB0FF;
-    --primary-hover: #94C4FF;
-    --primary-fill: #1A63C7;
-    --primary-fill-hover: #1F73E4;
-    --on-primary: #FFFFFF;
-    --primary-light: #152A44;
-    --secondary: #9A9AA4;
-    --warning: #F5B13D;
-    --error: #FF7666;
-    --success: #4CD07D;
-    --text: #F5F5F7;
-    --text-secondary: #C3C3CC;
-    --text-muted: #9A9AA4;
-    --bg: #0B0B0F;
-    --surface: #15151B;
-    --surface-soft: #1C1C24;
-    --surface-glass: rgba(21, 21, 27, .92);
-    --border: #2E2E38;
-    --border-soft: rgba(46, 46, 56, .9);
-    --hero-glow: rgba(40, 80, 150, .35);
-    --danger-bg: #2A1414;
-    --danger-border: #5A2420;
-    --warning-bg: #2A2110;
-    --warning-border: #5A4620;
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
-    --shadow-lift: 0 2px 5px rgba(0, 0, 0, .45), 0 22px 60px rgba(0, 0, 0, .55);
-    --focus-ring: 0 0 0 4px rgba(76, 155, 255, .35);
-    --trigger-symptom-bg: #3A1A17;
-    --trigger-symptom-fg: #FFB4A8;
-    --trigger-improvement-bg: #13301F;
-    --trigger-improvement-fg: #8FE0A8;
-    --trigger-question-bg: #152A44;
-    --trigger-question-fg: #A9C9FF;
+    --bg: #14181A;
+    --surface: #1B2023;
+    --surface-soft: #222A2C;
+    --surface-glass: rgba(27, 32, 35, .92);
+    --text: #ECEFEA;
+    --text-secondary: #B7BEB6;
+    --text-muted: #9AA29A;
+    --border: #2C3436;
+    --border-soft: rgba(44, 52, 54, .85);
+    --primary: #8AC3AE;
+    --primary-hover: #A3D4C1;
+    --primary-fill: #8AC3AE;
+    --primary-fill-hover: #A3D4C1;
+    --on-primary: #10201A;
+    --primary-light: #1E332C;
+    --on-accent: #10201A;
+    --accent-ink: #C6E5D8;
+    --accent-soft: #1E2B26;
+    --thread: #8AC3AE;
+    --thread-glow: rgba(138, 195, 174, .18);
+    --hero-glow: rgba(138, 195, 174, .10);
+    --secondary: #9AA29A;
+    --success: #8AC3AE;
+    --warning: #D9A84E;
+    --error: #F0A08F;
+    --danger-bg: #2A1A17;
+    --danger-border: #4A2A24;
+    --warning-bg: #2A2317;
+    --warning-border: #4A3D22;
+    --info-bg: #222A2C;
+    --info-border: #2C3436;
+    --shadow-card: 0 1px 0 rgba(0, 0, 0, .25), 0 14px 30px -24px rgba(0, 0, 0, .8);
+    --shadow-lift: 0 2px 8px -4px rgba(0, 0, 0, .5), 0 26px 52px -30px rgba(0, 0, 0, .8);
+    --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px rgba(138, 195, 174, .55);
+    --trigger-symptom-bg: #32201C;
+    --trigger-symptom-fg: #F0B6A6;
+    --trigger-improvement-bg: #1B3329;
+    --trigger-improvement-fg: #A9DCC6;
+    --trigger-question-bg: #23282A;
+    --trigger-question-fg: #C9CFC9;
   }
 :root[data-theme="dark"] .sidebar-logo::before { box-shadow: 0 3px 10px rgba(0, 0, 0, .5); }
-:root[data-theme="dark"] .guest-brand-mark { box-shadow: 0 5px 14px rgba(0, 0, 0, .5); }
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--bg); }
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
+  font-family: var(--font-text);
+  font-size: 15.5px;
+  line-height: 1.55;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -96,10 +124,19 @@ body {
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; }
-h1, h2, h3, h4 { color: var(--text); letter-spacing: -.025em; }
-h1 { font-size: clamp(28px, 3vw, 36px); line-height: 1.12; }
-h2 { font-size: clamp(23px, 2.4vw, 29px); line-height: 1.2; }
-h3 { font-size: 18px; line-height: 1.3; }
+h1, h2, h3, h4 {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(30px, 3.4vw, 38px); line-height: 1.1; }
+h2 { font-size: clamp(24px, 2.4vw, 28px); line-height: 1.18; }
+h3 { font-size: 22px; line-height: 1.25; }
+h4 { font-size: 17.5px; line-height: 1.3; letter-spacing: -.005em; }
+p { text-wrap: pretty; }
+.num, time, .stat-value { font-variant-numeric: tabular-nums; }
 a { color: var(--primary); text-decoration: none; }
 a:hover { color: var(--primary-hover); }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
@@ -305,12 +342,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .guest-back-button span { font-size: 24px; line-height: .8; }
 .guest-secure-label { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .guest-secure-label span { margin-right: 6px; color: #34C759; font-size: 9px; }
-.guest-brand-mark {
-  display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px;
-  color: #fff; background: linear-gradient(145deg, #409CFF, #0066CC);
-  border-radius: 15px; box-shadow: 0 5px 14px rgba(0,102,204,.2);
-  font-size: 22px; font-weight: 750; letter-spacing: -.04em;
-}
+.guest-brand { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .guest-connect-card > h2 { margin: 0 0 7px; font-size: clamp(25px, 4vw, 31px); letter-spacing: -.04em; }
 .guest-intro { margin: 0 0 24px; color: var(--text-muted); font-size: 14px; }
 .guest-connect-card input:not([type="checkbox"]) { width: 100%; margin: 6px 0 12px; }
@@ -411,4 +443,186 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .theme-switch-floating { top: 10px; right: 10px; }
   .auth-page { padding-top: 74px; align-items: flex-start; }
   .theme-switch-floating .theme-switch-option { min-height: 30px; padding: 4px 6px; font-size: 11px; }
+}
+
+/* ============================================================
+   Loomed · «Тихая клиника» — фирменный слой
+   Всё ниже опирается только на токены из :root.
+   Правила: два радиуса, одна нить на экран, ноль градиентных кнопок.
+   ============================================================ */
+
+/* Бренд: антиква + знак-узел */
+.brand-lockup { display: inline-flex; align-items: center; gap: 10px; }
+.brand-wordmark {
+  font-family: var(--font-display); font-size: 24px; font-weight: 600;
+  letter-spacing: -.01em; color: var(--text);
+}
+.sidebar-logo {
+  font-family: var(--font-display); font-size: 23px; font-weight: 600;
+  letter-spacing: -.01em; padding: 2px 12px 28px;
+}
+.sidebar-logo::before { display: none; }
+.sidebar-nav a { border-radius: var(--radius-sm); }
+.sidebar-nav a.active { background: var(--primary-light); color: var(--accent-ink); }
+
+/* Надзаголовок и шапка страницы */
+.eyebrow {
+  margin: 0 0 6px; color: var(--text-muted);
+  font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+.page-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 12px; margin: 0 0 20px;
+}
+.page-head h2 { margin: 0; }
+
+/* Кнопки: радиус 4, никаких свечений */
+.btn { border-radius: var(--radius-sm); }
+.btn-primary { box-shadow: none; }
+.btn-primary:hover:not(:disabled) { box-shadow: none; }
+.btn-secondary { background: var(--surface-soft); border-color: var(--border); color: var(--accent-ink); }
+.btn-secondary:hover:not(:disabled) { background: var(--primary-light); border-color: var(--border); }
+.chat-avatar, .chat-list-item, .auth-patient-entry { border-radius: var(--radius-sm); }
+
+/* Вход: бумажная шапка с нитью вместо «карточки на градиенте» */
+.auth-page { background: var(--bg); }
+.auth-card {
+  border-radius: var(--radius-lg); border-color: var(--border);
+  box-shadow: var(--shadow-card);
+}
+.auth-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 22px; }
+.auth-headline {
+  margin: 0; font-family: var(--font-display); font-weight: 600;
+  font-size: clamp(26px, 4.2vw, 32px); line-height: 1.12; letter-spacing: -.015em;
+}
+.auth-body { margin: 8px 0 0; max-width: 54ch; color: var(--text-secondary); font-size: 14.5px; }
+.auth-card h1 { font-weight: 600; letter-spacing: -.015em; }
+.thread-stage { position: relative; display: grid; place-items: center; margin: 0 0 18px; }
+.thread-stage::before {
+  content: ""; position: absolute; width: 240px; height: 170px;
+  background: radial-gradient(ellipse at center, var(--thread-glow), transparent 72%);
+  pointer-events: none;
+}
+
+/* Знак-нить: SVG, тонкая линия, свечение только у узла */
+.thread-mark { display: block; overflow: visible; }
+.thread-mark .thread-strand {
+  fill: none; stroke: var(--thread); stroke-width: 1.25;
+  stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 100; stroke-dashoffset: 0;
+}
+.thread-mark .thread-node { fill: var(--thread); }
+.thread-mark .thread-halo { fill: var(--thread); opacity: .14; }
+.thread-mark--draw .thread-strand { animation: thread-draw var(--dur-thread) var(--ease-out) both; }
+.thread-mark--draw .thread-halo { animation: thread-halo var(--dur-state) var(--ease-out) var(--dur-thread) both; }
+@keyframes thread-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes thread-halo {
+  from { opacity: 0; transform: scale(.6); }
+  to { opacity: .14; transform: scale(1); }
+}
+.thread-mark.is-static .thread-strand,
+.thread-mark .thread-strand { stroke-dashoffset: 0; }
+.thread-mark [data-tilt] {
+  transform: translate3d(var(--thread-tilt-x, 0px), var(--thread-tilt-y, 0px), 0);
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+/* Гость и приглашение */
+.guest-secure-label span { color: var(--success); }
+
+/* Уведомления: спокойные тона вместо «синего алерта» */
+.alert { border-radius: var(--radius-sm); font-size: 14px; }
+.alert-info { color: var(--text-secondary); background: var(--info-bg); border-color: var(--info-border); }
+.alert-success { color: var(--success); background: var(--primary-light); border-color: var(--border); }
+
+/* Карточки и цифры */
+.card { border-radius: var(--radius); box-shadow: var(--shadow-card); }
+.card h3 { font-size: 22px; }
+.section-title { font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.stat-value {
+  font-family: var(--font-display); font-size: 34px; font-weight: 600;
+  letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+
+/* Список чатов: строки, а не карточки */
+.chat-list { border-radius: var(--radius); border-color: var(--border); }
+.chat-list-item { border-radius: var(--radius-sm); }
+.chat-list-item.active { background: var(--primary-light); border-color: var(--border); }
+.chat-list-item .name { font-size: 15.5px; font-weight: 600; }
+.unread-badge { background: var(--primary); color: var(--on-primary); }
+
+/* Переписка: бумажные записки, свои — тон акцента */
+.chat-window { border-radius: var(--radius); }
+.message {
+  border-radius: var(--radius) var(--radius) var(--radius) var(--radius-sm);
+  font-size: 15px; line-height: 1.55;
+}
+.message-own {
+  color: var(--accent-ink); background: var(--accent-soft);
+  border: 1px solid var(--border-soft); border-bottom-right-radius: var(--radius-sm);
+}
+.message-other {
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-soft); border-bottom-left-radius: var(--radius-sm);
+}
+.message-meta { margin-top: 6px; color: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chat-input { background: var(--surface); }
+.chat-input textarea, .search-input { border-radius: var(--radius-sm); }
+
+/* Статус доставки: точка + слово, цвет не единственный носитель смысла */
+.msg-status {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+  color: var(--text-muted); font-size: 11.5px; letter-spacing: .01em;
+}
+.msg-status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+.msg-status--delivered .dot, .msg-status--read .dot { background: var(--primary); }
+.msg-status--read { color: var(--accent-ink); }
+.msg-status--failed .dot { background: var(--error); }
+.msg-status--failed { color: var(--error); }
+.msg-status--pending .dot { background: var(--warning); }
+
+/* Пустые состояния: узел нити + следующий шаг */
+.empty {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  padding: 28px; background: var(--surface);
+  border: 1px dashed var(--border); border-radius: var(--radius);
+}
+.empty-title { margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.empty-text { margin: 0; max-width: 52ch; color: var(--text-secondary); font-size: 14px; }
+
+/* Скелетоны вместо сдвига раскладки */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-soft), var(--surface), var(--surface-soft));
+  background-size: 200% 100%;
+  border-radius: var(--radius-sm);
+  animation: shimmer 1.6s linear infinite;
+}
+.skeleton-row { height: 68px; margin-bottom: 8px; }
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Две ступени радиуса (DESIGN.md §7): список, окно чата, таблица и плашки
+   держат 10 px и на телефоне — это не «большие круглые карточки». */
+.guest-manual-entry, .table, .alert { border-radius: var(--radius); }
+.guest-connect-card .alert { border-radius: var(--radius); }
+@media (max-width: 720px) {
+  .card, .auth-card, .chat-list, .chat-window { border-radius: var(--radius); }
+}
+
+/* Доступность: уважаем reduce motion на уровне системы */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .thread-mark .thread-strand { stroke-dashoffset: 0 !important; }
+  .skeleton { animation: none; }
+  .btn:hover:not(:disabled) { transform: none; }
 }

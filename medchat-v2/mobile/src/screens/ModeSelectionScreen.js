@@ -8,7 +8,8 @@ import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView } from 'react-na
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
-import { textStyles, buttonStyles } from '../styles/commonStyles';
+import { textStyles } from '../styles/commonStyles';
+import ThreadMark from '../components/ThreadMark';
 
 const ModeSelectionScreen = ({ navigation }) => {
   const handlePatientMode = () => {
@@ -22,41 +23,52 @@ const ModeSelectionScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        {/* Logo/Title */}
         <View style={styles.header}>
-          <MaterialIcons name="medical-services" size={48} color={colors.primary[600]} />
-          <Text style={[textStyles.h2, styles.title]}>Loomed</Text>
+          <ThreadMark size={76} strands={5} animated />
+          <Text style={[textStyles.eyebrow, styles.eyebrow]}>
+            Loomed · переписка о здоровье
+          </Text>
+          <Text style={[textStyles.displayTitle, styles.title]}>
+            Спокойный разговор
+          </Text>
           <Text style={[textStyles.bodySmall, styles.subtitle]}>
-            Связь врача и пациента
+            Переписка и вложения хранятся на устройствах собеседников.
           </Text>
         </View>
 
-        {/* Mode selection */}
         <View style={styles.modeContainer}>
-          {/* Patient mode */}
           <TouchableOpacity
             style={[styles.modeCard, styles.patientMode]}
             onPress={handlePatientMode}
+            accessibilityRole="button"
           >
-            <MaterialIcons name="person" size={32} color={colors.primary[600]} />
-            <Text style={[textStyles.h4, styles.modeTitle]}>Я пациент</Text>
-            <Text style={[textStyles.bodySmall, styles.modeDescription]}>
-              Отсканируйте QR-код врача или
-              перейдите по ссылке для чата
-            </Text>
+            <View style={styles.modeIcon}>
+              <MaterialIcons name="person-outline" size={22} color={colors.primary[700]} />
+            </View>
+            <View style={styles.modeCopy}>
+              <Text style={[textStyles.h4, styles.modeTitle]}>Я пациент</Text>
+              <Text style={[textStyles.bodySmall, styles.modeDescription]}>
+                Отсканируйте QR-код врача или откройте ссылку для чата
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={22} color={colors.text.tertiary} />
           </TouchableOpacity>
 
-          {/* Doctor mode */}
           <TouchableOpacity
-            style={[styles.modeCard, styles.doctorMode]}
+            style={styles.modeCard}
             onPress={handleDoctorMode}
+            accessibilityRole="button"
           >
-            <MaterialIcons name="local-hospital" size={32} color={colors.secondary[600]} />
-            <Text style={[textStyles.h4, styles.modeTitle]}>Я врач</Text>
-            <Text style={[textStyles.bodySmall, styles.modeDescription]}>
-              Войти в аккаунт или
-              зарегистрироваться
-            </Text>
+            <View style={[styles.modeIcon, styles.modeIconQuiet]}>
+              <MaterialIcons name="local-hospital" size={22} color={colors.text.secondary} />
+            </View>
+            <View style={styles.modeCopy}>
+              <Text style={[textStyles.h4, styles.modeTitle]}>Я врач</Text>
+              <Text style={[textStyles.bodySmall, styles.modeDescription]}>
+                Вход в аккаунт или регистрация
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={22} color={colors.text.tertiary} />
           </TouchableOpacity>
         </View>
 
@@ -67,7 +79,6 @@ const ModeSelectionScreen = ({ navigation }) => {
           <Text style={styles.patientLoginText}>Уже есть аккаунт пациента? Войти</Text>
         </TouchableOpacity>
 
-        {/* Footer */}
         <View style={styles.footer}>
           <Text style={[textStyles.caption, styles.footerText]}>
             Тестовая версия: используйте только синтетические данные.
@@ -86,84 +97,97 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background.primary,
   },
-  
+
   content: {
     flex: 1,
     padding: spacing[6],
     justifyContent: 'center',
   },
-  
+
   header: {
-    alignItems: 'center',
-    marginBottom: spacing[10],
+    alignItems: 'flex-start',
+    marginBottom: spacing[8],
   },
-  
+
+  eyebrow: {
+    marginTop: spacing[4],
+  },
+
   title: {
-    marginTop: spacing[3],
-    color: colors.text.primary,
+    marginTop: spacing[2],
   },
-  
+
   subtitle: {
-    marginTop: spacing[1],
+    marginTop: spacing[2],
     color: colors.text.secondary,
   },
-  
+
   modeContainer: {
-    gap: spacing[4],
+    gap: spacing[3],
   },
-  
+
   modeCard: {
-    flexDirection: 'column',
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing[6],
-    borderRadius: spacing[5],
+    padding: spacing[4],
+    borderRadius: colors.radius.large,
     borderWidth: 1,
     borderColor: colors.border.primary,
     backgroundColor: colors.surface.primary,
-    shadowColor: colors.shadow.color,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.055,
-    shadowRadius: 14,
-    elevation: 2,
   },
-  
+
   patientMode: {
-    borderColor: colors.primary[200],
+    borderColor: colors.primary[300],
   },
-  
-  doctorMode: {
-    borderColor: colors.secondary[200],
+
+  modeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: colors.radius.small,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary[50],
+    marginRight: spacing[3],
   },
-  
+
+  modeIconQuiet: {
+    backgroundColor: colors.background.secondary,
+  },
+
+  modeCopy: {
+    flex: 1,
+  },
+
   modeTitle: {
-    marginTop: spacing[3],
     color: colors.text.primary,
   },
-  
+
   modeDescription: {
-    marginTop: spacing[2],
-    textAlign: 'center',
+    marginTop: spacing[1],
     color: colors.text.secondary,
   },
-  
+
   patientLogin: {
-    alignSelf: 'center',
+    alignSelf: 'flex-start',
     marginTop: spacing[4],
     paddingVertical: spacing[2],
-    paddingHorizontal: spacing[3],
+    minHeight: 44,
+    justifyContent: 'center',
   },
 
   patientLoginText: {
-    color: colors.primary[600],
+    color: colors.primary[700],
     fontSize: 14,
     fontWeight: '600',
   },
 
   footer: {
-    marginTop: spacing[6],
-    alignItems: 'center',
+    marginTop: spacing[8],
+    paddingTop: spacing[4],
+    borderTopWidth: 1,
+    borderTopColor: colors.border.primary,
   },
-  
+
   footerText: {
     color: colors.text.tertiary,
     marginVertical: spacing[1],

@@ -3,7 +3,12 @@
  * Font styles and text definitions
  */
 
+import { Platform } from 'react-native';
 import { getFontFamily } from '../utils/fonts';
+
+// Антиква заголовков: системный серифный шрифт платформы.
+// Ничего не скачиваем, не зависим от CDN и не теряем текст при отказе сети.
+const displayFamily = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' });
 
 // Font weights
 const fontWeights = {
@@ -389,6 +394,7 @@ const textTransform = {
 
 // Export all typography
 export {
+  displayFamily,
   fontWeights,
   fontSizes,
   lineHeights,

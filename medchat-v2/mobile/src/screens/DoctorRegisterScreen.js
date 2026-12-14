@@ -13,6 +13,7 @@ import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles } from '../styles/commonStyles';
 import { validationSchemas } from '../hooks/useForm';
+import ThreadMark from '../components/ThreadMark';
 
 const DoctorRegisterScreen = ({ navigation }) => {
   const { registerDoctor, isLoading, error, clearError } = useAuth();
@@ -130,13 +131,14 @@ const DoctorRegisterScreen = ({ navigation }) => {
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
               <MaterialIcons name="arrow-back" size={24} color={colors.text.primary} />
             </TouchableOpacity>
-            <Text style={[textStyles.h3, styles.title]}>Регистрация врача</Text>
+            <Text style={[textStyles.displayHeading, styles.title]}>Регистрация врача</Text>
           </View>
 
           {/* Logo */}
           <View style={styles.logoContainer}>
-            <MaterialIcons name="local-hospital" size={48} color={colors.primary[600]} />
-            <Text style={[textStyles.h4, styles.logoTitle]}>Создайте аккаунт</Text>
+            <ThreadMark size={56} strands={3} />
+            <Text style={[textStyles.eyebrow, styles.logoEyebrow]}>LOOMED · КАБИНЕТ ВРАЧА</Text>
+            <Text style={[textStyles.displayHeading, styles.logoTitle]}>Создайте аккаунт</Text>
           </View>
 
           {/* Form */}
@@ -505,8 +507,12 @@ const styles = StyleSheet.create({
   },
   
   logoTitle: {
-    marginTop: spacing[2],
-    color: colors.primary[600],
+    marginTop: spacing[1],
+    color: colors.text.primary,
+  },
+
+  logoEyebrow: {
+    marginTop: spacing[3],
   },
   
   form: {

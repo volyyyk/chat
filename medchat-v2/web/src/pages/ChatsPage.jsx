@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import ThreadMark from '../components/ThreadMark';
 import {
   ensureRegisteredKey,
   decryptEnvelope,
@@ -28,7 +29,7 @@ const initialsOf = (name) => {
 const chatPreview = (chat, decrypted) => {
   const text = (decrypted || chat.lastMessageText || (chat.lastMessage && chat.lastMessage.content) || '').trim();
   if (text) return text;
-  if (chat.lastMessage || chat.lastMessageAt) return '🔒 Зашифрованное сообщение';
+  if (chat.lastMessage || chat.lastMessageAt) return 'Зашифрованное сообщение';
   return 'Нет сообщений';
 };
 
@@ -49,11 +50,11 @@ const decryptPreviews = async (rows, myUserId) => {
       const plain = await decryptEnvelope(env, myUserId);
       if (typeof plain !== 'string' || !plain) return;
       if (isRatchetPayload(plain)) {
-        out[chat.id] = '🔒 Защищённое сообщение (Double Ratchet)';
+        out[chat.id] = 'Защищённое сообщение (Double Ratchet)';
         return;
       }
       const file = parseFileMessageContent(plain);
-      out[chat.id] = file ? '📎 ' + file.text : plain;
+      out[chat.id] = file ? file.text : plain;
     } catch (e) {
       // Не расшифровалось — показываем честную плашку из chatPreview.
     }
@@ -78,6 +79,7 @@ const ChatsPage = () => {
   const [chats, setChats] = useState([]);
   const [previews, setPreviews] = useState({});
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const { user } = useAuth();
@@ -153,11 +155,11 @@ const ChatsPage = () => {
     doc.documentElement.lang = 'ru';
     const style = doc.createElement('style');
     style.textContent = [
-      'body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;text-align:center;padding:32px;color:#1c1c1e}',
+      'body{font-family:Georgia,serif;text-align:center;padding:32px;color:#1B211F;background:#F7F4EF}',
       'main{max-width:520px;margin:0 auto}',
       'img{display:block;width: min(360px, 100%);height:auto;margin:24px auto}',
-      '.url{overflow-wrap:anywhere;font-size:12px;color:#636366}',
-      '.expiry{font-size:12px;color:#636366}',
+      '.url{overflow-wrap:anywhere;font-size:12px;color:#636A62}',
+      '.expiry{font-size:12px;color:#636A62}',
       '@media print{body{padding:12mm}}'
     ].join('');
     doc.head.appendChild(style);
@@ -217,6 +219,8 @@ const ChatsPage = () => {
         .catch(() => {});
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }, [search, user]);
 
@@ -227,7 +231,15 @@ const ChatsPage = () => {
 
   return (
     <div>
-      <h2>Чаты</h2>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">ПАЦИЕНТЫ</p>
+          <h2>{isDoctor ? 'Чаты с пациентами' : 'Переписка с врачом'}</h2>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          Сервер не хранит содержимое переписки
+        </p>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="file-toolbar chats-toolbar">
@@ -286,7 +298,31 @@ const ChatsPage = () => {
       )}
 
       <div className="card" style={{ padding: 6 }}>
-        {chats.length === 0 && <div style={{ padding: 20 }} className="muted">Ничего не найдено</div>}
+        {loading && chats.length === 0 && (
+          <div aria-hidden="true">
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+            <div className="skeleton skeleton-row" />
+          </div>
+        )}
+        {!loading && chats.length === 0 && (
+          <div className="empty" style={{ border: 'none', background: 'transparent' }}>
+            <ThreadMark size={56} strands={5} label="" />
+            <p className="empty-title">{search ? 'Ничего не найдено' : 'Пока нет переписки'}</p>
+            <p className="empty-text">
+              {search
+                ? 'Проверьте написание имени или очистите поиск.'
+                : isDoctor
+                  ? 'Создайте приглашение по QR — пациент подключится без регистрации и напишет вам первым.'
+                  : 'Вставьте ссылку-приглашение от врача в блоке выше, и переписка появится здесь.'}
+            </p>
+            {isDoctor && !search && (
+              <button className="btn btn-primary btn-small" onClick={createInvite} disabled={inviteBusy}>
+                {inviteBusy ? 'Создаём…' : 'Создать приглашение'}
+              </button>
+            )}
+          </div>
+        )}
         {chats.map((chat) => {
           // Для врача собеседник — пациент, для пациента/гостя — врач.
           const counterpart = isDoctor

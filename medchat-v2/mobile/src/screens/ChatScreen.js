@@ -512,24 +512,6 @@ const ChatScreen = ({ navigation, route }) => {
           <Text style={[chatStyles.messageTime, isMyMessage && styles.myMessageTime]}>
             {formatMessageTime(item.createdAt)}
           </Text>
-          {item.status && (
-            <View style={styles.messageStatus}>
-              {item.status === 'delivered' && (
-                <MaterialIcons
-                  name="done-all"
-                  size={16}
-                  color={isMyMessage ? colors.text.primaryInverse : colors.text.tertiary}
-                />
-              )}
-              {item.status === 'read' && (
-                <MaterialIcons
-                  name="done-all"
-                  size={16}
-                  color={colors.primary[500]}
-                />
-              )}
-            </View>
-          )}
         </View>
       </View>
     );
@@ -1069,8 +1051,10 @@ const styles = StyleSheet.create({
   trigger_question: { backgroundColor: colors.primary[100], color: colors.primary[800], fontWeight: '600' },
   messageStatus: {
     fontSize: 11,
-    color: colors.gray[500],
-    marginTop: 2,
+    letterSpacing: 0.4,
+    color: colors.text.tertiary,
+    marginTop: spacing[1],
+    paddingHorizontal: spacing[1],
     textAlign: 'right',
   },
   container: {

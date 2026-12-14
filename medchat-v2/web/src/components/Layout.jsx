@@ -4,6 +4,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ThreadMark from './ThreadMark';
 import ThemeSwitch from './ThemeSwitch';
 
 const Layout = ({ children }) => {
@@ -18,7 +19,12 @@ const Layout = ({ children }) => {
   return (
     <div className="layout">
       <aside className="sidebar">
-        <div className="sidebar-logo">Loomed</div>
+        <div className="sidebar-logo">
+          <span className="brand-lockup">
+            <ThreadMark size={26} strands={3} label="" />
+            <span className="brand-wordmark">Loomed</span>
+          </span>
+        </div>
         <nav className="sidebar-nav">
           <NavLink to="/" end>Главная</NavLink>
           <NavLink to="/chats">Чаты</NavLink>

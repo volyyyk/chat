@@ -271,13 +271,13 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       for (let i = 0; i < 2; i++) {
         const pp = pegPos(i);
         ctx.beginPath(); ctx.arc(pp.x, pp.y, pegR, 0, Math.PI * 2);
-        ctx.fillStyle = '#2f3542'; ctx.fill();
+        ctx.fillStyle = '#1B211F'; ctx.fill();
         ctx.beginPath(); ctx.arc(pp.x - pegR * 0.3, pp.y - pegR * 0.3, pegR * 0.28, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fill();
       }
       for (const d of drops) {
         ctx.beginPath(); ctx.arc(d.x, d.y, d.rr * Math.max(0.2, d.life), 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(78,190,146,' + (0.85 * d.life).toFixed(3) + ')'; ctx.fill();
+        ctx.fillStyle = 'rgba(47,107,90,' + (0.85 * d.life).toFixed(3) + ')'; ctx.fill();
       }
       if (phaseLocal === 'burst' || phaseLocal === 'done') return;
       const c = center();
@@ -294,10 +294,10 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       ctx.closePath();
       const isErr = phaseLocal === 'error';
       const grad = ctx.createRadialGradient(c.x - r * 0.35, c.y - r * 0.45, r * 0.2, c.x, c.y, r * 1.4);
-      if (isErr) { grad.addColorStop(0, '#f6b0b0'); grad.addColorStop(0.55, '#e26d6d'); grad.addColorStop(1, '#b03a2e'); }
-      else { grad.addColorStop(0, '#b9f0d8'); grad.addColorStop(0.55, '#6fd6ab'); grad.addColorStop(1, '#3cae87'); }
+      if (isErr) { grad.addColorStop(0, '#FBEFEC'); grad.addColorStop(0.55, '#E0A297'); grad.addColorStop(1, '#9B2C1F'); }
+      else { grad.addColorStop(0, '#E9F0EA'); grad.addColorStop(0.55, '#8AC3AE'); grad.addColorStop(1, '#2F6B5A'); }
       ctx.fillStyle = grad; ctx.fill();
-      ctx.strokeStyle = isErr ? 'rgba(140,32,32,.45)' : 'rgba(38,120,92,.35)';
+      ctx.strokeStyle = isErr ? 'rgba(155,44,31,.45)' : 'rgba(47,107,90,.35)';
       ctx.lineWidth = 1.5; ctx.stroke();
       ctx.save(); ctx.clip();
       ctx.beginPath();
@@ -311,7 +311,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       blink -= 16;
       if (blink < -blinkTimer) { blink = 130; blinkTimer = 2400 + Math.random() * 2600; }
       const open = blink > 0 ? 0.12 : 1;
-      ctx.fillStyle = '#1f2430';
+      ctx.fillStyle = '#1B211F';
       for (let s = -1; s <= 1; s += 2) {
         ctx.beginPath();
         ctx.ellipse(c.x + s * ex, ey, 3.4, 4.6 * open * squeeze, 0, 0, Math.PI * 2);
@@ -319,7 +319,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       }
       ctx.beginPath();
       ctx.arc(c.x, c.y + r * 0.22, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.strokeStyle = '#1f2430'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#1B211F'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
       ctx.stroke();
       if (isErr) {
         // злость: сердитые брови и недовольный рот
@@ -361,12 +361,12 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
     };
   }, [runId, replayKey]);
 
-  const overlayStyle = { position: 'fixed', inset: 0, zIndex: 60, background: '#f6f7fb' };
+  const overlayStyle = { position: 'fixed', inset: 0, zIndex: 60, background: '#F7F4EF' };
   const canvasStyle = { position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', cursor: 'grab' };
-  const statusStyle = { position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', color: '#6b7280', fontSize: 15 };
+  const statusStyle = { position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', color: '#636A62', fontSize: 15 };
   const doneWrapStyle = { position: 'absolute', left: 0, right: 0, bottom: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 };
-  const doneRowStyle = { display: 'flex', alignItems: 'center', gap: 10, fontSize: 24, fontWeight: 700, color: '#16213a' };
-  const replayStyle = { padding: '6px 12px', fontSize: 16, borderRadius: 999, background: 'transparent', border: '1px solid #d7dbe4', cursor: 'pointer' };
+  const doneRowStyle = { display: 'flex', alignItems: 'center', gap: 10, fontSize: 24, fontWeight: 600, color: '#1B211F', fontFamily: 'var(--font-display)' };
+  const replayStyle = { padding: '10px 14px', minHeight: 44, fontSize: 15, borderRadius: 4, background: 'transparent', border: '1px solid #DFD8CB', color: '#1B211F', cursor: 'pointer' };
   const nextStyle = { padding: '12px 40px', fontSize: 16 };
 
   return (
@@ -376,7 +376,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
         <div style={statusStyle}>Подключение… <b>{pct}%</b></div>
       )}
       {phase === 'error' && (
-        <div style={{ ...statusStyle, color: '#b03a2e', fontWeight: 700 }}>Ошибка</div>
+        <div style={{ ...statusStyle, color: '#9B2C1F', fontWeight: 700 }}>Ошибка</div>
       )}
       {(phase === 'plop' || phase === 'burst' || phase === 'done') && (
         <div style={doneWrapStyle}>

@@ -323,7 +323,13 @@ const SettingsPage = () => {
 
   return (
     <div>
-      <h2>Настройки</h2>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">УЧЁТНАЯ ЗАПИСЬ</p>
+          <h2>Настройки</h2>
+        </div>
+        <p className="muted">Ключи и копии остаются у вас</p>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
 
@@ -365,7 +371,7 @@ const SettingsPage = () => {
             {devices.map((device) => (
               <li
                 key={device.keyId}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border, #eee)' }}
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border)' }}
               >
                 <div>
                   <div>{device.deviceName || device.keyId}</div>

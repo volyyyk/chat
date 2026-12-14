@@ -222,9 +222,13 @@ const ChatListScreen = ({ navigation, route }) => {
   const renderHeader = useCallback(() => {
     return (
       <View style={styles.header}>
-        <Text style={[textStyles.h2, styles.headerTitle]}>
-          {user?.role === 'doctor' ? 'Мои чаты' : 'Чаты'}
-        </Text>
+        <View style={styles.headerCopy}>
+          <Text style={textStyles.eyebrow}>ПЕРЕПИСКА</Text>
+          <Text style={[textStyles.displayTitle, styles.headerTitle]}>
+            {user?.role === 'doctor' ? 'Мои чаты' : 'Чаты'}
+          </Text>
+          <Text style={styles.headerNote}>Сервер не хранит содержимое переписки</Text>
+        </View>
 
         <View style={styles.headerActions}>
           <TouchableOpacity onPress={handleScanQR} style={styles.headerAction}>
@@ -320,15 +324,27 @@ const styles = StyleSheet.create({
 
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     padding: spacing[4],
     paddingTop: spacing[6],
     paddingBottom: spacing[2],
   },
 
+  headerCopy: {
+    flex: 1,
+    paddingRight: spacing[3],
+  },
+
   headerTitle: {
     color: colors.text.primary,
+  },
+
+  headerNote: {
+    marginTop: spacing[1],
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.text.tertiary,
   },
 
   headerActions: {
