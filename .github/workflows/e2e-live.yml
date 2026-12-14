@@ -1,0 +1,167 @@
+name: E2E live API
+
+# Drives scripts/live-e2e-check.js against a server that is actually running:
+# real PostgreSQL, real Redis, real S3 API (moto) and the real HTTP/WebSocket
+# stack. Kept in its own workflow on purpose - it seeds a database and boots the
+# app, so it must not sit in front of the unit and lint jobs, and it is not part
+# of the release gate until someone adds it there deliberately.
+#
+# Nothing here uses production credentials or production data. Both service
+# containers are created for this job and destroyed with it, the database is
+# seeded inside that container only, and the job reads no secrets at all.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: 'Messages per direction in the chat round trip'
+        required: false
+        default: '5'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-live-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_ENV: test
+  PORT: '5099'
+  DB_HOST: 127.0.0.1
+  DB_PORT: '5432'
+  DB_USER: medchat
+  DB_PASSWORD: ci-not-a-secret
+  DB_NAME: medchat
+  REDIS_HOST: 127.0.0.1
+  REDIS_PORT: '6379'
+  JWT_SECRET: ci-local-jwt-secret-not-a-production-value
+  JWT_REFRESH_SECRET: ci-local-refresh-secret-not-a-production-value
+  MINIO_ENDPOINT: 127.0.0.1
+  MINIO_PORT: '9100'
+  MINIO_ACCESS_KEY: ci-test-access-key
+  MINIO_SECRET_KEY: ci-test-secret-key
+  MINIO_BUCKET: medchat-e2e
+  ROUNDS: ${{ github.event.inputs.rounds || '5' }}
+
+jobs:
+  live-e2e:
+    name: Live E2E (реальный сервер, PostgreSQL, Redis, S3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # NODE_ENV=test makes the app use <DB_NAME>_test, which is the database
+        # the container is created with, so no schema or role work is needed.
+        image: postgres:19
+        env:
+          POSTGRES_USER: medchat
+          POSTGRES_PASSWORD: ci-not-a-secret
+          POSTGRES_DB: medchat_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medchat -d medchat_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:8.12
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: medchat-v2/server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.0'
+          cache: npm
+          cache-dependency-path: medchat-v2/server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Apply database migrations
+        run: npx sequelize-cli db:migrate
+
+      - name: Seed the demo clinic, doctor and patients
+        run: npm run seed:test
+
+      # moto speaks the S3 API on the same port MinIO does. It is a test double
+      # for the object store only: bucket policies, IAM and versioning are not
+      # enforced by it, so a check that ever depends on those must run against
+      # MinIO instead. Nothing in live-e2e-check.js does today.
+      - name: Start the S3 test double (moto)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/moto"
+          "$RUNNER_TEMP/moto/bin/pip" install --quiet 'moto[server]'
+          nohup "$RUNNER_TEMP/moto/bin/moto_server" -H 127.0.0.1 -p 9100 \
+            > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:9100/; then
+              echo "S3 test double is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "S3 test double did not start" >&2
+          cat "$RUNNER_TEMP/moto.log" >&2
+          exit 1
+
+      - name: Create the attachment bucket
+        run: |
+          node -e "
+          const { minioClient, bucketName } = require('./src/config/minio');
+          (async () => {
+            if (!(await minioClient.bucketExists(bucketName))) await minioClient.makeBucket(bucketName);
+            console.log('bucket ready:', bucketName);
+          })().catch((error) => { console.error(error); process.exit(1); });
+          "
+
+      - name: Start the API server
+        run: |
+          nohup node src/index.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/server.pid"
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/health"; then
+              echo "API server is up on $PORT"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API server did not become healthy" >&2
+          cat "$RUNNER_TEMP/server.log" >&2
+          exit 1
+
+      - name: Run the live end-to-end checks
+        run: API_URL="http://127.0.0.1:$PORT/api" node scripts/live-e2e-check.js
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-live-logs
+          path: |
+            ${{ runner.temp }}/server.log
+            ${{ runner.temp }}/moto.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # The containers above are discarded with the job either way; stopping the
+      # server flushes its log and keeps the step order honest for a rerun.
+      - name: Stop the API server
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/server.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/server.pid")" 2>/dev/null || true
+          fi
