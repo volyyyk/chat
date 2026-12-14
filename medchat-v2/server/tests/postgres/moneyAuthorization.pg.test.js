@@ -50,8 +50,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await models.Transaction.destroy({ where: {} });
-  await models.Balance.destroy({ where: {} });
+  // force: a paranoid soft delete would leave rows the app can never reuse.
+  await models.Transaction.destroy({ where: {}, force: true });
+  await models.Balance.destroy({ where: {}, force: true });
 });
 
 describe('balance crediting against a real database', () => {
@@ -127,6 +128,78 @@ describe('refunds against a real database', () => {
 
     await transaction.reload();
     expect(transaction.status).toBe('refunded');
+  });
+});
+
+describe('refund integrity against a real database', () => {
+  let transaction;
+
+  beforeEach(async () => {
+    transaction = await createCompletedTransaction(patient.user.id, { clinicId: clinic.id });
+  });
+
+  test('concurrent refunds of one transaction pay out exactly once', async () => {
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(expressApp)
+          .post('/api/transactions/refund')
+          .set('Authorization', `Bearer ${tokenFor(admin)}`)
+          .send({ transactionId: transaction.id, reason: 'race' })
+      )
+    );
+
+    expect(attempts.filter((res) => res.status === 200)).toHaveLength(1);
+    expect(await models.Transaction.count({ where: { type: 'refund' } })).toBe(1);
+    expect(await balanceOf(patient.user.id)).toBe(500);
+  });
+
+  test('a partial refund leaves the remainder refundable', async () => {
+    const first = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: transaction.id, amount: 200 });
+    expect(first.status).toBe(200);
+
+    await transaction.reload();
+    expect(transaction.status).toBe('completed');
+
+    const tooMuch = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: transaction.id, amount: 400 });
+    expect(tooMuch.status).toBe(400);
+
+    const rest = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: transaction.id });
+    expect(rest.status).toBe(200);
+
+    await transaction.reload();
+    expect(transaction.status).toBe('refunded');
+    expect(await balanceOf(patient.user.id)).toBe(500);
+  });
+
+  test('a refund whose balance credit fails leaves nothing behind', async () => {
+    const previous = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    delete process.env.TEST_BALANCE_ENABLED;
+    try {
+      const res = await request(expressApp)
+        .post('/api/transactions/refund')
+        .set('Authorization', `Bearer ${tokenFor(admin)}`)
+        .send({ transactionId: transaction.id, reason: 'credit fails' });
+
+      expect(res.status).toBeGreaterThanOrEqual(400);
+    } finally {
+      if (previous === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = previous;
+    }
+
+    await transaction.reload();
+    expect(transaction.status).toBe('completed');
+    expect(await models.Transaction.count({ where: { type: 'refund' } })).toBe(0);
+    expect(await balanceOf(patient.user.id)).toBeNull();
   });
 });
 

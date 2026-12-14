@@ -64,21 +64,36 @@ function assertCanRefund(req, transaction) {
 }
 
 /**
- * A refund may not exceed what the original transaction captured.
+ * A refund may not exceed what the original transaction captured and has not
+ * already paid back. Partial refunds are allowed: the remainder stays
+ * refundable until the full amount has been returned.
+ * @param {object} transaction - the original transaction
+ * @param {number} [requestedAmount] - omit to refund everything still owed
+ * @param {number} [alreadyRefunded] - sum of refunds already paid out for it
  * @returns {number} the validated refund amount
  */
-function assertRefundableAmount(transaction, requestedAmount) {
+function assertRefundableAmount(transaction, requestedAmount, alreadyRefunded = 0) {
   const original = Number(transaction.amount);
+  const refunded = Number(alreadyRefunded) || 0;
+  const remaining = original - refunded;
   const amount =
     requestedAmount === undefined || requestedAmount === null
-      ? original
+      ? remaining
       : Number(requestedAmount);
+
+  if (remaining <= 0) {
+    throw new AppError(
+      'Transaction has already been fully refunded',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new AppError('Refund amount must be positive', 400, 'VALIDATION_ERROR');
   }
 
-  if (Number.isFinite(original) && amount > original) {
+  if (Number.isFinite(original) && amount > remaining) {
     throw new AppError(
       'Refund amount cannot exceed the original transaction amount',
       400,

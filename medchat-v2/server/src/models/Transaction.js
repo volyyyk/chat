@@ -106,6 +106,12 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
         field: 'subscription_id',
       },
+      // The transaction this one reverses (a refund points at its payment)
+      referenceId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'reference_id',
+      },
       // Revenue split
       doctorShare: {
         type: DataTypes.DECIMAL(12, 2),

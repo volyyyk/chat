@@ -41,19 +41,36 @@ class BalanceService {
     });
 
     if (!balance) {
-      try {
-        balance = await models.Balance.create(
-          { userId, currency, amount: 0, available: 0, reserved: 0 },
-          { transaction: t }
-        );
-      } catch (e) {
+      // A unique violation aborts the whole PostgreSQL transaction, so the
+      // failed insert runs inside a savepoint: when a concurrent request
+      // created the row first, only that insert is undone and the caller's
+      // transaction stays usable for the read below.
+      balance = await models.sequelize.transaction({ transaction: t }, async (savepoint) => {
+        try {
+          return await models.Balance.create(
+            { userId, currency, amount: 0, available: 0, reserved: 0 },
+            { transaction: savepoint }
+          );
+        } catch (e) {
+          if (e.name !== 'SequelizeUniqueConstraintError') throw e;
+          return null;
+        }
+      });
+
+      if (!balance) {
         // Unique constraint on concurrent create: re-read with lock
         balance = await models.Balance.findOne({
           where: { userId, currency },
           transaction: t,
           lock: t.LOCK.UPDATE,
         });
-        if (!balance) throw e;
+        if (!balance) {
+          throw new AppError(
+            'Could not create the balance row',
+            500,
+            'BALANCE_UNAVAILABLE'
+          );
+        }
       }
     }
 
