@@ -343,3 +343,91 @@ test('a 401 that survives the refresh ends the session once, even for parallel r
     stubs.restore();
   }
 });
+
+test('a malformed Content-Disposition falls back to the caller file name', async () => {
+  const stubs = browserStubs();
+  const originalFetch = globalThis.fetch;
+  const originalCreate = globalThis.URL.createObjectURL;
+  globalThis.URL.createObjectURL = () => 'blob:malformed';
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    headers: { get: () => "attachment; filename*=UTF-8''%zz" },
+    blob: async () => new Blob([new Uint8Array([9])]),
+  });
+
+  try {
+    const { downloadFile, setToken } = await import('../src/services/api.js');
+    setToken('fresh-token');
+    const result = await downloadFile('/api/backups/b-6/download', 'loomed-backup.json');
+
+    assert.equal(result.filename, 'loomed-backup.json');
+    assert.equal(stubs.clicked.length, 1);
+    assert.equal(stubs.clicked[0].name, 'loomed-backup.json');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.ok(stubs.revoked.includes('blob:malformed'));
+  } finally {
+    globalThis.URL.createObjectURL = originalCreate;
+    globalThis.fetch = originalFetch;
+    stubs.restore();
+  }
+});
+
+test('two downloads started together each save their own file and release their URL', async () => {
+  const stubs = browserStubs();
+  const originalFetch = globalThis.fetch;
+  let counter = 0;
+  globalThis.URL.createObjectURL = () => {
+    counter += 1;
+    return 'blob:' + counter;
+  };
+  globalThis.fetch = async (url) => ({
+    status: 200,
+    ok: true,
+    headers: {
+      get: () => (url.endsWith('/b-7/download')
+        ? 'attachment; filename="first.json"'
+        : 'attachment; filename="second.json"'),
+    },
+    blob: async () => new Blob([new Uint8Array([counter])]),
+  });
+
+  try {
+    const { downloadFile, setToken } = await import('../src/services/api.js');
+    setToken('fresh-token');
+
+    await Promise.all([
+      downloadFile('/api/backups/b-7/download', 'fallback-a.json'),
+      downloadFile('/api/backups/b-8/download', 'fallback-b.json'),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    assert.deepEqual(stubs.clicked.map((entry) => entry.name), ['first.json', 'second.json']);
+    assert.equal(new Set(stubs.clicked.map((entry) => entry.href)).size, 2);
+    const own = stubs.revoked.filter((url) => url === 'blob:1' || url === 'blob:2');
+    assert.deepEqual(own.sort(), ['blob:1', 'blob:2']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    stubs.restore();
+  }
+});
+
+test('a network failure during the download saves nothing and keeps the session', async () => {
+  const stubs = browserStubs();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  try {
+    const { downloadFile, setToken } = await import('../src/services/api.js');
+    setToken('fresh-token');
+
+    await assert.rejects(() => downloadFile('/api/backups/b-9/download', 'backup.json'), /Failed to fetch/);
+    assert.equal(stubs.clicked.length, 0);
+    assert.deepEqual(stubs.events, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+    stubs.restore();
+  }
+});
