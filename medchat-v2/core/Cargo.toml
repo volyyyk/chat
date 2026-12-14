@@ -48,6 +48,10 @@ uniffi-bind = ["dep:uniffi"]
 serde = ["dep:serde", "dep:postcard"]
 # Olm (src/olm.rs): сессии через vodozemac. НЕ default, прототип без аудита.
 olm = ["dep:vodozemac"]
+# Постквантовый гибрид (src/pq.rs, этап PQ-1 ROADMAP): X25519 + ML-KEM-768
+# (FIPS 203) через RustCrypto ml-kem + HKDF-SHA256. НЕ default: прототип,
+# не подключён к рабочим конвертам; включается явно (cargo test --features pq).
+pq = ["dep:ml-kem", "dep:hkdf"]
 
 [dependencies]
 crypto_box = "0.9"
@@ -69,6 +73,12 @@ aes-gcm = "0.11"
 # Бэкенд rust (miniz_oxide), C-кода не появляется.
 flate2 = "1"
 vodozemac = { version = "0.11.2", optional = true }
+# ML-KEM-768 (FIPS 203) — RustCrypto ml-kem 0.2 (pure Rust, без C-кода:
+# важно для iOS/Android/WASM). Только feature pq: рабочие конверты пока
+# X25519/NaCl, PQ — прототип с явной версией wire-format.
+ml-kem = { version = "0.2", optional = true }
+# HKDF-SHA256 для гибридной деривации (X25519-секрет || ML-KEM-секрет).
+hkdf = { version = "0.13", optional = true }
 # bcrypt (src/lib.rs::bcrypt_verify): проверка паролей в формате OpenBSD
 # ($2a$/$2b$/$2y$, любой cost) — паритет с сервером (нативный bcrypt-пакет,
 # cost 12 в authService). Pure Rust (крейт blowfish), НЕ гейтится за
@@ -120,6 +130,13 @@ postcard = { version = "1", default-features = false, features = ["alloc"], opti
 # после мержа #22 до этого фикса).
 [build-dependencies]
 napi-build = "2"
+
+# WASM-проверка PQ-прототипа (feature pq): getrandom 0.2 (через rand_core
+# OsRng) не собирается под wasm32-unknown-unknown без js-бэкенда. Это влияет
+# только на wasm-таргет; нативные сборки (iOS/Android/Node) не меняются.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 
 # criterion — бенчмарки крипто-пути ядра (benches/crypto.rs), DoD этапа 2
 # ROADMAP_NATIVE («бенчмарк ≥ x10 к Node на крипто-пути»). dev-зависимость:

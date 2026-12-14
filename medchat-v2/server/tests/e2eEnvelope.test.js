@@ -40,7 +40,9 @@ describe('validateE2EEnvelope', () => {
   });
 
   test('rejects wrong version or algorithm', () => {
-    expect(validateE2EEnvelope(validEnvelope({ v: 2 }))).toBe('envelope.v must be 1');
+    expect(validateE2EEnvelope(validEnvelope({ v: 3 }))).toBe('envelope.v must be 1 or 2');
+    // v2 without `from`/`sig` is not a valid signed envelope.
+    expect(validateE2EEnvelope(validEnvelope({ v: 2 }))).toMatch(/envelope.from/);
     expect(validateE2EEnvelope(validEnvelope({ alg: 'rsa' }))).toBe('envelope.alg must be "x25519-box"');
   });
 

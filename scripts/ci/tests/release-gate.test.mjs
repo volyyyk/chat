@@ -119,6 +119,75 @@ test('readNeeds validates NEEDS_JSON', () => {
   assert.throws(() => readNeeds({ NEEDS_JSON: '[]' }), /not an object/);
 });
 
+// A native compile job is path-filtered by the `changes` job, so its `if:` reads
+// an output. These three cases are the whole safety property of that filter: the
+// skip is legitimate only when the detector ran and said the surface is untouched.
+const FILTERED_WORKFLOW = [
+  'name: CI',
+  'jobs:',
+  '  changes:',
+  '    runs-on: ubuntu-latest',
+  '    outputs:',
+  '      ios: ${{ steps.changed.outputs.ios }}',
+  '  ios-build:',
+  "    if: needs.changes.outputs.ios == 'true'",
+  '    needs: changes',
+  '    runs-on: macos-latest',
+  '  release-gate:',
+  '    if: always()',
+  '    runs-on: ubuntu-latest',
+].join('\n');
+
+const FILTERED_CONTEXT = {
+  'github.event_name': 'pull_request',
+  'github.ref': 'refs/pull/42/merge',
+  'github.ref_name': '42/merge',
+};
+
+test('a native job skipped because its area was untouched passes the gate', () => {
+  const jobs = parseWorkflowJobs(FILTERED_WORKFLOW);
+  const needs = {
+    changes: { result: 'success', outputs: { ios: 'false' } },
+    'ios-build': { result: 'skipped' },
+  };
+  const outcome = evaluateReleaseGate({ jobs, needs, context: FILTERED_CONTEXT });
+  assert.equal(outcome.ok, true, outcome.failures.join('; '));
+  assert.ok(outcome.notes.some((note) => note.includes('ios-build: skipped')));
+});
+
+test('a native job skipped although its area changed fails the gate', () => {
+  const jobs = parseWorkflowJobs(FILTERED_WORKFLOW);
+  const needs = {
+    changes: { result: 'success', outputs: { ios: 'true' } },
+    'ios-build': { result: 'skipped' },
+  };
+  const outcome = evaluateReleaseGate({ jobs, needs, context: FILTERED_CONTEXT });
+  assert.equal(outcome.ok, false);
+  assert.ok(outcome.failures.some((failure) => failure.includes('ios-build: expected to run')));
+});
+
+test('a change detector that reported nothing fails the gate instead of excusing skips', () => {
+  const jobs = parseWorkflowJobs(FILTERED_WORKFLOW);
+  const needs = {
+    changes: { result: 'success' },
+    'ios-build': { result: 'skipped' },
+  };
+  assert.throws(
+    () => evaluateReleaseGate({ jobs, needs, context: FILTERED_CONTEXT }),
+    /reported no such output/,
+  );
+});
+
+test('a change detector outside the needs list cannot excuse a skip', () => {
+  const jobs = parseWorkflowJobs(FILTERED_WORKFLOW);
+  const needs = { 'ios-build': { result: 'skipped' } };
+  assert.throws(
+    () => evaluateReleaseGate({ jobs, needs, context: FILTERED_CONTEXT }),
+    /not in the release gate needs list/,
+  );
+});
+
+
 function runMain(env) {
   const out = [];
   const err = [];
@@ -209,11 +278,27 @@ test('the real workflow keeps every job inside the release gate', () => {
     { 'github.event_name': 'push', 'github.ref': 'refs/tags/v1.0.0', 'github.ref_name': 'v1.0.0' },
     { 'github.event_name': 'workflow_dispatch', 'github.ref': 'refs/heads/chore/full-stack-modernization-2026-12', 'github.ref_name': 'chore/full-stack-modernization-2026-12' },
   ];
+  const needsFor = (ios, android) => ({ changes: { result: 'success', outputs: { ios, android } } });
+  const filtered = [];
   for (const [name, job] of jobs) {
+    if (job.condition.includes('needs.')) filtered.push(name);
     for (const context of contexts) {
-      assert.doesNotThrow(() => evaluateCondition(job.condition, context), `job ${name} has an unevaluable condition`);
+      for (const needs of [needsFor('true', 'true'), needsFor('false', 'false')]) {
+        assert.doesNotThrow(
+          () => evaluateCondition(job.condition, context, needs),
+          `job ${name} has an unevaluable condition`,
+        );
+      }
     }
   }
+  // Pin the filtered set: the three native compile jobs are the only ones a
+  // server- or web-only change may skip. A new `needs.` condition elsewhere
+  // would quietly become skippable, so it has to be a deliberate edit here too.
+  assert.deepEqual(
+    filtered.sort(),
+    ['android-build', 'expo-ios-native-check', 'expo-mobile-native-check'],
+    'only the native compile jobs are path-filtered',
+  );
   assert.match(gateBlock, /uses: actions\/checkout@/, 'the release gate must check out the workflow file');
   assert.match(gateBlock, /node scripts\/ci\/release-gate\.mjs/, 'the release gate must run the helper');
 });

@@ -1,6 +1,16 @@
 'use strict';
 
 const redis = require('redis');
+const { redactString } = require('../utils/redactSecrets');
+
+// Keep the diagnostic value of the driver error without its credentials:
+// node-redis errors repeat the connection URL (with password) and command args.
+function describeError(err) {
+  if (err && typeof err.stack === 'string') return redactString(err.stack);
+  return redactString(String(err));
+}
+
+
 const dotenv = require('dotenv');
 
 dotenv.config();
@@ -34,13 +44,13 @@ const client = redis.createClient(clientOptions);
 // Error handling. Readiness checks expose dependency outages to the
 // orchestrator; the process itself does not silently claim to be ready.
 client.on('error', (err) => {
-  console.error('❌ Redis Client Error:', err);
+  console.error('❌ Redis Client Error:', describeError(err));
 });
 
 client.connect().then(() => {
   console.log(`✅ Redis client connected (${NODE_ENV || 'development'}, TLS=${tlsEnabled}).`);
 }).catch((err) => {
-  console.error('❌ Unable to connect to Redis:', err);
+  console.error('❌ Unable to connect to Redis:', describeError(err));
 });
 
 // Signal handling belongs to the application entry point so HTTP, Socket.IO,

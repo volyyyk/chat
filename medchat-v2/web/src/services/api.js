@@ -8,6 +8,8 @@ let accessToken = null;
 
 export const setToken = (token) => {
   accessToken = token || null;
+  // A fresh sign-in re-arms session-expiry notifications.
+  if (accessToken) sessionExpired = false;
   // Remove credentials written by older builds; never persist new JWTs in JS storage.
   localStorage.removeItem('authToken');
 };
@@ -18,6 +20,18 @@ export const getToken = () => accessToken;
 export const setRefreshToken = () => {
   localStorage.removeItem('refreshToken');
 };
+
+// The session is gone: drop the in-memory token and tell the app once. Repeated
+// 401s from concurrent requests must not re-trigger listeners one after another.
+let sessionExpired = false;
+function expireSession() {
+  accessToken = null;
+  if (sessionExpired) return;
+  sessionExpired = true;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('medchat:session-expired'));
+  }
+}
 
 // A 401 triggers one cookie-backed refresh; concurrent requests share one rotation.
 let refreshing = null;
@@ -84,14 +98,19 @@ async function request(path, {
     data = null;
   }
 
-  if (response.status === 401 && auth && !_retried) {
-    const refreshResult = await tryRefresh();
-    if (refreshResult === true) {
-      return request(path, { method, body, formData, auth, _retried: true });
-    }
-    if (refreshResult === false) {
-      accessToken = null;
-      window.dispatchEvent(new Event('medchat:session-expired'));
+  if (response.status === 401 && auth) {
+    if (!_retried) {
+      const refreshResult = await tryRefresh();
+      if (refreshResult === true) {
+        return request(path, { method, body, formData, auth, _retried: true });
+      }
+      // A network failure during refresh (null) is not proof the session ended:
+      // keep the session and let the caller show a retryable error.
+      if (refreshResult === false) expireSession();
+    } else {
+      // The freshly rotated credentials were rejected too: the session is
+      // over, so stop retrying and log the user out.
+      expireSession();
     }
   }
 
@@ -101,7 +120,98 @@ async function request(path, {
     error.status = response.status;
     throw error;
   }
+  sessionExpired = false;
   return data;
+}
+
+function filenameFromDisposition(header, fallback) {
+  if (!header) return fallback;
+  const encoded = /filename\*=(?:UTF-8'')?([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ''));
+    } catch (e) {
+      // Malformed encoding: fall through to the plain filename below.
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain ? plain[1].trim() : fallback;
+}
+
+async function fetchBlob(path, { auth = true, _retried = false } = {}) {
+  const headers = { 'X-Requested-With': 'MedChat-Web' };
+  if (auth && accessToken) headers.Authorization = 'Bearer ' + accessToken;
+
+  const response = await fetch(API_URL + path, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  });
+
+  if (response.status === 401 && auth) {
+    if (!_retried) {
+      const refreshResult = await tryRefresh();
+      if (refreshResult === true) return fetchBlob(path, { auth, _retried: true });
+      if (refreshResult === false) expireSession();
+    } else {
+      expireSession();
+    }
+  }
+
+  if (!response.ok) {
+    let message = 'HTTP ' + response.status;
+    try {
+      const data = await response.json();
+      message = (data && (data.message || data.error)) || message;
+    } catch (e) {
+      // Binary or empty error body: keep the status line.
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+
+  sessionExpired = false;
+  return {
+    blob: await response.blob(),
+    filename: filenameFromDisposition(
+      response.headers.get('Content-Disposition'),
+      'download'
+    ),
+  };
+}
+
+/**
+ * Download a protected file through the API client.
+ *
+ * Plain navigation (window.open) cannot send `X-Requested-With`, which the
+ * server requires for cookie-authenticated requests, so the file is fetched
+ * with credentials, turned into a Blob and saved through a temporary link.
+ * The object URL is always revoked.
+ */
+export async function downloadFile(path, fallbackName = 'download') {
+  const { blob, filename } = await fetchBlob(path);
+  const name = filename === 'download' ? fallbackName : filename;
+
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    throw new Error('Downloads are not available in this environment');
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = name;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    // Give the browser the click before releasing the buffer.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }
+
+  return { filename: name, size: blob.size };
 }
 
 export const api = {
@@ -112,4 +222,5 @@ export const api = {
   upload: (path, formData) => request(path, { method: 'POST', formData, auth: true }),
   // Browser cookies are sent automatically for same-site downloads; never put JWTs in URLs.
   getDownloadUrl: (path) => API_URL + path,
+  downloadFile: (path, fallbackName) => downloadFile(path, fallbackName),
 };

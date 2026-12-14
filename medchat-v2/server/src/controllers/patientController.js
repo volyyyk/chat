@@ -393,7 +393,10 @@ class PatientController {
   }
 
   /**
-   * Generate new encryption keys for patient
+   * Register a client-generated public key for the patient (legacy route).
+   * The private key never leaves the device: this endpoint only stores the
+   * public half that the client generated on device. New clients should use
+   * POST /api/keys (per-device keys).
    * @param {Object} req - Request object
    * @param {Object} res - Response object
    */
@@ -404,17 +407,21 @@ class PatientController {
         throw new AppError('Patient profile not found', 404, 'NOT_FOUND');
       }
 
-      const CryptoService = require('../services/cryptoService');
-      const keyPair = CryptoService.generateX25519KeyPair();
+      const { publicKey } = req.body || {};
+      const raw = publicKey ? Buffer.from(publicKey, 'base64') : null;
+      if (!raw || raw.length !== 32) {
+        throw new AppError(
+          'publicKey must be a base64-encoded 32-byte X25519 key generated on the client device; the server no longer creates encryption keys',
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
 
-      await models.User.update({
-        publicKey: keyPair.publicKey,
-        privateKey: keyPair.privateKey,
-      }, { where: { id: req.user.id } });
+      await models.User.update({ publicKey }, { where: { id: req.user.id } });
 
       res.json({
-        message: 'Encryption keys generated successfully',
-        publicKey: keyPair.publicKey,
+        message: 'Public key registered successfully',
+        publicKey,
       });
     } catch (error) {
       next(error);

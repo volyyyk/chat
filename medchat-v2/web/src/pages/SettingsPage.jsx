@@ -160,7 +160,13 @@ const SettingsPage = () => {
       const data = await api.post('/api/backups/export', { password: backupPassword, dataTypes: ['all'] });
       const url = data.downloadUrl || (data.data && data.data.downloadUrl);
       if (url) {
-        window.open(api.getDownloadUrl(url.replace(/^\/?api\//, '/api/')), '_blank');
+        // window.open cannot send X-Requested-With, which the cookie-authenticated
+        // server requires, so the file is fetched by the API client instead.
+        const saved = await api.downloadFile(
+          url.replace(/^\/?api\//, '/api/'),
+          'medchat-backup.json'
+        );
+        flash('Файл сохранён: ' + saved.filename);
       } else {
         flash('Экспорт выполнен');
       }

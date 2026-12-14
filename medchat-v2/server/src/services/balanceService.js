@@ -8,6 +8,7 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { isTestBalanceEnabled } = require('../utils/runtimeEnvironment');
+const { assertRefundableTransaction } = require('../utils/moneyAccess');
 
 class BalanceService {
   /**
@@ -41,19 +42,42 @@ class BalanceService {
     });
 
     if (!balance) {
+      // A unique violation aborts the whole PostgreSQL transaction, so the
+      // failed insert runs inside a savepoint: when a concurrent request
+      // created the row first, only that insert is undone and the caller's
+      // transaction stays usable for the read below.
+      // The catch sits outside the managed transaction on purpose: Sequelize
+      // only issues ROLLBACK TO SAVEPOINT when the callback throws, and a
+      // swallowed unique violation would leave the outer transaction aborted
+      // ("current transaction is aborted" on the next statement).
+      let created = null;
       try {
-        balance = await models.Balance.create(
-          { userId, currency, amount: 0, available: 0, reserved: 0 },
-          { transaction: t }
+        created = await models.sequelize.transaction({ transaction: t }, async (savepoint) =>
+          models.Balance.create(
+            { userId, currency, amount: 0, available: 0, reserved: 0 },
+            { transaction: savepoint }
+          )
         );
       } catch (e) {
+        if (e.name !== 'SequelizeUniqueConstraintError') throw e;
+      }
+
+      balance = created;
+
+      if (!balance) {
         // Unique constraint on concurrent create: re-read with lock
         balance = await models.Balance.findOne({
           where: { userId, currency },
           transaction: t,
           lock: t.LOCK.UPDATE,
         });
-        if (!balance) throw e;
+        if (!balance) {
+          throw new AppError(
+            'Could not create the balance row',
+            500,
+            'BALANCE_UNAVAILABLE'
+          );
+        }
       }
     }
 
@@ -86,6 +110,17 @@ class BalanceService {
     this.assertTestBalanceEnabled();
     if (!(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
+    }
+
+    // A refund payout declares its source transaction; the rule that a refund
+    // cannot itself be refunded is enforced here as well as in the HTTP layer.
+    // The source may be a loaded row or an id (the type never changes).
+    if (options.refundSource) {
+      const refundSource = typeof options.refundSource === 'string'
+        ? await models.Transaction.findByPk(options.refundSource)
+        : options.refundSource;
+
+      assertRefundableTransaction(refundSource);
     }
 
     const run = async (t) => {

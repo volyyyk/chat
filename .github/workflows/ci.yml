@@ -28,6 +28,36 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Answers whether a change can affect the native iOS or Android build at all.
+  # The three native compile jobs below carry `if: needs.changes.outputs.<platform>
+  # == 'true'`, so a server- or web-only change skips them with a real SKIPPED
+  # status instead of burning 35 to 40 minutes of runner time. The release gate
+  # reads these same outputs and still fails a skip when the flag said the surface
+  # was touched, or when this job died without reporting anything.
+  changes:
+    name: Detect changed areas (native path filter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.changed.outputs.ios }}
+      android: ${{ steps.changed.outputs.android }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The detector diffs the base commit against HEAD, so it needs the
+          # history rather than the default single-commit fetch.
+          fetch-depth: 0
+
+      - name: Detect changed areas
+        id: changed
+        # Runs on the runner's preinstalled Node: the script uses only
+        # node:child_process and node:fs, so no toolchain install is worth it here.
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/ci/changed-areas.mjs
+
   ci-script-tests:
     name: CI helper scripts (unit tests)
     runs-on: ubuntu-latest
@@ -1455,7 +1485,11 @@ jobs:
           retention-days: 7
   expo-mobile-native-check:
     name: Expo SDK 58 native module compile (no APK)
-    needs: [android-smoke, uniffi-bindings]
+    # Path-filtered: runs only when the change set can reach the Android build,
+    # and then for real. The skip is a status the release gate checks against the
+    # detector's output, never a substitute for a build that should have run.
+    if: needs.changes.outputs.android == 'true'
+    needs: [changes, android-smoke, uniffi-bindings]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:
@@ -1533,13 +1567,65 @@ jobs:
 
       # Compile Kotlin sources and every autolinked native module, including
       # medcore-crypto. This deliberately does not assemble an APK or AAB.
+      - name: Configure Gradle repositories for plugin resolution
+        run: |
+          set -euo pipefail
+          cd android
+          # The RN gradle-plugin settings script resolves the foojay resolver
+          # toolchain plugin from Maven Central first. Shared GitHub runners
+          # get rate-limited there with HTTP 429 (run 49225049725), which kills
+          # plugin resolution before the Plugin Portal is consulted. Point the
+          # build at a dedicated init script: Plugin Portal first for plugin
+          # marker artifacts, retry on 429, no repositories dropped.
+          mkdir -p "$RUNNER_TEMP/gradle-init"
+          cat > "$RUNNER_TEMP/gradle-init/foojay-rate-limit.gradle" <<'INIT'
+            beforeSettings { settings ->
+              settings.pluginManagement {
+                repositories {
+                  maven {
+                    url = uri('https://plugins.gradle.org/m2/')
+                    content { includeGroupByRegex 'org\\.gradle\\..*' }
+                  }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+                }
+              }
+            }
+            allprojects {
+              buildscript {
+                repositories {
+                  maven {
+                    url 'https://plugins.gradle.org/m2/'
+                    content { includeGroupByRegex 'org\\.gradle\\..*' }
+                  }
+                  mavenCentral()
+                  google()
+                }
+              }
+              repositories {
+                maven {
+                  url 'https://plugins.gradle.org/m2/'
+                  content { includeGroupByRegex 'org\\.gradle\\..*' }
+                }
+                mavenCentral()
+                google()
+              }
+            }
+          INIT
+          GRADLE_USER_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_USER_HOME_DIR/init.d"
+          cp "$RUNNER_TEMP/gradle-init/foojay-rate-limit.gradle" "$GRADLE_USER_HOME_DIR/init.d/foojay-rate-limit.gradle"
+          echo "GRADLE_USER_HOME=$GRADLE_USER_HOME_DIR" >> "$GITHUB_ENV"
+          echo "Gradle init script installed at $GRADLE_USER_HOME_DIR/init.d/foojay-rate-limit.gradle"
+
       - name: Compile Expo Android Kotlin sources (no APK)
         run: |
           set -euo pipefail
           cd android
           for attempt in 1 2 3; do
             echo "Expo Android compile attempt ${attempt}/3"
-            if ./gradlew :app:compileDebugKotlin --no-daemon --refresh-dependencies; then
+            if ./gradlew :app:compileDebugKotlin --no-daemon --refresh-dependencies -Dorg.gradle.internal.repository.max.tentatives=5 -Dorg.gradle.internal.repository.initial.backoff=5000 -Dorg.gradle.internal.http.socketTimeout=120000; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -1553,7 +1639,12 @@ jobs:
   expo-ios-native-check:
     name: Expo SDK 58 iOS native module compile (no IPA)
     runs-on: macos-latest
-    needs: [ios-smoke, uniffi-bindings]
+    # Path-filtered: the iOS simulator compile has taken 37 minutes, so it runs
+    # only when the change set can reach the iOS app or the Rust framework it
+    # links. A skipped run is checked by the release gate against the detector's
+    # output, so an untouched-but-buildable branch is the only thing it excuses.
+    if: needs.changes.outputs.ios == 'true'
+    needs: [changes, ios-smoke, uniffi-bindings]
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -1604,9 +1695,32 @@ jobs:
         working-directory: medchat-v2/mobile
         run: npx expo prebuild --platform ios --no-install --clean
 
+      # `expo prebuild --clean` deletes ios/ immediately before this step, so
+      # caching ios/Pods would restore the one directory prebuild removes, and a
+      # restored DerivedData is not reproducible enough to trust. What survives
+      # independently of the project is CocoaPods' own CDN cache in ~/.cocoapods:
+      # the spec metadata that every cold `pod install` re-downloads. Pod versions
+      # stay pinned by the Podfile.lock this job generates, so a warm cache cannot
+      # change what is installed; a miss only costs the download.
+      - name: Restore CocoaPods CDN cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cocoapods
+          key: cocoapods-cdn-${{ runner.os }}-${{ hashFiles('medchat-v2/mobile/package-lock.json') }}
+          restore-keys: |
+            cocoapods-cdn-${{ runner.os }}-
+
+      # The first `pod install` on a fresh runner clones the CDN spec repo
+      # (`trunk`), and cdn.cocoapods.org intermittently refuses that clone
+      # ("Unable to add a source with url ... named trunk"), which failed this
+      # job on 86fa427 while the same code passed elsewhere. The helper retries
+      # only failures that look like network/CDN problems and drops a half-cloned
+      # `trunk` so the next attempt clones again; a broken Podfile or podspec
+      # fails on the first attempt with its own message. See
+      # scripts/ci/pod-install.mjs.
       - name: Install CocoaPods dependencies
         working-directory: medchat-v2/mobile
-        run: pod install --project-directory=ios
+        run: node "$GITHUB_WORKSPACE/scripts/ci/pod-install.mjs" --project-directory ios
 
       # The workspace and scheme names follow expo.name, and CocoaPods, test
       # bundles and extensions add their own schemes. The helper accepts only
@@ -1632,12 +1746,22 @@ jobs:
           SIMULATOR_LIBRARY=medchat-v2/mobile/modules/medcore-crypto/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/libmedchat_core.a
           test -f "$SIMULATOR_LIBRARY"
           lipo -info "$SIMULATOR_LIBRARY"
-          # Exercise both Apple Silicon and Intel simulator architectures.
+          # Compile for the runner's own architecture only. Building both
+          # simulator slices compiled every pod twice without adding coverage:
+          # this is a compile gate, not a distribution build. The xcframework's
+          # x86_64 slice is still checked above by `lipo -info`, and the release
+          # build keeps the production architecture. The host architecture is
+          # read instead of hardcoding arm64 so the step stays correct if the
+          # runner label ever points at an Intel image. Index-store writes are
+          # off because nothing on CI reads the index.
+          HOST_ARCH="$(uname -m)"
+          echo "compiling for host architecture: $HOST_ARCH"
           xcodebuild -workspace "medchat-v2/mobile/ios/$IOS_WORKSPACE" \
             -scheme "$IOS_SCHEME" \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO 'ARCHS=arm64 x86_64'
+            build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$HOST_ARCH" \
+            COMPILER_INDEX_STORE_ENABLE=NO
 
   android-smoke:
     name: Android smoke (UniFFI Kotlin, этап 4)
@@ -1877,7 +2001,9 @@ jobs:
   android-build:
     name: Android client debug APK + unit tests
     # Build an installable debug APK for internal device testing; no release signing.
-    needs: [uniffi-bindings, android-smoke]
+    # Path-filtered together with the Expo Android compile above.
+    if: needs.changes.outputs.android == 'true'
+    needs: [changes, uniffi-bindings, android-smoke]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -2314,10 +2440,75 @@ jobs:
           retention-days: 7
 
   # Configure this single stable check as required in the protect-main ruleset.
+  postgres-integration:
+    name: Server tests on real Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: medchat
+          POSTGRES_PASSWORD: medchat
+          # NODE_ENV=test makes the app append "_test" to DB_NAME (config/database.js)
+          POSTGRES_DB: medchat_it_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: medchat
+      DB_PASSWORD: medchat
+      DB_NAME: medchat_it
+      JWT_SECRET: ci-postgres-secret
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 30d
+    defaults:
+      run:
+        working-directory: medchat-v2/server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.15
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.15.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run PostgreSQL integration suite
+        run: |
+          set -o pipefail
+          { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; npm run test:postgres; } 2>&1 | tee ../../ci-postgres.log
+
+      - name: Upload CI diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-diagnostics-${{ github.job }}
+          path: |
+            ci-*.log
+            **/ci-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   release-gate:
     name: Release gate
     if: always()
     needs:
+      - changes
       - ci-script-tests
       - ops-config-checks
       - refresh-node-lockfiles
@@ -2333,6 +2524,7 @@ jobs:
       - olm-client-tests
       - fuzz-smoke
       - postgres-migration-smoke
+      - postgres-integration
       - core-audit
       - npm-audit
       - uniffi-bindings

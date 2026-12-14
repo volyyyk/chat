@@ -375,20 +375,31 @@ class MessageController {
   }
 
   /**
-   * Encrypt message for sending
+   * Encrypt message for sending (LEGACY, server-side crypto).
+   * Deprecated: the server must not hold the sender's private key. For
+   * accounts created after client-side key generation there is no private
+   * key on the server, so the caller must pass its own private key material
+   * in the request; the body value is used for this one call and never
+   * stored or logged.
    */
   static async encryptMessage(req, res, next) {
     try {
-      const { message, receiverPublicKey } = req.body;
-      const senderPrivateKey = req.user.privateKey;
+      const { message, receiverPublicKey, senderPrivateKey } = req.body;
+      // Legacy users keep their server-generated key until the controlled
+      // migration; new users (no privateKey on the server) must supply one.
+      const senderPrivateKeyMaterial = req.user.privateKey || senderPrivateKey;
 
-      if (!message || !receiverPublicKey || !senderPrivateKey) {
-        throw new AppError('Message, receiver public key, and sender private key are required', 400, 'VALIDATION_ERROR');
+      if (!message || !receiverPublicKey || !senderPrivateKeyMaterial) {
+        throw new AppError(
+          'Message, receiver public key, and a sender private key are required. Accounts without a server-held private key must pass senderPrivateKey in the request body (client-side key generation).',
+          400,
+          'VALIDATION_ERROR'
+        );
       }
 
       const encrypted = CryptoService.createEncryptedMessagePackage(
         message,
-        senderPrivateKey,
+        senderPrivateKeyMaterial,
         receiverPublicKey
       );
 
@@ -399,20 +410,27 @@ class MessageController {
   }
 
   /**
-   * Decrypt message
+   * Decrypt message (LEGACY, server-side crypto).
+   * Deprecated: same contract as encryptMessage — accounts created after
+   * client-side key generation must pass their private key in the request
+   * body; it is used for this one call and never stored or logged.
    */
   static async decryptMessage(req, res, next) {
     try {
-      const { encryptedMessage, senderPublicKey } = req.body;
-      const receiverPrivateKey = req.user.privateKey;
+      const { encryptedMessage, senderPublicKey, receiverPrivateKey } = req.body;
+      const receiverPrivateKeyMaterial = req.user.privateKey || receiverPrivateKey;
 
-      if (!encryptedMessage || !senderPublicKey || !receiverPrivateKey) {
-        throw new AppError('Encrypted message, sender public key, and receiver private key are required', 400, 'VALIDATION_ERROR');
+      if (!encryptedMessage || !senderPublicKey || !receiverPrivateKeyMaterial) {
+        throw new AppError(
+          'Encrypted message, sender public key, and a receiver private key are required. Accounts without a server-held private key must pass receiverPrivateKey in the request body (client-side key generation).',
+          400,
+          'VALIDATION_ERROR'
+        );
       }
 
       const decrypted = CryptoService.decryptMessagePackage(
         encryptedMessage,
-        receiverPrivateKey,
+        receiverPrivateKeyMaterial,
         senderPublicKey
       );
 

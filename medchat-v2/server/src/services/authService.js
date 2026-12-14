@@ -268,14 +268,11 @@ class AuthService {
       ...rest,
     });
 
-    // Generate keys for end-to-end encryption
-    const cryptoService = require('./cryptoService');
-    const keyPair = cryptoService.generateX25519KeyPair();
-    await user.update({
-      publicKey: keyPair.publicKey,
-      privateKey: keyPair.privateKey,
-    });
-
+    // E2EE keys are generated ON THE CLIENT DEVICE. The server must never
+    // hold a user's private key (no escrow, no master key): after registering,
+    // the client uploads its public key via POST /api/keys. Legacy users that
+    // still have a server-generated key keep working until the controlled
+    // migration completes, but no NEW user ever gets one here.
     return user;
   }
 
@@ -615,7 +612,6 @@ class AuthService {
     }
 
     if (!user) {
-      const cryptoService = require('./cryptoService');
       const syntheticEmail = email || 'oauth-' + crypto.randomBytes(8).toString('hex') + '@oauth.medchat.local';
       user = await models.User.create({
         email: syntheticEmail,
@@ -626,8 +622,8 @@ class AuthService {
         firstName: firstName || null,
         lastName: lastName || null,
       });
-      const keyPair = cryptoService.generateX25519KeyPair();
-      await user.update({ publicKey: keyPair.publicKey, privateKey: keyPair.privateKey });
+      // Ключи E2EE генерирует клиентское устройство (POST /api/keys);
+      // сервер не создаёт и не хранит приватные ключи.
       await models.Patient.create({ userId: user.id, addedBy: 'patient' });
     }
 

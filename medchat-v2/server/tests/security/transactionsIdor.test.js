@@ -45,7 +45,7 @@ jest.mock('../../src/models', () => ({
   BalanceReserve: { findOne: jest.fn(), create: jest.fn() },
   Session: { create: jest.fn(), destroy: jest.fn() },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), destroy: jest.fn() },
-  sequelize: { transaction: jest.fn() },
+  sequelize: { transaction: jest.fn(async (cb) => cb({ LOCK: { UPDATE: 'UPDATE' } })) },
   Sequelize: { Op: {}, fn: jest.fn(), col: jest.fn() },
 }));
 

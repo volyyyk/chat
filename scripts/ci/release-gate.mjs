@@ -13,6 +13,11 @@
 // Failed runs of a job that "would have been skipped" still fail: an unexpected
 // failure is never acceptable.
 //
+// A job may also be skipped because a change detector said the native surface
+// was not touched: that condition reads `needs.changes.outputs.ios`, which the
+// gate resolves from the same `toJSON(needs)` payload. The read is strict, so a
+// detector that reported nothing fails the gate instead of excusing the skips.
+//
 // Usage (inside the release-gate job):
 //   NEEDS_JSON='${{ toJSON(needs) }}' GITHUB_EVENT_NAME=pull_request \
 //     GITHUB_REF=refs/pull/7/merge node scripts/ci/release-gate.mjs
@@ -151,7 +156,32 @@ function truthy(value) {
   return Boolean(value);
 }
 
-export function evaluateCondition(expression, context) {
+// A path-filtered job carries `if: needs.changes.outputs.ios == 'true'`, so the
+// gate has to read that output instead of refusing the condition. It is read
+// strictly: an output that is missing, empty or belongs to a job outside the
+// gate's own `needs:` list is an error, never a silent "false". A `changes` job
+// that died before writing its outputs would otherwise turn every native build
+// into an "expected skip" and hand back a green run in which nothing was built.
+function resolveNeedsOutput(name, needs) {
+  const parts = name.split('.');
+  if (parts.length !== 4 || parts[0] !== 'needs' || parts[2] !== 'outputs') {
+    throw new GateError(`the release gate only reads needs.<job>.outputs.<name>: ${name}`);
+  }
+  const jobName = parts[1];
+  const key = parts[3];
+  const entry = needs === null || typeof needs !== 'object' ? undefined : needs[jobName];
+  if (entry === null || typeof entry !== 'object') {
+    throw new GateError(`condition reads ${name} but job "${jobName}" is not in the release gate needs list`);
+  }
+  const outputs = entry.outputs;
+  const value = outputs === null || typeof outputs !== 'object' ? undefined : outputs[key];
+  if (typeof value !== 'string' || value === '') {
+    throw new GateError(`condition reads ${name} but job "${jobName}" reported no such output`);
+  }
+  return value;
+}
+
+export function evaluateCondition(expression, context, needs = {}) {
   const source = stripExpression(expression ?? '');
   if (source === '') return true;
   const tokens = tokenize(source);
@@ -205,6 +235,9 @@ export function evaluateCondition(expression, context) {
       }
       if (name === 'true') return true;
       if (name === 'false') return false;
+      if (name.startsWith('needs.')) {
+        return resolveNeedsOutput(name, needs);
+      }
       if (CONTEXT_KEYS.has(name)) {
         const value = context[name];
         return typeof value === 'string' ? value : '';
@@ -282,7 +315,7 @@ export function evaluateReleaseGate({ jobs, needs, context }) {
     const details = needs[jobName];
     const declaration = jobs.get(jobName);
     const result = details === null || typeof details !== 'object' ? undefined : details.result;
-    const expectedToRun = declaration ? evaluateCondition(declaration.condition, context) : true;
+    const expectedToRun = declaration ? evaluateCondition(declaration.condition, context, needs) : true;
     if (expectedToRun) {
       if (result === 'success') {
         rows.push(`ok        ${jobName} (success)`);

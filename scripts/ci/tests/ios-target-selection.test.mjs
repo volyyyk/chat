@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 import {
   SelectionError,
+  discoverPodsTargets,
   isApplicationTarget,
   main,
   parseBuildSettings,
   parseJsonPayload,
+  parseProjectTargets,
   parseSchemeList,
   selectIosTarget,
 } from '../ios-target-selection.mjs';
@@ -178,6 +180,20 @@ if (workspaceArg && !fs.existsSync(workspaceArg)) {
   process.stderr.write("xcodebuild: error: '" + workspaceArg + "' does not exist.\\n");
   process.exit(1);
 }
+const projectArg = value('-project');
+if (projectArg && !fs.existsSync(projectArg)) {
+  process.stderr.write("xcodebuild: error: '" + projectArg + "' does not exist.\\n");
+  process.exit(1);
+}
+if (args.includes('-list') && projectArg) {
+  const file = path.join(dir, 'project-list.json');
+  if (!fs.existsSync(file)) {
+    process.stderr.write('xcodebuild: error: no project target fixture\\n');
+    process.exit(1);
+  }
+  process.stdout.write(fs.readFileSync(file, 'utf8'));
+  process.exit(0);
+}
 if (args.includes('-list')) {
   process.stdout.write(fs.readFileSync(path.join(dir, 'list.json'), 'utf8'));
   process.exit(0);
@@ -321,4 +337,161 @@ test('the CLI exits non-zero through the module entry point', () => {
   })();
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /ios target selection failed: generated ios directory not found/);
+});
+
+test('parseProjectTargets reads the pods project target list', () => {
+  const raw = 'note: Using the new build system\n{"project":{"targets":["boost","Yoga"],"schemes":["boost"]}}\n';
+  assert.deepEqual(parseProjectTargets(raw), ['boost', 'Yoga']);
+  assert.deepEqual(parseProjectTargets('{"project":{"schemes":["Hermes"]}}'), ['Hermes']);
+  assert.throws(() => parseProjectTargets('{"workspace":{"schemes":["A"]}}'), /no project section/);
+  assert.throws(() => parseProjectTargets('{"project":{}}'), /no target list/);
+});
+
+const podsWorkspaceList = '{"workspace":{"schemes":["boost","Loomed"]}}';
+const appBuildSettings = JSON.stringify([{
+  action: 'build',
+  target: 'Loomed',
+  buildSettings: {
+    PRODUCT_NAME: 'Loomed',
+    PRODUCT_TYPE: 'com.apple.product-type.application',
+    PRODUCT_BUNDLE_IDENTIFIER: 'medchat.rn',
+    WRAPPER_EXTENSION: 'app',
+    PROJECT_DIR: '/repo/medchat-v2/mobile/ios',
+  },
+}]);
+const podBuildSettings = JSON.stringify([{
+  action: 'build',
+  target: 'boost',
+  buildSettings: {
+    PRODUCT_TYPE: 'com.apple.product-type.library.static',
+    PROJECT_DIR: '/repo/medchat-v2/mobile/ios/Pods',
+  },
+}]);
+
+function probeRecorder(probed) {
+  return (workspace, scheme) => {
+    probed.push(scheme);
+    return parseBuildSettings(scheme === 'Loomed' ? appBuildSettings : podBuildSettings);
+  };
+}
+
+test('selectIosTarget skips CocoaPods schemes instead of probing each one', () => {
+  const probed = [];
+  const selection = selectIosTarget({
+    workspaceNames: ['Loomed.xcworkspace'],
+    iosDir,
+    expectedBundleIdentifier: 'medchat.rn',
+    podsTargetNames: ['boost'],
+    listSchemes: () => parseSchemeList(podsWorkspaceList),
+    showBuildSettings: probeRecorder(probed),
+  });
+  assert.deepEqual(probed, ['Loomed']);
+  assert.equal(selection.scheme, 'Loomed');
+  assert.ok(
+    selection.diagnostics.some((line) => /skipped CocoaPods scheme without probing it/.test(line)),
+    'the skipped scheme is reported',
+  );
+});
+
+test('a wrong pods hint still finds the app by probing every scheme', () => {
+  const probed = [];
+  const selection = selectIosTarget({
+    workspaceNames: ['Loomed.xcworkspace'],
+    iosDir,
+    expectedBundleIdentifier: 'medchat.rn',
+    podsTargetNames: ['Loomed'],
+    listSchemes: () => parseSchemeList(podsWorkspaceList),
+    showBuildSettings: probeRecorder(probed),
+  });
+  assert.equal(selection.scheme, 'Loomed');
+  assert.equal(probed.at(-1), 'Loomed', 'the fallback scan probes the scheme the hint skipped');
+  assert.ok(selection.diagnostics.some((line) => /probing every scheme/.test(line)));
+});
+
+test('a wrong pods hint cannot make an empty project look like a passing one', () => {
+  assert.throws(
+    () => selectIosTarget({
+      workspaceNames: ['Loomed.xcworkspace'],
+      iosDir,
+      expectedBundleIdentifier: 'medchat.rn',
+      podsTargetNames: ['boost', 'Loomed'],
+      listSchemes: () => parseSchemeList(podsWorkspaceList),
+      showBuildSettings: () => parseBuildSettings(podBuildSettings),
+    }),
+    /no iOS application target/,
+  );
+});
+
+test('discoverPodsTargets returns nothing when there is no pods project', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'ios-pods-none-'));
+  const runner = { listProjectTargets: () => { throw new SelectionError('must not be called'); } };
+  assert.deepEqual(discoverPodsTargets(root, runner), []);
+  assert.deepEqual(discoverPodsTargets(path.join(root, 'missing'), runner), []);
+});
+
+test('main skips CocoaPods schemes using the pods project target list', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'ios-cli-pods-'));
+  const ios = path.join(root, 'mobile', 'ios');
+  mkdirSync(path.join(ios, 'Loomed.xcworkspace'), { recursive: true });
+  mkdirSync(path.join(ios, 'Pods', 'Pods.xcodeproj'), { recursive: true });
+  const binDir = path.join(root, 'bin');
+  const fixtureDir = path.join(root, 'xcodebuild-output');
+  mkdirSync(binDir);
+  mkdirSync(fixtureDir);
+  writeFileSync(path.join(fixtureDir, 'list.json'), podsWorkspaceList, 'utf8');
+  writeFileSync(path.join(fixtureDir, 'project-list.json'), '{"project":{"targets":["boost"]}}', 'utf8');
+  // No show-boost.json on purpose: probing the pod scheme would make the fake
+  // xcodebuild fail, so a green run proves the scheme was never probed.
+  writeFileSync(
+    path.join(fixtureDir, 'show-Loomed.json'),
+    appTarget('Loomed', 'medchat.rn').replace('"PROJECT_DIR":""', `"PROJECT_DIR":${JSON.stringify(ios)}`),
+    'utf8',
+  );
+  writeFakeXcodebuild(path.join(binDir, 'xcodebuild'), fixtureDir);
+  const appJson = path.join(root, 'app.json');
+  writeFileSync(appJson, JSON.stringify({ expo: { name: 'Loomed', ios: { bundleIdentifier: 'medchat.rn' } } }), 'utf8');
+  const githubOutput = path.join(root, 'github-output.txt');
+  const originalPath = process.env.PATH;
+  const originalWrite = process.stdout.write;
+  process.stdout.write = () => true;
+  try {
+    process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ''}`;
+    assert.equal(main(['--ios-dir', ios, '--app-json', appJson, '--github-output', githubOutput]), 0);
+  } finally {
+    process.env.PATH = originalPath;
+    process.stdout.write = originalWrite;
+  }
+  assert.deepEqual(readFileSync(githubOutput, 'utf8').trim().split('\n'), [
+    'workspace=Loomed.xcworkspace',
+    'scheme=Loomed',
+    'target=Loomed',
+    'bundle_identifier=medchat.rn',
+  ]);
+});
+
+test('CocoaPods aggregate schemes are skipped by name even without a pods target list', () => {
+  const probed = [];
+  const selection = selectIosTarget({
+    workspaceNames: ['Loomed.xcworkspace'],
+    iosDir,
+    expectedBundleIdentifier: 'medchat.rn',
+    listSchemes: () => parseSchemeList('{"workspace":{"schemes":["Loomed","Pods-Loomed","Pods"]}}'),
+    showBuildSettings: probeRecorder(probed),
+  });
+  assert.deepEqual(probed, ['Loomed']);
+  assert.equal(selection.skippedPodSchemes, 2);
+  assert.equal(selection.scheme, 'Loomed');
+});
+
+test('a workspace with only CocoaPods schemes still reports the missing application', () => {
+  assert.throws(
+    () => selectIosTarget({
+      workspaceNames: ['Loomed.xcworkspace'],
+      iosDir,
+      expectedBundleIdentifier: 'medchat.rn',
+      listSchemes: () => parseSchemeList('{"workspace":{"schemes":["Pods-Loomed"]}}'),
+      showBuildSettings: () => parseBuildSettings(podBuildSettings),
+    }),
+    /no iOS application target/,
+  );
 });

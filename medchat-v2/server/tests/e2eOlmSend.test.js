@@ -12,6 +12,7 @@ jest.mock('../src/models', () => ({
   Patient: {},
   Clinic: {},
   User: {},
+  UserKey: { findOne: jest.fn().mockResolvedValue(null) },
   File: { update: jest.fn() },
   Sequelize: { literal: jest.fn((s) => s), Op: { in: 'in' } },
 }));
@@ -114,5 +115,88 @@ describe('sendMessage with olm-v1 envelope', () => {
     const { next } = await run({ type: 'text', content: 'synthetic', envelope: olmEnvelope() });
     expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
     expect(models.Message.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendMessage sender authentication (signed envelopes)', () => {
+  const crypto = require('node:crypto');
+  const { canonicalEnvelopeBytes } = require('../src/utils/envelopeSignature');
+
+  function signingKeyPair() {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    return {
+      publicKey: publicKey.export({ type: 'spki', format: 'der' }).subarray(12).toString('base64'),
+      privateKey,
+    };
+  }
+
+  function signed(device, overrides = {}) {
+    const envelope = olmEnvelope({ v: 2, from: 'sender-key-1', ...overrides });
+    const sig = crypto
+      .sign(null, canonicalEnvelopeBytes(envelope), device.privateKey)
+      .toString('base64');
+    return { ...envelope, sig };
+  }
+
+  const device = signingKeyPair();
+
+  beforeEach(() => {
+    process.env.E2E_REQUIRED = 'true';
+    models.Chat.findByPk.mockResolvedValue({
+      id: 'chat-1',
+      doctor: { userId: 'u2' },
+      patient: { userId: 'u1' },
+      update: jest.fn().mockResolvedValue(undefined),
+    });
+    models.Message.create.mockReset().mockResolvedValue({ id: 'm1' });
+    models.Message.findByPk.mockReset().mockResolvedValue({ id: 'm1', toJSON: () => ({ id: 'm1' }) });
+    models.UserKey.findOne.mockResolvedValue({
+      userId: 'u1',
+      keyId: 'sender-key-1',
+      publicKey: 'unused',
+      algorithm: 'olm-v1',
+      signingPublicKey: device.publicKey,
+    });
+  });
+  afterEach(() => {
+    delete process.env.E2E_REQUIRED;
+    models.UserKey.findOne.mockResolvedValue(null);
+  });
+
+  test('accepts a v2 envelope whose signature verifies', async () => {
+    const { res, next } = await run({ type: 'text', envelope: signed(device) });
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(models.Message.create).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects a v2 envelope whose ciphertext was altered after signing', async () => {
+    const envelope = signed(device);
+    envelope.boxes = { u1: 'QUJD+/==', u2: 'TUFMT1I=' };
+    const { next } = await run({ type: 'text', envelope });
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.code).toBe('E2E_SIGNATURE_INVALID');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('rejects a v2 envelope from a device without a registered signing key', async () => {
+    models.UserKey.findOne.mockResolvedValue(null);
+    const { next } = await run({ type: 'text', envelope: signed(device) });
+    expect(next.mock.calls[0][0].code).toBe('E2E_SIGNATURE_UNKNOWN_KEY');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('a device with a signing key cannot fall back to unsigned v1 (no downgrade)', async () => {
+    const { next } = await run({ type: 'text', envelope: olmEnvelope() });
+    expect(next.mock.calls[0][0].code).toBe('E2E_SIGNATURE_REQUIRED');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
+
+  test('legacy v1 from a device without a signing key still works', async () => {
+    models.UserKey.findOne.mockResolvedValue(null);
+    const { res, next } = await run({ type: 'text', envelope: olmEnvelope() });
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
   });
 });

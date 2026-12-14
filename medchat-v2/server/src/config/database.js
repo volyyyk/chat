@@ -1,5 +1,6 @@
 const { Sequelize } = require('sequelize');
 const dotenv = require('dotenv');
+const { redactString } = require('../utils/redactSecrets');
 
 dotenv.config();
 
@@ -158,7 +159,8 @@ sequelize
     console.log(`✅ Database connection has been established successfully (${env}).`);
   })
   .catch((err) => {
-    console.error('❌ Unable to connect to the database:', err);
+    // Driver errors repeat the connection string, so log the redacted stack only.
+    console.error('❌ Unable to connect to the database:', redactString(err && err.stack ? err.stack : String(err)));
   });
 
 module.exports = sequelize;
