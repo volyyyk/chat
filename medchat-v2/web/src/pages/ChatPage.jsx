@@ -21,8 +21,9 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { io } from "socket.io-client";
 import { WS_URL } from "../config";
 import { api, getToken } from "../services/api";
-import { archiveMessages, archivedMessages, mergeArchived } from "../services/localArchive";
+import { archiveMessages, archivedMessages, mergeArchived, deleteFromArchive } from "../services/localArchive";
 import { saveThenAck, deviceKeyForEnvelope } from "../services/relayAck";
+import { applyDeletionCommand, syncPendingDeletions, requestDeleteEverywhere } from "../services/deletionCommands";
 import { useAuth } from "../context/AuthContext";
 
 const cleanName = (value) =>
@@ -292,6 +293,7 @@ const ChatPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
+  const [deletingEverywhereId, setDeletingEverywhereId] = useState(null);
   const [chat, setChat] = useState(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -518,6 +520,26 @@ const ChatPage = () => {
         list = decorated;
       }
       setMessages(list);
+      // Команды «удалить у обоих», накопленные, пока устройство было офлайн:
+      // сначала локальное удаление из архива и открытого списка, затем ack.
+      try {
+        const { deleted, unacked } = await syncPendingDeletions(
+          api,
+          v3Ref.current && v3Ref.current.keyId,
+          { deleteLocal: (id) => deleteFromArchive(id) }
+        );
+        if (deleted.length) {
+          setMessages((prev) => prev.filter((x) => !deleted.includes(x.id)));
+        }
+        for (const { command, error: ackError } of unacked) {
+          recordDiagnostic("deletion_ack_failed", {
+            messageId: command.messageId,
+            reason: ackError && ackError.message ? ackError.message : "unknown",
+          });
+        }
+      } catch (pendingError) {
+        recordDiagnostic("deletion_pending_failed", { reason: pendingError.message || "unknown" });
+      }
       setRemainingOlder(Math.max(0, ((msgs.pagination && msgs.pagination.total) || list.length) - list.length));
       if (user && user.id) {
         // Всё, что пришло с сервера и расшифровалось, дозаписываем в архив.
@@ -660,6 +682,29 @@ const ChatPage = () => {
       }
     });
     socket.on("messageRead", () => loadChat());
+    // «Удалить у обоих»: сервер сигналит всем устройствам пользователя, поэтому
+    // по сигналу забираем pending-список своего ключа, а не подтверждаем вслепую
+    // чужой tombstone (сервер ответил бы 403).
+    socket.on("messageDeletedEverywhere", async () => {
+      try {
+        const { deleted, unacked } = await syncPendingDeletions(
+          api,
+          v3Ref.current && v3Ref.current.keyId,
+          { deleteLocal: (id) => deleteFromArchive(id) }
+        );
+        if (deleted.length) {
+          setMessages((prev) => prev.filter((x) => !deleted.includes(x.id)));
+        }
+        for (const { command, error: ackError } of unacked) {
+          recordDiagnostic("deletion_ack_failed", {
+            messageId: command.messageId,
+            reason: ackError && ackError.message ? ackError.message : "unknown",
+          });
+        }
+      } catch (syncError) {
+        recordDiagnostic("deletion_sync_failed", { reason: syncError.message || "unknown" });
+      }
+    });
 
     return () => {
       socket.emit("leaveChat", chatId);
@@ -695,6 +740,28 @@ const ChatPage = () => {
       await loadChat();
     } catch (registrationError) {
       setKeyRegistrationError(registrationError.message || "Не удалось зарегистрировать ключ этого устройства.");
+    }
+  };
+
+  // «Удалить у обоих» доступно отправителю сообщения в чате с двумя и более
+  // участниками; подпись ставит ключ этого устройства.
+  const canDeleteEverywhere = (m) => {
+    if (!user || !user.id || !m || !m.id) return false;
+    const senderId = m.senderId || (m.sender && m.sender.id);
+    return String(senderId) === String(user.id) && !m.deletedEverywhere;
+  };
+
+  const handleDeleteEverywhere = async (m) => {
+    setDeletingEverywhereId(m.id);
+    try {
+      await requestDeleteEverywhere(api, m.id, null);
+      setMessages((prev) => prev.filter((x) => x.id !== m.id));
+      recordDiagnostic("delete_everywhere_requested", { messageId: m.id });
+    } catch (err) {
+      recordDiagnostic("delete_everywhere_failed", { messageId: m.id, reason: err.message || "unknown" });
+      setError(err.message);
+    } finally {
+      setDeletingEverywhereId(null);
     }
   };
 
@@ -1037,6 +1104,16 @@ const ChatPage = () => {
                 {(m.isPaid || m.paymentStatus === "paid") ? " · оплачено" : ""}
                 {m.e2e ? " · 🔒" : ""}
               </div>
+              {canDeleteEverywhere(m) && (
+                <button
+                  className="btn btn-ghost btn-small"
+                  style={{ padding: "2px 6px", fontSize: 12 }}
+                  onClick={() => handleDeleteEverywhere(m)}
+                  disabled={deletingEverywhereId === m.id}
+                >
+                  {deletingEverywhereId === m.id ? "Удаляю..." : "Удалить у обоих"}
+                </button>
+              )}
             </div>
           ))}
           {hiddenNewer > 0 && (

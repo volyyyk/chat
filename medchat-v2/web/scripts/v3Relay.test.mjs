@@ -207,3 +207,132 @@ test('the archive keeps a delivered message the relay has already purged', async
   await localArchive.clearArchive(chatId);
   assert.deepEqual(await localArchive.archivedMessages(chatId), []);
 });
+
+// ---- Delete for both: apply locally first, ack after, never lose the command ----
+
+test('deleteFromArchive removes one row and keeps the rest', async () => {
+  const chatId = 'chat-delete-1';
+  await localArchive.clearArchive(chatId);
+  await localArchive.archiveMessages(chatId, [
+    { id: 'm-keep', chatId, createdAt: '2026-12-14T10:00:00.000Z' },
+    { id: 'm-gone', chatId, createdAt: '2026-12-14T10:01:00.000Z' },
+  ]);
+
+  const { deleteFromArchive } = await import('../src/services/localArchive.js');
+  await deleteFromArchive('m-gone');
+
+  const stored = await localArchive.archivedMessages(chatId);
+  assert.deepEqual(stored.map((m) => m.id), ['m-keep']);
+  await localArchive.clearArchive(chatId);
+});
+
+test('deletionCommands: ack leaves only after the local delete succeeded', async () => {
+  const deletionCommands = await import('../src/services/deletionCommands.js');
+  const calls = [];
+  const api = { post: async (path) => { calls.push(path); return { acknowledged: true, remaining: 0 }; } };
+  const command = { id: 'cmd-1', messageId: 'm-any' };
+
+  const blocked = await deletionCommands.applyDeletionCommand(api, command, {
+    deleteLocal: async () => { throw new Error('IndexedDB write failed'); },
+    deviceKeyId: 'device-bob-1',
+  });
+  assert.equal(blocked.applied, false);
+  assert.equal(blocked.acked, false, 'no ack may leave when the local copy was not deleted');
+  assert.deepEqual(calls, [], 'the ack endpoint must not be called at all');
+
+  const ok = await deletionCommands.applyDeletionCommand(api, command, {
+    deleteLocal: async () => {},
+    deviceKeyId: 'device-bob-1',
+  });
+  assert.equal(ok.applied, true);
+  assert.equal(ok.acked, true);
+  assert.deepEqual(calls, ['/api/messages/deletions/cmd-1/ack']);
+});
+
+test('deletionCommands: ack names this device, so a per-device tombstone can be confirmed', async () => {
+  const deletionCommands = await import('../src/services/deletionCommands.js');
+  const bodies = [];
+  const api = { post: async (path, body) => { bodies.push([path, body]); return {}; } };
+
+  await deletionCommands.applyDeletionCommand(api, { id: 'cmd-9', messageId: 'm-9' }, {
+    deleteLocal: async () => {},
+    deviceKeyId: 'device-bob-1',
+  });
+
+  const [path, body] = bodies[0];
+  assert.equal(path, '/api/messages/deletions/cmd-9/ack');
+  assert.deepEqual(body, { deviceKeyId: 'device-bob-1' });
+
+  // Legacy user-level mailbox: the server answers user-level rows without a key.
+  bodies.length = 0;
+  await deletionCommands.applyDeletionCommand(api, { id: 'cmd-10', messageId: 'm-10' }, {
+    deleteLocal: async () => {},
+  });
+  assert.deepEqual(bodies[0][1], {});
+});
+
+test('deletionCommands: a failed ack keeps the local delete and reports it', async () => {
+  const deletionCommands = await import('../src/services/deletionCommands.js');
+  let deleted = false;
+  const api = { post: async () => { throw new Error('network down'); } };
+
+  const outcome = await deletionCommands.applyDeletionCommand(api, { id: 'cmd-2', messageId: 'm-2' }, {
+    deleteLocal: async () => { deleted = true; },
+    deviceKeyId: 'device-bob-1',
+  });
+
+  assert.equal(deleted, true, 'the message is already gone locally');
+  assert.equal(outcome.applied, true);
+  assert.equal(outcome.acked, false, 'the server keeps the tombstone pending');
+  assert.match(outcome.error.message, /network down/);
+});
+
+test('deletionCommands: only tombstones in this device pending list are acknowledged', async () => {
+  const deletionCommands = await import('../src/services/deletionCommands.js');
+  const acked = [];
+  const api = {
+    post: async (path, body) => {
+      if (path.endsWith('/pending')) {
+        assert.deepEqual(body, { deviceKeyId: 'device-bob-1' });
+        return { commands: [
+          { id: 'cmd-a', messageId: 'm-a' },
+          { id: 'cmd-b', messageId: 'm-b' },
+        ] };
+      }
+      acked.push(path);
+      if (path.includes('cmd-b')) throw new Error('403');
+      return {};
+    },
+  };
+  const deleted = [];
+
+  const result = await deletionCommands.syncPendingDeletions(api, 'device-bob-1', {
+    deleteLocal: async (id) => { deleted.push(id); },
+  });
+
+  assert.deepEqual(deleted, ['m-a', 'm-b'], 'both copies are removed locally');
+  assert.deepEqual(result.deleted, ['m-a', 'm-b']);
+  assert.deepEqual(acked, ['/api/messages/deletions/cmd-a/ack', '/api/messages/deletions/cmd-b/ack']);
+  assert.equal(result.unacked.length, 1, 'the refused tombstone stays pending for a retry');
+  assert.equal(result.unacked[0].command.id, 'cmd-b');
+});
+
+test('deletionCommands: requestDeleteEverywhere posts to the message tombstone route', async () => {
+  const deletionCommands = await import('../src/services/deletionCommands.js');
+  const calls = [];
+  const api = { post: async (path, body) => { calls.push([path, body]); return { messageId: 'm-1', commands: [] }; } };
+
+  await deletionCommands.requestDeleteEverywhere(api, 'm-1', 'sig-123');
+  assert.deepEqual(calls[0], ['/api/messages/m-1/delete-everywhere', { signature: 'sig-123' }]);
+
+  await deletionCommands.requestDeleteEverywhere(api, 'm-1', null);
+  assert.deepEqual(calls[1], ['/api/messages/m-1/delete-everywhere', { signature: undefined }]);
+});
+
+test('tombstonePayload is stable: version, message, chat', async () => {
+  const deletionCommands = await import('../src/services/deletionCommands.js');
+  assert.equal(
+    deletionCommands.tombstonePayload('msg-1', 'chat-1'),
+    'loomed-deletion-v1|msg-1|chat-1'
+  );
+});

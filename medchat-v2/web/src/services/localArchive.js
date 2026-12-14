@@ -135,3 +135,17 @@ export async function clearArchive(chatId) {
   await txDone(tx);
   db.close();
 }
+
+/** Удалить одну строку из архива (команда «удалить у обоих»). */
+export async function deleteFromArchive(messageId) {
+  if (!indexedDbAvailable()) {
+    memory.delete(String(messageId));
+    return;
+  }
+
+  const db = await openDb();
+  const tx = db.transaction(STORE, 'readwrite');
+  tx.objectStore(STORE).delete(String(messageId));
+  await txDone(tx);
+  db.close();
+}
