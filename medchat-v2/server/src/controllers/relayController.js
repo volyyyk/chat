@@ -1,6 +1,9 @@
 'use strict';
 
 const relayService = require('../services/relayService');
+const messageStatusService = require('../services/messageStatusService');
+const models = require('../models');
+const logger = require('../utils/logger');
 
 /**
  * Ephemeral relay endpoints.
@@ -14,11 +17,29 @@ class RelayController {
     try {
       const { id } = req.params;
       const deviceKeyId = req.body && req.body.deviceKeyId ? String(req.body.deviceKeyId) : '';
+
+      // chatId нужен для рассылки статусов, но сам ack может удалить строку
+      // сообщения, поэтому чат запоминается до подтверждения.
+      const message = await models.Message.findByPk(id, { attributes: ['id', 'chatId'] });
+      const chatId = message ? String(message.chatId) : null;
+
       const result = await relayService.ackMessageDelivery({
         messageId: id,
         userId: req.user.id,
         deviceKeyId,
       });
+
+      // Подтверждение доставки меняет статус у отправителя, поэтому статусы
+      // пересчитываются и уходят по сокету; провал рассылки не отменяет ack.
+      const io = req.app.get('io');
+      if (io && chatId) {
+        messageStatusService
+          .broadcastStatuses({ chatId, messageIds: [id], io })
+          .catch((statusError) => {
+            logger.warn('messageStatus broadcast failed: ' + statusError.message);
+          });
+      }
+
       res.json(result);
     } catch (error) {
       next(error);

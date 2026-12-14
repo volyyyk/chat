@@ -27,6 +27,7 @@ const {
   registerSession,
 } = require('./setup/fixtures');
 const relay = require('../../src/services/relayService');
+const messageStatusService = require('../../src/services/messageStatusService');
 
 jest.setTimeout(60000);
 
@@ -470,6 +471,47 @@ test('7. statuses: sent until a recipient device confirms, delivered after its a
   // tablet has not confirmed yet, so the copy is still on the server.
   const after = await statusRoute(patientToken, [message.id]);
   expect(after.body.data).toEqual([{ messageId: message.id, status: 'delivered' }]);
+});
+
+test('7b. statuses: a delivery ack pushes the fresh status to the sender over the socket', async () => {
+  const message = await createV3Message({
+    senderUserId: patient.user.id,
+    deviceKeyIds: ['patient-phone', 'doctor-phone'],
+  });
+  await relay.createDeliveriesForMessage(message, {
+    participantUserIds: [patient.user.id, doctor.user.id],
+  });
+
+  const emitted = [];
+  const io = {
+    to: (room) => ({
+      emit: (event, payload) => emitted.push({ room, event, payload }),
+    }),
+  };
+
+  const delivered = await messageStatusService.broadcastStatuses({
+    chatId: chat.id,
+    messageIds: [message.id],
+    io,
+  });
+  // Статус «Отправлено» есть только у отправителя: получателю чужие статусы не нужны.
+  expect(delivered).toBe(1);
+  expect(emitted).toHaveLength(1);
+  expect(emitted[0].room).toBe('user:' + String(patient.user.id));
+  expect(emitted[0].event).toBe('messageStatus');
+  expect(emitted[0].payload.chatId).toBe(String(chat.id));
+  expect(emitted[0].payload.statuses).toEqual([{ messageId: message.id, status: 'sent' }]);
+
+  const acked = await request(expressApp)
+    .post(`/api/messages/${message.id}/ack`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .send({ deviceKeyId: 'doctor-phone' });
+  expect(acked.status).toBe(200);
+
+  emitted.length = 0;
+  await messageStatusService.broadcastStatuses({ chatId: chat.id, messageIds: [message.id], io });
+  expect(emitted).toHaveLength(1);
+  expect(emitted[0].payload.statuses).toEqual([{ messageId: message.id, status: 'delivered' }]);
 });
 
 test('8. statuses: read only after the recipient opened it', async () => {

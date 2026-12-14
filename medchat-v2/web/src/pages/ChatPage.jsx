@@ -686,6 +686,19 @@ const ChatPage = () => {
       }
     });
     socket.on("messageRead", () => loadChat());
+    // Статусы приходят push-событием после подтверждения доставки на устройстве
+    // собеседника: без него «Принято» появлялось бы только при перезагрузке.
+    socket.on("messageStatus", (payload) => {
+      if (!payload || String(payload.chatId) !== String(chatId)) return;
+      if (!Array.isArray(payload.statuses)) return;
+      setMessageStatuses((prev) => {
+        const next = { ...prev };
+        for (const row of payload.statuses) {
+          if (row && row.messageId && row.status) next[String(row.messageId)] = row.status;
+        }
+        return next;
+      });
+    });
     // «Удалить у обоих»: сервер сигналит всем устройствам пользователя, поэтому
     // по сигналу забираем pending-список своего ключа, а не подтверждаем вслепую
     // чужой tombstone (сервер ответил бы 403).

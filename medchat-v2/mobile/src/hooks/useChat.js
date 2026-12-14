@@ -1011,6 +1011,20 @@ export const useChat = (chatId) => {
       }
     };
 
+    // Статусы приходят push-событием после подтверждения доставки на устройстве
+    // собеседника: без него «Принято» появлялось бы только при перезагрузке.
+    const handleMessageStatus = (payload) => {
+      if (!payload || String(payload.chatId) !== String(chatId)) return;
+      if (!Array.isArray(payload.statuses)) return;
+      setMessageStatuses((prev) => {
+        const next = { ...prev };
+        for (const row of payload.statuses) {
+          if (row && row.messageId && row.status) next[String(row.messageId)] = row.status;
+        }
+        return next;
+      });
+    };
+
     // «Удалить у обоих»: сервер сигналит всем устройствам пользователя, поэтому
     // по сигналу забираем pending-список своего ключа, а не подтверждаем вслепую
     // чужой tombstone (сервер ответил бы 403).
@@ -1030,6 +1044,7 @@ export const useChat = (chatId) => {
         socket.on('newMessage', handleNewMessage);
         socket.on('userTyping', handleUserTyping);
         socket.on('messageDeletedEverywhere', handleDeletion);
+        socket.on('messageStatus', handleMessageStatus);
 
         // (Re)join the chat room; server verifies membership in the DB
         joinHandler = () => {
@@ -1059,6 +1074,7 @@ export const useChat = (chatId) => {
         socket.off('newMessage', handleNewMessage);
         socket.off('userTyping', handleUserTyping);
         socket.off('messageDeletedEverywhere', handleDeletion);
+        socket.off('messageStatus', handleMessageStatus);
         try {
           socket.emit('leaveChat', chatId);
         } catch (e) {

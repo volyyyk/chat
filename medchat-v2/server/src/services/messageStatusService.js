@@ -45,7 +45,7 @@ function deriveStatus({ message, deliveries, receipts, tombstones, now }) {
   return { status: 'sent' };
 }
 
-async function statusesForMessages({ chatId, user, messageIds }) {
+async function loadChatParticipants(chatId) {
   const chat = await models.Chat.findByPk(chatId, {
     include: [
       { model: models.Patient, as: 'patient', attributes: ['userId'] },
@@ -67,6 +67,11 @@ async function statusesForMessages({ chatId, user, messageIds }) {
       ...(chat.doctor && chat.doctor.userId ? [String(chat.doctor.userId)] : []),
     ]),
   ];
+  return { chat, participants };
+}
+
+async function statusesForMessages({ chatId, user, messageIds }) {
+  const { chat, participants } = await loadChatParticipants(chatId);
   if (!participants.includes(String(user.id))) {
     throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
   }
@@ -123,8 +128,47 @@ async function statusesForMessages({ chatId, user, messageIds }) {
   });
 }
 
+/**
+ * Рассылка свежих статусов по сокету.
+ *
+ * Статус у каждого участника свой: отправитель видит доставку и прочтение,
+ * получатель — только своё сообщение. Поэтому событие уходит в личную комнату
+ * `user:<id>` каждого участника, а не в общую комнату чата.
+ */
+async function broadcastStatuses({ chatId, messageIds, io }) {
+  if (!io || !messageIds || !messageIds.length) return 0;
+  const ids = [...new Set(messageIds.map(String))].slice(0, MAX_IDS);
+  if (!ids.length) return 0;
+  const participants = (await loadChatParticipants(chatId)).participants;
+
+  // Участнику нужны статусы только его собственных сообщений: о доставке чужих
+  // он узнаёт как получатель, и это не его данные.
+  const rows = await models.Message.findAll({
+    where: { id: ids, chatId },
+    attributes: ['id', 'senderId'],
+  });
+  const ownIdsByUser = new Map();
+  for (const row of rows) {
+    const sender = String(row.senderId);
+    if (!ownIdsByUser.has(sender)) ownIdsByUser.set(sender, []);
+    ownIdsByUser.get(sender).push(String(row.id));
+  }
+
+  let delivered = 0;
+  for (const participantId of participants) {
+    const ownIds = ownIdsByUser.get(participantId);
+    if (!ownIds || !ownIds.length) continue;
+    const own = await statusesForMessages({ chatId, user: { id: participantId }, messageIds: ownIds });
+    if (!own.length) continue;
+    io.to('user:' + participantId).emit('messageStatus', { chatId: String(chatId), statuses: own });
+    delivered += 1;
+  }
+  return delivered;
+}
+
 module.exports = {
   statusesForMessages,
+  broadcastStatuses,
   deriveStatus,
   RELAY_TTL_MS,
 };
