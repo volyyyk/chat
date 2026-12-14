@@ -441,6 +441,40 @@ Get patient details
 }
 ```
 
+### Keys (E2E)
+
+Все маршруты требуют `authenticate()`. Приватные ключи на сервер не попадают:
+регистрируется только публичная часть.
+
+#### POST /api/keys
+Регистрация или ротация публичного ключа устройства (upsert по `keyId`).
+Тело: `{ keyId, publicKey (base64, 32 байта X25519), algorithm?: "x25519-box",
+deviceName?, signingPublicKey? (base64, 32 байта Ed25519 — для конвертов v3) }`.
+Ответ: `201` (новый ключ) или `200` (ротация).
+
+#### GET /api/keys
+Список собственных ключей вызывающего пользователя.
+
+#### DELETE /api/keys/:keyId
+Деактивация ключа (`is_active=false`); история и старые конверты сохраняются.
+
+#### GET /api/chats/:id/keys
+Активные ключи всех участников чата (для шифрования и проверки покрытия устройств).
+
+#### POST /api/keys/verifications
+Пользователь подтверждает, что сверил safety number с устройством собеседника.
+Тело: `{ keyId, targetKeyId, safetyNumber (12–120 символов, цифры и пробелы),
+method?: "qr" | "numeric" | "manual" }`. Требуется собственный активный ключ
+`keyId` и активный ключ `targetKeyId` у пользователя, с которым есть общий чат;
+иначе `404` (чтобы нельзя было перебором узнать чужие устройства).
+Ответ: `{ data: { keyId, targetKeyId, targetUserId, safetyNumber, method, verifiedAt } }`.
+
+#### GET /api/keys/verifications
+Только собственные подтверждения (`?keyId=` — фильтр по своему устройству).
+
+#### DELETE /api/keys/verifications/:targetKeyId
+Отзыв подтверждения (например, после смены ключа собеседника).
+
 ### Chats
 
 #### GET /api/chats

@@ -271,3 +271,79 @@ const result = account.acceptInbound(theirIdentity, msgType, bytes);
 - Клиентская интеграция (web ChatPage, GuestConnectPage, mobile useChat): не начата, черновики откачены 2026-11-29.
 - Завершить клиентскую интеграцию Olm в iOS/Android (UniFFI binding уже есть): secure-storage persistence, capability negotiation, wire-envelope и runtime round-trip на двух устройствах.
 - Переход на Olm из x25519-box после аудита vodozemac.
+
+## 8. Конверт v3: подписанный AEAD и опциональный гибридный PQ-режим
+
+Реализация: `core/src/pq_envelope.rs` (Rust), `core/src/pq.rs` (гибридный KEM),
+`mobile/modules/medcore-crypto/src/envelopeV3.mjs` и
+`web/src/services/envelopeV3.mjs` (JS, байт-в-байт с Rust по общим векторам
+`core/test-vectors/envelope_v3.json`), проверка на сервере —
+`server/src/utils/envelopeV3.js`.
+
+Wire-формат (JSON, camelCase, base64): `{ v: 3, alg, chat, fromUser, from, to,
+seq, epk, pqct?, nonce, ct, sig }`.
+
+- `alg`: `x25519-xchacha20poly1305-ed25519` (classic, mode 1) или
+  `x25519-mlkem768-hkdf-xchacha20poly1305-ed25519` (hybrid, mode 2).
+- KEM: classic — X25519 ephemeral-static; hybrid — тот же DH конкатенируется с
+  ML-KEM-768 shared secret (FIPS 203) и сворачивается HKDF-SHA256 в `pq.rs`.
+  Один производный симметричный ключ, двойного шифрования нет.
+- `pqct` — контейнер 1121 байт: версия (1) ‖ эфемерный X25519 pub (32) ‖
+  ML-KEM-768 ciphertext (1088).
+- Ключ: HKDF-SHA256(salt = 32 нуля, ikm = KEM secret, info =
+  `"medchat/envelope/v3" ‖ 0x00 ‖ mode ‖ context`); context привязывает chat,
+  отправителя (userId/keyId) и получателя (keyId).
+- AEAD: XChaCha20-Poly1305, случайный 24-байтный nonce,
+  AAD = канонические байты всех метаданных (`"medchat/aad/v3"` + теги и
+  length-prefixed поля).
+- Подпись: Ed25519 по AAD ‖ ciphertext; сервер проверяет её по
+  зарегистрированному `signingPublicKey` отправителя, приватный ключ ему не нужен.
+- Anti-downgrade: конверт с `pqct` открывается только как hybrid; конверт для
+  получателя, опубликовавшего PQ-ключ, отклоняется в classic-режиме, если
+  вызывающий код явно не разрешил classic. Молчаливого fallback нет.
+- Replay: `seq` — монотонный счётчик отправителя; получатель отбрасывает
+  повторы. Сервер `seq` не переписывает.
+
+Проверка на сервере (`evaluateEnvelopeV3`):
+- сигнатура Ed25519 по AAD ‖ ct;
+- привязка `chat`/`fromUser`/`from`/`to` к фактическому чату и отправителю;
+- anti-downgrade для получателей с опубликованным PQ-ключом;
+- для per-device bundle (`v:3, envelopes: [...]`) — полное покрытие активных
+  устройств всех участников чата, кроме устройства отправителя;
+- на чтении метаданные фильтруются до устройств читателя
+  (`filterE2eMetadataForDevices`), socket-доставка v3 идёт только в
+  `user:<id>`-комнаты с per-user копией.
+
+Статус: classic-режим используется клиентами; hybrid реализован и проверен
+векторами в Rust и JS, но в мобильном клиенте ещё не включён — нужен нативный
+PQ key store (UniFFI). Внешнего аудита не было; заявлять постквантовую
+защищённость продукта целиком нельзя.
+
+## 9. Верификация устройств (safety numbers)
+
+Ручное подтверждение, автоматического TOFU/прозрачности ключей нет:
+- `POST /api/keys/verifications` `{ keyId, targetKeyId, safetyNumber, method? }`
+  — требует собственный активный ключ и активный ключ собеседника, с которым
+  есть общий чат (иначе 404, чтобы нельзя было перебором узнать чужие устройства);
+- `GET /api/keys/verifications` — только собственные подтверждения;
+- `DELETE /api/keys/verifications/:targetKeyId` — отзыв (смена ключа собеседника).
+Хранение: таблица `device_verifications`, миграция `0009-device-verifications.js`
+(аддитивная). Safety number по-прежнему вычисляется и сверяется клиентами
+вручную; сервер лишь хранит факт подтверждения.
+
+## 10. Групповые MLS-сессии — прототип
+
+`core/src/group_mls.rs`, feature `mls-prototype`, OpenMLS `0.10.0-rc.2`
+(ciphersuite `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` — те же X25519/Ed25519,
+что и в 1:1).
+
+Что проверено тестом на реальных state machine OpenMLS (без заглушек):
+- группа из двух участников создаётся из KeyPackage и Welcome;
+- application-сообщения шифруются и расшифровываются в обе стороны;
+- удаление участника двигает эпоху, после чего удалённый не расшифровывает новый трафик;
+- `epoch_authenticator()` совпадает у участников одной эпохи (детектор рассинхронизации).
+
+Чего нет: серверных маршрутов групп, хранения состояния на устройствах,
+клиентской интеграции, обработки офлайн-участников и повторной доставки на
+уровне приложения. RC-зависимость и отсутствие аудита означают: это прототип,
+а не production-протокол групп.

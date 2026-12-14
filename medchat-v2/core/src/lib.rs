@@ -36,6 +36,8 @@ pub mod pq;
 pub mod pq_envelope;
 #[cfg(feature = "pq-envelope")]
 pub mod file_crypto;
+#[cfg(feature = "mls-prototype")]
+pub mod group_mls;
 pub use ratchet::{RatchetMessage, RatchetState};
 
 // Серверные горячие пути (этап 6 ROADMAP_NATIVE.md): CPU-bound операции

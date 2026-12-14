@@ -2,10 +2,10 @@
 //!
 //! Wire format (JSON, camelCase, base64 fields) — the one contract every
 //! client implements. Clients in JavaScript mirror this module byte for byte
-//! (`mobile/src/services/pqEnvelope.js`, `web/src/services/pqEnvelope.js`) and
-//! are checked against the vectors this module generates
-//! (`cargo run --example gen_envelope_vectors`), so a Rust/web/mobile mismatch
-//! fails a test instead of surfacing in production.
+//! (`mobile/modules/medcore-crypto/src/envelopeV3.mjs` and
+//! `web/src/services/envelopeV3.mjs`) and are checked against the vectors this
+//! module generates (`cargo run --example gen_envelope_vectors`), so a
+//! Rust/web/mobile mismatch fails a test instead of surfacing in production.
 //!
 //! Crypto:
 //!   * KEM. Classic: X25519 ephemeral-static (`epk` + recipient static key).
@@ -150,7 +150,8 @@ pub struct EnvelopeV3 {
     pub seq: u64,
     /// X25519 ephemeral public key, base64.
     pub epk: String,
-    /// ML-KEM-768 ciphertext (1089 bytes incl. version), base64. Hybrid only.
+    /// PQ container (1121 bytes: version ‖ ephemeral X25519 pub ‖ ML-KEM-768
+    /// ciphertext 1088), base64. Hybrid only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pqct: Option<String>,
     pub nonce: String,

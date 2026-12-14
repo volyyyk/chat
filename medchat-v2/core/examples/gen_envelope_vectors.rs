@@ -2,8 +2,8 @@
 //!
 //! `cargo run --features pq-envelope --example gen_envelope_vectors > test-vectors/envelope_v3.json`
 //!
-//! The JavaScript clients (`mobile/src/services/pqEnvelope.js`,
-//! `web/src/services/pqEnvelope.js`) read this file in their tests and must
+//! The JavaScript clients (`mobile/modules/medcore-crypto/src/envelopeV3.mjs`,
+//! `web/src/services/envelopeV3.mjs`) read this file in their tests and must
 //! reproduce the classic envelope byte for byte and decrypt the hybrid one.
 //! The reverse direction is covered by `test-vectors/js_hybrid_envelope.json`,
 //! which the JS vector generator writes and `pq_envelope::tests` opens.
