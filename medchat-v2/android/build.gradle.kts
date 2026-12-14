@@ -3,6 +3,6 @@
 // удалён согласно миграции AGP 9+. Gradle 9.7.1 — последний патч в диапазоне,
 // полностью поддерживаемом Kotlin 2.4.21. CI выполняется на JDK 25.
 plugins {
-    id("com.android.application") version "9.3.1" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
+    id("com.android.application") version "9.5.3" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
 }
