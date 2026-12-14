@@ -34,6 +34,7 @@ jest.mock('../../src/models', () => ({
     create: jest.fn(),
   },
   Doctor: { create: jest.fn(), findOne: jest.fn() },
+  Specialty: { findOrCreate: jest.fn() },
   Patient: { create: jest.fn(), findOne: jest.fn() },
   RefreshToken: { create: jest.fn(), findOne: jest.fn(), update: jest.fn() },
   Sequelize: { Op: { gt: '$gt', in: '$in' } },
@@ -353,6 +354,54 @@ describe('POST /api/auth/register', () => {
       clinicId: 'c-1',
       invitationStatus: 'pending',
       category: 'cardiologist',
+    }));
+  });
+
+  it('rejects a doctor registration with category other and no custom specialty (400)', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-other@medchat.test',
+      password: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Ольга',
+      lastName: 'Другая',
+      clinicCode: 'ABCD1234',
+      category: 'other',
+    });
+
+    expect(res.status).toBe(400);
+    expect(String(res.body.error)).toContain('Custom specialty');
+    expect(models.User.create).not.toHaveBeenCalled();
+    expect(models.Doctor.create).not.toHaveBeenCalled();
+  });
+
+  it('registers a doctor with a free-text specialty and links it as primary (201)', async () => {
+    models.User.create.mockResolvedValue(buildUser({
+      id: 'u-doctor-other',
+      email: 'doctor-other2@medchat.test',
+      role: 'doctor',
+    }));
+    models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'ABCD1234' });
+    models.Specialty.findOrCreate.mockResolvedValue([{ id: 's-new', name: 'Челюстно-лицевая хирургия' }, true]);
+
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-other2@medchat.test',
+      password: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Пётр',
+      lastName: 'Хирургов',
+      clinicCode: 'ABCD1234',
+      category: 'other',
+      customSpecialty: '  Челюстно-лицевая хирургия  ',
+    });
+
+    expect(res.status).toBe(201);
+    expect(models.Specialty.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { name: 'Челюстно-лицевая хирургия' },
+    }));
+    expect(models.Doctor.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'u-doctor-other',
+      category: 'other',
+      primarySpecialtyId: 's-new',
     }));
   });
 

@@ -25,7 +25,7 @@ const RegisterPage = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     clinicCode: '', email: '', password: '', confirmPassword: '',
-    firstName: '', lastName: '', middleName: '', category: SPECIALTIES[0].value,
+    firstName: '', lastName: '', middleName: '', category: SPECIALTIES[0].value, customSpecialty: '',
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -95,6 +95,21 @@ const RegisterPage = () => {
         <select id="reg-specialty" name="category" value={form.category} onChange={set('category')}>
           {SPECIALTIES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
+        {form.category === 'other' && (
+          <>
+            <label htmlFor="reg-customSpecialty">Укажите специальность</label>
+            <input
+              id="reg-customSpecialty"
+              name="customSpecialty"
+              value={form.customSpecialty}
+              onChange={set('customSpecialty')}
+              placeholder="Например: челюстно-лицевой хирург"
+              minLength={2}
+              maxLength={100}
+              required
+            />
+          </>
+        )}
 
         <button className="btn btn-primary" type="submit" disabled={isLoading}>
           {isLoading ? 'Отправка...' : 'Зарегистрироваться'}

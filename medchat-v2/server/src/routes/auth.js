@@ -63,6 +63,14 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
     if (rejectUntrustedCookieRequest(req, res)) return;
     const { email, password, phone, role, firstName, lastName, middleName, clinicCode, category } = req.body;
 
+    // A doctor who picks "other" must name the specialty in free text
+    const customSpecialty = req.body.customSpecialty;
+    if (role === 'doctor' && category === 'other' && !(typeof customSpecialty === 'string' && customSpecialty.trim())) {
+      return res.status(400).json({
+        error: 'Custom specialty is required when category is other',
+      });
+    }
+
     // Check if clinic code is required for doctor registration
     if (role === 'doctor' && !clinicCode) {
       return res.status(400).json({
@@ -111,11 +119,22 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
     // For doctor, create doctor profile
     if (role === 'doctor') {
       const models = require('../models');
+      // Free-text specialty ("other"): reuse an existing Specialty by its
+      // unique name or create it, then link it as the doctor's primary one.
+      let primarySpecialtyId = null;
+      if (category === 'other' && customSpecialty) {
+        const [specialty] = await models.Specialty.findOrCreate({
+          where: { name: customSpecialty.trim() },
+          defaults: { name: customSpecialty.trim(), isActive: true },
+        });
+        primarySpecialtyId = specialty.id;
+      }
       await models.Doctor.create({
         userId: user.id,
         clinicId: clinicCode ? (await models.Clinic.findOne({ where: { code: clinicCode } })).id : null,
         invitationStatus: 'pending',
         category: category || null,
+        primarySpecialtyId,
       });
     }
 
