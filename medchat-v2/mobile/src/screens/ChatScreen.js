@@ -1064,9 +1064,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.neutral[800],
   },
-  trigger_symptom: { backgroundColor: '#FDECEA', color: '#8A1C10', fontWeight: '600' },
-  trigger_improvement: { backgroundColor: '#E8F7EC', color: '#0B5A28', fontWeight: '600' },
-  trigger_question: { backgroundColor: '#E8F1FF', color: '#123C7A', fontWeight: '600' },
+  trigger_symptom: { backgroundColor: colors.error[100], color: colors.error[800], fontWeight: '600' },
+  trigger_improvement: { backgroundColor: colors.success[100], color: colors.success[800], fontWeight: '600' },
+  trigger_question: { backgroundColor: colors.primary[100], color: colors.primary[800], fontWeight: '600' },
   messageStatus: {
     fontSize: 11,
     color: colors.gray[500],
