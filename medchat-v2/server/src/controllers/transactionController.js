@@ -16,6 +16,7 @@ const BalanceService = require('../services/balanceService');
 const {
   assertCanCreditTestBalance,
   assertCanRefund,
+  assertRefundableTransaction,
   assertRefundableAmount,
 } = require('../utils/moneyAccess');
 const { Op } = require('sequelize');
@@ -327,6 +328,10 @@ class TransactionController {
         // delivered), so only admins may refund.
         assertCanRefund(req, transaction);
 
+        // INTEGRITY: a refund row is itself a completed transaction; refunding it
+        // again would credit the balance with no capture behind it.
+        assertRefundableTransaction(transaction);
+
         if (transaction.status !== 'completed') {
           throw new AppError('Only completed transactions can be refunded', 400, 'VALIDATION_ERROR');
         }
@@ -377,13 +382,15 @@ class TransactionController {
           { transaction: t }
         );
 
-        // Return money to balance inside the same transaction.
+        // Return money to balance inside the same transaction. The balance
+        // service re-checks the declared refund source, so an alternate caller
+        // cannot skip the refund-of-a-refund rule.
         await BalanceService.deposit(
           transaction.userId,
           refundAmount,
           currency,
           'Refund for transaction ' + transactionId,
-          { transaction: t }
+          { transaction: t, refundSource: transaction }
         );
 
         return created;

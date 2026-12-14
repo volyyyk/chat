@@ -64,6 +64,22 @@ function assertCanRefund(req, transaction) {
 }
 
 /**
+ * A refund row is a completed transaction as well, so without this rule it can
+ * be refunded again: the balance is credited a second time with no capture
+ * behind it. That is money creation, not a reversal.
+ * @param {object} transaction - the row the caller wants to refund
+ */
+function assertRefundableTransaction(transaction) {
+  if (transaction && transaction.type === 'refund') {
+    throw new AppError(
+      'A refund transaction cannot be refunded',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+}
+
+/**
  * A refund may not exceed what the original transaction captured and has not
  * already paid back. Partial refunds are allowed: the remainder stays
  * refundable until the full amount has been returned.
@@ -110,5 +126,6 @@ module.exports = {
   assertCanCreditTestBalance,
   canRefundTransaction,
   assertCanRefund,
+  assertRefundableTransaction,
   assertRefundableAmount,
 };

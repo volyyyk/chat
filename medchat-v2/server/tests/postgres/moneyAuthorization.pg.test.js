@@ -10,6 +10,7 @@
 const request = require('supertest');
 
 const app = require('../../src/index');
+const BalanceService = require('../../src/services/balanceService');
 const { app: expressApp, httpServer } = app;
 const {
   models,
@@ -149,6 +150,79 @@ describe('refund integrity against a real database', () => {
     );
 
     expect(attempts.filter((res) => res.status === 200)).toHaveLength(1);
+    expect(await models.Transaction.count({ where: { type: 'refund' } })).toBe(1);
+    expect(await balanceOf(patient.user.id)).toBe(500);
+  });
+
+  test('a refund cannot itself be refunded', async () => {
+    const first = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: transaction.id, reason: 'original' });
+    expect(first.status).toBe(200);
+    expect(await balanceOf(patient.user.id)).toBe(500);
+
+    const refundRow = await models.Transaction.findOne({ where: { type: 'refund' } });
+
+    const second = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: refundRow.id, reason: 'refund of refund' });
+
+    expect(second.status).toBe(400);
+    expect(second.body.code).toBe('VALIDATION_ERROR');
+    expect(second.body.message).toMatch(/refund/i);
+
+    // Nothing was written and no money was created.
+    expect(await models.Transaction.count({ where: { type: 'refund' } })).toBe(1);
+    expect(await balanceOf(patient.user.id)).toBe(500);
+
+    await refundRow.reload();
+    expect(refundRow.status).toBe('completed');
+  });
+
+  test('concurrent refunds of a refund are all refused', async () => {
+    const first = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: transaction.id, reason: 'original' });
+    expect(first.status).toBe(200);
+
+    const refundRow = await models.Transaction.findOne({ where: { type: 'refund' } });
+
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(expressApp)
+          .post('/api/transactions/refund')
+          .set('Authorization', `Bearer ${tokenFor(admin)}`)
+          .send({ transactionId: refundRow.id, reason: 'race on refund' })
+      )
+    );
+
+    expect(attempts.filter((res) => res.status === 200)).toHaveLength(0);
+    expect(await models.Transaction.count({ where: { type: 'refund' } })).toBe(1);
+    expect(await balanceOf(patient.user.id)).toBe(500);
+  });
+
+  test('the balance service refuses to credit a refund of a refund', async () => {
+    const first = await request(expressApp)
+      .post('/api/transactions/refund')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ transactionId: transaction.id, reason: 'original' });
+    expect(first.status).toBe(200);
+
+    const refundRow = await models.Transaction.findOne({ where: { type: 'refund' } });
+
+    await expect(
+      BalanceService.deposit(
+        patient.user.id,
+        500,
+        'RUB',
+        'service level refund of refund',
+        { refundSource: refundRow }
+      )
+    ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+
     expect(await models.Transaction.count({ where: { type: 'refund' } })).toBe(1);
     expect(await balanceOf(patient.user.id)).toBe(500);
   });

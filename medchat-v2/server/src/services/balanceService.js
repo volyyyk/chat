@@ -8,6 +8,7 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { isTestBalanceEnabled } = require('../utils/runtimeEnvironment');
+const { assertRefundableTransaction } = require('../utils/moneyAccess');
 
 class BalanceService {
   /**
@@ -109,6 +110,17 @@ class BalanceService {
     this.assertTestBalanceEnabled();
     if (!(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
+    }
+
+    // A refund payout declares its source transaction; the rule that a refund
+    // cannot itself be refunded is enforced here as well as in the HTTP layer.
+    // The source may be a loaded row or an id (the type never changes).
+    if (options.refundSource) {
+      const refundSource = typeof options.refundSource === 'string'
+        ? await models.Transaction.findByPk(options.refundSource)
+        : options.refundSource;
+
+      assertRefundableTransaction(refundSource);
     }
 
     const run = async (t) => {
