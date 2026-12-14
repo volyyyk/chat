@@ -80,7 +80,11 @@ export function createDeviceIdentity({ withPq = false, randomness = {} } = {}) {
   const x25519SecretKey = randomness.x25519SecretKey || x25519.utils.randomSecretKey();
   const signingSecretKey = randomness.signingSecretKey || ed25519.utils.randomSecretKey();
   let pq = null;
-  if (withPq) {
+  if (randomness.pq) {
+    // Restoring a stored identity: the ML-KEM public key cannot be recomputed
+    // from the secret key here, so both halves travel together.
+    pq = { secretKey: randomness.pq.secretKey, publicKey: randomness.pq.publicKey };
+  } else if (withPq) {
     const keyPair = ml_kem768.keygen();
     pq = { secretKey: keyPair.secretKey, publicKey: keyPair.publicKey };
   }

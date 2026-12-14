@@ -36,11 +36,19 @@ const initialsOf = (name) => {
 };
 import {
   ensureRegisteredKey,
+  ensureV3Identity,
   encryptForRecipients,
   decryptEnvelope,
   getEnvelope,
+  getLocalKeyPair,
   parseFileMessageContent,
 } from "../services/e2eCrypto";
+import {
+  buildDeviceBundle,
+  openDeviceEnvelope,
+  ChatReplayGuard,
+  V3ChatError,
+} from "../services/v3Chat";
 import {
   ratchetEnabled,
   setRatchetEnabled,
@@ -71,6 +79,48 @@ if (OLM_ENABLED) configureOlm({ api, store: createIndexedDbStore() });
 
 const PAGE_SIZE = 50;
 const RENDER_CAP = 300;
+
+// Локальное состояние E2EE v3: номер сообщения (seq) на чат и окно
+// воспроизведения на пару «чат + отправитель». Оба живут в localStorage:
+// без них после перезагрузки страницы повторная доставка не отличима от нового
+// сообщения, а seq-окно отправителя пришлось бы начинать заново.
+const V3_STORAGE_PREFIX = "medchat.v3.";
+
+function readV3Guard(userId) {
+  try {
+    const raw = localStorage.getItem(V3_STORAGE_PREFIX + "replay." + userId);
+    return new ChatReplayGuard(raw ? JSON.parse(raw) : {});
+  } catch (e) {
+    return new ChatReplayGuard({});
+  }
+}
+
+function saveV3Guard(userId, guard) {
+  try {
+    localStorage.setItem(V3_STORAGE_PREFIX + "replay." + userId, JSON.stringify(guard.toJSON()));
+  } catch (e) {
+    // Переполнение хранилища не должно мешать чтению уже расшифрованного.
+  }
+}
+
+function nextV3Seq(chatId) {
+  const key = V3_STORAGE_PREFIX + "seq." + chatId;
+  let current = 0;
+  try {
+    current = Number(localStorage.getItem(key)) || 0;
+  } catch (e) {
+    current = 0;
+  }
+  const next = current + 1;
+  try {
+    localStorage.setItem(key, String(next));
+  } catch (e) {
+    // Без записи seq повторится и получатель отклонит сообщение как replay —
+    // лучше показать ошибку отправки, чем молча отправить нечитаемое.
+    throw new Error("Не удалось сохранить счётчик сообщений E2EE. Освободите место в браузере.");
+  }
+  return next;
+}
 
 // Участники чата (зеркало desktop ui/index.html): doctor/patient -> userId.
 function chatParticipants(chat) {
@@ -112,11 +162,62 @@ function planEncryption(chatData, myUserId, keys, participantIdsOverride) {
 // ratchet — расшифровка своей сессией; mc:2 — честные плашки; ошибка
 // расшифровки — честная плашка.
 // keys: ключи чата (для olm-v1 нужен identity key отправителя).
-async function decorateMessage(m, myUserId, keys, chatId) {
+// v3: конверт подписан на устройство отправителя и адресован конкретным
+// устройствам получателей. Своё сообщение отправитель для себя не шифрует,
+// поэтому собственный текст берётся из локального состояния, а не из конверта.
+function decorateV3Message(m, env, myUserId, keys, chatId, v3) {
+  const own = String(m.senderId) === String(myUserId);
+  const envelopes = Array.isArray(env.envelopes) ? env.envelopes : [];
+  const mine = v3 && v3.keyId ? envelopes.find((e) => e.to === v3.keyId) : null;
+  if (!mine) {
+    return {
+      ...m,
+      displayText: own
+        ? "🔒 E2EE v3: отправлено с этого устройства"
+        : "🔒 Сообщение адресовано другому устройству (здесь не расшифровывается)",
+      e2e: true,
+      e2eV3: true,
+    };
+  }
+  if (!v3.identity) {
+    return { ...m, displayText: "🔒 Ключ этого устройства недоступен", e2e: true, e2eV3: true };
+  }
+  const sender = (keys || []).find(
+    (k) => String(k.userId) === String(m.senderId) && k.keyId === env.from
+  );
+  if (!sender || !sender.signingPublicKey) {
+    return { ...m, displayText: "🔒 Нет ключа подписи отправителя", e2e: true, e2eV3: true };
+  }
+  try {
+    const plain = openDeviceEnvelope({
+      envelope: mine,
+      identity: v3.identity,
+      senderSigningPublicKey: sender.signingPublicKey,
+      keyId: v3.keyId,
+      chatId,
+      guard: v3.guard,
+    });
+    if (v3.persist) v3.persist();
+    return { ...m, displayText: plain, e2e: true, e2eV3: true };
+  } catch (e) {
+    const replay = e instanceof V3ChatError && e.code === "Replay";
+    return {
+      ...m,
+      displayText: replay
+        ? "🔒 Повторная доставка отклонена (E2EE v3)"
+        : "🔒 Не удалось расшифровать (E2EE v3): " + (e.message || "ошибка"),
+      e2e: true,
+      e2eV3: true,
+    };
+  }
+}
+
+async function decorateMessage(m, myUserId, keys, chatId, v3) {
   const env = getEnvelope(m);
   if (!env) {
     return { ...m, displayText: m.content || "", e2e: false };
   }
+  if (env.v === 3) return decorateV3Message(m, env, myUserId, keys, chatId, v3);
   let plain = null;
   try {
     if (env.alg === "olm-v1") {
@@ -273,6 +374,7 @@ const ChatPage = () => {
   const anchorRef = useRef(null);
   const scrollBottomRef = useRef(true);
   const keysRef = useRef([]);
+  const v3Ref = useRef(null);
 
   // Тумблер Double Ratchet: доступен только в чате один-на-один на x25519-box,
   // когда у обоих есть зарегистрированные ключи.
@@ -314,6 +416,28 @@ const ChatPage = () => {
   }, [chatId, user, recordDiagnostic]);
 
   // При сетевой ошибке не используем старый реестр как будто он актуален.
+  // Идентичность v3 (ключ подписи + опциональный ML-KEM) и окно replay.
+  // Ошибка здесь не блокирует чат: без неё отправка честно уходит в v1.
+  const loadV3Context = useCallback(async () => {
+    if (!user || !user.id) return null;
+    try {
+      const identity = await ensureV3Identity(user.id);
+      const pair = await getLocalKeyPair(user.id);
+      const guard = readV3Guard(user.id);
+      v3Ref.current = {
+        identity,
+        keyId: pair ? pair.keyId : null,
+        guard,
+        persist: () => saveV3Guard(user.id, guard),
+      };
+      return v3Ref.current;
+    } catch (e) {
+      v3Ref.current = null;
+      recordDiagnostic("v3_identity_failed", { reason: e.message || "unknown" });
+      return null;
+    }
+  }, [user, recordDiagnostic]);
+
   const refreshKeys = useCallback(async () => {
     try {
       const resp = await api.get("/api/chats/" + chatId + "/keys");
@@ -372,6 +496,7 @@ const ChatPage = () => {
       keysRef.current = keys;
       setChatKeys(keys);
       setChatE2e(e2e);
+      if (user && user.id) await loadV3Context();
 
       // Последняя страница истории (сервер отдаёт хронологию). Раньше здесь
       // был лишний .reverse() — сообщения рисовались новыми сверху.
@@ -380,7 +505,7 @@ const ChatPage = () => {
       if (user && user.id) {
         // Olm-сессия двигается по порядку: расшифровываем последовательно.
         const decorated = [];
-        for (const m of list) decorated.push(await decorateMessage(m, user.id, keys, chatId));
+        for (const m of list) decorated.push(await decorateMessage(m, user.id, keys, chatId, v3Ref.current));
         list = decorated;
       }
       setMessages(list);
@@ -390,7 +515,7 @@ const ChatPage = () => {
     } catch (err) {
       setError(err.message);
     }
-  }, [chatId, user, refreshParticipants]);
+  }, [chatId, user, refreshParticipants, loadV3Context]);
 
   // Подгрузить старшую страницу с сервера (курсор — createdAt самого
   // старого загруженного). Препенд + окно, позиция прокрутки — якорем.
@@ -406,7 +531,7 @@ const ChatPage = () => {
       let older = msgs.data || [];
       if (older.length && user && user.id) {
         const decorated = [];
-        for (const m of older) decorated.push(await decorateMessage(m, user.id, keysRef.current, chatId));
+        for (const m of older) decorated.push(await decorateMessage(m, user.id, keysRef.current, chatId, v3Ref.current));
         older = decorated;
       }
       if (older.length) {
@@ -473,7 +598,7 @@ const ChatPage = () => {
       ) {
         await refreshKeys();
       }
-      const m = user && user.id ? await decorateMessage(message, user.id, keysRef.current, chatId) : message;
+      const m = user && user.id ? await decorateMessage(message, user.id, keysRef.current, chatId, v3Ref.current) : message;
       // Автоскролл только если пользователь у нижнего края окна.
       const el = containerRef.current;
       if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
@@ -525,6 +650,7 @@ const ChatPage = () => {
     if (!text.trim()) return;
     setSending(true);
     let usedRatchet = false;
+    let usedV3 = false;
     try {
       // Fail-closed: без E2E-конверта ничего не отправляем (plaintext запрещён).
       let envelope = null;
@@ -582,20 +708,54 @@ const ChatPage = () => {
         } else if (plan.complete) {
           // Бокс на КАЖДОЕ активное устройство участника, а не только на его
           // самый свежий ключ: иначе второе устройство не прочитает сообщение.
-          const recipients = [];
+          const devices = [];
           for (const uid of plan.participants) {
-            const devices = (freshKeys || []).filter(
+            const active = (freshKeys || []).filter(
               (key) =>
                 String(key.userId) === String(uid) &&
                 (key.algorithm || "x25519-box") === "x25519-box" &&
                 key.publicKey
             );
-            const chosen = devices.length ? devices : [plan.latest[uid]];
+            const chosen = active.length ? active : [plan.latest[uid]];
             for (const key of chosen) {
-              recipients.push({ userId: uid, keyId: key.keyId, publicKey: key.publicKey });
+              devices.push({
+                userId: String(uid),
+                keyId: key.keyId,
+                publicKey: key.publicKey,
+                signingPublicKey: key.signingPublicKey || null,
+                pqPublicKey: key.pqPublicKey || null,
+              });
             }
           }
-          envelope = encryptForRecipients(outgoingText, recipients);
+          // v3 (подписанный конверт на каждое устройство) отправляется только
+          // если КАЖДОЕ устройство всех участников публикует ключ подписи:
+          // устройство без него v3 не прочитает. Откат на v1 тогда — решение по
+          // опубликованным возможностям, а не тихая подмена режима.
+          const v3Ready = devices.length > 0 && devices.every((d) => d.signingPublicKey);
+          if (v3Ready) {
+            const ctx = v3Ref.current || (await loadV3Context());
+            if (ctx && ctx.identity) {
+              envelope = buildDeviceBundle({
+                chatId,
+                sender: {
+                  userId: String(user.id),
+                  keyId: plan.latest[String(user.id)].keyId,
+                  signingSecretKey: ctx.identity.signingSecretKey,
+                },
+                devices,
+                plaintext: outgoingText,
+                seq: nextV3Seq(chatId),
+              });
+              usedV3 = true;
+              recordDiagnostic("v3_bundle_sent", { devices: devices.length });
+            }
+          }
+          if (!envelope) {
+            envelope = encryptForRecipients(
+              outgoingText,
+              devices.map((d) => ({ userId: d.userId, keyId: d.keyId, publicKey: d.publicKey }))
+            );
+          }
         }
       }
       if (!envelope) {
@@ -606,10 +766,13 @@ const ChatPage = () => {
       const body = { content: "", type: "text", envelope };
       const data = await api.post("/api/chats/" + chatId + "/messages", body);
       const raw = data.data || data;
-      const message = user && user.id ? await decorateMessage(raw, user.id, keysRef.current, chatId) : raw;
+      const message = user && user.id ? await decorateMessage(raw, user.id, keysRef.current, chatId, v3Ref.current) : raw;
       if (usedRatchet) {
         message.displayText = text.trim();
         message.ratchet = true;
+      } else if (usedV3) {
+        message.displayText = text.trim();
+        message.e2eV3 = true;
       }
       scrollBottomRef.current = true;
       setMessages((prev) => (prev.some((x) => x.id === message.id) ? prev : [...prev, message]));

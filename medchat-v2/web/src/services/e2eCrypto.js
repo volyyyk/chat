@@ -16,6 +16,12 @@
 
 import nacl from "tweetnacl";
 import { api } from "./api";
+import {
+  createDeviceIdentity,
+  deserializeIdentity,
+  publishedIdentity,
+  serializeIdentity,
+} from "./v3Chat";
 
 const KEYPAIR_PREFIX = "e2e.keypair.";
 const DB_NAME = "medchat-e2e";
@@ -316,16 +322,83 @@ function randomKeyId() {
   return "web-" + bytesToBase64(raw).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
+// --- Envelope v3 device material (Ed25519 signing + optional ML-KEM) ---
+// Kept beside the x25519 device key instead of replacing it: one device keeps
+// one registry record and one keyId, and the PQ key published with it is the
+// one bound to that exchange key.
+
+function v3MaterialKey(userId) {
+  return "v3.material." + String(userId);
+}
+
+function sameBytes(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+async function readV3Identity(userId) {
+  const stored = await dbGet(v3MaterialKey(userId));
+  if (!stored) return null;
+  const wrappingKey = await getOrCreateWrappingKey({ mustExist: true });
+  const raw = await unwrapKey(wrappingKey, stored.wrappedIdentity);
+  return deserializeIdentity(JSON.parse(utf8Decode(raw)));
+}
+
+async function writeV3Identity(userId, identity) {
+  const wrappingKey = await getOrCreateWrappingKey();
+  await dbPut(v3MaterialKey(userId), {
+    wrappedIdentity: await wrapKey(
+      wrappingKey,
+      utf8Encode(JSON.stringify(serializeIdentity(identity)))
+    ),
+    createdAt: new Date().toISOString(),
+  });
+}
+
+// Identity for envelope v3: the device's existing x25519 secret is reused (one
+// registry record per device), the signing key is created once and kept, and an
+// ML-KEM-768 key is published unless the caller opts out (withPq: false keeps
+// this device classic-only).
+async function ensureV3Identity(userId, { withPq = true } = {}) {
+  const pair = await getOrCreateKeyPair(userId);
+  const devicePublicKey = base64ToBytes(pair.publicKey);
+  const stored = await readV3Identity(userId);
+  if (
+    stored &&
+    sameBytes(stored.publicKey, devicePublicKey) &&
+    (stored.pq || !withPq)
+  ) {
+    return stored;
+  }
+  // Первое устройство, смена ключа устройства или включение PQ: идентичность
+  // привязана к текущему x25519-ключу, иначе конверт на это устройство не
+  // расшифруется своим же секретом.
+  const fresh = createDeviceIdentity({
+    withPq,
+    randomness: { x25519SecretKey: base64ToBytes(pair.secretKey) },
+  });
+  await writeV3Identity(userId, fresh);
+  return fresh;
+}
+
 // Регистрация публичного ключа устройства (upsert по (userId, keyId)).
 // Если сервер отклоняет ключ, вызывающий код должен показать ошибку и
 // заблокировать отправку: plaintext-fallback запрещён.
-async function ensureRegisteredKey(userId) {
+// The v3 halves (signing key, ML-KEM key) are published on the same record so a
+// peer can seal a per-device v3 envelope; without them the relay falls back to
+// v1 envelopes for every recipient, which is why their absence is visible.
+async function ensureRegisteredKey(userId, { withPq = true } = {}) {
   const pair = await getOrCreateKeyPair(userId);
+  const identity = await ensureV3Identity(userId, { withPq });
+  const published = publishedIdentity(identity);
   await api.post("/api/keys", {
     keyId: pair.keyId,
     publicKey: pair.publicKey,
     algorithm: "x25519-box",
     deviceName: "web",
+    signingPublicKey: published.signingPublicKey,
+    pqPublicKey: published.pqPublicKey,
   });
   return pair;
 }
@@ -462,6 +535,7 @@ export {
   getLocalKeyPair,
   getOrCreateKeyPair,
   ensureRegisteredKey,
+  ensureV3Identity,
   encryptForRecipients,
   decryptEnvelope,
   getEnvelope,
