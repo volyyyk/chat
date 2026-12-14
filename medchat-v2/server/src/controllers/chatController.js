@@ -10,6 +10,10 @@ const CryptoService = require('../services/cryptoService');
 const PaymentService = require('../services/paymentService');
 const { canAccessChat } = require('../utils/chatAccess');
 const { validateE2EEnvelope, isE2ERequired, isUserContentType } = require('../utils/e2eEnvelope');
+const {
+  evaluateEnvelopeSignature,
+  areEnvelopeSignaturesRequired,
+} = require('../utils/envelopeSignature');
 const { parseMessageWindow, applyMessageWindow, encodeCursor } = require('../utils/messageCursor');
 
 const CHAT_INCLUDE = [
@@ -401,6 +405,22 @@ class ChatController {
         const envelopeError = validateE2EEnvelope(envelope);
         if (envelopeError) {
           throw new AppError(envelopeError, 400, 'VALIDATION_ERROR');
+        }
+        // Sender authentication: a v2 envelope must carry an Ed25519 signature
+        // that verifies against the sender device's registered signing key, and
+        // a device that has such a key can never fall back to unsigned v1
+        // (no silent downgrade).
+        if (envelope.from) {
+          const senderDeviceKey = await models.UserKey.findOne({
+            where: { userId, keyId: envelope.from, isActive: true },
+            attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey'],
+          });
+          const signatureDecision = evaluateEnvelopeSignature(envelope, senderDeviceKey, {
+            signaturesRequired: areEnvelopeSignaturesRequired(),
+          });
+          if (!signatureDecision.ok) {
+            throw new AppError(signatureDecision.message, 400, signatureDecision.code);
+          }
         }
         if (content && String(content).trim() !== '') {
           throw new AppError(

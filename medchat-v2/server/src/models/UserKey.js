@@ -44,6 +44,26 @@ module.exports = (sequelize, DataTypes) => {
         defaultValue: 'x25519-box',
         field: 'algorithm',
       },
+      // Base64 Ed25519 public key the device signs envelopes with (32 bytes).
+      // The signing private key never leaves the device either.
+      signingPublicKey: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        field: 'signing_public_key',
+      },
+      // Fingerprint of the encryption key this keyId had before its latest
+      // rotation, so peers can be shown "the key changed" instead of silently
+      // trusting a swapped key.
+      previousFingerprint: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+        field: 'previous_fingerprint',
+      },
+      rotatedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'rotated_at',
+      },
       deviceName: {
         type: DataTypes.STRING(100),
         allowNull: true,

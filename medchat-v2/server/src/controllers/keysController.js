@@ -15,6 +15,16 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { canAccessChat } = require('../utils/chatAccess');
+const { keyFingerprint, signingFingerprint } = require('../utils/keyFingerprint');
+
+function withFingerprints(key) {
+  const plain = typeof key.toJSON === 'function' ? key.toJSON() : key;
+  return {
+    ...plain,
+    fingerprint: keyFingerprint(plain),
+    signingFingerprint: signingFingerprint(plain),
+  };
+}
 
 class KeyController {
   /**
@@ -23,16 +33,30 @@ class KeyController {
    */
   static async registerKey(req, res, next) {
     try {
-      const { keyId, publicKey, algorithm = 'x25519-box', deviceName } = req.body;
+      const { keyId, publicKey, algorithm = 'x25519-box', deviceName, signingPublicKey } = req.body;
 
       // Sanity: the value must decode to a 32-byte X25519 public key
-      const raw = Buffer.from(publicKey, 'base64');
+      const raw = Buffer.from(publicKey || '', 'base64');
       if (raw.length !== 32) {
         throw new AppError(
           'publicKey must be a base64-encoded 32-byte X25519 key',
           400,
           'VALIDATION_ERROR'
         );
+      }
+      // Optional Ed25519 signing key: proof material for protocol v2 envelopes.
+      // Registered only when the client generated one on device; never created
+      // or derived by the server.
+      let signingRaw = null;
+      if (signingPublicKey !== undefined && signingPublicKey !== null) {
+        signingRaw = Buffer.from(String(signingPublicKey), 'base64');
+        if (signingRaw.length !== 32) {
+          throw new AppError(
+            'signingPublicKey must be a base64-encoded 32-byte Ed25519 public key',
+            400,
+            'VALIDATION_ERROR'
+          );
+        }
       }
 
       // Keep protocol ownership stable for a device keyId. This lock order
@@ -46,6 +70,7 @@ class KeyController {
             keyId,
             publicKey,
             algorithm,
+            signingPublicKey: signingPublicKey || null,
             deviceName: deviceName || null,
             isActive: true,
             lastSeenAt: new Date(),
@@ -65,18 +90,37 @@ class KeyController {
           throw new AppError('keyId is already registered for a different encryption protocol', 409, 'CONFLICT');
         }
 
+        // A changed public key is a rotation: keep the previous fingerprint so
+        // peers are shown "this device's key changed" instead of silently
+        // trusting the new one.
+        const encryptionKeyChanged = !created && key.publicKey !== publicKey;
+        const signingKeyChanged = !created
+          && signingPublicKey !== undefined
+          && (key.signingPublicKey || null) !== (signingPublicKey || null);
+        const previousFingerprint = encryptionKeyChanged
+          ? keyFingerprint(key)
+          : (key.previousFingerprint || null);
+
         if (!created) {
-          await key.update({
+          const update = {
             publicKey,
             algorithm,
             deviceName: deviceName || key.deviceName,
             isActive: true,
             lastSeenAt: new Date(),
-          }, { transaction });
+          };
+          if (signingPublicKey !== undefined) {
+            update.signingPublicKey = signingPublicKey || null;
+          }
+          if (encryptionKeyChanged || signingKeyChanged) {
+            update.previousFingerprint = previousFingerprint;
+            update.rotatedAt = new Date();
+          }
+          await key.update(update, { transaction });
         }
-        return { key, created };
+        return { key, created, encryptionKeyChanged, signingKeyChanged };
       });
-      const { key, created } = result;
+      const { key, created, encryptionKeyChanged, signingKeyChanged } = result;
 
       res.status(created ? 201 : 200).json({
         data: {
@@ -85,12 +129,19 @@ class KeyController {
           keyId: key.keyId,
           publicKey: key.publicKey,
           algorithm: key.algorithm,
+          signingPublicKey: key.signingPublicKey || null,
+          fingerprint: keyFingerprint(key),
+          signingFingerprint: signingFingerprint(key),
+          previousFingerprint: key.previousFingerprint || null,
+          rotatedAt: key.rotatedAt || null,
+          keyChanged: Boolean(encryptionKeyChanged),
+          signingKeyChanged: Boolean(signingKeyChanged),
           createdAt: key.createdAt,
           rotated: !created,
         },
         message: created
           ? 'Public key registered'
-          : 'Public key rotated',
+          : (encryptionKeyChanged || signingKeyChanged ? 'Public key rotated' : 'Public key unchanged'),
       });
     } catch (error) {
       next(error);
@@ -107,7 +158,7 @@ class KeyController {
         where: { userId: req.user.id },
         order: [['createdAt', 'ASC']],
       });
-      res.json({ data: keys });
+      res.json({ data: keys.map(withFingerprints) });
     } catch (error) {
       next(error);
     }
@@ -353,11 +404,21 @@ class KeyController {
           userId: Array.from(userIds),
           isActive: true,
         },
-        attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'deviceName', 'lastSeenAt'],
+        attributes: [
+          'userId',
+          'keyId',
+          'publicKey',
+          'algorithm',
+          'signingPublicKey',
+          'previousFingerprint',
+          'rotatedAt',
+          'deviceName',
+          'lastSeenAt',
+        ],
         order: [['createdAt', 'ASC']],
       });
 
-      res.json({ data: keys });
+      res.json({ data: keys.map(withFingerprints) });
     } catch (error) {
       next(error);
     }
