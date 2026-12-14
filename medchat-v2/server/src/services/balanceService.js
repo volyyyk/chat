@@ -45,17 +45,23 @@ class BalanceService {
       // failed insert runs inside a savepoint: when a concurrent request
       // created the row first, only that insert is undone and the caller's
       // transaction stays usable for the read below.
-      balance = await models.sequelize.transaction({ transaction: t }, async (savepoint) => {
-        try {
-          return await models.Balance.create(
+      // The catch sits outside the managed transaction on purpose: Sequelize
+      // only issues ROLLBACK TO SAVEPOINT when the callback throws, and a
+      // swallowed unique violation would leave the outer transaction aborted
+      // ("current transaction is aborted" on the next statement).
+      let created = null;
+      try {
+        created = await models.sequelize.transaction({ transaction: t }, async (savepoint) =>
+          models.Balance.create(
             { userId, currency, amount: 0, available: 0, reserved: 0 },
             { transaction: savepoint }
-          );
-        } catch (e) {
-          if (e.name !== 'SequelizeUniqueConstraintError') throw e;
-          return null;
-        }
-      });
+          )
+        );
+      } catch (e) {
+        if (e.name !== 'SequelizeUniqueConstraintError') throw e;
+      }
+
+      balance = created;
 
       if (!balance) {
         // Unique constraint on concurrent create: re-read with lock
