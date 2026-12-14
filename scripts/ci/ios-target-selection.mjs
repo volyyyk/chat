@@ -78,6 +78,32 @@ export function parseSchemeList(raw) {
   return [...unique];
 }
 
+// `xcodebuild -list -json -project` names the targets of one project without
+// building anything. The pods project's target names are exactly the names of
+// the schemes CocoaPods injects into the workspace, so one cheap call replaces
+// a per-scheme `-showBuildSettings` probe for every pod (30-60 s each).
+export function parseProjectTargets(raw) {
+  const data = parseJsonPayload(raw, 'xcodebuild -list -project');
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new SelectionError('xcodebuild -list -project: unexpected JSON shape');
+  }
+  const project = data.project;
+  if (project === null || typeof project !== 'object' || Array.isArray(project)) {
+    throw new SelectionError('xcodebuild -list -project: no project section in output');
+  }
+  const targets = Array.isArray(project.targets) ? project.targets : project.schemes;
+  if (!Array.isArray(targets)) {
+    throw new SelectionError('xcodebuild -list -project: no target list in output');
+  }
+  const unique = new Set();
+  for (const target of targets) {
+    if (typeof target === 'string' && target.trim() !== '') {
+      unique.add(target.trim());
+    }
+  }
+  return [...unique];
+}
+
 function parseTextBuildSettings(text, label) {
   const entries = [];
   let current = null;
@@ -175,6 +201,7 @@ export function selectIosTarget({
   expectedAppName,
   listSchemes,
   showBuildSettings,
+  podsTargetNames = [],
 }) {
   const workspaces = [...new Set(workspaceNames ?? [])].sort();
   if (workspaces.length === 0) {
@@ -185,51 +212,81 @@ export function selectIosTarget({
   }
 
   const diagnostics = [];
-  const applicationTargets = [];
-  for (const workspace of workspaces) {
-    let schemes;
-    try {
-      schemes = listSchemes(workspace);
-    } catch (error) {
-      diagnostics.push(`${workspace}: ${describeError(error)}`);
-      continue;
+  const note = (line) => {
+    if (!diagnostics.includes(line)) diagnostics.push(line);
+  };
+
+  // CocoaPods injects one scheme per pod, and every probe of a scheme parses
+  // the generated project: on a cold runner this step spent ten minutes before
+  // compiling anything. Pod scheme names come from the pods project's own
+  // target list, so they are skipped without a probe. The list is only a hint
+  // that can remove work, never change the answer: if the narrowed scan finds
+  // no application target, every scheme is probed as before.
+  const podSchemes = new Set();
+  if (Array.isArray(podsTargetNames)) {
+    for (const name of podsTargetNames) {
+      if (typeof name === 'string' && name.trim() !== '') podSchemes.add(name.trim());
     }
-    if (!Array.isArray(schemes) || schemes.length === 0) {
-      diagnostics.push(`${workspace}: xcodebuild -list reported no schemes`);
-      continue;
-    }
-    for (const scheme of schemes) {
-      let entries;
+  }
+
+  const scan = (skipPodSchemes) => {
+    const found = [];
+    for (const workspace of workspaces) {
+      let schemes;
       try {
-        entries = showBuildSettings(workspace, scheme);
+        schemes = listSchemes(workspace);
       } catch (error) {
-        diagnostics.push(`${workspace} scheme ${scheme}: ${describeError(error)}`);
+        note(`${workspace}: ${describeError(error)}`);
         continue;
       }
-      for (const entry of entries) {
-        if (!isApplicationTarget(entry.settings)) continue;
-        const projectDir = String(entry.settings.PROJECT_DIR ?? '');
-        if (isPodsProject(projectDir)) {
-          diagnostics.push(`${workspace} scheme ${scheme}: skipped CocoaPods target ${entry.target}`);
+      if (!Array.isArray(schemes) || schemes.length === 0) {
+        note(`${workspace}: xcodebuild -list reported no schemes`);
+        continue;
+      }
+      for (const scheme of schemes) {
+        if (skipPodSchemes && podSchemes.has(scheme)) {
+          note(`${workspace} scheme ${scheme}: skipped CocoaPods scheme without probing it`);
           continue;
         }
-        if (iosDir && !isInsideDirectory(projectDir, iosDir)) {
-          diagnostics.push(
-            `${workspace} scheme ${scheme}: target ${entry.target} belongs to ${projectDir || 'an unknown project'}, `
-            + `outside ${iosDir}`,
-          );
+        let entries;
+        try {
+          entries = showBuildSettings(workspace, scheme);
+        } catch (error) {
+          note(`${workspace} scheme ${scheme}: ${describeError(error)}`);
           continue;
         }
-        applicationTargets.push({
-          workspace,
-          scheme,
-          target: entry.target,
-          bundleIdentifier: String(entry.settings.PRODUCT_BUNDLE_IDENTIFIER ?? '').trim(),
-          productName: String(entry.settings.PRODUCT_NAME ?? entry.target).trim(),
-          projectDir,
-        });
+        for (const entry of entries) {
+          if (!isApplicationTarget(entry.settings)) continue;
+          const projectDir = String(entry.settings.PROJECT_DIR ?? '');
+          if (isPodsProject(projectDir)) {
+            note(`${workspace} scheme ${scheme}: skipped CocoaPods target ${entry.target}`);
+            continue;
+          }
+          if (iosDir && !isInsideDirectory(projectDir, iosDir)) {
+            note(
+              `${workspace} scheme ${scheme}: target ${entry.target} belongs to ${projectDir || 'an unknown project'}, `
+              + `outside ${iosDir}`,
+            );
+            continue;
+          }
+          found.push({
+            workspace,
+            scheme,
+            target: entry.target,
+            bundleIdentifier: String(entry.settings.PRODUCT_BUNDLE_IDENTIFIER ?? '').trim(),
+            productName: String(entry.settings.PRODUCT_NAME ?? entry.target).trim(),
+            projectDir,
+          });
+        }
       }
     }
+    return found;
+  };
+
+  let applicationTargets = podSchemes.size > 0 ? scan(true) : scan(false);
+  if (applicationTargets.length === 0 && podSchemes.size > 0) {
+    note('no application target after skipping CocoaPods schemes; probing every scheme');
+    applicationTargets = scan(false);
   }
 
   if (applicationTargets.length === 0) {
@@ -311,12 +368,40 @@ export function createXcodebuildRunner({ cwd, exec = execFileSync } = {}) {
   };
   return {
     listSchemes: (workspace) => parseSchemeList(run(['-workspace', workspace, '-list', '-json'])),
+    listProjectTargets: (project) => parseProjectTargets(run(['-project', project, '-list', '-json'])),
     showBuildSettings: (workspace, scheme) => parseBuildSettings(
       run(['-workspace', workspace, '-scheme', scheme, '-showBuildSettings', '-json', '-sdk', 'iphonesimulator']),
       `xcodebuild -showBuildSettings for ${workspace} scheme ${scheme}`,
     ),
   };
 }
+
+// Target names of the CocoaPods projects under `Pods/`. Any problem here
+// returns an empty list: the selector then probes every scheme exactly as it
+// did before, so a missing or unreadable pods project costs time, not accuracy.
+export function discoverPodsTargets(iosDir, runner) {
+  const podsDir = path.join(iosDir, 'Pods');
+  let entries;
+  try {
+    entries = readdirSync(podsDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const projects = entries
+    .filter((entry) => entry.name.endsWith('.xcodeproj'))
+    .map((entry) => entry.name)
+    .sort();
+  const names = [];
+  for (const project of projects) {
+    try {
+      names.push(...runner.listProjectTargets(path.join(podsDir, project)));
+    } catch {
+      return [];
+    }
+  }
+  return names;
+}
+
 
 function readFileOrThrow(file, label) {
   if (!existsSync(file)) {
@@ -418,6 +503,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     iosDir: options.iosDir,
     expectedBundleIdentifier,
     expectedAppName: appConfig.name,
+    podsTargetNames: discoverPodsTargets(options.iosDir, runner),
     listSchemes: runner.listSchemes,
     showBuildSettings: runner.showBuildSettings,
   });
