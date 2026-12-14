@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# Same, but also matches a node_modules symlink (no trailing slash).
+node_modules
 
 # Environment files
 .env
