@@ -1604,9 +1604,17 @@ jobs:
         working-directory: medchat-v2/mobile
         run: npx expo prebuild --platform ios --no-install --clean
 
+      # The first `pod install` on a fresh runner clones the CDN spec repo
+      # (`trunk`), and cdn.cocoapods.org intermittently refuses that clone
+      # ("Unable to add a source with url ... named trunk"), which failed this
+      # job on 86fa427 while the same code passed elsewhere. The helper retries
+      # only failures that look like network/CDN problems and drops a half-cloned
+      # `trunk` so the next attempt clones again; a broken Podfile or podspec
+      # fails on the first attempt with its own message. See
+      # scripts/ci/pod-install.mjs.
       - name: Install CocoaPods dependencies
         working-directory: medchat-v2/mobile
-        run: pod install --project-directory=ios
+        run: node "$GITHUB_WORKSPACE/scripts/ci/pod-install.mjs" --project-directory ios
 
       # The workspace and scheme names follow expo.name, and CocoaPods, test
       # bundles and extensions add their own schemes. The helper accepts only
