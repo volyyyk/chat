@@ -24,6 +24,7 @@ import {
   ENVELOPE_V3,
   EnvelopeError,
   MLKEM768_DK_LEN,
+  MLKEM768_EK_LEN,
   ReplayWindow,
   open,
   seal,
@@ -102,6 +103,11 @@ export function publishedIdentity(identity) {
   if (!identity?.publicKey || !identity?.signingPublicKey) {
     throw new V3ChatError('InvalidIdentity', 'identity is missing its exchange or signing key');
   }
+  if (identity.pq && !identity.pq.publicKey) {
+    // The ML-KEM public half cannot be recomputed from the secret, so a stored
+    // identity without it must be regenerated rather than published half-empty.
+    throw new V3ChatError('InvalidIdentity', 'PQ key has no public half');
+  }
   const pqPublicKey = identity.pq
     ? toBase64(concat(identity.publicKey, identity.pq.publicKey))
     : null;
@@ -118,6 +124,7 @@ export function serializeIdentity(identity) {
     x25519SecretKey: toBase64(identity.x25519SecretKey),
     signingSecretKey: toBase64(identity.signingSecretKey),
     pqSecretKey: identity.pq ? toBase64(identity.pq.secretKey) : null,
+    pqPublicKey: identity.pq?.publicKey ? toBase64(identity.pq.publicKey) : null,
   };
 }
 
@@ -127,18 +134,25 @@ export function deserializeIdentity(value) {
   }
   const x25519SecretKey = fromBase64(value.x25519SecretKey);
   const pqSecretKey = value.pqSecretKey ? fromBase64(value.pqSecretKey) : null;
+  const pqPublicKey = value.pqPublicKey ? fromBase64(value.pqPublicKey) : null;
   if (x25519SecretKey.length !== X25519_LEN) {
     throw new V3ChatError('InvalidIdentity', 'stored exchange key has the wrong length');
   }
   if (pqSecretKey && pqSecretKey.length !== MLKEM768_DK_LEN) {
     throw new V3ChatError('InvalidIdentity', 'stored PQ key has the wrong length');
   }
+  if (pqPublicKey && pqPublicKey.length !== MLKEM768_EK_LEN) {
+    throw new V3ChatError('InvalidIdentity', 'stored PQ public key has the wrong length');
+  }
   return {
     x25519SecretKey,
     publicKey: x25519.getPublicKey(x25519SecretKey),
     signingSecretKey: fromBase64(value.signingSecretKey),
     signingPublicKey: ed25519.getPublicKey(fromBase64(value.signingSecretKey)),
-    pq: pqSecretKey ? { secretKey: pqSecretKey } : null,
+    pq: pqSecretKey && pqPublicKey ? { secretKey: pqSecretKey, publicKey: pqPublicKey } : null,
+    // A record written before the public half was stored: the caller has to
+    // regenerate instead of publishing a PQ key it cannot address envelopes to.
+    pqIncomplete: Boolean(pqSecretKey && !pqPublicKey),
   };
 }
 
@@ -319,8 +333,11 @@ export class ChatReplayGuard {
 
 /** Verify an envelope's signature without decrypting (relay parity check). */
 export function checkSenderSignature(envelope, senderSigningPublicKey) {
+  const key = typeof senderSigningPublicKey === 'string'
+    ? fromBase64(senderSigningPublicKey)
+    : senderSigningPublicKey;
   try {
-    verifyEnvelope(envelope, senderSigningPublicKey);
+    verifyEnvelope(envelope, key);
     return true;
   } catch (error) {
     if (error instanceof EnvelopeError) return false;

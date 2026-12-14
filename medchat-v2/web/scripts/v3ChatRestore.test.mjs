@@ -64,3 +64,23 @@ test('identity rebuilt from stored key material publishes the same keys', () => 
   });
   assert.deepEqual(publishedIdentity(restored), publishedIdentity(original));
 });
+
+test('a stored hybrid identity republishes the same PQ key after a reload', () => {
+  const original = createDeviceIdentity({ withPq: true });
+  const stored = JSON.parse(JSON.stringify(serializeIdentity(original)));
+  const restored = deserializeIdentity(stored);
+  assert.equal(restored.pqIncomplete, false);
+  assert.deepEqual(publishedIdentity(restored), publishedIdentity(original));
+});
+
+test('a legacy record without the PQ public half is not published as a PQ key', () => {
+  const original = createDeviceIdentity({ withPq: true });
+  const stored = JSON.parse(JSON.stringify(serializeIdentity(original)));
+  delete stored.pqPublicKey;
+
+  const restored = deserializeIdentity(stored);
+  assert.equal(restored.pq, null);
+  assert.equal(restored.pqIncomplete, true);
+  assert.equal(publishedIdentity(restored).pqPublicKey, null);
+});
+
