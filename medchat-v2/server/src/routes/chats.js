@@ -15,6 +15,7 @@ const {
   listChatSchema,
   chatSettingsSchema,
   markChatAsReadSchema,
+  messageStatusSchema,
 } = require('../validators/chat');
 
 // All routes require authentication
@@ -264,6 +265,42 @@ router.delete('/:id', ChatController.delete);
  *                   $ref: '#/components/schemas/Pagination'
  */
 router.get('/:id/messages', ChatController.getMessages);
+
+/**
+ * @openapi
+ * /api/chats/{id}/message-status:
+ *   post:
+ *     tags: [Chats]
+ *     summary: Реальные статусы сообщений (доставка, прочтение, ожидающее удаление)
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [messageIds]
+ *             properties:
+ *               messageIds:
+ *                 type: array
+ *                 maxItems: 200
+ *                 items:
+ *                   type: string
+ *                   format: uuid
+ *     responses:
+ *       200:
+ *         description: Статусы запрошенных сообщений
+ *       403:
+ *         description: Пользователь не участник чата
+ */
+router.post('/:id/message-status', validate(messageStatusSchema), ChatController.messageStatuses);
 
 /**
  * @swagger

@@ -33,6 +33,7 @@ jest.setTimeout(60000);
 let patient;
 let doctor;
 let patientToken;
+let doctorToken;
 let chat;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -96,6 +97,7 @@ beforeAll(async () => {
   patient = await createPatient();
   doctor = await createDoctor();
   patientToken = await registerSession(patient.user);
+  doctorToken = await registerSession(doctor.user);
   chat = await models.Chat.create({
     chatId: crypto.randomUUID(),
     patientId: patient.patient.id,
@@ -118,6 +120,8 @@ beforeEach(async () => {
   await models.FileDelivery.destroy({ where: {} });
   await models.File.destroy({ where: {} });
   await models.MessageDelivery.destroy({ where: {} });
+  await models.MessageReadReceipt.destroy({ where: {} });
+  await models.MessageDeletionCommand.destroy({ where: {} });
   await models.Message.destroy({ where: {} });
 });
 
@@ -430,4 +434,113 @@ test('6b. an acknowledgement for a purged message is a safe no-op, not a 500', a
     .send({ deviceKeyId: 'patient-phone' });
   expect(late.status).toBe(200);
   expect(late.body).toMatchObject({ purged: true, gone: true });
+});
+
+/**
+ * Message statuses (spec §6.2). The status is derived from real delivery and
+ * receipt rows, never from client optimism, so a message that no device has
+ * confirmed can never look "delivered" or "read".
+ */
+const statusRoute = (token, ids) =>
+  request(expressApp)
+    .post(`/api/chats/${chat.id}/message-status`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ messageIds: ids });
+
+test('7. statuses: sent until a recipient device confirms, delivered after its ack', async () => {
+  const message = await createV3Message({
+    senderUserId: patient.user.id,
+    deviceKeyIds: ['patient-phone', 'doctor-phone', 'doctor-tablet'],
+  });
+  await relay.createDeliveriesForMessage(message, {
+    participantUserIds: [patient.user.id, doctor.user.id],
+  });
+
+  const before = await statusRoute(patientToken, [message.id]);
+  expect(before.status).toBe(200);
+  expect(before.body.data).toEqual([{ messageId: message.id, status: 'sent' }]);
+
+  const acked = await request(expressApp)
+    .post(`/api/messages/${message.id}/ack`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .send({ deviceKeyId: 'doctor-phone' });
+  expect(acked.status).toBe(200);
+
+  // One device of the recipient is enough for "принято собеседником"; the
+  // tablet has not confirmed yet, so the copy is still on the server.
+  const after = await statusRoute(patientToken, [message.id]);
+  expect(after.body.data).toEqual([{ messageId: message.id, status: 'delivered' }]);
+});
+
+test('8. statuses: read only after the recipient opened it', async () => {
+  const message = await createV3Message({
+    senderUserId: patient.user.id,
+    deviceKeyIds: ['patient-phone', 'doctor-phone'],
+  });
+  await relay.createDeliveriesForMessage(message, {
+    participantUserIds: [patient.user.id, doctor.user.id],
+  });
+
+  await models.MessageReadReceipt.create({
+    messageId: message.id,
+    userId: doctor.user.id,
+    deliveredAt: new Date(),
+    readAt: null,
+  });
+  const delivered = await statusRoute(patientToken, [message.id]);
+  expect(delivered.body.data[0].status).toBe('delivered');
+
+  await models.MessageReadReceipt.update(
+    { readAt: new Date() },
+    { where: { messageId: message.id, userId: doctor.user.id } }
+  );
+  const read = await statusRoute(patientToken, [message.id]);
+  expect(read.body.data[0].status).toBe('read');
+});
+
+test('9. statuses: a message older than the 72h relay TTL is undelivered', async () => {
+  const message = await createV3Message({
+    senderUserId: patient.user.id,
+    deviceKeyIds: ['patient-phone', 'doctor-phone'],
+    createdAt: nowMinus(73 * HOUR_MS),
+  });
+  await relay.createDeliveriesForMessage(message, {
+    participantUserIds: [patient.user.id, doctor.user.id],
+  });
+
+  const result = await statusRoute(patientToken, [message.id]);
+  expect(result.body.data).toEqual([{ messageId: message.id, status: 'undelivered' }]);
+});
+
+test('10. statuses: a non-participant gets 403 and learns nothing about the chat', async () => {
+  const message = await createV3Message({
+    senderUserId: patient.user.id,
+    deviceKeyIds: ['patient-phone', 'doctor-phone'],
+  });
+  const outsider = await createPatient();
+  const outsiderToken = await registerSession(outsider.user);
+
+  const result = await statusRoute(outsiderToken, [message.id]);
+  expect(result.status).toBe(403);
+  expect(result.body.data).toBeUndefined();
+});
+
+test('11b. statuses: a message of another chat is not reported', async () => {
+  const otherChat = await models.Chat.create({
+    chatId: crypto.randomUUID(),
+    patientId: patient.patient.id,
+    doctorId: doctor.doctor.id,
+    status: 'active',
+  });
+  const foreign = await models.Message.create({
+    chatId: otherChat.id,
+    senderId: patient.user.id,
+    type: 'text',
+    metadata: {},
+    expiresAt: relay.relayExpiry(),
+  });
+
+  const result = await statusRoute(patientToken, [foreign.id]);
+  expect(result.status).toBe(200);
+  expect(result.body.data).toEqual([]);
 });

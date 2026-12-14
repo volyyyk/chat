@@ -395,3 +395,60 @@ test('deletionCommands: delete-everywhere goes to the tombstone route with no fa
 
   expect(seen).toEqual([['/api/messages/m-1/delete-everywhere', { signature: undefined }]]);
 });
+
+// ---- Statuses (§6.2) and local trigger highlighting (§7.1) ----
+const messageStatus = require('./messageStatus');
+const triggerHighlight = require('./triggerHighlight');
+
+test('messageStatus: labels cover the seven real states and nothing invented', () => {
+  const states = ['sending', 'sent', 'delivered', 'read', 'deleting', 'undelivered', 'failed'];
+  expect(states.map((s) => messageStatus.statusLabel(s))).toEqual([
+    'Отправляется',
+    'На сервере',
+    'Принято собеседником',
+    'Прочитано',
+    'Удаление с сервера',
+    'Не доставлено за 3 дня',
+    'Ошибка',
+  ]);
+  expect(messageStatus.statusLabel('delivered-forever')).toBeNull();
+});
+
+test('messageStatus: statuses come from the server route, never guessed locally', async () => {
+  const seen = [];
+  const request = async (path, body) => {
+    seen.push([path, body]);
+    return { data: [{ messageId: 'm-1', status: 'read' }] };
+  };
+
+  const map = await messageStatus.fetchMessageStatuses(request, 'chat-1', ['m-1', 'm-2']);
+
+  expect(seen).toEqual([['/api/chats/chat-1/message-status', { messageIds: ['m-1', 'm-2'] }]]);
+  expect(map).toEqual({ 'm-1': 'read' });
+});
+
+test('messageStatus: an empty list never hits the network', async () => {
+  let called = false;
+  const map = await messageStatus.fetchMessageStatuses(async () => { called = true; return {}; }, 'chat-1', []);
+  expect(called).toBe(false);
+  expect(map).toEqual({});
+});
+
+test('triggerHighlight: three categories, whole words only, text round-trips', () => {
+  const symptom = triggerHighlight.highlightTriggers('Сильная боль и рвота');
+  expect(symptom.filter((s) => s.category === 'symptom').map((s) => s.text)).toEqual(['боль', 'рвота']);
+  expect(symptom.map((s) => s.text).join('')).toBe('Сильная боль и рвота');
+
+  const improvement = triggerHighlight.highlightTriggers('Стало легче и свободнее');
+  expect(improvement.filter((s) => s.category === 'improvement').map((s) => s.text)).toEqual(['легче', 'свободнее']);
+
+  const question = triggerHighlight.highlightTriggers('Подскажите, что делать');
+  expect(question.filter((s) => s.category === 'question').map((s) => s.text)).toEqual(['Подскажите']);
+});
+
+test('triggerHighlight: «большой» is not «боль» and words inside words do not match', () => {
+  const segments = triggerHighlight.highlightTriggers('Большой дом и небольшая проблема');
+  expect(segments.some((s) => s.category)).toBe(false);
+  expect(triggerHighlight.hasTriggers('Больно дышать')).toBe(true);
+  expect(triggerHighlight.hasTriggers('Всё хорошо')).toBe(false);
+});

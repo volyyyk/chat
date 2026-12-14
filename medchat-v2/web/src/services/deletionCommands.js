@@ -11,13 +11,6 @@
  */
 
 /**
- * Канонический текст подписи: то, что подписывает устройство-инициатор.
- */
-export function tombstonePayload(messageId, chatId) {
-  return ["loomed-deletion-v1", messageId, chatId].join("|");
-}
-
-/**
  * Pending-команды этого устройства. deviceKeyId опускается для legacy-ящиков:
  * сервер сам отвечает на user-level строки.
  */

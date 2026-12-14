@@ -23,7 +23,9 @@ import { WS_URL } from "../config";
 import { api, getToken } from "../services/api";
 import { archiveMessages, archivedMessages, mergeArchived, deleteFromArchive } from "../services/localArchive";
 import { saveThenAck, deviceKeyForEnvelope } from "../services/relayAck";
-import { applyDeletionCommand, syncPendingDeletions, requestDeleteEverywhere } from "../services/deletionCommands";
+import { syncPendingDeletions, requestDeleteEverywhere } from "../services/deletionCommands";
+import { highlightTriggers, TRIGGER_CATEGORIES } from "../services/triggerHighlight";
+import { fetchMessageStatuses, statusLabel } from "../services/messageStatus";
 import { useAuth } from "../context/AuthContext";
 
 const cleanName = (value) =>
@@ -294,6 +296,8 @@ const ChatPage = () => {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [deletingEverywhereId, setDeletingEverywhereId] = useState(null);
+  const [highlightedIds, setHighlightedIds] = useState(() => new Set());
+  const [messageStatuses, setMessageStatuses] = useState({});
   const [chat, setChat] = useState(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -755,6 +759,8 @@ const ChatPage = () => {
     setDeletingEverywhereId(m.id);
     try {
       await requestDeleteEverywhere(api, m.id, null);
+      // Своя копия тоже удаляется: «у обоих» значит у обоих, включая отправителя.
+      await deleteFromArchive(m.id);
       setMessages((prev) => prev.filter((x) => x.id !== m.id));
       recordDiagnostic("delete_everywhere_requested", { messageId: m.id });
     } catch (err) {
@@ -763,6 +769,16 @@ const ChatPage = () => {
     } finally {
       setDeletingEverywhereId(null);
     }
+  };
+
+  // Подсветка триггеров — только локальное состояние: текст не уходит на сервер.
+  const toggleHighlight = (messageId) => {
+    setHighlightedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
   };
 
   const handleSend = async (e) => {
@@ -928,6 +944,32 @@ const ChatPage = () => {
   const hiddenNewer = Math.max(0, messages.length - (viewStart + RENDER_CAP));
 
   const isDoctor = !!(user && user.role === "doctor");
+
+  const isOwnMessage = (m) => {
+    const senderRole = m.senderType || (m.sender && m.sender.role) || null;
+    return !!(senderRole && user && senderRole === user.role);
+  };
+
+  const ownMessageStatus = (m) => {
+    if (!isOwnMessage(m)) return null;
+    if (m.localStatus) return statusLabel(m.localStatus);
+    return statusLabel(messageStatuses[m.id]);
+  };
+
+  // Статусы спрашиваем пакетом по своим сообщениям, когда меняется видимый список.
+  useEffect(() => {
+    const ids = visible.filter((m) => isOwnMessage(m) && !m.localStatus).map((m) => m.id);
+    if (!ids.length) return undefined;
+    let cancelled = false;
+    fetchMessageStatuses(api, chatId, ids)
+      .then((map) => {
+        if (!cancelled) setMessageStatuses((prev) => ({ ...prev, ...map }));
+      })
+      .catch((statusError) => {
+        recordDiagnostic("message_status_failed", { reason: statusError.message || "unknown" });
+      });
+    return () => { cancelled = true; };
+  }, [visible, chatId]);
 
   // Пометить гостя как нового пациента (metadata.guestKind).
   const markNewPatient = async () => {
@@ -1098,22 +1140,49 @@ const ChatPage = () => {
           )}
           {visible.map((m) => (
             <div key={m.id} className={"message " + (m.senderType === "doctor" || (m.sender && m.sender.role === "doctor") ? "message-own" : "message-other")}>
-              <div>{m.displayText !== undefined ? m.displayText : m.content}</div>
+              <div>
+                {m.displayText !== undefined ? m.displayText : m.content}
+              </div>
+              {highlightedIds.has(m.id) && (
+                <div className="trigger-highlight" aria-label="Подсветка триггеров">
+                  {highlightTriggers(m.displayText !== undefined ? m.displayText : m.content).map((segment, index) =>
+                    segment.category ? (
+                      <mark key={index} className={"trigger trigger-" + segment.category} title={TRIGGER_CATEGORIES[segment.category].label}>
+                        {segment.text}
+                      </mark>
+                    ) : (
+                      <span key={index}>{segment.text}</span>
+                    )
+                  )}
+                </div>
+              )}
               <div className="message-meta" style={{ color: m.senderType === "doctor" ? "rgba(255,255,255,0.7)" : undefined }}>
                 {m.createdAt ? new Date(m.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
                 {(m.isPaid || m.paymentStatus === "paid") ? " · оплачено" : ""}
                 {m.e2e ? " · 🔒" : ""}
+                {ownMessageStatus(m) ? " · " + ownMessageStatus(m) : ""}
               </div>
-              {canDeleteEverywhere(m) && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {canDeleteEverywhere(m) && (
+                  <button
+                    className="btn btn-ghost btn-small"
+                    style={{ padding: "2px 6px", fontSize: 12 }}
+                    onClick={() => handleDeleteEverywhere(m)}
+                    disabled={deletingEverywhereId === m.id}
+                  >
+                    {deletingEverywhereId === m.id ? "Удаляю..." : "Удалить у обоих"}
+                  </button>
+                )}
                 <button
                   className="btn btn-ghost btn-small"
                   style={{ padding: "2px 6px", fontSize: 12 }}
-                  onClick={() => handleDeleteEverywhere(m)}
-                  disabled={deletingEverywhereId === m.id}
+                  onClick={() => toggleHighlight(m.id)}
+                  aria-pressed={highlightedIds.has(m.id)}
+                  title="Локально, без отправки текста на сервер"
                 >
-                  {deletingEverywhereId === m.id ? "Удаляю..." : "Удалить у обоих"}
+                  {highlightedIds.has(m.id) ? "Убрать подсветку" : "Подсветить триггеры"}
                 </button>
-              )}
+              </div>
             </div>
           ))}
           {hiddenNewer > 0 && (

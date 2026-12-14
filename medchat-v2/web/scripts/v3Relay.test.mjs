@@ -329,10 +329,70 @@ test('deletionCommands: requestDeleteEverywhere posts to the message tombstone r
   assert.deepEqual(calls[1], ['/api/messages/m-1/delete-everywhere', { signature: undefined }]);
 });
 
-test('tombstonePayload is stable: version, message, chat', async () => {
+test('deletionCommands: signing of tombstones is not faked', async () => {
+  // Сервер пока сохраняет подпись, но не проверяет её, поэтому клиент не
+  // отправляет поле signature: подделывать доказательство устройства нельзя.
   const deletionCommands = await import('../src/services/deletionCommands.js');
-  assert.equal(
-    deletionCommands.tombstonePayload('msg-1', 'chat-1'),
-    'loomed-deletion-v1|msg-1|chat-1'
-  );
+  const bodies = [];
+  const api = { post: async (path, body) => { bodies.push(body); return {}; } };
+  await deletionCommands.requestDeleteEverywhere(api, 'm-1', null);
+  assert.equal(bodies[0].signature, undefined);
+});
+
+// ---- Statuses (§6.2) and local trigger highlighting (§7.1) ----
+test('messageStatus: seven real labels, unknown states are not invented', async () => {
+  const status = await import('../src/services/messageStatus.js');
+  const states = ['sending', 'sent', 'delivered', 'read', 'deleting', 'undelivered', 'failed'];
+  assert.deepEqual(states.map((s) => status.statusLabel(s)), [
+    'Отправляется',
+    'На сервере',
+    'Принято собеседником',
+    'Прочитано',
+    'Удаление с сервера',
+    'Не доставлено за 3 дня',
+    'Ошибка',
+  ]);
+  assert.equal(status.statusLabel('made-up'), null);
+});
+
+test('messageStatus: statuses are asked from the server route, not guessed', async () => {
+  const status = await import('../src/services/messageStatus.js');
+  const calls = [];
+  const api = { post: async (path, body) => { calls.push([path, body]); return { data: [{ messageId: 'm-1', status: 'delivered' }] }; } };
+
+  const map = await status.fetchMessageStatuses(api, 'chat-9', ['m-1', 'm-2']);
+
+  assert.deepEqual(calls, [['/api/chats/chat-9/message-status', { messageIds: ['m-1', 'm-2'] }]]);
+  assert.deepEqual(map, { 'm-1': 'delivered' });
+
+  const empty = await status.fetchMessageStatuses({ post: async () => { throw new Error('no call expected'); } }, 'chat-9', []);
+  assert.deepEqual(empty, {});
+});
+
+test('triggerHighlight: three categories, whole words, text round-trips', async () => {
+  const triggers = await import('../src/services/triggerHighlight.js');
+
+  const symptom = triggers.highlightTriggers('Сильная боль и рвота');
+  assert.deepEqual(symptom.filter((s) => s.category === 'symptom').map((s) => s.text), ['боль', 'рвота']);
+  assert.equal(symptom.map((s) => s.text).join(''), 'Сильная боль и рвота');
+
+  const improvement = triggers.highlightTriggers('Стало легче и свободнее');
+  assert.deepEqual(improvement.filter((s) => s.category === 'improvement').map((s) => s.text), ['легче', 'свободнее']);
+
+  const question = triggers.highlightTriggers('Подскажите, что делать');
+  assert.deepEqual(question.filter((s) => s.category === 'question').map((s) => s.text), ['Подскажите']);
+});
+
+test('triggerHighlight: «большой» is not «боль»', async () => {
+  const triggers = await import('../src/services/triggerHighlight.js');
+  assert.equal(triggers.highlightTriggers('Большой дом и небольшая проблема').some((s) => s.category), false);
+  assert.equal(triggers.hasTriggers('Больно дышать'), true);
+  assert.equal(triggers.hasTriggers('Всё хорошо'), false);
+});
+
+test('triggerHighlight: category colours are named, not hardcoded numbers', async () => {
+  const triggers = await import('../src/services/triggerHighlight.js');
+  assert.deepEqual(Object.keys(triggers.TRIGGER_CATEGORIES), ['symptom', 'improvement', 'question']);
+  assert.equal(triggers.TRIGGER_CATEGORIES.symptom.color, 'pale-red');
+  assert.equal(triggers.TRIGGER_CATEGORIES.question.color, 'pale-blue');
 });

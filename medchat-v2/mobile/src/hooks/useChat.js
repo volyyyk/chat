@@ -46,6 +46,7 @@ import {
   syncPendingDeletions,
   requestDeleteEverywhere,
 } from '../services/deletionCommands';
+import { fetchMessageStatuses } from '../services/messageStatus';
 import * as FileSystem from 'expo-file-system/legacy';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 
@@ -205,6 +206,7 @@ const decryptChatPreviews = async (items, myUserId) => {
  */
 export const useChat = (chatId) => {
   const [messages, setMessages] = useState([]);
+  const [messageStatuses, setMessageStatuses] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [hasMore, setHasMore] = useState(false);
@@ -320,6 +322,26 @@ export const useChat = (chatId) => {
     const pair = await getLocalKeyPair(myUser.id).catch(() => null);
     return (pair && pair.keyId) || null;
   }, []);
+
+  // Статусы своих сообщений берём с сервера пакетом (§6.2): доставка и
+  // прочтение — серверные события, локальный оптимизм здесь запрещён.
+  useEffect(() => {
+    const myRole = myUserRef.current && myUserRef.current.role;
+    if (!myRole) return;
+    const ids = messages.filter((m) => m.sender === myRole && !m.localStatus).map((m) => m.id);
+    if (!ids.length) return;
+    let cancelled = false;
+    fetchMessageStatuses(deletionRequest, chatId, ids)
+      .then((map) => {
+        if (!cancelled) setMessageStatuses((prev) => ({ ...prev, ...map }));
+      })
+      .catch((statusError) => {
+        logDiagnostic('message_status.failed', {
+          reason: statusError && statusError.message ? statusError.message : 'unknown',
+        });
+      });
+    return () => { cancelled = true; };
+  }, [messages, chatId, deletionRequest]);
 
   const applyRelayDeletions = useCallback(async () => {
     const deviceKeyId = await deviceKeyIdForDeletion();
@@ -1068,6 +1090,7 @@ export const useChat = (chatId) => {
     sendMessage,
     sendFile,
     deleteForBoth,
+    messageStatuses,
     loadChatInfo,
     loadFiles,
     markMessagesAsRead,

@@ -30,6 +30,12 @@
   --shadow-card: 0 1px 2px rgba(28, 28, 30, .035), 0 12px 32px rgba(28, 28, 30, .055);
   --shadow-lift: 0 2px 5px rgba(28, 28, 30, .025), 0 22px 60px rgba(28, 28, 30, .08);
   --focus-ring: 0 0 0 4px rgba(0, 122, 255, .16);
+  --trigger-symptom-bg: #FDECEA;
+  --trigger-symptom-fg: #8A1C10;
+  --trigger-improvement-bg: #E8F7EC;
+  --trigger-improvement-fg: #0B5A28;
+  --trigger-question-bg: #E8F1FF;
+  --trigger-question-fg: #123C7A;
 }
 
 /* Тёмная схема: вечерние приёмы и планшеты у койки. Тот же акцент, приглушённые
@@ -64,6 +70,12 @@
     --shadow-card: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
     --shadow-lift: 0 2px 5px rgba(0, 0, 0, .45), 0 22px 60px rgba(0, 0, 0, .55);
     --focus-ring: 0 0 0 4px rgba(76, 155, 255, .35);
+    --trigger-symptom-bg: #3A1A17;
+    --trigger-symptom-fg: #FFB4A8;
+    --trigger-improvement-bg: #13301F;
+    --trigger-improvement-fg: #8FE0A8;
+    --trigger-question-bg: #152A44;
+    --trigger-question-fg: #A9C9FF;
   }
 :root[data-theme="dark"] .sidebar-logo::before { box-shadow: 0 3px 10px rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] .guest-brand-mark { box-shadow: 0 5px 14px rgba(0, 0, 0, .5); }
@@ -248,6 +260,22 @@ input:focus, select:focus, textarea:focus {
 .chat-messages { flex: 1; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding: 22px; }
 .message { max-width: min(72%, 620px); padding: 11px 15px; border-radius: 17px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .message-meta { margin-top: 5px; color: var(--text-muted); font-size: 11px; }
+
+/* Локальная подсветка триггеров (§7.1): три категории, цвет только у слова. */
+.trigger-highlight {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px solid var(--border-soft);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+mark.trigger { padding: 0 2px; border-radius: 4px; font-weight: 600; background: transparent; color: inherit; }
+mark.trigger-symptom { background: var(--trigger-symptom-bg); color: var(--trigger-symptom-fg); }
+mark.trigger-improvement { background: var(--trigger-improvement-bg); color: var(--trigger-improvement-fg); }
+mark.trigger-question { background: var(--trigger-question-bg); color: var(--trigger-question-fg); }
 .message-own { align-self: flex-end; color: var(--on-primary); background: var(--primary-fill); border-bottom-right-radius: 6px; }
 .message-other { align-self: flex-start; color: var(--text); background: var(--surface-soft); border: 1px solid var(--border-soft); border-bottom-left-radius: 6px; }
 .convenience-note { align-self: center; margin: 6px 0; padding: 7px 14px; color: var(--secondary); background: var(--surface-soft); border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }

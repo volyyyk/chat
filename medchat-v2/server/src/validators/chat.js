@@ -65,8 +65,12 @@ const chatSettingsSchema = Joi.object({
 });
 
 // Mark chat as read schema
-const markChatAsReadSchema = Joi.object({
-  lastReadMessageId: Joi.string().uuid().optional(),
+const markChatAsReadSchema = Joi.object({  lastReadMessageId: Joi.string().uuid().optional(),
+});
+
+// Statuses of concrete messages: the client sends the ids it is showing.
+const messageStatusSchema = Joi.object({
+  messageIds: Joi.array().items(Joi.string().uuid()).min(1).max(200).required(),
 });
 
 module.exports = {
@@ -75,4 +79,5 @@ module.exports = {
   listChatSchema,
   chatSettingsSchema,
   markChatAsReadSchema,
+  messageStatusSchema,
 };

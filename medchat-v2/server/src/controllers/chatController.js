@@ -9,6 +9,7 @@ const { AppError } = require('../middleware/errorHandler');
 const CryptoService = require('../services/cryptoService');
 const PaymentService = require('../services/paymentService');
 const relayService = require('../services/relayService');
+const messageStatusService = require('../services/messageStatusService');
 const { canAccessChat } = require('../utils/chatAccess');
 const { validateE2EEnvelope, isE2ERequired, isUserContentType } = require('../utils/e2eEnvelope');
 const {
@@ -1137,6 +1138,22 @@ class ChatController {
       await chat.update({ settings });
 
       res.json(chat);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Реальные статусы сообщений (§6.2): доставка, прочтение, ожидающее удаление.
+   */
+  static async messageStatuses(req, res, next) {
+    try {
+      const statuses = await messageStatusService.statusesForMessages({
+        chatId: req.params.id,
+        user: req.user,
+        messageIds: req.body.messageIds,
+      });
+      res.json({ data: statuses });
     } catch (error) {
       next(error);
     }

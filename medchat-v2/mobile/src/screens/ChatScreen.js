@@ -25,6 +25,8 @@ import { paymentService } from '../services/paymentService';
 import { fetchAndDecryptFile, bytesToBase64, getChatKeys, chatFingerprint, getLocalKeyPair } from '../services/e2eCryptoService';
 import { apiRequest } from '../services/apiRequest';
 import { ackFileSaved } from '../services/relayAck';
+import { highlightTriggers } from '../services/triggerHighlight';
+import { statusLabel } from '../services/messageStatus';
 
 // Common MIME -> extension map for staging decrypted / downloaded files in
 // the app cache; the extension decides how the OS opens the file.
@@ -99,6 +101,7 @@ const ChatScreen = ({ navigation, route }) => {
     sendMessage,
     sendFile,
     deleteForBoth,
+    messageStatuses,
     loadChatInfo,
     loadFiles,
     markMessagesAsRead,
@@ -107,6 +110,7 @@ const ChatScreen = ({ navigation, route }) => {
   } = useChat(chatId);
 
   const [newMessage, setNewMessage] = useState('');
+  const [highlightedIds, setHighlightedIds] = useState(() => new Set());
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showFileMenu, setShowFileMenu] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
@@ -604,16 +608,32 @@ const ChatScreen = ({ navigation, route }) => {
     );
   }, [user, playingId, togglePlayVoice, handleDownloadFile]);
 
-  // «Удалить у обоих»: долгое нажатие на своё сообщение. Локальная копия
-  // удаляется сразу, остальные устройства получают команду по pending-списку.
-  const handleDeleteForBoth = useCallback((item) => {
+  // Подсветка триггеров — только локальное состояние: текст не уходит на сервер.
+  const toggleHighlight = useCallback((messageId) => {
+    setHighlightedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  }, []);
+
+  // «Удалить у обоих» и подсветка триггеров: долгое нажатие на своё сообщение.
+  // Локальная копия удаляется сразу, остальные устройства получают команду по
+  // pending-списку; подсветка — локальная, текст на сервер не уходит.
+  const handleMessageActions = useCallback((item) => {
+    const highlighted = highlightedIds.has(item.id);
     Alert.alert(
-      'Удалить у обоих?',
-      'Сообщение исчезнет у вас и у собеседника. Отменить это нельзя.',
+      'Сообщение',
+      'Удаление затрагивает собеседника и отменить его нельзя.',
       [
         { text: 'Отмена', style: 'cancel' },
         {
-          text: 'Удалить',
+          text: highlighted ? 'Убрать подсветку' : 'Подсветить триггеры',
+          onPress: () => toggleHighlight(item.id),
+        },
+        {
+          text: 'Удалить у обоих',
           style: 'destructive',
           onPress: () => {
             deleteForBoth(item.id).catch((err) => {
@@ -623,23 +643,40 @@ const ChatScreen = ({ navigation, route }) => {
         },
       ]
     );
-  }, [deleteForBoth]);
+  }, [deleteForBoth, highlightedIds, toggleHighlight]);
 
   const renderMessageBubble = useCallback(({ item }) => {
     const bubble = renderMessageContent({ item });
     const isMine = user?.role === 'patient' ? item.sender === 'patient' : item.sender === 'doctor';
     if (!isMine) return bubble;
+    const status = item.localStatus ? statusLabel(item.localStatus) : statusLabel(messageStatuses[item.id]);
     return (
       <Pressable
-        onLongPress={() => handleDeleteForBoth(item)}
+        onLongPress={() => handleMessageActions(item)}
         delayLongPress={400}
         accessibilityRole="button"
-        accessibilityHint="Долгое нажатие удаляет сообщение у обоих"
+        accessibilityHint="Долгое нажатие открывает действия с сообщением"
       >
         {bubble}
+        {highlightedIds.has(item.id) && (
+          <View style={styles.triggerBlock}>
+            <Text style={styles.triggerText}>
+              {highlightTriggers(item.content).map((segment, index) =>
+                segment.category ? (
+                  <Text key={index} style={styles['trigger_' + segment.category]}>
+                    {segment.text}
+                  </Text>
+                ) : (
+                  segment.text
+                )
+              )}
+            </Text>
+          </View>
+        )}
+        {!!status && <Text style={styles.messageStatus}>{status}</Text>}
       </Pressable>
     );
-  }, [user, renderMessageContent, handleDeleteForBoth]);
+  }, [user, renderMessageContent, handleMessageActions, highlightedIds, messageStatuses]);
 
   // Render header
   const renderHeader = useCallback(() => {
@@ -1085,6 +1122,30 @@ const ChatScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
+  // Локальная подсветка триггеров (§7.1): три категории, цвет только у слова.
+  triggerBlock: {
+    marginTop: spacing[1],
+    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[2],
+    borderRadius: 10,
+    backgroundColor: colors.neutral[50],
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.neutral[200],
+  },
+  triggerText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.neutral[800],
+  },
+  trigger_symptom: { backgroundColor: '#FDECEA', color: '#8A1C10', fontWeight: '600' },
+  trigger_improvement: { backgroundColor: '#E8F7EC', color: '#0B5A28', fontWeight: '600' },
+  trigger_question: { backgroundColor: '#E8F1FF', color: '#123C7A', fontWeight: '600' },
+  messageStatus: {
+    fontSize: 11,
+    color: colors.gray[500],
+    marginTop: 2,
+    textAlign: 'right',
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background.primary,
