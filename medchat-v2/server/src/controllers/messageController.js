@@ -8,6 +8,7 @@ const { AppError } = require('../middleware/errorHandler');
 const CryptoService = require('../services/cryptoService');
 const { canAccessChat, getAccessibleChatIds } = require('../utils/chatAccess');
 const { parseMessageWindow, applyMessageWindow, encodeCursor } = require('../utils/messageCursor');
+const { isLegacyServerCryptoEnabled } = require('../utils/legacyServerCrypto');
 
 class MessageController {
   /**
@@ -376,22 +377,28 @@ class MessageController {
 
   /**
    * Encrypt message for sending (LEGACY, server-side crypto).
-   * Deprecated: the server must not hold the sender's private key. For
-   * accounts created after client-side key generation there is no private
-   * key on the server, so the caller must pass its own private key material
-   * in the request; the body value is used for this one call and never
-   * stored or logged.
+   *
+   * Disabled by default (410 LEGACY_CRYPTO_DISABLED): clients encrypt locally
+   * and the server must never hold a private key. When an operator enables the
+   * migration window (LEGACY_SERVER_CRYPTO_ENABLED=true) the caller has to pass
+   * its own private key per call; it is used once and never stored or logged.
+   * The server-held key column is dead weight and is deliberately never read.
    */
   static async encryptMessage(req, res, next) {
     try {
-      const { message, receiverPublicKey, senderPrivateKey } = req.body;
-      // Legacy users keep their server-generated key until the controlled
-      // migration; new users (no privateKey on the server) must supply one.
-      const senderPrivateKeyMaterial = req.user.privateKey || senderPrivateKey;
-
-      if (!message || !receiverPublicKey || !senderPrivateKeyMaterial) {
+      if (!isLegacyServerCryptoEnabled()) {
         throw new AppError(
-          'Message, receiver public key, and a sender private key are required. Accounts without a server-held private key must pass senderPrivateKey in the request body (client-side key generation).',
+          'Server-side encryption is disabled. Encrypt on the client; the server is a relay and holds no private keys.',
+          410,
+          'LEGACY_CRYPTO_DISABLED'
+        );
+      }
+
+      const { message, receiverPublicKey, senderPrivateKey } = req.body || {};
+
+      if (!message || !receiverPublicKey || !senderPrivateKey) {
+        throw new AppError(
+          'Message, receiver public key and senderPrivateKey are required. The server never falls back to a stored private key.',
           400,
           'VALIDATION_ERROR'
         );
@@ -399,7 +406,7 @@ class MessageController {
 
       const encrypted = CryptoService.createEncryptedMessagePackage(
         message,
-        senderPrivateKeyMaterial,
+        senderPrivateKey,
         receiverPublicKey
       );
 
@@ -411,18 +418,26 @@ class MessageController {
 
   /**
    * Decrypt message (LEGACY, server-side crypto).
-   * Deprecated: same contract as encryptMessage — accounts created after
-   * client-side key generation must pass their private key in the request
-   * body; it is used for this one call and never stored or logged.
+   *
+   * Disabled by default for the same reason as encryptMessage: a server that
+   * can decrypt is not an end-to-end encrypted relay. Enabling it is an
+   * explicit operator decision; the caller supplies its own key per call.
    */
   static async decryptMessage(req, res, next) {
     try {
-      const { encryptedMessage, senderPublicKey, receiverPrivateKey } = req.body;
-      const receiverPrivateKeyMaterial = req.user.privateKey || receiverPrivateKey;
-
-      if (!encryptedMessage || !senderPublicKey || !receiverPrivateKeyMaterial) {
+      if (!isLegacyServerCryptoEnabled()) {
         throw new AppError(
-          'Encrypted message, sender public key, and a receiver private key are required. Accounts without a server-held private key must pass receiverPrivateKey in the request body (client-side key generation).',
+          'Server-side decryption is disabled. Decrypt on the client; the server is a relay and holds no private keys.',
+          410,
+          'LEGACY_CRYPTO_DISABLED'
+        );
+      }
+
+      const { encryptedMessage, senderPublicKey, receiverPrivateKey } = req.body || {};
+
+      if (!encryptedMessage || !senderPublicKey || !receiverPrivateKey) {
+        throw new AppError(
+          'Encrypted message, sender public key and receiverPrivateKey are required. The server never falls back to a stored private key.',
           400,
           'VALIDATION_ERROR'
         );
@@ -430,7 +445,7 @@ class MessageController {
 
       const decrypted = CryptoService.decryptMessagePackage(
         encryptedMessage,
-        receiverPrivateKeyMaterial,
+        receiverPrivateKey,
         senderPublicKey
       );
 

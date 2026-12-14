@@ -164,21 +164,54 @@ describe('legacy server-side crypto endpoints', () => {
   const receiver = CryptoService.generateX25519KeyPair();
   const sender = CryptoService.generateX25519KeyPair();
 
-  test('encryptMessage rejects accounts without a server-held private key and none supplied', async () => {
+  afterEach(() => {
+    delete process.env.LEGACY_SERVER_CRYPTO_ENABLED;
+  });
+
+  test('encryptMessage is disabled by default even when keys are supplied', async () => {
     const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
     const next = jest.fn();
     await MessageController.encryptMessage(
-      { user: { id: 'u-new' }, body: { message: 'hi', receiverPublicKey: receiver.publicKey } },
+      {
+        user: { id: 'u-new' },
+        body: {
+          message: 'hi',
+          receiverPublicKey: receiver.publicKey,
+          senderPrivateKey: sender.privateKey,
+        },
+      },
       res,
       next
     );
     expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
-    expect(next.mock.calls[0][0].statusCode).toBe(400);
+    expect(next.mock.calls[0][0].code).toBe('LEGACY_CRYPTO_DISABLED');
+    expect(next.mock.calls[0][0].statusCode).toBe(410);
     expect(res.json).not.toHaveBeenCalled();
   });
 
-  test('encryptMessage still works for a legacy user with a server-held key', async () => {
+  test('decryptMessage is disabled by default even when keys are supplied', async () => {
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+    await MessageController.decryptMessage(
+      {
+        user: { id: 'u-new' },
+        body: {
+          encryptedMessage: 'x',
+          senderPublicKey: sender.publicKey,
+          receiverPrivateKey: receiver.privateKey,
+        },
+      },
+      res,
+      next
+    );
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0].code).toBe('LEGACY_CRYPTO_DISABLED');
+    expect(next.mock.calls[0][0].statusCode).toBe(410);
+    expect(res.json).not.toHaveBeenCalled();
+  });
+
+  test('a server-held private key is never used, even with the migration flag on', async () => {
+    process.env.LEGACY_SERVER_CRYPTO_ENABLED = 'true';
     const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
     const next = jest.fn();
     await MessageController.encryptMessage(
@@ -189,11 +222,14 @@ describe('legacy server-side crypto endpoints', () => {
       res,
       next
     );
-    expect(next).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
+    expect(next.mock.calls[0][0].statusCode).toBe(400);
+    expect(res.json).not.toHaveBeenCalled();
   });
 
-  test('encryptMessage accepts a client-supplied private key for accounts without one', async () => {
+  test('migration window still encrypts with an explicitly supplied private key', async () => {
+    process.env.LEGACY_SERVER_CRYPTO_ENABLED = 'true';
     const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
     const next = jest.fn();
     await MessageController.encryptMessage(
@@ -210,21 +246,5 @@ describe('legacy server-side crypto endpoints', () => {
     );
     expect(next).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledTimes(1);
-  });
-
-  test('decryptMessage rejects accounts without a server-held private key and none supplied', async () => {
-    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
-    const next = jest.fn();
-    await MessageController.decryptMessage(
-      {
-        user: { id: 'u-new' },
-        body: { encryptedMessage: 'x', senderPublicKey: sender.publicKey },
-      },
-      res,
-      next
-    );
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
-    expect(res.json).not.toHaveBeenCalled();
   });
 });
