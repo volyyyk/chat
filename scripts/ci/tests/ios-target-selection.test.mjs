@@ -468,3 +468,30 @@ test('main skips CocoaPods schemes using the pods project target list', () => {
     'bundle_identifier=medchat.rn',
   ]);
 });
+
+test('CocoaPods aggregate schemes are skipped by name even without a pods target list', () => {
+  const probed = [];
+  const selection = selectIosTarget({
+    workspaceNames: ['Loomed.xcworkspace'],
+    iosDir,
+    expectedBundleIdentifier: 'medchat.rn',
+    listSchemes: () => parseSchemeList('{"workspace":{"schemes":["Loomed","Pods-Loomed","Pods"]}}'),
+    showBuildSettings: probeRecorder(probed),
+  });
+  assert.deepEqual(probed, ['Loomed']);
+  assert.equal(selection.skippedPodSchemes, 2);
+  assert.equal(selection.scheme, 'Loomed');
+});
+
+test('a workspace with only CocoaPods schemes still reports the missing application', () => {
+  assert.throws(
+    () => selectIosTarget({
+      workspaceNames: ['Loomed.xcworkspace'],
+      iosDir,
+      expectedBundleIdentifier: 'medchat.rn',
+      listSchemes: () => parseSchemeList('{"workspace":{"schemes":["Pods-Loomed"]}}'),
+      showBuildSettings: () => parseBuildSettings(podBuildSettings),
+    }),
+    /no iOS application target/,
+  );
+});

@@ -216,18 +216,23 @@ export function selectIosTarget({
     if (!diagnostics.includes(line)) diagnostics.push(line);
   };
 
-  // CocoaPods injects one scheme per pod, and every probe of a scheme parses
-  // the generated project: on a cold runner this step spent ten minutes before
-  // compiling anything. Pod scheme names come from the pods project's own
-  // target list, so they are skipped without a probe. The list is only a hint
-  // that can remove work, never change the answer: if the narrowed scan finds
-  // no application target, every scheme is probed as before.
+  // CocoaPods puts its own schemes into the workspace — the aggregate
+  // `Pods-<app>` scheme and, in many projects, one scheme per pod — and every
+  // probe of a scheme parses the whole generated project. On the run that
+  // measured 37m35s this step spent 554 s probing `Loomed` and `Pods-Loomed`
+  // alone, which is work that cannot find an application target: the pods
+  // aggregate and pod targets are libraries by construction. Their names come
+  // from the pods project itself, so those schemes are skipped without a probe.
+  // The skip is only a hint that removes work, never changes the answer: if the
+  // narrowed scan finds no application target, every scheme is probed as before.
   const podSchemes = new Set();
   if (Array.isArray(podsTargetNames)) {
     for (const name of podsTargetNames) {
       if (typeof name === 'string' && name.trim() !== '') podSchemes.add(name.trim());
     }
   }
+  const isCocoaPodsScheme = (scheme) => podSchemes.has(scheme) || /^Pods([-_]|$)/.test(scheme);
+  let skippedPodSchemes = 0;
 
   const scan = (skipPodSchemes) => {
     const found = [];
@@ -244,8 +249,9 @@ export function selectIosTarget({
         continue;
       }
       for (const scheme of schemes) {
-        if (skipPodSchemes && podSchemes.has(scheme)) {
+        if (skipPodSchemes && isCocoaPodsScheme(scheme)) {
           note(`${workspace} scheme ${scheme}: skipped CocoaPods scheme without probing it`);
+          skippedPodSchemes += 1;
           continue;
         }
         let entries;
@@ -283,8 +289,8 @@ export function selectIosTarget({
     return found;
   };
 
-  let applicationTargets = podSchemes.size > 0 ? scan(true) : scan(false);
-  if (applicationTargets.length === 0 && podSchemes.size > 0) {
+  let applicationTargets = scan(true);
+  if (applicationTargets.length === 0 && skippedPodSchemes > 0) {
     note('no application target after skipping CocoaPods schemes; probing every scheme');
     applicationTargets = scan(false);
   }
@@ -335,6 +341,7 @@ export function selectIosTarget({
     expectedBundleIdentifier: expected,
     expectedAppName: expectedAppName ?? '',
     schemesConsidered: applicationTargets.length,
+    skippedPodSchemes,
     diagnostics,
   };
 }
@@ -519,7 +526,8 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   process.stdout.write(`${JSON.stringify(selection, null, 2)}\n`);
   process.stdout.write(
     `selected workspace=${selection.workspace} scheme=${selection.scheme} `
-    + `target=${selection.target} bundle=${selection.bundleIdentifier}\n`,
+    + `target=${selection.target} bundle=${selection.bundleIdentifier} `
+    + `skipped_pods_schemes=${selection.skippedPodSchemes}\n`,
   );
   return 0;
 }
