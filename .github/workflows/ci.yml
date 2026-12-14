@@ -1533,13 +1533,52 @@ jobs:
 
       # Compile Kotlin sources and every autolinked native module, including
       # medcore-crypto. This deliberately does not assemble an APK or AAB.
+      - name: Configure Gradle repositories for plugin resolution
+        run: |
+          set -euo pipefail
+          cd android
+          # The RN gradle-plugin settings script resolves the foojay resolver
+          # toolchain plugin from Maven Central first. Shared GitHub runners
+          # get rate-limited there with HTTP 429 (run 49225049725), which kills
+          # plugin resolution before the Plugin Portal is consulted. Point the
+          # build at a dedicated init script: Plugin Portal first for plugin
+          # marker artifacts, retry on 429, no repositories dropped.
+          mkdir -p "$RUNNER_TEMP/gradle-init"
+          cat > "$RUNNER_TEMP/gradle-init/foojay-rate-limit.gradle" <<'INIT'
+            allprojects {
+              buildscript {
+                repositories {
+                  maven {
+                    url 'https://plugins.gradle.org/m2/'
+                    content { includeGroupByRegex 'org\\.gradle\\..*' }
+                  }
+                  mavenCentral()
+                  google()
+                }
+              }
+              repositories {
+                maven {
+                  url 'https://plugins.gradle.org/m2/'
+                  content { includeGroupByRegex 'org\\.gradle\\..*' }
+                }
+                mavenCentral()
+                google()
+              }
+            }
+          INIT
+          echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
+          GRADLE_USER_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_USER_HOME_DIR/init.d"
+          cp "$RUNNER_TEMP/gradle-init/foojay-rate-limit.gradle" "$GRADLE_USER_HOME_DIR/init.d/foojay-rate-limit.gradle"
+          echo "Gradle init script installed at $GRADLE_USER_HOME_DIR/init.d/foojay-rate-limit.gradle"
+
       - name: Compile Expo Android Kotlin sources (no APK)
         run: |
           set -euo pipefail
           cd android
           for attempt in 1 2 3; do
             echo "Expo Android compile attempt ${attempt}/3"
-            if ./gradlew :app:compileDebugKotlin --no-daemon --refresh-dependencies; then
+            if ./gradlew :app:compileDebugKotlin --no-daemon --refresh-dependencies -Dorg.gradle.internal.repository.max.retries=3 -Dorg.gradle.internal.http.socketTimeout=120000; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
