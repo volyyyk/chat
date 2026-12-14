@@ -477,6 +477,8 @@ function getEnvelope(message) {
 }
 
 // Файловое E2E-сообщение: payload бокса — JSON { mc: 2, t: имя, k: ключ }.
+// `fileKey` — байты симметричного ключа из конверта: без него скачать файл
+// нельзя, поэтому возвращаем сам ключ, а не только признак его наличия.
 function parseFileMessageContent(plain) {
   if (typeof plain !== "string" || plain.indexOf("{") !== 0) return null;
   let parsed;
@@ -486,8 +488,36 @@ function parseFileMessageContent(plain) {
     return null;
   }
   if (!parsed || parsed.mc !== 2 || typeof parsed.t !== "string") return null;
-  return { text: parsed.t, hasFileKey: typeof parsed.k === "string" };
+  let fileKey = null;
+  if (typeof parsed.k === "string") {
+    try {
+      const k = base64ToBytes(parsed.k);
+      if (k.length === nacl.secretbox.keyLength) fileKey = k;
+    } catch (e) {
+      fileKey = null;
+    }
+  }
+  return {
+    text: parsed.t,
+    fileKey,
+    mimeType: typeof parsed.m === "string" ? parsed.m : null,
+    hasFileKey: fileKey !== null,
+  };
 }
+
+// Скачанные байты файла — nonce (24) || ciphertext XSalsa20-Poly1305.
+function decryptFilePayload(wireBytes, fileKey) {
+  if (!wireBytes || !fileKey) return null;
+  if (wireBytes.length <= nacl.secretbox.nonceLength) return null;
+  try {
+    const nonce = wireBytes.slice(0, nacl.secretbox.nonceLength);
+    const ciphertext = wireBytes.slice(nacl.secretbox.nonceLength);
+    return nacl.secretbox.open(ciphertext, nonce, fileKey);
+  } catch (e) {
+    return null;
+  }
+}
+
 
 // Ratchet-payload (Double Ratchet внутри конверта): { "t": "r1",
 // "k": <keyId отправителя>, "w": <wire> }. Собственный разбор для web-клиента
@@ -540,6 +570,7 @@ export {
   decryptEnvelope,
   getEnvelope,
   parseFileMessageContent,
+  decryptFilePayload,
   isRatchetPayload,
   removeLocalKeyPair,
   importKeyPair,

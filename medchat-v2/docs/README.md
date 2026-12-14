@@ -5,6 +5,7 @@
 ## Продуктовая спецификация
 
 - [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md) — зафиксированная концепция Loomed и требования владельца: временное хранение, файлы и карточка пациента, несколько устройств, удаление, UX/анимации, статусы требований (APPROVED / PROPOSED / TECHNICAL DECISION REQUIRED / LEGAL REVIEW REQUIRED). Источник продуктовых решений; реализация — только по отдельным заданиям.
+- [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md) — что из этой спецификации реально есть в коде ветки закрытой беты: файлы с долговременным хранением у получателя, подписанное удаление «у обоих», статусы сообщений, список устройств; и что ещё не начато (QR-сопряжение, MCF2 для больших файлов).
 
 ## Запуск и эксплуатация
 

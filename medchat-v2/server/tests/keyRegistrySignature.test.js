@@ -365,3 +365,54 @@ describe('hybrid PQ key registration', () => {
     expect(key.update.mock.calls[0][0]).not.toHaveProperty('pqPublicKey');
   });
 });
+
+// §5.3: новое устройство не должно появляться незаметно, поэтому список
+// устройств и отзыв ключа обязаны быть привязаны к вызывающему пользователю и
+// не отдавать ничего, кроме публичных материалов. Эти тесты держат границу,
+// на которой будет строиться QR-сопряжение.
+describe('device list and revocation are scoped to the caller', () => {
+  test('listMyKeys returns only the caller keys and no private material', async () => {
+    const key = makeKey({ publicKey: b64(32), signingPublicKey: b64(32), pqPublicKey: b64(1216) });
+    models.UserKey.findAll.mockResolvedValue([key]);
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await KeysController.listMyKeys({ user: { id: 'u-1' } }, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(models.UserKey.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'u-1' } })
+    );
+    const payload = res.json.mock.calls[0][0];
+    expect(payload.data).toHaveLength(1);
+    expect(payload.data[0].keyId).toBe('device-1');
+    expect(payload.data[0].fingerprint).toBe(keyFingerprint(key));
+    expect(JSON.stringify(payload)).not.toMatch(/privateKey|secretKey/i);
+  });
+
+  test('deactivateKey cannot revoke another account device key', async () => {
+    models.UserKey.findOne.mockResolvedValue(null);
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await KeysController.deactivateKey({ user: { id: 'u-2' }, params: { keyId: 'device-1' } }, res, next);
+
+    expect(models.UserKey.findOne).toHaveBeenCalledWith({ where: { userId: 'u-2', keyId: 'device-1' } });
+    expect(res.json).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0].statusCode).toBe(404);
+  });
+
+  test('deactivateKey marks only the caller key inactive', async () => {
+    const key = makeKey({ publicKey: b64(32) });
+    models.UserKey.findOne.mockResolvedValue(key);
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await KeysController.deactivateKey({ user: { id: 'u-1' }, params: { keyId: 'device-1' } }, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(key.update).toHaveBeenCalledWith({ isActive: false });
+    expect(res.json).toHaveBeenCalledWith({ message: 'Key deactivated' });
+  });
+});

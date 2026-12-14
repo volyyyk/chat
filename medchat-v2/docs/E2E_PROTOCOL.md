@@ -70,6 +70,13 @@
   nonce(24) || ciphertext; ключ файла едет ВНУТРИ того же конверта: payload
   бокса — JSON { mc:2, t:<имя>, k:<ключ b64>, m:<MIME> } (серверных изменений не
   требуется — валидатор содержимое боксов не трогает); расшифровка при просмотре.
+- Получатель подтверждает получение файла только после записи расшифрованных
+  байтов в долговременное хранилище устройства: телефон — `documentDirectory/e2e-files`
+  (`mobile/src/services/fileVault.js`), веб — IndexedDB `loomed-file-vault`
+  (`web/src/services/fileVault.js`). Подтверждение адресуется ключу устройства
+  (`POST /api/files/:id/ack` с `deviceKeyId`), поэтому приём на одном устройстве
+  не лишает остальные копии. Порядок держат `ensureDeliveredFile`/`ackFileSaved`
+  в вебе и `incomingFiles` на телефоне; кэш и object URL копией не считаются.
 - Safety number (fingerprint чата): 60 десятичных цифр (12 групп по 5) из SHA-512
   по отсортированным тройкам (userId, keyId, publicKey) активных ключей чата;
   вычисляется на устройстве из GET /api/chats/:id/keys, сервер в доверии не

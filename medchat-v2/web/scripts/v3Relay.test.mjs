@@ -432,3 +432,165 @@ test('triggerHighlight: category colours are named, not hardcoded numbers', asyn
   assert.equal(triggers.TRIGGER_CATEGORIES.symptom.color, 'pale-red');
   assert.equal(triggers.TRIGGER_CATEGORIES.question.color, 'pale-blue');
 });
+
+// --- E2E файлы: запись на устройстве раньше подтверждения -----------------
+// Релей удаляет копию после ack всех адресатов, поэтому ack раньше записи
+// уничтожает единственную копию файла. Эти тесты держат порядок и то, что без
+// долговременной записи подтверждение не уходит.
+
+function sliceFunction(source, name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `${name} must exist in e2eCrypto.js`);
+  const end = source.indexOf('\n}', start);
+  assert.notEqual(end, -1, `${name} must be a top-level function`);
+  return source.slice(start, end + 2);
+}
+
+test('incomingFiles: файл пишется в хранилище раньше, чем уходит ack', async () => {
+  const { ensureDeliveredFile, resetIncomingFilesCache } = await import('../src/services/incomingFiles.js');
+  const { createMemoryVault } = await import('../src/services/fileVault.js');
+  resetIncomingFilesCache();
+
+  const vault = createMemoryVault();
+  const record = vault.persistIncomingFile;
+  const order = [];
+  vault.persistIncomingFile = async (args) => {
+    order.push('persist');
+    return record(args);
+  };
+  const acked = [];
+  const request = async (path, body) => {
+    order.push('ack');
+    acked.push([path, body]);
+    return { acked: true, purged: false, remaining: 0 };
+  };
+  const bytes = new Uint8Array([1, 2, 3, 4, 5]);
+
+  const result = await ensureDeliveredFile({
+    item: { id: 'msg-file-1', content: 'снимок.png', fileKey: new Uint8Array(32) },
+    file: { id: 'file-1', url: '/api/files/file-1' },
+    deviceKeyId: 'device-1',
+    request,
+    vault,
+    decrypt: async () => bytes,
+  });
+
+  assert.deepEqual(order, ['persist', 'ack']);
+  assert.equal(result.size, 5);
+  assert.equal(acked.length, 1);
+  assert.deepEqual(acked[0], ['/api/files/file-1/ack', { deviceKeyId: 'device-1' }]);
+  const stored = await vault.readDurableFile('file-1');
+  assert.equal(stored.size, 5);
+});
+
+test('incomingFiles: упавшая запись не подтверждает получение', async () => {
+  const { ensureDeliveredFile, resetIncomingFilesCache } = await import('../src/services/incomingFiles.js');
+  resetIncomingFilesCache();
+
+  const acked = [];
+  const vault = {
+    durableFileInfo: async () => null,
+    readDurableFile: async () => null,
+    persistIncomingFile: async () => {
+      throw new Error('quota exceeded');
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      ensureDeliveredFile({
+        item: { id: 'msg-file-2', content: 'анализ.pdf', fileKey: new Uint8Array(32) },
+        file: { id: 'file-2', url: '/api/files/file-2' },
+        request: async (path) => {
+          acked.push(path);
+          return { acked: true };
+        },
+        vault,
+        decrypt: async () => new Uint8Array([9]),
+      }),
+    /quota exceeded/
+  );
+
+  assert.deepEqual(acked, [], 'ack must not be sent when the durable write failed');
+});
+
+test('incomingFiles: без IndexedDB запись невозможна, и ack не уходит', async () => {
+  const { persistIncomingFile } = await import('../src/services/fileVault.js');
+  assert.equal(typeof indexedDB, 'undefined', 'node has no IndexedDB: this is the no-storage case');
+
+  await assert.rejects(
+    () => persistIncomingFile({ fileId: 'file-3', bytes: new Uint8Array([1, 2]) }),
+    /indexedDB/
+  );
+});
+
+test('incomingFiles: сохранённый файл открывается без сети, ack уходит один раз', async () => {
+  const { ensureDeliveredFile, resetIncomingFilesCache } = await import('../src/services/incomingFiles.js');
+  const { createMemoryVault } = await import('../src/services/fileVault.js');
+  resetIncomingFilesCache();
+
+  const vault = createMemoryVault();
+  const bytes = new Uint8Array([7, 7, 7]);
+  await vault.persistIncomingFile({ fileId: 'file-4', bytes, name: 'кровь.pdf', mimeType: 'application/pdf' });
+
+  let downloads = 0;
+  let acks = 0;
+  const shared = {
+    file: { id: 'file-4', url: '/api/files/file-4' },
+    request: async () => {
+      acks += 1;
+      return { acked: true, purged: false };
+    },
+    vault,
+    decrypt: async () => {
+      downloads += 1;
+      return bytes;
+    },
+  };
+
+  const first = await ensureDeliveredFile({ ...shared, item: { id: 'msg-file-4a', fileKey: new Uint8Array(32) } });
+  const second = await ensureDeliveredFile({ ...shared, item: { id: 'msg-file-4b', fileKey: new Uint8Array(32) } });
+
+  assert.equal(downloads, 0, 'saved bytes must be reused instead of downloading again');
+  assert.equal(acks, 1, 'the relay must be acknowledged once per file');
+  assert.equal(first.size, 3);
+  assert.equal(second.name, 'кровь.pdf');
+});
+
+test('e2e file payload: ключ из текста сообщения расшифровывает файл', async () => {
+  const nacl = (await import('tweetnacl')).default;
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/services/e2eCrypto.js', import.meta.url), 'utf8');
+
+  const charsLine = source.slice(source.indexOf('const B64_CHARS'), source.indexOf('\n', source.indexOf('const B64_CHARS')) + 1);
+  assert.ok(charsLine.includes('B64_CHARS'), 'base64 alphabet must be extractable');
+  const build = new Function(
+    'nacl',
+    `${charsLine}\n${sliceFunction(source, 'base64ToBytes')}\n${sliceFunction(source, 'parseFileMessageContent')}\n${sliceFunction(source, 'decryptFilePayload')}\nreturn { parseFileMessageContent, decryptFilePayload };`
+  );
+  const { parseFileMessageContent, decryptFilePayload } = build(nacl);
+
+  const fileKey = nacl.randomBytes(nacl.secretbox.keyLength);
+  const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
+  const plaintext = new TextEncoder().encode('результат анализа');
+  const ciphertext = nacl.secretbox(plaintext, nonce, fileKey);
+
+  // Sender payload exactly as the mobile client builds it (mc: 2).
+  const text = Buffer.from(fileKey).toString('base64');
+  const parsed = parseFileMessageContent(JSON.stringify({ mc: 2, t: 'анализ.pdf', k: text, m: 'application/pdf' }));
+  assert.equal(parsed.text, 'анализ.pdf');
+  assert.equal(parsed.mimeType, 'application/pdf');
+  assert.equal(parsed.hasFileKey, true);
+  assert.deepEqual(Array.from(parsed.fileKey), Array.from(fileKey));
+
+  const wire = new Uint8Array(nonce.length + ciphertext.length);
+  wire.set(nonce, 0);
+  wire.set(ciphertext, nonce.length);
+  const opened = decryptFilePayload(wire, parsed.fileKey);
+  assert.deepEqual(Array.from(opened), Array.from(plaintext));
+
+  // Wrong key and truncated wire must fail closed, not throw.
+  assert.equal(decryptFilePayload(wire, nacl.randomBytes(32)), null);
+  assert.equal(decryptFilePayload(new Uint8Array([1, 2, 3]), parsed.fileKey), null);
+  assert.equal(parseFileMessageContent('обычный текст'), null);
+});

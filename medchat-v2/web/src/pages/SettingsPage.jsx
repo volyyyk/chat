@@ -28,6 +28,10 @@ const SettingsPage = () => {
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyNotice, setKeyNotice] = useState('');
   const [keyError, setKeyError] = useState('');
+  // §5.3: список устройств аккаунта. Новое устройство не должно появляться
+  // незаметно — его видно здесь, а лишнее можно отозвать.
+  const [devices, setDevices] = useState([]);
+  const [deviceBusyId, setDeviceBusyId] = useState(null);
 
   // Гостевой аккаунт (вход по QR): возможность создать полноценный аккаунт.
   const { user } = useAuth();
@@ -63,7 +67,29 @@ const SettingsPage = () => {
     } catch (err) {
       // ignore
     }
+    try {
+      const keys = await api.get('/api/keys');
+      setDevices(keys.data || []);
+    } catch (err) {
+      // Ключи могут быть ещё не зарегистрированы — не мешаем остальным настройкам.
+    }
   }, []);
+
+  const handleRevokeDevice = async (keyId) => {
+    if (!window.confirm('Отозвать это устройство? Оно перестанет получать новые сообщения.')) return;
+    setDeviceBusyId(keyId);
+    setError('');
+    try {
+      await api.delete('/api/keys/' + encodeURIComponent(keyId));
+      setNotice('Устройство отозвано');
+      const keys = await api.get('/api/keys');
+      setDevices(keys.data || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeviceBusyId(null);
+    }
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -324,6 +350,42 @@ const SettingsPage = () => {
           Светлая или тёмная тема, либо как в системе. Выбор сохраняется на этом устройстве.
         </p>
         <ThemeSwitch />
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3>Устройства аккаунта</h3>
+        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>
+          Каждое устройство хранит свой ключ расшифровки; сервер знает только открытые ключи.
+          Новое устройство появляется в этом списке — если его добавили не вы, отзовите его.
+        </p>
+        {devices.length === 0 ? (
+          <p className="muted">Ключи устройств ещё не зарегистрированы.</p>
+        ) : (
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {devices.map((device) => (
+              <li
+                key={device.keyId}
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border, #eee)' }}
+              >
+                <div>
+                  <div>{device.deviceName || device.keyId}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    ключ {String(device.fingerprint || '').slice(0, 16)} ·{" "}
+                    {device.isActive === false ? 'отозвано' : 'активно'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => handleRevokeDevice(device.keyId)}
+                  disabled={deviceBusyId === device.keyId || device.isActive === false}
+                >
+                  {deviceBusyId === device.keyId ? 'Отзываем...' : 'Отозвать'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="grid">

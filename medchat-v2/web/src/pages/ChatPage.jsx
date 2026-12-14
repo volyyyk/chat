@@ -44,10 +44,12 @@ import {
   ensureV3Identity,
   encryptForRecipients,
   decryptEnvelope,
+  decryptFilePayload,
   getEnvelope,
   getLocalKeyPair,
   parseFileMessageContent,
 } from "../services/e2eCrypto";
+import { ensureDeliveredFile } from "../services/incomingFiles";
 import {
   buildDeviceBundle,
   openDeviceEnvelope,
@@ -254,6 +256,7 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
     displayText = "🔒 Сообщение с другого устройства (здесь не расшифровывается)";
   }
   let ratchet = false;
+  let fileAttachment = null;
   if (plain !== null && typeof plain === "string" && plain !== "") {
     const ratchetPayload = parseRatchetPayload(plain);
     if (ratchetPayload) {
@@ -278,6 +281,7 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
     } else {
       const file = parseFileMessageContent(plain);
       if (file) {
+        fileAttachment = file;
         displayText = "📎 " + file.text + " (файл внутри E2E)";
       } else {
         displayText = plain;
@@ -287,7 +291,7 @@ async function decorateMessage(m, myUserId, keys, chatId, v3) {
   if (plain === null && boxForMe !== false) {
     displayText = "🔒 Не удалось расшифровать на этом устройстве";
   }
-  return { ...m, displayText, e2e: true, ratchet, verified: plain !== null && boxForMe !== false };
+  return { ...m, displayText, e2e: true, ratchet, fileAttachment, verified: plain !== null && boxForMe !== false };
 }
 
 const ChatPage = () => {
@@ -296,6 +300,7 @@ const ChatPage = () => {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [deletingEverywhereId, setDeletingEverywhereId] = useState(null);
+  const [downloadingFileId, setDownloadingFileId] = useState(null);
   const [highlightedIds, setHighlightedIds] = useState(() => new Set());
   const [messageStatuses, setMessageStatuses] = useState({});
   const [chat, setChat] = useState(null);
@@ -768,6 +773,65 @@ const ChatPage = () => {
     return String(senderId) === String(user.id) && !m.deletedEverywhere;
   };
 
+  // Файл скачивается и расшифровывается на устройстве: сервер отдаёт только
+  // шифртекст. Байты попадают в IndexedDB и только потом уходит ack — порядок
+  // держит incomingFiles.ensureDeliveredFile, поэтому здесь его не дублируем.
+  const handleDownloadFile = async (m) => {
+    const target = (m.files && m.files[0]) || null;
+    if (!target) {
+      setError("Файл этого сообщения недоступен: сервер не вернул вложение");
+      return;
+    }
+    const apiPath = (url) => {
+      if (!/^https?:\/\//i.test(url)) return url;
+      try {
+        const parsed = new URL(url);
+        return parsed.pathname + parsed.search;
+      } catch (e) {
+        return url;
+      }
+    };
+    setDownloadingFileId(m.id);
+    setError("");
+    try {
+      const result = await ensureDeliveredFile({
+        item: {
+          id: m.id,
+          content: m.fileAttachment ? m.fileAttachment.text : m.displayText,
+          fileKey: m.fileAttachment ? m.fileAttachment.fileKey : null,
+          fileMimeType: m.fileAttachment ? m.fileAttachment.mimeType : null,
+        },
+        file: { ...target, url: apiPath(target.url || target.uri || "") },
+        deviceKeyId: v3Ref.current && v3Ref.current.keyId,
+        request: (path, body) => api.post(path, body),
+        decrypt: async (url, fileKey) => {
+          const { blob } = await api.bytes(url, { auth: true });
+          return decryptFilePayload(new Uint8Array(await blob.arrayBuffer()), fileKey);
+        },
+        fetchBytes: async (url) => {
+          const { blob } = await api.bytes(url, { auth: true });
+          return new Uint8Array(await blob.arrayBuffer());
+        },
+      });
+      if (!result || !result.blob) {
+        setError("Файл не расшифровался на этом устройстве");
+        return;
+      }
+      const objectUrl = URL.createObjectURL(result.blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = result.name || target.originalName || "file";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    } catch (downloadError) {
+      setError("Файл не сохранён: " + (downloadError.message || "ошибка хранилища"));
+    } finally {
+      setDownloadingFileId(null);
+    }
+  };
+
   const handleDeleteEverywhere = async (m) => {
     setDeletingEverywhereId(m.id);
     try {
@@ -1193,6 +1257,17 @@ const ChatPage = () => {
                 {ownMessageStatus(m) ? " · " + ownMessageStatus(m) : ""}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(m.fileAttachment || (m.files && m.files.length > 0)) && (
+                  <button
+                    className="btn btn-ghost btn-small"
+                    style={{ padding: "2px 6px", fontSize: 12 }}
+                    onClick={() => handleDownloadFile(m)}
+                    disabled={downloadingFileId === m.id}
+                    title="Файл расшифровывается на этом устройстве"
+                  >
+                    {downloadingFileId === m.id ? "Готовлю файл..." : "Скачать файл"}
+                  </button>
+                )}
                 {canDeleteEverywhere(m) && (
                   <button
                     className="btn btn-ghost btn-small"

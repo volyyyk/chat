@@ -223,4 +223,6 @@ export const api = {
   // Browser cookies are sent automatically for same-site downloads; never put JWTs in URLs.
   getDownloadUrl: (path) => API_URL + path,
   downloadFile: (path, fallbackName) => downloadFile(path, fallbackName),
+  // Сырые байты без сохранения: нужны, чтобы расшифровать файл на устройстве.
+  bytes: (path, opts) => fetchBlob(path, opts),
 };

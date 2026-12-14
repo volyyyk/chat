@@ -18,6 +18,29 @@ export function deviceKeyForEnvelope(envelope, myKeyId) {
 }
 
 /**
+ * Файл уже записан на устройство — подтверждаем доставку. Строка доставки
+ * бывает на устройство (v3-вложение) или на пользователя (legacy), поэтому
+ * при отказе по ключу устройства повторяем без него; обе попытки идемпотентны.
+ */
+export async function ackFileSaved({ request, fileId, deviceKeyId }) {
+  const attempt = async (keyId) => {
+    const result = await request(`/api/files/${fileId}/ack`, keyId ? { deviceKeyId: keyId } : {});
+    return result || {};
+  };
+
+  try {
+    return { ...(await attempt(deviceKeyId)), error: null };
+  } catch (error) {
+    if (!deviceKeyId) return { acked: false, purged: false, error };
+    try {
+      return { ...(await attempt('')), error: null };
+    } catch (retryError) {
+      return { acked: false, purged: false, error: retryError };
+    }
+  }
+}
+
+/**
  * Сначала `save`, затем `ack`. Если сохранение не удалось — ack не уходит
  * вовсе (локальная копия должна остаться хотя бы одна). Если не удался ack,
  * сохранённая копия остаётся, а вызывающий может повторить подтверждение.
