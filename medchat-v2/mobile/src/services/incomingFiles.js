@@ -119,6 +119,33 @@ export async function ensureDeliveredFile({ item, file, token, userId, request }
   return stored.uri;
 }
 
+/**
+ * Уже сохранённая долговременная копия файла, если она есть.
+ * Нужна экрану файлов: открыть с диска без сети и без повторной расшифровки.
+ */
+export async function existingDurableUri({ item, file }) {
+  const target = file || (item && item.file);
+  if (!target || !target.id) return null;
+  const saved = await durableFileInfo(target.id, extensionForItem(item, target));
+  return saved ? saved.uri : null;
+}
+
+/**
+ * Сохранить байты, расшифрованные вызывающей стороной, и только потом
+ * подтвердить получение — тот же порядок, что и в `ensureDeliveredFile`.
+ * Экран файлов врача сам скачивает шифротекст с Bearer-заголовком
+ * (`fetchAndDecryptFile`), а запись и ack остаются в одном месте.
+ */
+export async function saveFetchedFile({ item, file, userId, request, bytes }) {
+  const target = file || (item && item.file);
+  if (!target || !target.id || !bytes) return null;
+  const extension = extensionForItem(item, target);
+  const stored = await persistIncomingFile({ fileId: target.id, bytes, extension });
+  uriByMessage.set(String((item && item.id) || target.id), stored.uri);
+  await ackOnce({ item, file: target, userId, request });
+  return stored.uri;
+}
+
 async function ackOnce({ item, file, userId, request }) {
   if (!file.id || ackedFiles.has(file.id)) return;
   // Резервируем файл до первого await: две доставки одного файла (сокет и

@@ -151,3 +151,57 @@ test('a document is confirmed once, even if two delivery paths race', async () =
 
   expect(ackFileSaved).toHaveBeenCalledTimes(1);
 });
+
+test('bytes fetched by the doctor screen are saved before the ack', async () => {
+  const request = jest.fn();
+
+  const uri = await incoming.saveFetchedFile({
+    item: E2E_ITEM,
+    file: E2E_ITEM.file,
+    userId: 'user-1',
+    request,
+    bytes: Uint8Array.from([4, 5, 6]),
+  });
+
+  expect(uri).toBe('file:///documents/e2e-files/file-1.pdf');
+  expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+    'file:///documents/e2e-files/file-1.pdf',
+    Buffer.from([4, 5, 6]).toString('base64'),
+    { encoding: 'base64' }
+  );
+  expect(FileSystem.writeAsStringAsync.mock.invocationCallOrder[0]).toBeLessThan(
+    ackFileSaved.mock.invocationCallOrder[0]
+  );
+  expect(ackFileSaved).toHaveBeenCalledWith({ request, fileId: 'file-1', deviceKeyId: 'device-a' });
+});
+
+test('a failed durable write of fetched bytes sends no ack', async () => {
+  FileSystem.writeAsStringAsync.mockResolvedValue(undefined);
+
+  await expect(
+    incoming.saveFetchedFile({
+      item: E2E_ITEM,
+      file: E2E_ITEM.file,
+      userId: 'user-1',
+      request: jest.fn(),
+      bytes: Uint8Array.from([7]),
+    })
+  ).rejects.toThrow(/durable write did not land/);
+
+  expect(ackFileSaved).not.toHaveBeenCalled();
+});
+
+test('existingDurableUri reports a saved copy without touching the network', async () => {
+  written.add('file:///documents/e2e-files/file-1.pdf');
+
+  await expect(incoming.existingDurableUri({ item: E2E_ITEM, file: E2E_ITEM.file })).resolves.toBe(
+    'file:///documents/e2e-files/file-1.pdf'
+  );
+  expect(FileSystem.writeAsStringAsync).not.toHaveBeenCalled();
+  expect(ackFileSaved).not.toHaveBeenCalled();
+  expect(fetchAndDecryptFile).not.toHaveBeenCalled();
+});
+
+test('existingDurableUri returns null when nothing is on disk yet', async () => {
+  await expect(incoming.existingDurableUri({ item: E2E_ITEM, file: E2E_ITEM.file })).resolves.toBeNull();
+});

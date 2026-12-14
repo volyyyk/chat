@@ -14,7 +14,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { useAuth } from '../hooks/useAuth';
 import { useChat } from '../hooks/useChat';
-import { ensureDeliveredFile } from '../services/incomingFiles';
+import { existingDurableUri, saveFetchedFile } from '../services/incomingFiles';
+import { fetchAndDecryptFile } from '../services/e2eCryptoService';
 import { apiRequest } from '../services/apiRequest';
 import { fileService } from '../services/fileService';
 import { colors } from '../styles/colors';
@@ -136,28 +137,45 @@ const PatientFilesScreen = ({ navigation, route }) => {
     }
   };
 
+  const shareLocalFile = async (localUri) => {
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(localUri);
+    } else {
+      Alert.alert('Готово', 'Файл расшифрован и сохранён в хранилище приложения');
+    }
+  };
+
   const handleDownload = async (file) => {
     try {
       const linkedMessage = messages.find((message) => message.file && message.file.id === file.id && message.fileKey);
       if (!linkedMessage || !linkedMessage.fileKey) {
         throw new Error('Не найден ключ E2E. Убедитесь, что сообщение с файлом загружено и доступно на этом устройстве.');
       }
-      // Долговременная копия в каталоге приложения; из кэша делиться файлом
+      const target = linkedMessage.file || file;
+
+      // Долговременная копия в каталоге приложения: из кэша делиться файлом
       // нельзя — ОС вправе очистить его в любой момент.
-      const localUri = await ensureDeliveredFile({
+      const saved = await existingDurableUri({ item: linkedMessage, file: target });
+      if (saved) {
+        await shareLocalFile(saved);
+        return;
+      }
+
+      const remoteUrl = target.url || target.uri || fileService.getDownloadUrl(file.id);
+      // Шифротекст скачивается с Bearer-заголовком: токен в URL не попадает.
+      const payload = await fetchAndDecryptFile(remoteUrl, linkedMessage.fileKey, { Authorization: 'Bearer ' + token });
+      if (!payload) throw new Error('Файл не удалось расшифровать: данные повреждены или ключ недоступен.');
+
+      const localUri = await saveFetchedFile({
         item: linkedMessage,
-        file: linkedMessage.file,
-        token,
+        file: target,
         userId: user && user.id,
         request: (path, body) => apiRequest(token, 'POST', path, body),
+        bytes: payload,
       });
-      if (!localUri) throw new Error('Файл не удалось расшифровать: данные повреждены или ключ недоступен.');
+      if (!localUri) throw new Error('Файл не удалось сохранить в хранилище приложения.');
 
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(localUri);
-      } else {
-        Alert.alert('Готово', 'Файл расшифрован и сохранён в хранилище приложения');
-      }
+      await shareLocalFile(localUri);
     } catch (err) {
       Alert.alert('Ошибка', err.message || 'Не удалось скачать и расшифровать файл');
     }
