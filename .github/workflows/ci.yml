@@ -1545,6 +1545,19 @@ jobs:
           # marker artifacts, retry on 429, no repositories dropped.
           mkdir -p "$RUNNER_TEMP/gradle-init"
           cat > "$RUNNER_TEMP/gradle-init/foojay-rate-limit.gradle" <<'INIT'
+            beforeSettings { settings ->
+              settings.pluginManagement {
+                repositories {
+                  maven {
+                    url = uri('https://plugins.gradle.org/m2/')
+                    content { includeGroupByRegex 'org\\.gradle\\..*' }
+                  }
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+                }
+              }
+            }
             allprojects {
               buildscript {
                 repositories {
@@ -1566,10 +1579,10 @@ jobs:
               }
             }
           INIT
-          echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
           GRADLE_USER_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$GRADLE_USER_HOME_DIR/init.d"
           cp "$RUNNER_TEMP/gradle-init/foojay-rate-limit.gradle" "$GRADLE_USER_HOME_DIR/init.d/foojay-rate-limit.gradle"
+          echo "GRADLE_USER_HOME=$GRADLE_USER_HOME_DIR" >> "$GITHUB_ENV"
           echo "Gradle init script installed at $GRADLE_USER_HOME_DIR/init.d/foojay-rate-limit.gradle"
 
       - name: Compile Expo Android Kotlin sources (no APK)
