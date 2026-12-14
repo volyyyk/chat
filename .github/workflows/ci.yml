@@ -2314,6 +2314,70 @@ jobs:
           retention-days: 7
 
   # Configure this single stable check as required in the protect-main ruleset.
+  postgres-integration:
+    name: Server tests on real Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: medchat
+          POSTGRES_PASSWORD: medchat
+          # NODE_ENV=test makes the app append "_test" to DB_NAME (config/database.js)
+          POSTGRES_DB: medchat_it_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: medchat
+      DB_PASSWORD: medchat
+      DB_NAME: medchat_it
+      JWT_SECRET: ci-postgres-secret
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 30d
+    defaults:
+      run:
+        working-directory: medchat-v2/server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 26.15
+        uses: actions/setup-node@v7
+        with:
+          package-manager-cache: false
+          node-version: '26.15.0'
+
+      - name: Install npm 12.2.3
+        run: npm install --global npm@12.2.3
+
+      - name: Install dependencies from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run PostgreSQL integration suite
+        run: |
+          set -o pipefail
+          { echo "=== run ${GITHUB_RUN_ID} job ${GITHUB_JOB} $(date -u) ==="; npm run test:postgres; } 2>&1 | tee ../../ci-postgres.log
+
+      - name: Upload CI diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-diagnostics-${{ github.job }}
+          path: |
+            ci-*.log
+            **/ci-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   release-gate:
     name: Release gate
     if: always()
@@ -2333,6 +2397,7 @@ jobs:
       - olm-client-tests
       - fuzz-smoke
       - postgres-migration-smoke
+      - postgres-integration
       - core-audit
       - npm-audit
       - uniffi-bindings
