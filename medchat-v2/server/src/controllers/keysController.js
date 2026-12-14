@@ -18,6 +18,10 @@ const { AppError } = require('../middleware/errorHandler');
 const { canAccessChat } = require('../utils/chatAccess');
 const { keyFingerprint, signingFingerprint } = require('../utils/keyFingerprint');
 
+// X25519 public key (32) ‖ ML-KEM-768 encapsulation key (1184), the same wire
+// form `core/src/pq.rs` produces for hybrid envelopes.
+const PQ_PUBLIC_KEY_LEN = 32 + 1184;
+
 function withFingerprints(key) {
   const plain = typeof key.toJSON === 'function' ? key.toJSON() : key;
   return {
@@ -45,7 +49,14 @@ class KeyController {
    */
   static async registerKey(req, res, next) {
     try {
-      const { keyId, publicKey, algorithm = 'x25519-box', deviceName, signingPublicKey } = req.body;
+      const {
+        keyId,
+        publicKey,
+        algorithm = 'x25519-box',
+        deviceName,
+        signingPublicKey,
+        pqPublicKey,
+      } = req.body;
 
       // Sanity: the value must decode to a 32-byte X25519 public key
       const raw = Buffer.from(publicKey || '', 'base64');
@@ -70,6 +81,19 @@ class KeyController {
           );
         }
       }
+      // Optional hybrid PQ key: X25519 public key (32) ‖ ML-KEM-768 ek (1184).
+      // Only the public half is stored; the decapsulation key stays on device.
+      if (pqPublicKey !== undefined && pqPublicKey !== null && pqPublicKey !== '') {
+        const pqRaw = Buffer.from(String(pqPublicKey), 'base64');
+        if (pqRaw.length !== PQ_PUBLIC_KEY_LEN) {
+          throw new AppError(
+            'pqPublicKey must be a base64-encoded ' + PQ_PUBLIC_KEY_LEN
+              + '-byte hybrid key (X25519 ‖ ML-KEM-768 encapsulation key)',
+            400,
+            'VALIDATION_ERROR'
+          );
+        }
+      }
 
       // Keep protocol ownership stable for a device keyId. This lock order
       // matches Olm upload/claim (device row first), preventing a concurrent
@@ -83,6 +107,7 @@ class KeyController {
             publicKey,
             algorithm,
             signingPublicKey: signingPublicKey || null,
+            pqPublicKey: pqPublicKey || null,
             deviceName: deviceName || null,
             isActive: true,
             lastSeenAt: new Date(),
@@ -109,6 +134,9 @@ class KeyController {
         const signingKeyChanged = !created
           && signingPublicKey !== undefined
           && (key.signingPublicKey || null) !== (signingPublicKey || null);
+        const pqKeyChanged = !created
+          && pqPublicKey !== undefined
+          && (key.pqPublicKey || null) !== (pqPublicKey || null);
         const previousFingerprint = encryptionKeyChanged
           ? keyFingerprint(key)
           : (key.previousFingerprint || null);
@@ -124,15 +152,18 @@ class KeyController {
           if (signingPublicKey !== undefined) {
             update.signingPublicKey = signingPublicKey || null;
           }
-          if (encryptionKeyChanged || signingKeyChanged) {
+          if (pqPublicKey !== undefined) {
+            update.pqPublicKey = pqPublicKey || null;
+          }
+          if (encryptionKeyChanged || signingKeyChanged || pqKeyChanged) {
             update.previousFingerprint = previousFingerprint;
             update.rotatedAt = new Date();
           }
           await key.update(update, { transaction });
         }
-        return { key, created, encryptionKeyChanged, signingKeyChanged };
+        return { key, created, encryptionKeyChanged, signingKeyChanged, pqKeyChanged };
       });
-      const { key, created, encryptionKeyChanged, signingKeyChanged } = result;
+      const { key, created, encryptionKeyChanged, signingKeyChanged, pqKeyChanged } = result;
 
       res.status(created ? 201 : 200).json({
         data: {
@@ -142,18 +173,20 @@ class KeyController {
           publicKey: key.publicKey,
           algorithm: key.algorithm,
           signingPublicKey: key.signingPublicKey || null,
+          pqPublicKey: key.pqPublicKey || null,
           fingerprint: keyFingerprint(key),
           signingFingerprint: signingFingerprint(key),
           previousFingerprint: key.previousFingerprint || null,
           rotatedAt: key.rotatedAt || null,
           keyChanged: Boolean(encryptionKeyChanged),
           signingKeyChanged: Boolean(signingKeyChanged),
+          pqKeyChanged: Boolean(pqKeyChanged),
           createdAt: key.createdAt,
           rotated: !created,
         },
         message: created
           ? 'Public key registered'
-          : (encryptionKeyChanged || signingKeyChanged ? 'Public key rotated' : 'Public key unchanged'),
+          : (encryptionKeyChanged || signingKeyChanged || pqKeyChanged ? 'Public key rotated' : 'Public key unchanged'),
       });
     } catch (error) {
       next(error);
@@ -514,6 +547,7 @@ class KeyController {
           'publicKey',
           'algorithm',
           'signingPublicKey',
+          'pqPublicKey',
           'previousFingerprint',
           'rotatedAt',
           'deviceName',

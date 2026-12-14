@@ -449,8 +449,11 @@ Get patient details
 #### POST /api/keys
 Регистрация или ротация публичного ключа устройства (upsert по `keyId`).
 Тело: `{ keyId, publicKey (base64, 32 байта X25519), algorithm?: "x25519-box",
-deviceName?, signingPublicKey? (base64, 32 байта Ed25519 — для конвертов v3) }`.
-Ответ: `201` (новый ключ) или `200` (ротация).
+deviceName?, signingPublicKey? (base64, 32 байта Ed25519 — для конвертов v3),
+pqPublicKey? (base64, 1216 байт: X25519 pub ‖ ML-KEM-768 ek — включает гибридный режим) }`.
+Ответ: `201` (новый ключ) или `200` (ротация). Устройство с `pqPublicKey`
+считается PQ-совместимым: сервер отклонит адресованный ему classic-конверт
+(`E2E_DOWNGRADE_REJECTED`), поэтому клиент обязан отправлять ему hybrid.
 
 #### GET /api/keys
 Список собственных ключей вызывающего пользователя.

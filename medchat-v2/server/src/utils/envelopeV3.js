@@ -298,7 +298,7 @@ function evaluateEnvelopeV3(envelope, senderDeviceKey, context) {
     };
   }
   const recipient = context.recipientDevice;
-  if (recipient && envelope.pqct === undefined && isHybridAlgorithm(recipient.algorithm)) {
+  if (recipient && envelope.pqct === undefined && devicePublishesPq(recipient)) {
     return {
       ok: false,
       code: 'E2E_DOWNGRADE_REJECTED',
@@ -306,6 +306,17 @@ function evaluateEnvelopeV3(envelope, senderDeviceKey, context) {
     };
   }
   return { ok: true };
+}
+
+/**
+ * A device is PQ-capable when it registered an ML-KEM encapsulation key or
+ * declared a hybrid algorithm. Both are visible to senders through
+ * `GET /api/chats/:id/keys`, so a downgrade is detectable before sending.
+ */
+function devicePublishesPq(device) {
+  if (!device) return false;
+  if (device.pqPublicKey) return true;
+  return isHybridAlgorithm(device.algorithm);
 }
 
 function isHybridAlgorithm(algorithm) {

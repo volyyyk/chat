@@ -301,6 +301,33 @@ describe('envelope protocol v3 — relay-side verification', () => {
     expect(decision.code).toBe('E2E_DOWNGRADE_REJECTED');
   });
 
+  test('evaluate refuses a classic envelope for a device that published a PQ key', () => {
+    // The device still uses the x25519-box algorithm string, so only the
+    // registered ML-KEM key marks it as PQ-capable — the downgrade must be
+    // caught by the key, not just by the algorithm label.
+    const decision = evaluateEnvelopeV3(classic, senderKey(), {
+      chatId: classic.chat,
+      senderUserId: classic.fromUser,
+      recipientDevice: {
+        keyId: classic.to,
+        algorithm: 'x25519-box',
+        pqPublicKey: Buffer.alloc(1216, 7).toString('base64'),
+      },
+    });
+    expect(decision.code).toBe('E2E_DOWNGRADE_REJECTED');
+    expect(decision.message).toContain('published a hybrid key');
+  });
+
+  test('evaluate accepts a classic envelope for a classic-only device', () => {
+    expect(
+      evaluateEnvelopeV3(classic, senderKey(), {
+        chatId: classic.chat,
+        senderUserId: classic.fromUser,
+        recipientDevice: { keyId: classic.to, algorithm: 'x25519-box', pqPublicKey: null },
+      }).ok
+    ).toBe(true);
+  });
+
   test('bundle validation: shared sender, unique devices, known fields', () => {
     const second = clone(classic);
     second.to = 'device-bob-2';

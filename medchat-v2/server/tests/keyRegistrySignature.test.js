@@ -317,3 +317,51 @@ describe('device verification (safety numbers)', () => {
     expect(missing.next.mock.calls[0][0].code).toBe('NOT_FOUND');
   });
 });
+
+describe('hybrid PQ key registration', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const PQ_LEN = 1216;
+
+  test('stores the 1216-byte hybrid key and reports pqKeyChanged on rotation', async () => {
+    const publicKey = b64(32);
+    const pqPublicKey = b64(PQ_LEN);
+    const key = makeKey({ publicKey });
+    models.UserKey.findOrCreate.mockResolvedValue([key, false]);
+    models.UserKey.findOne.mockResolvedValue(key);
+
+    const { res, next } = await callRegister({ keyId: 'device-1', publicKey, pqPublicKey });
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    const payload = res.json.mock.calls[0][0].data;
+    expect(payload.pqPublicKey).toBe(pqPublicKey);
+    expect(payload.pqKeyChanged).toBe(true);
+    expect(key.update.mock.calls[0][0].pqPublicKey).toBe(pqPublicKey);
+    expect(key.update.mock.calls[0][0].rotatedAt).toBeInstanceOf(Date);
+  });
+
+  test('rejects a PQ key of the wrong length before touching the database', async () => {
+    const { res, next } = await callRegister({
+      keyId: 'device-1',
+      publicKey: b64(32),
+      pqPublicKey: b64(1088),
+    });
+
+    expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
+    expect(next.mock.calls[0][0].message).toContain('1216');
+    expect(models.UserKey.findOrCreate).not.toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+  });
+
+  test('leaves pqPublicKey untouched when the field is absent', async () => {
+    const publicKey = b64(32);
+    const key = makeKey({ publicKey });
+    models.UserKey.findOrCreate.mockResolvedValue([key, false]);
+    models.UserKey.findOne.mockResolvedValue(key);
+
+    await callRegister({ keyId: 'device-1', publicKey });
+
+    expect(key.update.mock.calls[0][0]).not.toHaveProperty('pqPublicKey');
+  });
+});

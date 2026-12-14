@@ -23,7 +23,7 @@ const {
 async function activeDeviceKeysOf(userIds) {
   return models.UserKey.findAll({
     where: { userId: userIds, isActive: true },
-    attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey'],
+    attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey', 'pqPublicKey'],
   });
 }
 
@@ -500,7 +500,7 @@ class ChatController {
         if (!isDeviceBundle && envelope.from) {
           const senderDeviceKey = await models.UserKey.findOne({
             where: { userId, keyId: envelope.from, isActive: true },
-            attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey'],
+            attributes: ['userId', 'keyId', 'publicKey', 'algorithm', 'signingPublicKey', 'pqPublicKey'],
           });
           const signatureDecision = evaluateEnvelopeSignature(envelope, senderDeviceKey, {
             signaturesRequired: areEnvelopeSignaturesRequired(),

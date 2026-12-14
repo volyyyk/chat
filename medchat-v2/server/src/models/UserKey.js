@@ -51,6 +51,14 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
         field: 'signing_public_key',
       },
+      // Base64 hybrid PQ encapsulation key: X25519 public key (32 bytes) ‖
+      // ML-KEM-768 ek (1184 bytes) = 1216 bytes. NULL means the device is
+      // classic-only; the relay refuses to downgrade a PQ-capable device.
+      pqPublicKey: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        field: 'pq_public_key',
+      },
       // Fingerprint of the encryption key this keyId had before its latest
       // rotation, so peers can be shown "the key changed" instead of silently
       // trusting a swapped key.
