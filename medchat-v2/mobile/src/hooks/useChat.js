@@ -42,6 +42,10 @@ import {
 import { apiRequest } from '../services/apiRequest';
 import { database } from '../services/database';
 import { saveThenAck, deviceKeyForEnvelope } from '../services/relayAck';
+import {
+  syncPendingDeletions,
+  requestDeleteEverywhere,
+} from '../services/deletionCommands';
 import * as FileSystem from 'expo-file-system/legacy';
 import { logDiagnostic } from '../services/diagnosticsLogger';
 
@@ -298,6 +302,57 @@ export const useChat = (chatId) => {
   const errText = (result, fallback) =>
     (result.data && (result.data.error || result.data.message)) || fallback;
 
+  // ---- «Удалить у обоих»: транспорт и ключ этого устройства ----
+  // Запросы к серверу идут через apiFetch (он логирует статусы); удаление из
+  // SQLite — отдельная операция, чтобы порядок «сначала локально, потом ack»
+  // оставался явным.
+  const deletionRequest = useCallback(async (path, body) => {
+    const result = await apiFetch(path, { method: 'POST', body: JSON.stringify(body || {}) });
+    if (!result.ok) {
+      throw new Error(errText(result, 'Не удалось выполнить команду удаления'));
+    }
+    return result.data;
+  }, [apiFetch]);
+
+  const deviceKeyIdForDeletion = useCallback(async () => {
+    const myUser = myUserRef.current || (await getUser());
+    if (!myUser || !myUser.id) return null;
+    const pair = await getLocalKeyPair(myUser.id).catch(() => null);
+    return (pair && pair.keyId) || null;
+  }, []);
+
+  const applyRelayDeletions = useCallback(async () => {
+    const deviceKeyId = await deviceKeyIdForDeletion();
+    const { deleted, unacked } = await syncPendingDeletions(deletionRequest, deviceKeyId, {
+      removeLocal: (id) => database.deleteMessage(id),
+    });
+    if (deleted.length) {
+      const gone = new Set(deleted);
+      setMessages((prev) => prev.filter((m) => !gone.has(m.id)));
+    }
+    for (const { command, error: ackError } of unacked) {
+      logDiagnostic('deletion.ack_failed', {
+        messageId: command.messageId,
+        reason: ackError && ackError.message ? ackError.message : 'unknown',
+      });
+    }
+    return deleted;
+  }, [deletionRequest, deviceKeyIdForDeletion]);
+
+  /**
+   * Удалить сообщение у обоих: команда уходит на сервер, локальная копия
+   * удаляется сразу (оптимистично), pending-список сервера остаётся
+   * источником правды для устройств, которые сейчас офлайн.
+   */
+  const deleteForBoth = useCallback(async (messageId) => {
+    // Подпись tombstone здесь не отправляется: сервер пока только сохраняет
+    // поле signature и не проверяет его, поэтому unsigned-строка выдавалась бы
+    // за подпись. Удаление защищено авторизацией участника чата.
+    await requestDeleteEverywhere(deletionRequest, messageId, null);
+    await database.deleteMessage(messageId);
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  }, [deletionRequest]);
+
   // ---- E2E: participant user ids of the current chat (null on failure) ----
   const getParticipantUserIds = useCallback(async () => {
     try {
@@ -458,6 +513,15 @@ export const useChat = (chatId) => {
 
       setMessages((prev) => (reset ? mapped : [...prev, ...mapped]));
 
+      // Команды «удалить у обоих», пришедшие пока телефон был офлайн.
+      if (reset) {
+        applyRelayDeletions().catch((deletionError) => {
+          logDiagnostic('deletion.sync_failed', {
+            reason: deletionError && deletionError.message ? deletionError.message : 'unknown',
+          });
+        });
+      }
+
       const pagination = result.data && result.data.pagination;
       setHasMore(!!(pagination && Number(pagination.page) < Number(pagination.totalPages)));
       pageRef.current = reset ? 2 : page + 1;
@@ -466,7 +530,7 @@ export const useChat = (chatId) => {
     } finally {
       setIsLoading(false);
     }
-  }, [chatId, apiFetch]);
+  }, [chatId, apiFetch, applyRelayDeletions]);
 
   // Load more messages (pagination)
   const loadMoreMessages = useCallback(() => {
@@ -925,6 +989,17 @@ export const useChat = (chatId) => {
       }
     };
 
+    // «Удалить у обоих»: сервер сигналит всем устройствам пользователя, поэтому
+    // по сигналу забираем pending-список своего ключа, а не подтверждаем вслепую
+    // чужой tombstone (сервер ответил бы 403).
+    const handleDeletion = () => {
+      applyRelayDeletions().catch((deletionError) => {
+        logDiagnostic('deletion.sync_failed', {
+          reason: deletionError && deletionError.message ? deletionError.message : 'unknown',
+        });
+      });
+    };
+
     (async () => {
       try {
         socket = await chatService.connectWebSocket(await getToken());
@@ -932,6 +1007,7 @@ export const useChat = (chatId) => {
 
         socket.on('newMessage', handleNewMessage);
         socket.on('userTyping', handleUserTyping);
+        socket.on('messageDeletedEverywhere', handleDeletion);
 
         // (Re)join the chat room; server verifies membership in the DB
         joinHandler = () => {
@@ -960,6 +1036,7 @@ export const useChat = (chatId) => {
         }
         socket.off('newMessage', handleNewMessage);
         socket.off('userTyping', handleUserTyping);
+        socket.off('messageDeletedEverywhere', handleDeletion);
         try {
           socket.emit('leaveChat', chatId);
         } catch (e) {
@@ -967,7 +1044,7 @@ export const useChat = (chatId) => {
         }
       }
     };
-  }, [chatId, markMessagesAsRead]);
+  }, [chatId, markMessagesAsRead, applyRelayDeletions]);
 
   return {
     // State
@@ -990,6 +1067,7 @@ export const useChat = (chatId) => {
     refreshMessages,
     sendMessage,
     sendFile,
+    deleteForBoth,
     loadChatInfo,
     loadFiles,
     markMessagesAsRead,

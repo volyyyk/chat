@@ -516,6 +516,23 @@ class DatabaseService {
   }
 
   /**
+   * Удалить сообщение из локального хранилища («удалить у обоих»).
+   * Идемпотентно: отсутствующей строки просто нет.
+   */
+  async deleteMessage(messageId) {
+    return new Promise((resolve, reject) => {
+      this.db.transaction(tx => {
+        tx.executeSql(
+          `DELETE FROM messages WHERE id = ?`,
+          [messageId],
+          (_, result) => resolve(result.rowsAffected || 0),
+          (_, err) => reject(err)
+        );
+      });
+    });
+  }
+
+  /**
    * Get messages for chat
    */
   async getMessagesForChat(chatId, limit = 50, offset = 0) {

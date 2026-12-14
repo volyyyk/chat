@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, FlatList, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, FlatList, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator, Modal, Pressable } from 'react-native';
 import { Alert } from '../utils/alert';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useChat } from '../hooks/useChat';
@@ -98,6 +98,7 @@ const ChatScreen = ({ navigation, route }) => {
     loadMoreMessages,
     sendMessage,
     sendFile,
+    deleteForBoth,
     loadChatInfo,
     loadFiles,
     markMessagesAsRead,
@@ -466,7 +467,7 @@ const ChatScreen = ({ navigation, route }) => {
   }, [sendFile]);
 
   // Render message bubble
-  const renderMessageBubble = useCallback(({ item }) => {
+  const renderMessageContent = useCallback(({ item }) => {
     const isPatient = user?.role === 'patient';
     const isMyMessage = isPatient 
       ? item.sender === 'patient' 
@@ -602,6 +603,43 @@ const ChatScreen = ({ navigation, route }) => {
       </View>
     );
   }, [user, playingId, togglePlayVoice, handleDownloadFile]);
+
+  // «Удалить у обоих»: долгое нажатие на своё сообщение. Локальная копия
+  // удаляется сразу, остальные устройства получают команду по pending-списку.
+  const handleDeleteForBoth = useCallback((item) => {
+    Alert.alert(
+      'Удалить у обоих?',
+      'Сообщение исчезнет у вас и у собеседника. Отменить это нельзя.',
+      [
+        { text: 'Отмена', style: 'cancel' },
+        {
+          text: 'Удалить',
+          style: 'destructive',
+          onPress: () => {
+            deleteForBoth(item.id).catch((err) => {
+              Alert.alert('Ошибка', err.message || 'Не удалось удалить сообщение');
+            });
+          },
+        },
+      ]
+    );
+  }, [deleteForBoth]);
+
+  const renderMessageBubble = useCallback(({ item }) => {
+    const bubble = renderMessageContent({ item });
+    const isMine = user?.role === 'patient' ? item.sender === 'patient' : item.sender === 'doctor';
+    if (!isMine) return bubble;
+    return (
+      <Pressable
+        onLongPress={() => handleDeleteForBoth(item)}
+        delayLongPress={400}
+        accessibilityRole="button"
+        accessibilityHint="Долгое нажатие удаляет сообщение у обоих"
+      >
+        {bubble}
+      </Pressable>
+    );
+  }, [user, renderMessageContent, handleDeleteForBoth]);
 
   // Render header
   const renderHeader = useCallback(() => {

@@ -316,3 +316,82 @@ test('relayAck: a file acknowledgement that fails twice reports the error', asyn
   expect(outcome.acked).toBe(false);
   expect(outcome.error.message).toBe('HTTP 503');
 });
+
+// ---- Delete for both: local delete first, ack after, per-device tombstones ----
+const deletionCommands = require('./deletionCommands');
+
+test('deletionCommands: no ack leaves when the local copy could not be deleted', async () => {
+  const calls = [];
+  const request = async (path) => { calls.push(path); return {}; };
+
+  const outcome = await deletionCommands.applyDeletionCommand(
+    request,
+    { id: 'cmd-1', messageId: 'm-1' },
+    { removeLocal: async () => { throw new Error('SQLite is locked'); }, deviceKeyId: 'device-bob-1' }
+  );
+
+  expect(outcome.applied).toBe(false);
+  expect(outcome.acked).toBe(false);
+  expect(calls).toEqual([]);
+});
+
+test('deletionCommands: ack names this device so its tombstone can be confirmed', async () => {
+  const seen = [];
+  const request = async (path, body) => { seen.push([path, body]); return {}; };
+
+  const outcome = await deletionCommands.applyDeletionCommand(
+    request,
+    { id: 'cmd-7', messageId: 'm-7' },
+    { removeLocal: async () => {}, deviceKeyId: 'device-bob-1' }
+  );
+
+  expect(outcome).toMatchObject({ applied: true, acked: true, error: null });
+  expect(seen).toEqual([['/api/messages/deletions/cmd-7/ack', { deviceKeyId: 'device-bob-1' }]]);
+});
+
+test('deletionCommands: a failed ack keeps the local delete and reports the error', async () => {
+  let removed = null;
+  const request = async () => { throw new Error('HTTP 503'); };
+
+  const outcome = await deletionCommands.applyDeletionCommand(
+    request,
+    { id: 'cmd-8', messageId: 'm-8' },
+    { removeLocal: async (id) => { removed = id; }, deviceKeyId: 'device-bob-1' }
+  );
+
+  expect(removed).toBe('m-8');
+  expect(outcome.applied).toBe(true);
+  expect(outcome.acked).toBe(false);
+  expect(outcome.error.message).toBe('HTTP 503');
+});
+
+test('deletionCommands: sync applies only the pending tombstones of this key', async () => {
+  const acked = [];
+  const request = async (path, body) => {
+    if (path === '/api/messages/deletions/pending') {
+      expect(body).toEqual({ deviceKeyId: 'device-bob-1' });
+      return { commands: [{ id: 'cmd-a', messageId: 'm-a' }, { id: 'cmd-b', messageId: 'm-b' }] };
+    }
+    acked.push(path);
+    if (path.includes('cmd-b')) throw new Error('HTTP 403');
+    return {};
+  };
+  const removed = [];
+
+  const result = await deletionCommands.syncPendingDeletions(request, 'device-bob-1', {
+    removeLocal: async (id) => { removed.push(id); },
+  });
+
+  expect(removed).toEqual(['m-a', 'm-b']);
+  expect(acked).toEqual(['/api/messages/deletions/cmd-a/ack', '/api/messages/deletions/cmd-b/ack']);
+  expect(result.unacked.map((u) => u.command.id)).toEqual(['cmd-b']);
+});
+
+test('deletionCommands: delete-everywhere goes to the tombstone route with no fake signature', async () => {
+  const seen = [];
+  const request = async (path, body) => { seen.push([path, body]); return {}; };
+
+  await deletionCommands.requestDeleteEverywhere(request, 'm-1', null);
+
+  expect(seen).toEqual([['/api/messages/m-1/delete-everywhere', { signature: undefined }]]);
+});
