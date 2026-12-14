@@ -524,12 +524,15 @@ const ChatPage = () => {
         const toArchive = merged.filter((row) => !archived.some((a) => a.id === row.id));
         if (toArchive.length) await archiveMessages(chatId, toArchive).catch(() => 0);
         // История, пришедшая по REST (устройство было офлайн), подтверждается
-        // тем же порядком: запись уже в архиве → ack на релей.
+        // тем же порядком: запись уже в архиве → ack на релей. В архив кладём
+        // исходную строку с конвертом, а не расшифрованную копию.
+        const rawById = new Map(merged.map((row) => [row.id, row]));
         for (const row of list) {
-          const env = getEnvelope(row);
+          const raw = rawById.get(row.id);
+          const env = raw ? getEnvelope(raw) : null;
           if (!env || !row.verified) continue;
           const outcome = await saveThenAck({
-            save: () => archiveMessages(chatId, [row]),
+            save: () => archiveMessages(chatId, [raw]),
             ack: () =>
               api.post(`/api/messages/${row.id}/ack`, {
                 deviceKeyId: deviceKeyForEnvelope(env, v3Ref.current && v3Ref.current.keyId),
