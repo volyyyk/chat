@@ -33,7 +33,7 @@ describe('sendMessage with E2E_REQUIRED=true', () => {
     delete process.env.E2E_REQUIRED;
   });
 
-  test.each(['text', 'audio', 'file', 'image', 'video'])(
+  test.each(['text', 'audio', 'file', 'image', 'video', 'payment', 'prescription', 'appointment', 'reminder'])(
     'plaintext %s is rejected with E2E_REQUIRED and nothing is stored',
     async (type) => {
       const { next } = await run({ content: 'synthetic', type });
@@ -44,6 +44,23 @@ describe('sendMessage with E2E_REQUIRED=true', () => {
       expect(models.Message.create).not.toHaveBeenCalled();
     }
   );
+
+  test.each(['system'])(
+    'server-only type %s is rejected outright via user route',
+    async (type) => {
+      const { next } = await run({ content: 'synthetic', type });
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(next.mock.calls[0][0].statusCode).toBe(400);
+      expect(next.mock.calls[0][0].code).toBe('VALIDATION_ERROR');
+      expect(models.Message.create).not.toHaveBeenCalled();
+    }
+  );
+
+  test('non-string type (object injection) is rejected', async () => {
+    const { next } = await run({ content: 'synthetic', type: { $ne: null } });
+    expect(next.mock.calls[0][0].code).toBe('E2E_REQUIRED');
+    expect(models.Message.create).not.toHaveBeenCalled();
+  });
 
   test('plaintext is rejected by default in production even without E2E_REQUIRED env', async () => {
     const previousNodeEnv = process.env.NODE_ENV;

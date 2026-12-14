@@ -96,8 +96,45 @@ function isE2ERequired(env = process.env) {
   return env.NODE_ENV !== 'test';
 }
 
+/**
+ * Message types a CLIENT may post with user-controlled content. Every type in
+ * the Message.type enum that carries personal or medical payload must be sent
+ * as an E2E envelope; only server-generated event records are exempt, and the
+ * server creates those itself (never via this user-facing gate).
+ *
+ * 'system' is server-generated only (client-supplied type values are clamped
+ * to known user types), so it is intentionally NOT in this list: the user
+ * facing sendMessage route must not accept it, and legacy guest/system flows
+ * that legitimately post plaintext system events do not go through here.
+ */
+const USER_CONTENT_TYPES = [
+  'text',
+  'image',
+  'video',
+  'audio',
+  'file',
+  'payment',
+  'prescription',
+  'appointment',
+  'reminder',
+];
+
+/**
+ * Classify a requested message type for the E2E gate.
+ * Unknown/absent types are treated as user content (fail closed).
+ * @param {*} type
+ * @returns {boolean} true when this type must carry an E2E envelope
+ */
+function isUserContentType(type) {
+  if (type === undefined || type === null || type === '') return true;
+  if (typeof type !== 'string') return true;
+  return USER_CONTENT_TYPES.includes(type);
+}
+
 module.exports = {
   isE2ERequired,
+  isUserContentType,
+  USER_CONTENT_TYPES,
   validateE2EEnvelope,
   E2E_MAX_BOXES,
   E2E_MAX_BOX_CHARS,
