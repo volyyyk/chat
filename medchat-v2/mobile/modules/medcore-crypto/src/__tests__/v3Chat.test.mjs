@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import * as mobile from '../v3Chat.mjs';
+import * as mobile from '../v3Chat.js';
 import * as web from '../../../../../web/src/services/v3Chat.js';
 
 function device(userId, keyId, publicIdentity) {

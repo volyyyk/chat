@@ -280,6 +280,12 @@ const result = account.acceptInbound(theirIdentity, msgType, bytes);
 `core/test-vectors/envelope_v3.json`), проверка на сервере —
 `server/src/utils/envelopeV3.js`.
 
+Fan-out по устройствам: `web/src/services/v3Chat.js` и
+`mobile/modules/medcore-crypto/src/v3Chat.js` — один контракт, что
+подтверждают кросс-клиентские тесты
+(`mobile/modules/medcore-crypto/src/__tests__/v3Chat.test.mjs`: bundle,
+собранный web-модулем, открывается мобильным, и наоборот).
+
 Wire-формат (JSON, camelCase, base64): `{ v: 3, alg, chat, fromUser, from, to,
 seq, epk, pqct?, nonce, ct, sig }`.
 
@@ -314,10 +320,18 @@ seq, epk, pqct?, nonce, ct, sig }`.
   (`filterE2eMetadataForDevices`), socket-доставка v3 идёт только в
   `user:<id>`-комнаты с per-user копией.
 
-Статус: classic-режим используется клиентами; hybrid реализован и проверен
-векторами в Rust и JS, но в мобильном клиенте ещё не включён — нужен нативный
-PQ key store (UniFFI). Внешнего аудита не было; заявлять постквантовую
-защищённость продукта целиком нельзя.
+Статус: classic-режим используется клиентами; hybrid включён и на web, и на
+mobile. На mobile идентичность v3 (Ed25519 + ML-KEM-768) лежит в vault-записи
+AsyncStorage, зашифрованной XSalsa20-Poly1305 ключом из SecureStore/Keystore
+(ML-KEM-секрет 3168 байт в Keychain не помещается). При недоступном secure
+storage (Expo Go, web-таргет) ключ хранится рядом с записью в AsyncStorage —
+так же, как уже хранился x25519-секрет v1; отдельного нативного PQ key store на
+UniFFI пока нет. Перезапуск приложения идентичность сохраняет; запись без
+PQ-половины перегенерируется, а не публикуется неполной. Покрытие: мобильный
+сервис проверен `mobile/src/services/v3SendReceive.jest.test.js` (публикация
+ключей, отправка, приём, повтор, подмена шифротекста). Обмена между двумя
+реальными аккаунтами и устройствами не было; внешнего аудита не было — заявлять
+постквантовую защищённость продукта целиком нельзя.
 
 ## 9. Верификация устройств (safety numbers)
 

@@ -25,6 +25,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL } from '../config/config';
 import { planEncryption, createOlmCrypto, createOlmProvider, olmFlag } from './olmCrypto';
+import { logDiagnostic } from './diagnosticsLogger';
+import {
+  ChatReplayGuard,
+  buildDeviceBundle,
+  createDeviceIdentity,
+  deserializeIdentity,
+  openDeviceEnvelope,
+  publishedIdentity,
+  serializeIdentity,
+} from '../../modules/medcore-crypto/src/v3Chat.js';
 
 const API_URL = API_BASE_URL + '/api';
 const KEYPAIR_STORAGE_PREFIX = 'e2e.keypair.';
@@ -304,6 +314,183 @@ async function apiJson(path, options) {
  * Make sure this device has a key pair and the server knows its PUBLIC key.
  * Safe to call on every app start / login (upsert by (userId, keyId)).
  */
+// ---------------------------------------------------------------------------
+// Envelope v3 device material: Ed25519 signing + optional ML-KEM-768
+//
+// The registry key of this device stays x25519-box; the signing and PQ public
+// halves are published beside it, and the sender fan-out needs all three.
+//
+// The ML-KEM secret is 3168 bytes and does not fit a Keychain record, so the
+// identity record lives in AsyncStorage sealed with XSalsa20-Poly1305 under a
+// 32-byte key kept in SecureStore/Keystore. Without secure storage (Expo Go,
+// web) the key is kept next to the record in AsyncStorage — exactly the
+// fallback this service already uses for the x25519 private key, and the
+// record stays encrypted at rest either way.
+// ---------------------------------------------------------------------------
+
+const V3_IDENTITY_PREFIX = 'v3.identity.';
+const V3_VAULT_KEY_PREFIX = 'v3.vaultkey.';
+const V3_SEQ_PREFIX = 'v3.seq.';
+const V3_REPLAY_PREFIX = 'v3.replay.';
+const V3_VAULT_KEY_LEN = 32;
+
+async function readVaultKey(userId) {
+  const name = V3_VAULT_KEY_PREFIX + userId;
+  if (await isSecureStoreAvailable()) {
+    try {
+      const raw = await SecureStore.getItemAsync(name);
+      if (raw) return base64ToBytes(raw);
+    } catch (e) {
+      // secure storage недоступен — читаем резервную копию ниже
+    }
+  }
+  const fallback = await AsyncStorage.getItem(name);
+  return fallback ? base64ToBytes(fallback) : null;
+}
+
+async function writeVaultKey(userId, key) {
+  const name = V3_VAULT_KEY_PREFIX + userId;
+  const encoded = bytesToBase64(key);
+  if (await isSecureStoreAvailable()) {
+    try {
+      await SecureStore.setItemAsync(name, encoded, {
+        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      });
+      return;
+    } catch (e) {
+      // резервный путь ниже
+    }
+  }
+  await AsyncStorage.setItem(name, encoded);
+}
+
+async function getOrCreateVaultKey(userId) {
+  const existing = await readVaultKey(userId);
+  if (existing && existing.length === V3_VAULT_KEY_LEN) return existing;
+  const key = nacl.randomBytes(V3_VAULT_KEY_LEN);
+  await writeVaultKey(userId, key);
+  return key;
+}
+
+/** Идентичность v3 с устройства или null (нет записи, чужой ключ, порча). */
+async function readV3Identity(userId) {
+  try {
+    const raw = await AsyncStorage.getItem(V3_IDENTITY_PREFIX + userId);
+    if (!raw) return null;
+    const record = JSON.parse(raw);
+    const key = await readVaultKey(userId);
+    if (!key || !record || !record.ct || !record.nonce) return null;
+    const plain = nacl.secretbox.open(
+      base64ToBytes(record.ct),
+      base64ToBytes(record.nonce),
+      key
+    );
+    if (!plain) return null; // ключ не тот: мусор не выдаём за идентичность
+    return deserializeIdentity(JSON.parse(utf8Decode(plain)));
+  } catch (e) {
+    return null;
+  }
+}
+
+async function writeV3Identity(userId, identity) {
+  const key = await getOrCreateVaultKey(userId);
+  const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
+  const ct = nacl.secretbox(
+    utf8Encode(JSON.stringify(serializeIdentity(identity))),
+    nonce,
+    key
+  );
+  await AsyncStorage.setItem(V3_IDENTITY_PREFIX + userId, JSON.stringify({
+    v: 1,
+    nonce: bytesToBase64(nonce),
+    ct: bytesToBase64(ct),
+    updatedAt: new Date().toISOString(),
+  }));
+}
+
+/**
+ * Идентичность v3 этого устройства. Ключ обмена — тот же x25519, что уже
+ * зарегистрирован для устройства, поэтому второй ключ в реестре не нужен.
+ * Запись без PQ-половины (старый формат) перегенерируется, а не публикуется
+ * неполной: ML-KEM public key из секрета не выводится.
+ */
+async function ensureV3Identity(userId, { withPq = true } = {}) {
+  const pair = await getOrCreateKeyPair(userId);
+  const stored = await readV3Identity(userId);
+  if (
+    stored &&
+    bytesToBase64(stored.publicKey) === pair.publicKey &&
+    (stored.pq || !withPq)
+  ) {
+    return stored;
+  }
+  const fresh = createDeviceIdentity({
+    withPq,
+    randomness: { x25519SecretKey: base64ToBytes(pair.secretKey) },
+  });
+  await writeV3Identity(userId, fresh);
+  return fresh;
+}
+
+/** Счётчик сообщений на чат: монотонный seq, переживает перезапуск. */
+async function nextV3Seq(chatId) {
+  const key = V3_SEQ_PREFIX + chatId;
+  const current = Number(await AsyncStorage.getItem(key)) || 0;
+  const next = current + 1;
+  await AsyncStorage.setItem(key, String(next));
+  return next;
+}
+
+async function readV3Guard(userId) {
+  try {
+    const raw = await AsyncStorage.getItem(V3_REPLAY_PREFIX + userId);
+    return new ChatReplayGuard(raw ? JSON.parse(raw) : {});
+  } catch (e) {
+    return new ChatReplayGuard({});
+  }
+}
+
+async function saveV3Guard(userId, guard) {
+  try {
+    await AsyncStorage.setItem(V3_REPLAY_PREFIX + userId, JSON.stringify(guard.toJSON()));
+  } catch (e) {
+    // окно воспроизведения не сохранилось: следующая расшифровка снова начнёт
+    // с пустого окна, но текущее сообщение уже доставлено
+  }
+}
+
+/**
+ * Устройства чата для v3: все активные x25519-устройства каждого участника
+ * (включая наши другие устройства). v3 возможен только когда у каждого есть
+ * подпись Ed25519 — иначе отправитель не сможет доказать авторство.
+ */
+function v3Devices(plan, allKeys) {
+  const devices = [];
+  for (const uid of plan.participants) {
+    const active = (allKeys || []).filter(
+      (key) =>
+        String(key.userId) === String(uid) &&
+        (key.algorithm || 'x25519-box') === 'x25519-box' &&
+        key.publicKey
+    );
+    const chosen = active.length ? active : [plan.latest[uid]];
+    for (const key of chosen) {
+      devices.push({
+        userId: String(uid),
+        keyId: key.keyId,
+        publicKey: key.publicKey,
+        signingPublicKey: key.signingPublicKey || null,
+        pqPublicKey: key.pqPublicKey || null,
+      });
+    }
+  }
+  return devices;
+}
+
+function v3Ready(devices) {
+  return devices.length > 0 && devices.every((device) => !!device.signingPublicKey);
+}
+
 async function ensureRegisteredKey(token, userId, deviceName) {
   const pair = await getOrCreateKeyPair(userId);
   // Do not silently accept a rejected registration: without this key the
@@ -314,6 +501,20 @@ async function ensureRegisteredKey(token, userId, deviceName) {
       publicKeyBytes.length !== nacl.box.publicKeyLength) {
     throw new Error('Локальный ключ шифрования имеет неверный формат. Не очищайте данные приложения: сначала восстановите или перенесите ключ.');
   }
+
+  // Публикуем подпись и PQ-ключ вместе с ключом устройства. Если идентичность
+  // v3 не создалась, ключ v1 всё равно регистрируется: чат продолжает работать
+  // в базовом режиме, а v3 включается, когда материал появится.
+  let v3 = null;
+  try {
+    v3 = await ensureV3Identity(userId);
+  } catch (e) {
+    logDiagnostic('e2e.v3_identity_failed', {
+      reason: e && e.message ? e.message : 'unknown',
+      phase: 'mobile',
+    });
+  }
+  const published = v3 ? publishedIdentity(v3) : null;
 
   const result = await apiJson('/keys', {
     method: 'POST',
@@ -326,6 +527,10 @@ async function ensureRegisteredKey(token, userId, deviceName) {
       publicKey: pair.publicKey,
       algorithm: 'x25519-box',
       deviceName: deviceName || 'mobile',
+      ...(published ? {
+        signingPublicKey: published.signingPublicKey,
+        pqPublicKey: published.pqPublicKey,
+      } : {}),
     }),
   });
   if (!result.ok) {
@@ -579,7 +784,10 @@ async function fetchAndDecryptFile(fileUrl, fileKey, headers) {
 function getEnvelope(message) {
   if (!message || !message.metadata) return null;
   const e2e = message.metadata.e2e;
-  return e2e && e2e.boxes ? e2e : null;
+  if (!e2e) return null;
+  // v3 приходит как bundle { v: 3, envelopes: [...] }, v1/v2 — как boxes.
+  if (e2e.v === 3 && Array.isArray(e2e.envelopes)) return e2e;
+  return e2e.boxes ? e2e : null;
 }
 
 /**
@@ -823,6 +1031,29 @@ async function encryptWithPlan(plaintext, plan, ctx) {
       })),
     });
   }
+  // v3: один конверт на КАЖДОЕ устройство участника. Режим выбирается по
+  // возможностям устройств: гибрид (X25519 + ML-KEM-768) для тех, кто
+  // опубликовал PQ-ключ, базовый — для остальных. Тихий переход гибрид→базовый
+  // для одного и того же устройства невозможен: решение принимает публикация.
+  const devices = v3Devices(plan, ctx.keys);
+  if (v3Ready(devices)) {
+    const identity = await ensureV3Identity(ctx.myUserId).catch(() => null);
+    if (identity) {
+      const myKey = plan.latest[String(ctx.myUserId)];
+      return buildDeviceBundle({
+        chatId: ctx.chatId,
+        sender: {
+          userId: String(ctx.myUserId),
+          keyId: myKey.keyId,
+          signingSecretKey: identity.signingSecretKey,
+        },
+        devices,
+        plaintext,
+        seq: await nextV3Seq(ctx.chatId),
+      });
+    }
+  }
+
   // Бокс на каждое активное устройство участника (ctx.keys — весь реестр
   // чата), иначе второе устройство не прочитает сообщение.
   const allKeys = Array.isArray(ctx.keys) ? ctx.keys : [];
@@ -885,8 +1116,60 @@ async function decryptAnyEnvelope(envelope, message, myUserId) {
         messageId: message.id,
       });
     }
+    if (envelope && envelope.v === 3) {
+      return await decryptV3Bundle(envelope, message, myUserId);
+    }
     return await decryptEnvelope(envelope, myUserId);
   } catch (e) {
+    return null;
+  }
+}
+
+/** Подпись отправителя из реестра чата (кэш, затем сеть). */
+async function findSenderSigningKey(chatId, senderId, fromKeyId) {
+  const pick = (keys) => (keys || []).find(
+    (key) => String(key.userId) === String(senderId) && key.keyId === fromKeyId
+  );
+  const cached = pick(chatKeysCache.get(chatId));
+  if (cached && cached.signingPublicKey) return cached.signingPublicKey;
+  const token = await authToken();
+  if (!token) return null;
+  const fresh = pick(await getChatKeysAll(token, chatId));
+  return fresh && fresh.signingPublicKey ? fresh.signingPublicKey : null;
+}
+
+/**
+ * v3: берём свой конверт из bundle, проверяем подпись отправителя и метку seq.
+ * Возвращает null (честная плашка), если конверта для этого устройства нет:
+ * так выглядит своё отправленное сообщение и чужое устройство.
+ */
+async function decryptV3Bundle(bundle, message, myUserId) {
+  if (!message) return null;
+  const envelopes = Array.isArray(bundle.envelopes) ? bundle.envelopes : [];
+  const pair = await getOrCreateKeyPair(myUserId);
+  const mine = envelopes.find((item) => item && item.to === pair.keyId);
+  if (!mine) return null;
+  const identity = await readV3Identity(myUserId);
+  if (!identity) return null;
+  const senderKey = await findSenderSigningKey(message.chatId, message.senderId, mine.from);
+  if (!senderKey) return null;
+  const guard = await readV3Guard(myUserId);
+  try {
+    const plaintext = await openDeviceEnvelope({
+      envelope: mine,
+      identity,
+      senderSigningPublicKey: senderKey,
+      keyId: pair.keyId,
+      chatId: message.chatId,
+      guard,
+    });
+    await saveV3Guard(myUserId, guard);
+    return plaintext;
+  } catch (e) {
+    logDiagnostic('e2e.v3_open_failed', {
+      reason: e && e.code ? e.code : (e && e.message) || 'unknown',
+      chatId: message.chatId,
+    });
     return null;
   }
 }
@@ -902,6 +1185,8 @@ export {
   exportKeyPair,
   importKeyPair,
   ensureRegisteredKey,
+  ensureV3Identity,
+  publishedIdentity,
   getChatKeys,
   deactivateKey,
   encryptForRecipients,

@@ -1,0 +1,223 @@
+/**
+ * Envelope v3 through the mobile service, end to end.
+ *
+ * The service functions the chat screen calls are exercised with real crypto:
+ * a device identity is created and published, a message is sealed for every
+ * device of both participants, and the peer device opens it. Storage and the
+ * network are the only fakes. A regression here would be a delivery failure or
+ * a downgrade, so the tests also pin replay rejection and tamper rejection.
+ */
+
+const mockStorage = new Map();
+const mockSecure = new Map();
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(async (key) => (mockStorage.has(key) ? mockStorage.get(key) : null)),
+    setItem: jest.fn(async (key, value) => { mockStorage.set(key, String(value)); }),
+    removeItem: jest.fn(async (key) => { mockStorage.delete(key); }),
+  },
+}));
+
+jest.mock('expo-secure-store', () => ({
+  __esModule: true,
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+  isAvailableAsync: jest.fn(async () => true),
+  getItemAsync: jest.fn(async (key) => (mockSecure.has(key) ? mockSecure.get(key) : null)),
+  setItemAsync: jest.fn(async (key, value) => { mockSecure.set(key, String(value)); }),
+  deleteItemAsync: jest.fn(async (key) => { mockSecure.delete(key); }),
+}));
+
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }), { virtual: true });
+jest.mock('expo/virtual/env', () => ({ env: {} }), { virtual: true });
+jest.mock('../config/config', () => ({ API_BASE_URL: 'https://api.test' }));
+jest.mock('./diagnosticsLogger', () => ({
+  logDiagnostic: (event, details) => {
+    global.__events = global.__events || [];
+    global.__events.push([event, details]);
+  },
+}));
+
+const svc = require('./e2eCryptoService');
+const {
+  ChatReplayGuard,
+  buildDeviceBundle,
+  createDeviceIdentity,
+  openDeviceEnvelope,
+  publishedIdentity,
+} = require('../../modules/medcore-crypto/src/v3Chat.js');
+
+const API = 'https://api.test/api';
+const ME = 'user-me';
+const PEER = 'user-2';
+
+let registry = [];
+let posted = [];
+let CHAT = 'chat-1';
+let chatCounter = 0;
+
+function json(body, ok = true, status = 200) {
+  return { ok, status, json: async () => body };
+}
+
+beforeEach(() => {
+  mockStorage.clear();
+  mockSecure.clear();
+  registry = [];
+  posted = [];
+  // Свой чат на тест: кэш ключей чата в сервисе процессный, и общий chatId
+  // подсовывал бы ключи предыдущего теста.
+  chatCounter += 1;
+  CHAT = 'chat-' + chatCounter;
+  mockStorage.set('authToken', 'token');
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (url === API + '/keys' && options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      posted.push(body);
+      registry = registry.filter((key) => key.keyId !== body.keyId)
+        .concat([{ ...body, userId: ME, active: true }]);
+      return json({ data: body });
+    }
+    if (url.startsWith(API + '/chats/') && url.endsWith('/keys')) {
+      return json({ data: registry });
+    }
+    return json({}, false, 404);
+  });
+});
+
+async function registerMine() {
+  await svc.ensureRegisteredKey('token', ME, 'jest');
+  return posted[0];
+}
+
+function addPeer(peerIdentity) {
+  const published = publishedIdentity(peerIdentity);
+  registry = registry.filter((key) => key.keyId !== 'peer-dev').concat([{
+    userId: PEER,
+    keyId: 'peer-dev',
+    publicKey: published.publicKey,
+    signingPublicKey: published.signingPublicKey,
+    pqPublicKey: published.pqPublicKey,
+    algorithm: 'x25519-box',
+    active: true,
+  }]);
+}
+
+test('registration publishes signing and ML-KEM keys beside the device key', async () => {
+  const mine = await registerMine();
+
+  expect(mine.publicKey).toBeTruthy();
+  expect(mine.signingPublicKey).toBeTruthy();
+  expect(svc.base64ToBytes(mine.signingPublicKey)).toHaveLength(32);
+  expect(svc.base64ToBytes(mine.pqPublicKey)).toHaveLength(32 + 1184);
+
+  const identity = await svc.ensureV3Identity(ME);
+  expect(identity.pq).toBeTruthy();
+  expect(identity.pq.publicKey).toHaveLength(1184);
+});
+
+test('a v3 message sealed on this phone opens on the peer device', async () => {
+  const mine = await registerMine();
+  const peer = createDeviceIdentity({ withPq: true });
+  addPeer(peer);
+
+  const keys = await svc.getChatKeysAll('token', CHAT);
+  const plan = svc.planChatEncryption([ME, PEER], keys);
+  expect(plan.alg).toBe('x25519-box');
+
+  const bundle = await svc.encryptWithPlan('привет, коллега', plan, {
+    chatId: CHAT, myUserId: ME, keys,
+  });
+
+  expect(bundle.v).toBe(3);
+  // Своё устройство-отправитель в bundle не входит: оно показывает текст
+  // локально, а конверт нужен только остальным устройствам участников.
+  expect(bundle.envelopes.map((e) => e.to).sort()).toEqual(['peer-dev']);
+
+  const forPeer = bundle.envelopes.find((e) => e.to === 'peer-dev');
+  const text = openDeviceEnvelope({
+    envelope: forPeer,
+    identity: peer,
+    senderSigningPublicKey: mine.signingPublicKey,
+    chatId: CHAT,
+    guard: new ChatReplayGuard(),
+  });
+  expect(text).toBe('привет, коллега');
+});
+
+test('an incoming v3 message decrypts through the chat path', async () => {
+  const mine = await registerMine();
+  const peer = createDeviceIdentity({ withPq: true });
+  addPeer(peer);
+
+  const inbound = buildDeviceBundle({
+    chatId: CHAT,
+    sender: { userId: PEER, keyId: 'peer-dev', signingSecretKey: peer.signingSecretKey },
+    devices: [{
+      userId: ME,
+      keyId: mine.keyId,
+      publicKey: mine.publicKey,
+      signingPublicKey: mine.signingPublicKey,
+      pqPublicKey: mine.pqPublicKey,
+    }],
+    plaintext: 'from the peer',
+    seq: 1,
+  });
+  const message = { id: 'm1', chatId: CHAT, senderId: PEER, metadata: { e2e: inbound } };
+
+  const envelope = svc.getEnvelope(message);
+  expect(envelope.v).toBe(3);
+  await expect(svc.decryptAnyEnvelope(envelope, message, ME)).resolves.toBe('from the peer');
+});
+
+test('a replayed v3 message is refused after the first open', async () => {
+  const mine = await registerMine();
+  const peer = createDeviceIdentity();
+  addPeer(peer);
+
+  const inbound = buildDeviceBundle({
+    chatId: CHAT,
+    sender: { userId: PEER, keyId: 'peer-dev', signingSecretKey: peer.signingSecretKey },
+    devices: [{
+      userId: ME,
+      keyId: mine.keyId,
+      publicKey: mine.publicKey,
+      signingPublicKey: mine.signingPublicKey,
+      pqPublicKey: mine.pqPublicKey,
+    }],
+    plaintext: 'only once',
+    seq: 7,
+  });
+  const message = { id: 'm2', chatId: CHAT, senderId: PEER, metadata: { e2e: inbound } };
+  const envelope = svc.getEnvelope(message);
+
+  await expect(svc.decryptAnyEnvelope(envelope, message, ME)).resolves.toBe('only once');
+  await expect(svc.decryptAnyEnvelope(envelope, message, ME)).resolves.toBeNull();
+});
+
+test('a tampered v3 envelope does not decrypt', async () => {
+  const mine = await registerMine();
+  const peer = createDeviceIdentity();
+  addPeer(peer);
+
+  const inbound = buildDeviceBundle({
+    chatId: CHAT,
+    sender: { userId: PEER, keyId: 'peer-dev', signingSecretKey: peer.signingSecretKey },
+    devices: [{
+      userId: ME,
+      keyId: mine.keyId,
+      publicKey: mine.publicKey,
+      signingPublicKey: mine.signingPublicKey,
+      pqPublicKey: mine.pqPublicKey,
+    }],
+    plaintext: 'authentic',
+    seq: 3,
+  });
+  const tampered = JSON.parse(JSON.stringify(inbound));
+  const body = tampered.envelopes[0].ct;
+  tampered.envelopes[0].ct = body.slice(0, -4) + (body.endsWith('AAAA') ? 'BBBB' : 'AAAA');
+  const message = { id: 'm3', chatId: CHAT, senderId: PEER, metadata: { e2e: tampered } };
+
+  await expect(svc.decryptAnyEnvelope(svc.getEnvelope(message), message, ME)).resolves.toBeNull();
+});

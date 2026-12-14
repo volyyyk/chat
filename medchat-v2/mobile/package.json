@@ -83,7 +83,11 @@
   },
   "packageManager": "npm@12.2.3",
   "jest": {
-    "testRegex": "(/__tests__/.*|(\\.|/)(test|spec))\\.[jt]sx?$"
+    "testRegex": "(/__tests__/.*|(\\.|/)(test|spec))\\.[jt]sx?$",
+    "transform": {
+      "^.+\\.[jt]sx?$": "babel-jest",
+      "^.+\\.mjs$": "babel-jest"
+    }
   },
   "overrides": {
     "ws": "^8.23.1",
