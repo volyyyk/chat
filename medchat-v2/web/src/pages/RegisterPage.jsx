@@ -27,6 +27,7 @@ const RegisterPage = () => {
   const [form, setForm] = useState({
     clinicCode: '', email: '', password: '', confirmPassword: '',
     firstName: '', lastName: '', middleName: '', category: SPECIALTIES[0].value, customSpecialty: '',
+    jurisdiction: 'ru',
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -97,6 +98,16 @@ const RegisterPage = () => {
 
         <label htmlFor="reg-middleName">Отчество</label>
         <input id="reg-middleName" name="middleName" autoComplete="additional-name" value={form.middleName} onChange={set('middleName')} />
+
+        <label htmlFor="reg-jurisdiction">Регион аккаунта (юридический профиль)</label>
+        <select id="reg-jurisdiction" name="jurisdiction" value={form.jurisdiction} onChange={set('jurisdiction')}>
+          <option value="ru">Россия — LOOMED RU</option>
+          <option value="international">Международный — LOOMED International</option>
+        </select>
+        <p className="auth-hint">
+          Регион определяет правовой профиль аккаунта и размещение данных.
+          Изменить его позже нельзя — для другой юрисдикции создаётся отдельный аккаунт.
+        </p>
 
         <label htmlFor="reg-specialty">Специальность</label>
         <select id="reg-specialty" name="category" value={form.category} onChange={set('category')}>

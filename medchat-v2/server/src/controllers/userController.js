@@ -124,9 +124,26 @@ class UserController {
       delete userData.passwordHash;
       delete userData.refreshToken;
 
+      // Effective regional profile: what the client renders in Settings
+      // (region, data residency, retention notice, applicable documents).
+      const { describeFor } = require('../regional/policyEngine');
+      const regionalProfile = describeFor(user.jurisdiction);
+
       res.json({
         success: true,
-        data: userData,
+        data: { ...userData, regionalProfile },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getRegionalPolicy(req, res, next) {
+    try {
+      const { describeFor } = require('../regional/policyEngine');
+      res.json({
+        success: true,
+        data: describeFor(req.user.jurisdiction),
       });
     } catch (error) {
       next(error);
@@ -190,6 +207,18 @@ class UserController {
         if (existingUser) {
           throw new AppError('Email already taken', 400, 'VALIDATION_ERROR');
         }
+      }
+
+      // Account jurisdiction is the account's legal identity: it cannot be
+      // changed by a profile update. A different jurisdiction means a
+      // separate account (regional/profiles.js). A client that sends the
+      // field here gets an explicit error instead of a silent no-op.
+      if (req.body.jurisdiction !== undefined && req.body.jurisdiction !== user.jurisdiction) {
+        throw new AppError(
+          'Юрисдикция аккаунта не меняется настройками профиля: для другой юрисдикции создайте отдельный аккаунт',
+          403,
+          'JURISDICTION_IMMUTABLE'
+        );
       }
 
       await user.update({

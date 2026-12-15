@@ -40,10 +40,13 @@ const SettingsPage = () => {
   const [guestPassword, setGuestPassword] = useState('');
   const [guestBusy, setGuestBusy] = useState(false);
 
+  const [regional, setRegional] = useState(null);
+
   const load = useCallback(async () => {
     try {
       const me = await api.get('/api/users/me');
       const userData = me.data || me;
+      if (userData.regionalProfile) setRegional(userData.regionalProfile);
       setProfile({
         firstName: userData.firstName || '',
         lastName: userData.lastName || '',
@@ -356,6 +359,31 @@ const SettingsPage = () => {
           Светлая или тёмная тема, либо как в системе. Выбор сохраняется на этом устройстве.
         </p>
         <ThemeSwitch />
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3>Регион и правовой профиль</h3>
+        {regional ? (
+          <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 16px', fontSize: 14 }}>
+            <dt style={{ color: 'var(--text-muted)' }}>Регион аккаунта</dt>
+            <dd style={{ margin: 0 }}>{regional.profileName}</dd>
+            <dt style={{ color: 'var(--text-muted)' }}>Размещение данных</dt>
+            <dd style={{ margin: 0 }}>
+              База: {regional.infrastructure.dataResidency.database}, файлы: {regional.infrastructure.dataResidency.files},
+              {' '}журналы: {regional.infrastructure.dataResidency.logs}
+            </dd>
+            <dt style={{ color: 'var(--text-muted)' }}>Хранение сообщений</dt>
+            <dd style={{ margin: 0 }}>{regional.notifications.retentionNotice}</dd>
+            <dt style={{ color: 'var(--text-muted)' }}>Пользовательские документы</dt>
+            <dd style={{ margin: 0 }}>{regional.documents.terms}</dd>
+          </dl>
+        ) : (
+          <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>Загрузка профиля…</p>
+        )}
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
+          Юрисдикция закрепляется за аккаунтом при регистрации и подтверждается сервером.
+          Обычная смена страны в настройках её не меняет: для другой юрисдикции создайте отдельный аккаунт.
+        </p>
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>

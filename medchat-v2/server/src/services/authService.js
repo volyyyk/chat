@@ -265,6 +265,18 @@ class AuthService {
       passwordHash,
       role,
       status: 'active',
+      jurisdiction: (() => {
+        // Account jurisdiction: validated against the regional profile
+        // registry and fixed at creation. Never inferred from IP; changing
+        // it later means a separate account, not a settings toggle.
+        const { DEFAULT_JURISDICTION, isSelectableJurisdiction } = require('../regional/profiles');
+        const picked = rest.jurisdiction || DEFAULT_JURISDICTION;
+        if (!isSelectableJurisdiction(picked)) {
+          throw new AppError('Unknown jurisdiction', 400, 'INVALID_JURISDICTION');
+        }
+        return picked;
+      })(),
+      jurisdictionConfirmedAt: new Date(),
       ...rest,
     });
 

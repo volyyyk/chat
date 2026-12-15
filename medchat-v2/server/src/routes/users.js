@@ -118,6 +118,12 @@ router.use(authenticate());
  */
 router.get('/me', UserController.getMe);
 
+// Regional policy snapshot for the authenticated account: jurisdiction,
+// data residency, applicable documents and every retention category with its
+// mandatory range. Client settings render this; the server stays the source
+// of truth (client preferences cannot widen the ranges).
+router.get('/me/regional-policy', UserController.getRegionalPolicy);
+
 /**
  * @swagger
  * /api/users/me:

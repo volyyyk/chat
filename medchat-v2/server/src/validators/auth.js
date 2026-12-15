@@ -28,6 +28,10 @@ const registerSchema = Joi.object({
   phone: Joi.string().pattern(/^\+?[0-9\s-()]{10,20}$/).optional().allow(null, '').messages({
     'string.pattern.base': 'Please provide a valid phone number',
   }),
+  // Account jurisdiction: the legal profile the account belongs to. Chosen
+  // at signup, confirmed by the server, never inferred from IP. Changing
+  // country later means creating a separate account (see regional/profiles.js).
+  jurisdiction: Joi.string().valid('ru', 'international').optional().allow(null, ''),
   // SECURITY: privileged roles cannot be self-registered.
   // clinic_admin / system_admin accounts are created by a system admin only.
   role: Joi.string().valid('doctor', 'patient').required().messages({
