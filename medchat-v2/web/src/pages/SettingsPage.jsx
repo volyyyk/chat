@@ -326,7 +326,7 @@ const SettingsPage = () => {
   };
 
   return (
-    <div>
+    <div className="settings-page">
       <div className="page-head">
         <div>
           <p className="eyebrow">УЧЁТНАЯ ЗАПИСЬ</p>
