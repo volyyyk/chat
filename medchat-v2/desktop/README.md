@@ -1,4 +1,4 @@
-# MedChat Desktop
+# Loomed Desktop
 
 Tauri 2 desktop client for Windows and Linux. The Rust application uses the
 shared `medchat-core` directly, without an FFI hop, and serves the client

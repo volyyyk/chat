@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Loomed">
+  <rect width="1024" height="1024" fill="#F7F4EF"/>
+  <g fill="none" stroke="#2F6B5A" stroke-width="34" stroke-linecap="round">
+    <path d="M512 176v224"/>
+    <path d="M512 400c-98 42-126 112-126 168s28 126 126 168"/>
+    <path d="M512 400c98 42 126 112 126 168s-28 126-126 168"/>
+    <path d="M512 400c-42 56-56 112-56 168s14 112 56 168"/>
+    <path d="M512 400c42 56 56 112 56 168s-14 112-56 168"/>
+    <path d="M512 736v112"/>
+  </g>
+  <circle cx="512" cy="568" r="34" fill="#2F6B5A"/>
+</svg>

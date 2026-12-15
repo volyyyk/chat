@@ -3,8 +3,14 @@
     "name": "Loomed",
     "slug": "medchat",
     "version": "2.0.1",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F4EF"
+    },
     "extra": {
       "eas": {
         "projectId": "906f31b6-484a-46b1-816e-de53651b106c"
@@ -12,6 +18,11 @@
     },
     "android": {
       "package": "medchat.rn",
+      "icon": "./assets/icon.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F7F4EF"
+      },
       "permissions": [
         "android.permission.ACCESS_LOCAL_NETWORK"
       ],
