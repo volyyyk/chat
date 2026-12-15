@@ -1157,3 +1157,59 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .nav-scrim, .chat-list-item, .chat-list-item::before { transition: none; }
 }
+
+/* Loomed · переписка и знак, 2026 */
+
+/* Знак: волокна клубка, поперечные нити и два хвоста */
+.thread-mark .thread-weft { stroke-width: .9; opacity: .55; }
+.thread-mark .thread-tail { stroke-width: 1; opacity: .8; }
+.thread-mark .thread-halo { filter: blur(7px); }
+
+/* Список чатов на странице: строка на всю ширину, а не узкая колонка */
+.chat-list.chat-list-page {
+  flex: 1 1 auto; width: 100%; max-width: none; padding: 0;
+  background: transparent; border: 0; border-radius: 0; overflow: visible;
+}
+.chat-list-page .chat-list-item { padding: 14px 18px; border-radius: var(--radius-sm); }
+.chat-list-page .chat-list-item + .chat-list-item { box-shadow: inset 0 1px 0 var(--border-soft); }
+.chat-list-page .chat-list-item:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--primary), inset 0 1px 0 var(--border-soft);
+}
+.chat-list-page .chat-avatar { border-radius: 50%; font-size: 14px; }
+.chat-list-page .chat-chevron { opacity: .45; transition: transform var(--dur-state) var(--ease-out), opacity var(--dur-state) var(--ease-out); }
+.chat-list-page .chat-list-item:hover .chat-chevron { transform: translateX(3px); opacity: 1; }
+
+/* Шапка переписки: сначала человек, потом действия */
+.chat-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 10px 20px; padding: 14px 20px; background: var(--surface);
+}
+.chat-header .chat-identity { min-width: 0; align-items: center; gap: 12px; }
+.chat-header .chat-identity > div:last-of-type { display: grid; gap: 2px; min-width: 0; }
+.chat-header .chat-actions { margin-left: 0; justify-content: flex-end; flex-wrap: wrap; }
+.chat-header .chat-actions .btn { border-radius: var(--radius-sm); }
+.chat-header .chat-actions .btn-secondary {
+  background: transparent; border-color: var(--border); color: var(--text-secondary);
+}
+.chat-header .chat-actions .btn-secondary:hover { background: var(--surface-soft); color: var(--text); }
+.chat-header .chat-actions .btn-ghost { color: var(--text-muted); }
+.chat-header .chat-actions .btn-ghost:hover { color: var(--text); background: var(--surface-soft); }
+
+/* Сообщения: волосяная нить у края, метка времени табличными цифрами */
+.message { border-radius: var(--radius); }
+.message-other { border-left: 2px solid var(--border); }
+.message-own { border-left: 2px solid var(--primary-hover); }
+.message-meta { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.message .msg-status { margin-top: 0; }
+
+/* Композер: поле и кнопка одной линией, цели не меньше 44 px */
+.chat-input { align-items: flex-end; gap: 12px; padding: 12px 16px; }
+.chat-input textarea { min-height: 44px; border-radius: var(--radius-sm); }
+.chat-input .btn { min-height: 44px; min-width: 44px; }
+
+@media (max-width: 860px) {
+  .chat-header { grid-template-columns: 1fr; }
+  .chat-header .chat-actions { width: 100%; overflow-x: auto; padding-bottom: 2px; justify-content: flex-start; flex-wrap: nowrap; }
+  .chat-header .chat-actions .btn { flex: 0 0 auto; }
+}

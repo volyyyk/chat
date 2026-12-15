@@ -1,7 +1,7 @@
 /**
- * Знак Loomed: тонкая нить выходит из одной точки, раскрывается в пучок
- * и собирается в узел. SVG с pathLength=100 — рисуется через stroke-dashoffset,
- * без Canvas, WebGL и тяжёлых фильтров.
+ * Знак Loomed: тонкая нить выходит из одной точки, раскрывается в клубок
+ * переплетённых волокон и собирается в узел. SVG с pathLength=100 — рисуется
+ * через stroke-dashoffset, без Canvas, WebGL и тяжёлых фильтров.
  *
  * Правила (DESIGN.md §8): одна нить на экран, анимация 900–1600 мс один раз,
  * при prefers-reduced-motion — сразу конечное состояние, наклон устройства
@@ -11,25 +11,36 @@ import React, { useEffect, useRef, useState } from 'react';
 
 const VIEW_W = 64;
 const VIEW_H = 96;
-const KNOT = { x: 32, y: 28 };
-const ORIGIN = { x: 32, y: 88 };
+const KNOT = { x: 32, y: 44 };
+const TOP = { x: 32, y: 24 };
+const BOTTOM = { x: 32, y: 64 };
+const ORIGIN = { x: 32, y: 92 };
 
 const spreadFor = (index, count) => (count <= 1 ? 0 : (index / (count - 1)) * 2 - 1);
 
+// Шар из нитей: каждое волокно идёт от верхнего полюса к нижнему,
+// выгибаясь в сторону. Пучок читается как клубок, а не как контур лампы.
 const strandPath = (spread) => {
-  const endX = 32 + spread * 17;
-  const endY = 8;
-  const outX = 32 + spread * 27;
+  const bow = 30 * spread;
   return (
-    'M' + ORIGIN.x + ' ' + ORIGIN.y +
-    ' C' + outX + ' 70, ' + outX + ' 46, ' + (32 + spread * 7) + ' 34' +
-    ' S' + endX + ' 24, ' + endX + ' ' + endY
+    'M' + TOP.x + ' ' + TOP.y +
+    ' C' + (TOP.x + bow) + ' ' + (TOP.y + 9) + ', ' + (BOTTOM.x + bow) + ' ' + (BOTTOM.y - 9) +
+    ', ' + BOTTOM.x + ' ' + BOTTOM.y
+  );
+};
+
+// Поперечные волокна: короткие дуги, которые переплетают пучок по горизонтали.
+const weftPath = (spread) => {
+  const y = KNOT.y + spread * 9;
+  return (
+    'M' + (KNOT.x - 13) + ' ' + (y - 5) +
+    ' Q' + KNOT.x + ' ' + (y + 6) + ', ' + (KNOT.x + 13) + ' ' + (y - 5)
   );
 };
 
 export default function ThreadMark({
   size = 32,
-  strands = 5,
+  strands = 7,
   animated = false,
   tilt = false,
   label = 'Loomed',
@@ -68,6 +79,7 @@ export default function ThreadMark({
   }, [tilt, staticFrame]);
 
   const paths = Array.from({ length: strands }, (_, index) => strandPath(spreadFor(index, strands)));
+  const wefts = Array.from({ length: Math.max(2, strands - 3) }, (_, index) => weftPath(spreadFor(index, Math.max(2, strands - 3))));
   // Состояния соединения читаются не только цветом: класс задаёт форму/пульс,
   // а aria-label называет состояние словами для скринридера.
   const stateLabels = {
@@ -95,7 +107,7 @@ export default function ThreadMark({
       focusable="false"
     >
       <g ref={groupRef} data-tilt={tilt ? '' : undefined}>
-        <circle className="thread-halo" cx={KNOT.x} cy={KNOT.y} r="8" />
+        <circle className="thread-halo" cx={KNOT.x} cy={KNOT.y} r="21" />
         {paths.map((d, index) => (
           <path
             key={d + index}
@@ -105,9 +117,18 @@ export default function ThreadMark({
             style={index === 0 ? undefined : { animationDelay: (index * 60) + 'ms' }}
           />
         ))}
-        <line className="thread-strand" x1={ORIGIN.x} y1={ORIGIN.y} x2={ORIGIN.x} y2={VIEW_H} pathLength="100" />
-        <line className="thread-strand" x1={32} y1="2" x2="32" y2="10" pathLength="100" />
-        <circle className="thread-node" cx={KNOT.x} cy={KNOT.y} r="1.8" />
+        {wefts.map((d, index) => (
+          <path
+            key={d + 'w' + index}
+            className="thread-strand thread-weft"
+            d={d}
+            pathLength="100"
+            style={{ animationDelay: (index * 90 + 120) + 'ms' }}
+          />
+        ))}
+        <line className="thread-strand thread-tail" x1={TOP.x} y1="2" x2={TOP.x} y2={TOP.y} pathLength="100" />
+        <line className="thread-strand thread-tail" x1={ORIGIN.x} y1={BOTTOM.y} x2={ORIGIN.x} y2={VIEW_H} pathLength="100" />
+        <circle className="thread-node" cx={KNOT.x} cy={KNOT.y} r="2" />
       </g>
     </svg>
   );

@@ -302,7 +302,7 @@ const ChatsPage = () => {
       )}
 
       <div className="card">
-        <div className="chat-list">
+        <div className="chat-list chat-list-page">
         {loading && chats.length === 0 && (
           <div aria-hidden="true">
             <div className="skeleton skeleton-row" />
