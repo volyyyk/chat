@@ -29,7 +29,7 @@ DONE ставится только там, где в этом срезе про�
 | 4 | Учёт доставки по адресатам и устройствам | `models/MessageDelivery.js`, `relayService.ackFileDelivery` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `relayEphemeral.pg.test.js`, `web/scripts/v3Relay.test.mjs` | DONE |
 | 5 | Сервер не хранит ключи расшифровки и открытый текст | `models/UserKey.js`, валидатор конверта | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js`, `tombstoneSignature.test.js` | DONE |
 | 6 | Конверт v3: бокс на каждый активный ключ пользователя | `web/src/services/e2eCrypto.js`, `mobile/src/services/e2eCryptoService.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `web/scripts/e2e-multidevice-contract.test.mjs` | DONE |
-| 7 | Список устройств аккаунта и отзыв ключа | `controllers/keysController.js`, `web/src/pages/SettingsPage.jsx` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js` (3 теста) | DONE |
+| 7 | Список устройств аккаунта и отзыв ключа | `controllers/keysController.js`, `web/src/pages/SettingsPage.jsx` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js` (20 тестов, включая привязку к своему аккаунту) | DONE |
 | 8 | QR-сопряжение нового устройства (§5.3) | — | — | — | — | — | — | NOT IMPLEMENTED |
 | 9 | Шифрование файла на устройстве, на сервер только `nonce‖ciphertext` | `e2eCrypto.parseFileMessageContent`, `decryptFilePayload` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | DONE |
 | 10 | Долговременное хранилище файлов на телефоне (не кэш) | `mobile/src/services/fileVault.js` (`documentDirectory/e2e-files`) | — | NOT VERIFIED | NOT VERIFIED | — | `incomingFiles.jest.test.js` (7) | PARTIAL |
@@ -45,8 +45,8 @@ DONE ставится только там, где в этом срезе про�
 | 20 | Семь формулировок статусов, «Отправляется» — единственный оптимизм | `web`/`mobile` `src/services/messageStatus.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | DONE |
 | 21 | Статус «прочитано» в списке чатов на телефоне | `mobile/src/screens/ChatListScreen.js` | — | NOT VERIFIED | NOT VERIFIED | DONE | mobile jest (unit) | NOT VERIFIED |
 | 22 | Локальная подсветка триггеров, три категории, целыми словами | `web`/`mobile` `src/services/triggerHighlight.js` | DONE | NOT VERIFIED | NOT VERIFIED | — (на сервер не уходит) | `v3Relay.test.mjs`, mobile jest | DONE (Web) |
-| 23 | Регистрация врача с подтверждением администратора клиники | `web/src/pages/RegisterPage.jsx`, `routes/auth.js`, `routes/doctors.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | браузер + server jest | PARTIAL |
-| 24 | Специальность «Другое» | `web/src/pages/RegisterPage.jsx` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | браузер | PARTIAL |
+| 23 | Регистрация врача с подтверждением администратора клиники | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js`, `server/src/controllers/clinicController.js` (`verifyDoctor`), `server/src/routes/clinics.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (проверка только админом клиники или system_admin, отзыв сессий при отказе) | server jest | PARTIAL — экрана оператора в вебе нет |
+| 24 | Специальность «Другое» с обязательным пояснением | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (400 без пояснения, trim, findOrCreate) | `server/tests/integration/auth.test.js` | DONE |
 | 25 | Приглашение пациента по коду клиники / гостевой вход | `web/src/pages/GuestConnectPage.jsx`, `routes/guest.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
 | 26 | Удаление аккаунта | `routes/users.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | PARTIAL | server jest | PARTIAL |
 | 27 | Групповые чаты, MLS | — | — | — | — | — | — | NOT IMPLEMENTED |
