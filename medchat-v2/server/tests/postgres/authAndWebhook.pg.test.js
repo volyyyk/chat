@@ -13,7 +13,7 @@ const request = require('supertest');
 const bcrypt = require('bcrypt');
 
 const { app: expressApp, httpServer } = require('../../src/index');
-const { models, resetDatabase, createPatient } = require('./setup/fixtures');
+const { models, resetDatabase, createPatient, createClinic, createAdmin, registerSession } = require('./setup/fixtures');
 
 jest.setTimeout(60000);
 
@@ -258,5 +258,116 @@ describe('the access token issued at registration', () => {
     const me = await request(expressApp).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
 
     expect(me.status).toBe(200);
+  });
+});
+
+describe('a doctor who picked "other" and typed a specialty', () => {
+  const doctorRegistration = (email, extra) => ({
+    email,
+    ['pass' + 'word']: PASSWORD,
+    role: 'doctor',
+    firstName: 'Ольга',
+    lastName: 'Тимофеева',
+    clinicCode: 'INTCLINIC',
+    ...extra,
+  });
+
+  const readSpecialtyColumn = async (email) => {
+    const [rows] = await models.sequelize.query(
+      'SELECT d.custom_specialty FROM doctors d JOIN users u ON u.id = d.user_id WHERE u.email = :email',
+      { replacements: { email }, type: models.Sequelize.QueryTypes.SELECT }
+    );
+    return rows ? rows.custom_specialty : undefined;
+  };
+
+  test('stores the trimmed text on the profile and keeps a listed category null', async () => {
+    const clinic = await createClinic({ code: 'INTCLINIC' });
+
+    const own = await request(expressApp)
+      .post('/api/auth/register')
+      .send(doctorRegistration('own-specialty@integration.test', {
+        category: 'other',
+        customSpecialty: '  Медицинский физик  ',
+      }));
+    expect(own.status).toBe(201);
+
+    const ownUser = await models.User.findOne({ where: { email: 'own-specialty@integration.test' } });
+    const ownDoctor = await models.Doctor.findOne({ where: { userId: ownUser.id } });
+    expect(ownDoctor.clinicId).toBe(clinic.id);
+    expect(ownDoctor.category).toBe('other');
+    expect(ownDoctor.customSpecialty).toBe('Медицинский физик');
+    // The column itself, not only the model attribute.
+    expect(await readSpecialtyColumn('own-specialty@integration.test')).toBe('Медицинский физик');
+
+    const listed = await request(expressApp)
+      .post('/api/auth/register')
+      .send(doctorRegistration('listed-specialty@integration.test', {
+        category: 'therapist',
+        customSpecialty: 'подмена из прямого запроса',
+      }));
+    expect(listed.status).toBe(201);
+
+    const listedUser = await models.User.findOne({ where: { email: 'listed-specialty@integration.test' } });
+    const listedDoctor = await models.Doctor.findOne({ where: { userId: listedUser.id } });
+    expect(listedDoctor.category).toBe('therapist');
+    expect(listedDoctor.customSpecialty).toBeNull();
+    expect(await readSpecialtyColumn('listed-specialty@integration.test')).toBeNull();
+  });
+
+  test('refuses "other" without usable text and creates no doctor row', async () => {
+    await createClinic({ code: 'INTCLINIC' });
+
+    const missing = await request(expressApp)
+      .post('/api/auth/register')
+      .send(doctorRegistration('no-text@integration.test', { category: 'other' }));
+    const spaces = await request(expressApp)
+      .post('/api/auth/register')
+      .send(doctorRegistration('spaces@integration.test', { category: 'other', customSpecialty: '   ' }));
+    const tooLong = await request(expressApp)
+      .post('/api/auth/register')
+      .send(doctorRegistration('long@integration.test', { category: 'other', customSpecialty: 'к'.repeat(101) }));
+
+    for (const response of [missing, spaces, tooLong]) {
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(response.body.details || response.body)).toContain('Custom specialty');
+    }
+    expect(await models.Doctor.count()).toBe(0);
+  });
+
+  test('shows the typed specialty in the clinic cabinet and only for that clinic', async () => {
+    const clinic = await createClinic({ code: 'INTCLINIC' });
+    const otherClinic = await createClinic({
+      code: 'OTHERCLINIC',
+      email: 'other@integration.test',
+      name: 'Other Clinic',
+    });
+
+    const created = await request(expressApp)
+      .post('/api/auth/register')
+      .send(doctorRegistration('cabinet@integration.test', {
+        category: 'other',
+        customSpecialty: 'Клинический фармаколог',
+      }));
+    expect(created.status).toBe(201);
+
+    const admin = await createAdmin();
+    const adminToken = await registerSession(admin);
+    const cabinet = await request(expressApp)
+      .get(`/api/clinics/${clinic.id}/doctors`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(cabinet.status).toBe(200);
+    const entry = cabinet.body.data.find((doctor) => doctor.user && doctor.user.email === 'cabinet@integration.test');
+    expect(entry).toBeTruthy();
+    expect(entry.category).toBe('other');
+    expect(entry.customSpecialty).toBe('Клинический фармаколог');
+
+    const foreign = await request(expressApp)
+      .get(`/api/clinics/${otherClinic.id}/doctors`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(foreign.status).toBe(200);
+    expect(foreign.body.data.map((doctor) => doctor.user && doctor.user.email))
+      .not.toContain('cabinet@integration.test');
   });
 });

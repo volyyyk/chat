@@ -179,10 +179,18 @@ const LoginPage = () => {
       </aside>
       <form className="auth-card" onSubmit={handleSubmit}>
         <h2 className="auth-title">Вход для врачей</h2>
-        <p className="auth-lead">Код клиники, почта и пароль — и вы в защищённой переписке.</p>
+        <p className="auth-lead">Код клиники, почта и пароль — и вы в защищённой переписке. Регистрация открыта только для врачей клиник-партнёров.</p>
 
-        {error && <div className="alert alert-error">{error}</div>}
-        {notice && <div className="alert alert-warning">{notice}</div>}
+        {error && (
+          <div className="alert alert-error" role="alert" id="auth-error">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="alert alert-warning" role="status">
+            {notice}
+          </div>
+        )}
 
         <label htmlFor="clinicCode">Код клиники</label>
         <input
@@ -207,7 +215,12 @@ const LoginPage = () => {
           required
         />
 
-        <label htmlFor="credential">Пароль</label>
+        <div className="auth-field-head">
+          <label htmlFor="credential">Пароль</label>
+          <button type="button" className="field-action" onClick={handleForgot}>
+            Забыли пароль?
+          </button>
+        </div>
         <input
           id="credential"
           name="password"
@@ -219,20 +232,16 @@ const LoginPage = () => {
           required
         />
 
-        <button className="btn btn-primary" type="submit" disabled={isLoading}>
-          {isLoading ? 'Вход...' : 'Войти'}
-        </button>
-
-        <button type="button" className="btn btn-link" onClick={handleForgot}>
-          Забыли пароль?
+        <button className="btn btn-primary btn-block" type="submit" disabled={isLoading}>
+          {isLoading ? 'Проверяем доступ…' : 'Войти'}
         </button>
 
         {oauth && ((oauth.telegram && oauth.telegram.enabled) || (oauth.vk && oauth.vk.enabled)) && (
-          <div style={{ marginTop: 16 }}>
-            <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Или войдите через:</div>
-            <div ref={telegramRef} style={{ marginBottom: 8, display: 'flex', justifyContent: 'center' }} />
+          <div className="auth-oauth">
+            <p className="auth-oauth-divider"><span>или войдите через</span></p>
+            <div ref={telegramRef} className="auth-oauth-telegram" />
             {oauth.vk && oauth.vk.enabled && (
-              <button type="button" className="btn btn-secondary" style={{ width: '100%' }} onClick={startVk}>
+              <button type="button" className="btn btn-secondary btn-block" onClick={startVk}>
                 Войти через VK ID
               </button>
             )}
@@ -242,14 +251,10 @@ const LoginPage = () => {
         <p className="auth-switch">
           Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
         </p>
-        <p className="auth-switch muted">
-          Регистрация открыта только для врачей клиник-партнёров: нужен код клиники,
-          аккаунт активирует администратор.
-        </p>
         <div className="auth-patient-entry">
           <div>
             <strong>Вы пациент?</strong>
-            <span>Откройте приглашение врача по QR-коду или ссылке.</span>
+            <span>Откройте приглашение врача по QR-коду или ссылке — регистрация не нужна.</span>
           </div>
           <Link to="/connect" className="btn btn-secondary">Войти по приглашению</Link>
         </div>

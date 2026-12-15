@@ -40,6 +40,11 @@ process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30m';
 process.env.JWT_REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '30d';
 
 process.env.PORT = process.env.PORT || '4021';
+// The suite opens many sessions from one loopback address (each registration is
+// a login-shaped request), so the production 10-per-window auth limit would turn
+// the later tests into 429s. The limiter's own behaviour is tested in
+// tests/rateLimiter.test.js.
+process.env.RATE_LIMIT_AUTH_MAX = process.env.RATE_LIMIT_AUTH_MAX || '200';
 process.env.MESSAGE_PRICE_RUB = process.env.MESSAGE_PRICE_RUB || '50';
 process.env.FREE_MESSAGE_DAYS = process.env.FREE_MESSAGE_DAYS || '30';
 process.env.DOCTOR_SHARE_PERCENT = process.env.DOCTOR_SHARE_PERCENT || '80';

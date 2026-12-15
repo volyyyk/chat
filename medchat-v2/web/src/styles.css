@@ -451,8 +451,9 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .auth-page { flex-direction: column; justify-content: flex-start; padding-top: 18px; }
   .theme-switch-floating {
     position: static;
+    order: 3;
     align-self: center;
-    margin: 0 0 16px;
+    margin: 20px 0 8px;
   }
   .theme-switch-floating .theme-switch-option { min-height: 44px; padding: 10px 12px; font-size: 12px; }
 }
@@ -1011,6 +1012,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
    справа — форма. Никакой центральной карточки на градиенте.
    --------------------------------------------- */
 .auth-page {
+  position: relative;
   display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
   align-items: stretch; gap: 0;
   min-height: 100vh; padding: 0;
@@ -1135,7 +1137,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .chat-chevron { display: none; }
 
   /* Вход: сначала форма, история бренда — компактным блоком сверху */
-  .auth-page { display: block; padding: 18px 16px 40px; }
+  .auth-page { display: flex; flex-direction: column; padding: 18px 16px 40px; }
   .auth-story {
     display: block; padding: 0 0 18px; margin: 0 0 6px;
     background: transparent; border-right: 0; border-bottom: 1px solid var(--border);
@@ -1499,9 +1501,10 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .auth-card input[aria-invalid="true"],
 .auth-card select[aria-invalid="true"] { border-color: var(--danger-border); }
 .auth-consent { margin-top: 22px; }
-.checkbox {
+.checkbox,
+.auth-card label.checkbox {
   display: flex; gap: 10px; align-items: flex-start; min-height: 44px;
-  color: var(--text-secondary); font-size: 13px; line-height: 1.5; cursor: pointer;
+  margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; cursor: pointer;
 }
 .checkbox input {
   flex: 0 0 18px; width: 18px; height: 18px; margin: 1px 0 0;
@@ -1546,6 +1549,31 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .field-row { grid-template-columns: minmax(0, 1fr); }
   .auth-scenario { grid-template-columns: 16px minmax(0, 1fr); }
   .auth-scenario-mark { display: none; }
+}
+.auth-page .theme-switch-floating { position: absolute; top: 20px; right: 24px; }
+.auth-field-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-bottom: 6px;
+}
+.auth-field-head label { margin: 0; }
+.field-action {
+  padding: 2px 0; background: none; border: 0; cursor: pointer;
+  color: var(--accent-ink); font: inherit; font-size: 12.5px; font-weight: 650;
+  border-bottom: 1px solid transparent;
+}
+.field-action:hover { border-bottom-color: currentColor; }
+.auth-oauth { margin-top: 20px; }
+.auth-oauth-divider {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 0 14px; color: var(--text-muted); font-size: 12px;
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.auth-oauth-divider::before,
+.auth-oauth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.auth-oauth-telegram { display: flex; justify-content: center; margin-bottom: 10px; }
+
+@media (max-width: 640px) {
+  .auth-field-head { margin-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .field-reveal { animation: none; }
