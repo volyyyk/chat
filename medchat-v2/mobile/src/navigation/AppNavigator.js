@@ -47,6 +47,7 @@ import FeedbackScreen from '../screens/FeedbackScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import NotificationsSettingsScreen from '../screens/NotificationsSettingsScreen';
 import DiagnosticsScreen from '../screens/DiagnosticsScreen';
+import DevicePairingScreen from '../screens/DevicePairingScreen';
 
 // Create navigators
 const Stack = createNativeStackNavigator();
@@ -187,6 +188,7 @@ function PatientStackNavigator() {
       <Stack.Screen name="Help" component={HelpScreen} />
       <Stack.Screen name="Legal" component={LegalScreen} />
       <Stack.Screen name="Feedback" component={FeedbackScreen} />
+      <Stack.Screen name="DevicePairing" component={DevicePairingScreen} options={{ title: 'Сопряжение устройств' }} />
       <Stack.Screen name="Diagnostics" component={DiagnosticsScreen} />
     </Stack.Navigator>
   );
@@ -217,6 +219,7 @@ function DoctorStackNavigator() {
       <Stack.Screen name="TransferExport" component={TransferExportScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
+      <Stack.Screen name="DevicePairing" component={DevicePairingScreen} options={{ title: 'Сопряжение устройств' }} />
       <Stack.Screen name="Diagnostics" component={DiagnosticsScreen} />
       <Stack.Screen name="About" component={AboutScreen} />
       <Stack.Screen name="Help" component={HelpScreen} />

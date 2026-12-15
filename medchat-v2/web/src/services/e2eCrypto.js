@@ -557,6 +557,38 @@ async function removeLocalKeyPair(userId) {
   localStorage.removeItem(storageKey(userId)); // legacy cleanup
 }
 
+// --- Device pairing (§5.3): полный identity-бандл для переноса ---
+// Старое устройство экспортирует x25519-ключ устройства и v3-материал
+// (подпись Ed25519 + ML-KEM) внутрь запечатанного payload; секреты живут
+// только в шифротексте, серверу достаётся ciphertext без ключей.
+
+async function exportIdentityBundle(userId) {
+  const pair = await getLocalKeyPair(userId);
+  if (!pair) return null;
+  const identity = await readV3Identity(userId);
+  return {
+    keyId: pair.keyId,
+    publicKey: pair.publicKey,
+    secretKey: pair.secretKey,
+    createdAt: pair.createdAt,
+    v3Identity: identity ? JSON.parse(serializeIdentity(identity)) : null,
+  };
+}
+
+async function importIdentityBundle(userId, bundle) {
+  if (!bundle || !bundle.keyId || !bundle.publicKey || !bundle.secretKey) {
+    throw new Error("Некорректный бандл сопряжения устройств");
+  }
+  const imported = await importKeyPair(userId, bundle);
+  if (bundle.v3Identity) {
+    await writeV3Identity(
+      userId,
+      deserializeIdentity(JSON.stringify(bundle.v3Identity))
+    );
+  }
+  return imported;
+}
+
 export {
   bytesToBase64,
   base64ToBytes,
@@ -574,4 +606,6 @@ export {
   isRatchetPayload,
   removeLocalKeyPair,
   importKeyPair,
+  exportIdentityBundle,
+  importIdentityBundle,
 };

@@ -328,6 +328,12 @@ app.use('/api/eprescriptions', authMiddleware.authenticate(), guestScope.require
 app.use('/api/reminders', authMiddleware.authenticate(), guestScope.requireFullAccount(), reminderRoutes);
 app.use('/api/keys', authMiddleware.authenticate(), guestScope.guestKeyScope(), keyRoutes);
 app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/notifications'));
+// QR device pairing (spec §5.3): must be mounted BEFORE /api/devices —
+// Express prefix-matches /api/devices first otherwise, and the unauthenticated
+// claim/exchange would hit the 401 in authenticate() before reaching this
+// router. The pairing router applies auth to its session routes itself;
+// claim/exchange/poll are public and gated by the one-time code/token.
+app.use('/api/devices/pairing', require('./routes/devicePairing'));
 app.use('/api/devices', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/devices'));
 app.use('/api/webhooks', webhookRoutes);
 

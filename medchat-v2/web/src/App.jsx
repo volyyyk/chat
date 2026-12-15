@@ -21,6 +21,7 @@ const VkCallbackPage = lazy(() => import('./pages/VkCallbackPage'));
 const DoctorReviewPage = lazy(() => import('./pages/DoctorReviewPage'));
 const ClinicInvitesPage = lazy(() => import('./pages/ClinicInvitesPage'));
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage'));
+const DevicePairingPage = lazy(() => import('./pages/DevicePairingPage'));
 
 function Protected({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -44,6 +45,7 @@ function AppRoutes() {
         <Route path="/doctor-review" element={<Protected><DoctorReviewPage /></Protected>} />
         <Route path="/clinic-invites" element={<Protected><ClinicInvitesPage /></Protected>} />
         <Route path="/diagnostics" element={<Protected><DiagnosticsPage /></Protected>} />
+        <Route path="/settings/pairing" element={<Protected><DevicePairingPage /></Protected>} />
         <Route path="/connect" element={<GuestConnectPage />} />
         <Route path="/vk-callback" element={<VkCallbackPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -30,7 +30,7 @@ const ALLOWED_KEYS = [
   'policyVersion',
 ];
 
-const DENIED_KEY = /content|text|message|body|cipher|payload|token|secret|password|cookie|auth|otk|private|key/i;
+const DENIED_KEY = /content|text|message|body|cipher|payload|token|secret|password|cookie|auth|otk|private|key|code/i;
 const JWT_LIKE = /eyJ[A-Za-z0-9._-]{10,}/g;
 const BEARER_LIKE = /bearer\s+[A-Za-z0-9._-]{8,}/gi;
 
