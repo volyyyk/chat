@@ -5,6 +5,7 @@ jest.mock('../src/models', () => ({
   User: { findOne: jest.fn(), create: jest.fn() },
   Doctor: { findOne: jest.fn(), create: jest.fn() },
   Session: { destroy: jest.fn() },
+  AuditLog: { create: jest.fn() },
 }));
 jest.mock('../src/utils/logger', () => ({ info: jest.fn() }));
 jest.mock('../src/services/authService', () => ({
@@ -130,8 +131,7 @@ describe('ClinicController.verifyDoctor decisions', () => {
     expect(AuthService.disconnectUserSockets).toHaveBeenCalledWith('doctor-user-1');
   });
 
-  test('a clinic admin of another clinic cannot verify (403)', async () => {
-    models.Doctor.findOne.mockResolvedValue(makeDoctor());
+  test('a clinic admin of another clinic cannot verify (403)', async () => {    models.Doctor.findOne.mockResolvedValue(makeDoctor());
     const req = {
       params: { id: 'clinic-1', doctorId: 'doctor-profile-1' },
       validatedData: { verified: true },
@@ -187,5 +187,73 @@ describe('ClinicController.verifyDoctor session revocation', () => {
       message: 'Doctor verification updated successfully',
       doctor,
     });
+  });
+});
+
+describe('ClinicController.verifyDoctor contract and audit trail', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.Clinic.findByPk.mockResolvedValue({ id: 'clinic-1', adminId: 'admin-1' });
+    models.Session.destroy.mockResolvedValue(1);
+    models.AuditLog.create.mockResolvedValue({ id: 'audit-1' });
+  });
+
+  const makeDoctor = () => ({
+    id: 'doctor-profile-1',
+    userId: 'doctor-user-1',
+    user: { id: 'doctor-user-1', update: jest.fn().mockResolvedValue(undefined) },
+    update: jest.fn().mockResolvedValue(undefined),
+  });
+
+  // The operator screen posts only {verified, notes}; the doctor comes from the
+  // route parameter, so the body must not be the place where the id is required.
+  test('accepts a decision body without doctorId', () => {
+    const { verifyDoctorSchema } = require('../src/validators/clinic');
+    const { error } = verifyDoctorSchema.validate({ verified: true, notes: 'Диплом проверен' });
+    expect(error).toBeUndefined();
+  });
+
+  test('rejects a decision body without the decision itself', () => {
+    const { verifyDoctorSchema } = require('../src/validators/clinic');
+    const { error } = verifyDoctorSchema.validate({ notes: 'без решения' });
+    expect(error).toBeDefined();
+    expect(error.message).toContain('verified');
+  });
+
+  test('writes an audit record for approval with operator, clinic and doctor', async () => {
+    models.Doctor.findOne.mockResolvedValue(makeDoctor());
+    const req = {
+      params: { id: 'clinic-1', doctorId: 'doctor-profile-1' },
+      validatedData: { verified: true, notes: 'Лицензия проверена' },
+      user: { id: 'admin-1', role: 'clinic_admin' },
+    };
+
+    await ClinicController.verifyDoctor(req, { json: jest.fn() }, jest.fn());
+
+    expect(models.AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'admin-1',
+      clinicId: 'clinic-1',
+      doctorId: 'doctor-profile-1',
+      action: 'doctor_verification_approved',
+      entityType: 'doctor',
+      entityId: 'doctor-profile-1',
+      metadata: { verified: true, notes: 'Лицензия проверена' },
+    }));
+  });
+
+  test('writes an audit record for rejection that keeps the reason', async () => {
+    models.Doctor.findOne.mockResolvedValue(makeDoctor());
+    const req = {
+      params: { id: 'clinic-1', doctorId: 'doctor-profile-1' },
+      validatedData: { verified: false, notes: 'Документ о специализации не приложен' },
+      user: { id: 'admin-1', role: 'clinic_admin' },
+    };
+
+    await ClinicController.verifyDoctor(req, { json: jest.fn() }, jest.fn());
+
+    expect(models.AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'doctor_verification_rejected',
+      metadata: { verified: false, notes: 'Документ о специализации не приложен' },
+    }));
   });
 });

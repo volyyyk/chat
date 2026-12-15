@@ -424,6 +424,23 @@ class ClinicController {
         invitationStatus: verified ? 'accepted' : 'rejected',
       });
 
+      try {
+        await models.AuditLog.create({
+          userId: req.user.id,
+          doctorId: doctor.id,
+          clinicId: clinic.id,
+          action: verified ? 'doctor_verification_approved' : 'doctor_verification_rejected',
+          entityType: 'doctor',
+          entityId: doctor.id,
+          metadata: {
+            verified,
+            notes: notes || null,
+          },
+        });
+      } catch (auditError) {
+        logger.warn('Failed to write audit log for doctor verification: ' + auditError.message);
+      }
+
       // Update user status
       if (verified) {
         await doctor.user.update({ status: 'active' });

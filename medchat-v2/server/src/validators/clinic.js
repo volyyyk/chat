@@ -82,9 +82,12 @@ const listClinicSchema = Joi.object({
   status: Joi.string().valid('active', 'inactive', 'pending', 'suspended', 'deleted').optional(),
 });
 
-// Verify clinic doctor schema
+// Verify clinic doctor schema.
+// The doctor is identified by the route parameter (`/:id/doctors/:doctorId/verify`),
+// which the controller authorizes against the clinic; the body copy is accepted
+// only for backward compatibility and is not used for authorization.
 const verifyDoctorSchema = Joi.object({
-  doctorId: Joi.string().uuid().required(),
+  doctorId: Joi.string().uuid().optional(),
   verified: Joi.boolean().required(),
   notes: Joi.string().max(1000).optional().allow(null, ''),
 });
