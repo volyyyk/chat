@@ -14,6 +14,7 @@ const {
   updateProfileSchema,
   updatePreferencesSchema,
   searchUsersSchema,
+  confirmJurisdictionSchema,
 } = require('../validators/user');
 
 // Public routes
@@ -123,6 +124,16 @@ router.get('/me', UserController.getMe);
 // mandatory range. Client settings render this; the server stays the source
 // of truth (client preferences cannot widen the ranges).
 router.get('/me/regional-policy', UserController.getRegionalPolicy);
+
+// First-time confirmation of a legacy account's jurisdiction (NULL column).
+// Distinct from PUT /me on purpose: PUT refuses jurisdiction with
+// JURISDICTION_IMMUTABLE, this endpoint is the one-shot NULL → confirmed
+// transition. See userController.confirmJurisdiction.
+router.post(
+  '/me/jurisdiction-confirm',
+  validate(confirmJurisdictionSchema),
+  UserController.confirmJurisdiction
+);
 
 /**
  * @swagger

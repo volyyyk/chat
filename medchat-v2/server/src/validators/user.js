@@ -9,6 +9,9 @@
  */
 
 const Joi = require('joi');
+const { listJurisdictionIds, isSelectableJurisdiction } = require('../regional/profiles');
+
+const listSelectableJurisdictionIds = () => listJurisdictionIds().filter(isSelectableJurisdiction);
 
 // ---------------------------------------------------------------------------
 // Schemas actually used by routes/users.js
@@ -164,9 +167,21 @@ const consentSchema = Joi.object({
   consentVersion: Joi.string().max(50).optional(),
 });
 
+// POST /api/users/me/jurisdiction-confirm — first-time confirmation of an
+// account's legal region. Only legacy accounts (jurisdiction IS NULL) reach
+// this endpoint; after it runs the jurisdiction is fixed like at signup.
+// The selectable list comes from the regional registry, never from free text.
+const confirmJurisdictionSchema = Joi.object({
+  jurisdiction: Joi.string()
+    .valid(...listSelectableJurisdictionIds())
+    .required()
+    .messages({ 'any.only': 'Неизвестная юрисдикция' }),
+});
+
 module.exports = {
   // Schemas used by routes/users.js
   updateUserSchema,
+  confirmJurisdictionSchema,
   changePasswordSchema,
   updateProfileSchema,
   updatePreferencesSchema,

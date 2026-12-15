@@ -151,6 +151,87 @@ class UserController {
   }
 
   /**
+   * First-time confirmation of the account's legal jurisdiction.
+   *
+   * Only legacy accounts reach this endpoint: their `jurisdiction` column is
+   * NULL (migration 0015 predates them). The confirmation is a single
+   * decision the account owner makes at the next login; from then on the
+   * jurisdiction is fixed exactly like at signup (PUT /me refuses it with
+   * JURISDICTION_IMMUTABLE). The write is atomic on `jurisdiction IS NULL`
+   * so two devices confirming concurrently cannot both win, guests are
+   * excluded (their session is bounded by guestExpiresAt, not a legal
+   * region), and every decision is audited.
+   */
+  static async confirmJurisdiction(req, res, next) {
+    try {
+      const userId = req.user.id;
+      const { jurisdiction } = req.body;
+
+      const { getProfile, isSelectableJurisdiction } = require('../regional/profiles');
+      const { describeFor } = require('../regional/policyEngine');
+
+      const user = await models.User.unscoped().findOne({ where: { id: userId } });
+      if (!user) {
+        throw new AppError('User not found', 404, 'NOT_FOUND');
+      }
+      if (user.isGuest) {
+        throw new AppError('Гостевая сессия не подтверждает юрисдикцию', 403, 'FORBIDDEN');
+      }
+      if (!isSelectableJurisdiction(jurisdiction)) {
+        throw new AppError('Неизвестная юрисдикция', 400, 'INVALID_JURISDICTION');
+      }
+
+      // Atomic take-over of the NULL state: the update affects a row only
+      // while the jurisdiction is still unconfirmed. A second concurrent
+      // confirmation (or a stale tab) updates 0 rows and gets an explicit
+      // error instead of silently overwriting the first decision.
+      const [affected] = await models.User.update(
+        { jurisdiction, jurisdictionConfirmedAt: new Date() },
+        {
+          where: { id: userId, jurisdiction: null },
+          individualHooks: false,
+        }
+      );
+      if (affected === 0) {
+        throw new AppError(
+          'Юрисдикция аккаунта уже подтверждена и не меняется настройками: для другой юрисдикции создайте отдельный аккаунт',
+          409,
+          'JURISDICTION_ALREADY_CONFIRMED'
+        );
+      }
+
+      const profile = getProfile(jurisdiction);
+      try {
+        await models.AuditLog.create({
+          userId,
+          action: 'jurisdiction.confirmed',
+          entityType: 'user',
+          entityId: String(userId),
+          ipAddress: req.ip || null,
+          userAgent: req.get ? req.get('user-agent') : null,
+          metadata: {
+            jurisdiction,
+            policyVersion: profile.policyVersion,
+            profileVersion: profile.version,
+          },
+        });
+      } catch (auditError) {
+        // Audit is best-effort here (same as guestAccessService): the
+        // confirmation itself already happened atomically. Log loudly so a
+        // broken audit table is noticed instead of silently lost.
+        console.error('[audit] jurisdiction.confirmed write failed:', auditError.message);
+      }
+
+      res.json({
+        success: true,
+        data: describeFor(jurisdiction),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Update current user profile
    */
   static async updateMe(req, res, next) {
