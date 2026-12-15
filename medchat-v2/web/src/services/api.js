@@ -3,8 +3,12 @@
  * only transient UI state is kept in JavaScript memory.
  */
 import { API_URL } from '../config';
+import { createTraceId, normalizeRoute, traceEvent } from './trace';
 
 let accessToken = null;
+
+const nowMs = () =>
+  typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
 
 export const setToken = (token) => {
   accessToken = token || null;
@@ -83,13 +87,35 @@ async function request(path, {
   };
   if (auth && accessToken) headers.Authorization = 'Bearer ' + accessToken;
   if (body && !formData) headers['Content-Type'] = 'application/json';
+  // Один и тот же request_id уходит на сервер и остаётся в локальном журнале:
+  // запрос прослеживается в логах API. Ни тело, ни заголовки не пишутся.
+  const requestId = createTraceId('req');
+  const traceId = createTraceId('trc');
+  headers['X-Request-Id'] = requestId;
+  const route = normalizeRoute(path);
+  const started = nowMs();
 
-  const response = await fetch(API_URL + path, {
-    method,
-    headers,
-    credentials: 'include',
-    body: formData || (body ? JSON.stringify(body) : undefined),
-  });
+  let response;
+  try {
+    response = await fetch(API_URL + path, {
+      method,
+      headers,
+      credentials: 'include',
+      body: formData || (body ? JSON.stringify(body) : undefined),
+    });
+  } catch (error) {
+    traceEvent({
+      traceId,
+      requestId,
+      component: 'api',
+      eventType: 'http.request',
+      route,
+      result: 'error',
+      errorCode: 'NETWORK',
+      durationMs: Math.round(nowMs() - started),
+    });
+    throw error;
+  }
 
   let data = null;
   try {
@@ -115,11 +141,33 @@ async function request(path, {
   }
 
   if (!response.ok) {
+    const serverCode = data && (data.code || data.errorCode);
+    const safeCode =
+      typeof serverCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(serverCode) ? serverCode : null;
+    traceEvent({
+      traceId,
+      requestId,
+      component: 'api',
+      eventType: 'http.request',
+      route,
+      result: 'error',
+      errorCode: safeCode ? `HTTP_${response.status}_${safeCode}` : `HTTP_${response.status}`,
+      durationMs: Math.round(nowMs() - started),
+    });
     const message = (data && (data.message || data.error)) || ('HTTP ' + response.status);
     const error = new Error(message);
     error.status = response.status;
     throw error;
   }
+  traceEvent({
+    traceId,
+    requestId,
+    component: 'api',
+    eventType: 'http.request',
+    route,
+    result: 'ok',
+    durationMs: Math.round(nowMs() - started),
+  });
   sessionExpired = false;
   return data;
 }

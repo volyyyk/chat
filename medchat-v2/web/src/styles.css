@@ -669,3 +669,161 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .skeleton { animation: none; }
   .btn:hover:not(:disabled) { transform: none; }
 }
+
+/* LOOMED Trace (§4.1): журнал диагностики. Те же токены, что и у остальных экранов. */
+.diag-head-status { font-size: 14px; margin: 0; }
+.diag-lede { max-width: 62ch; margin: 0 0 16px; line-height: 1.5; }
+.diag-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.diag-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+.diag-stat-value {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.diag-stat-error { color: var(--error); }
+.diag-stat-warning { color: var(--warning); }
+.diag-stat-label {
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.diag-findings { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 8px; }
+.diag-finding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+}
+.diag-finding.diag-critical { background: var(--danger-bg); border-color: var(--danger-border); }
+.diag-finding-code { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--warning); }
+.diag-finding.diag-critical .diag-finding-code { color: var(--error); }
+.diag-findings-empty { font-size: 14px; margin: 0 0 24px; }
+.diag-toolbar {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(140px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+.diag-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-muted); }
+.diag-field input,
+.diag-field select {
+  min-height: 44px;
+  padding: 0 12px;
+  font-family: var(--font-text);
+  font-size: 15px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.diag-field input:focus-visible,
+.diag-field select:focus-visible,
+.diag-trace-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.diag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.diag-toggle input { width: 18px; height: 18px; accent-color: var(--primary); }
+.diag-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+.diag-export { margin-bottom: 20px; border-color: var(--primary-light); }
+.diag-export-title { margin: 0 0 6px; font-family: var(--font-display); font-size: 18px; }
+.diag-export-check { font-size: 13px; margin: 0 0 8px; }
+.diag-export-list { margin: 0 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.diag-export-preview {
+  margin: 0;
+  padding: 12px;
+  max-height: 180px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--surface-soft);
+  border-radius: var(--radius-sm);
+}
+.diag-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.diag-event {
+  position: relative;
+  padding: 10px 12px 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.diag-event::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--thread);
+  opacity: .5;
+}
+.diag-event.diag-error::before { background: var(--error); opacity: .85; }
+.diag-event.diag-warning::before { background: var(--warning); opacity: .85; }
+.diag-event-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; }
+.diag-event-time { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.diag-event-type { font-weight: 600; color: var(--text); }
+.diag-event-result { margin-left: auto; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--success); }
+.diag-event.diag-error .diag-event-result { color: var(--error); }
+.diag-event.diag-warning .diag-event-result { color: var(--warning); }
+.diag-event-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 13px; color: var(--text-secondary); }
+.diag-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+.diag-trace-button {
+  min-height: 44px;
+  padding: 0 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--accent-ink);
+  background: transparent;
+  border-color: transparent;
+}
+.diag-trace-button:hover { background: var(--accent-soft); }
+.diag-event-detail {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.diag-event-detail dt { color: var(--text-muted); }
+.diag-event-detail dd { margin: 0; }
+@media (max-width: 720px) {
+  .diag-toolbar { grid-template-columns: 1fr; }
+  .diag-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diag-stat, .diag-event, .diag-trace-button { transition: none; }
+}

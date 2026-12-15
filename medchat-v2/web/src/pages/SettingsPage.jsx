@@ -2,6 +2,7 @@
  * Settings: profile, convenience time, prices, backups with password, export/import
  */
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { createKeyBackup, restoreKeyBackup } from '../services/keyBackup';
@@ -352,6 +353,16 @@ const SettingsPage = () => {
           </button>
         </form>
       )}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Диагностика и Trace</h3>
+        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>
+          Журнал событий этого устройства: вход, обмен с сервером, статусы сообщений и файлов.
+          Одна операция прослеживается по trace_id, отчёт выгружается только по вашему
+          подтверждению и без открытого текста.
+        </p>
+        <Link className="btn" to="/diagnostics">Открыть диагностику</Link>
+      </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Оформление</h3>

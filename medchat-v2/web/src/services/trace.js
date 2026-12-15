@@ -18,6 +18,7 @@ const ALLOWED_KEYS = [
   'eventId',
   'traceId',
   'requestId',
+  'route',
   'accountRef',
   'deviceId',
   'timestamp',
@@ -51,6 +52,65 @@ export function pseudonymize(accountId, salt = '') {
 export function createTraceId(prefix = 'trc') {
   const random = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now().toString(36)}_${random}`;
+}
+
+const UUID_LIKE = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const LONG_ID_LIKE = /\/[0-9a-f]{16,}/gi;
+const NUMERIC_ID = /\/\d+/g;
+
+/**
+ * Маршрут без query и без конкретных идентификаторов: в журнал попадает
+ * `/api/chats/:id/messages`, а не ссылка с токеном приглашения внутри.
+ */
+export function normalizeRoute(path) {
+  if (typeof path !== 'string' || !path) return undefined;
+  const clean = path.split('?')[0].split('#')[0];
+  const normalized = clean
+    .replace(UUID_LIKE, '/:id')
+    .replace(LONG_ID_LIKE, '/:id')
+    .replace(NUMERIC_ID, '/:id');
+  return normalized.length > TRACE_MAX_STRING
+    ? `${normalized.slice(0, TRACE_MAX_STRING)}…`
+    : normalized;
+}
+
+let sharedLog = null;
+
+/** Журнал приложения: один на вкладку, чтобы экран видел те же события. */
+export function getTraceLog() {
+  if (!sharedLog) sharedLog = new TraceLog();
+  return sharedLog;
+}
+
+/** Короткая запись события; не падает, если хранилище недоступно. */
+export function traceEvent(fields) {
+  try {
+    return getTraceLog().record(fields);
+  } catch {
+    return null;
+  }
+}
+
+/** Сводка для шапки экрана диагностики: считается по тем же событиям. */
+export function summarize(events = []) {
+  const components = new Map();
+  let errors = 0;
+  let warnings = 0;
+  for (const event of events) {
+    const name = event.component || 'app';
+    components.set(name, (components.get(name) || 0) + 1);
+    if (event.result === 'error') errors += 1;
+    if (event.result === 'warning') warnings += 1;
+  }
+  return {
+    total: events.length,
+    errors,
+    warnings,
+    components: [...components.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count),
+    lastAt: events.length ? events[events.length - 1].timestamp : null,
+  };
 }
 
 function cleanString(value) {

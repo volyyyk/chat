@@ -5,10 +5,14 @@ import {
   TraceLog,
   auditEvents,
   createTraceId,
+  getTraceLog,
   isDeniedField,
   memoryStorage,
+  normalizeRoute,
   pseudonymize,
   sanitizeEvent,
+  summarize,
+  traceEvent,
 } from '../src/services/trace.js';
 
 test('журнал не принимает текст сообщения и посторонние поля', () => {
@@ -146,4 +150,62 @@ test('запрещённые поля распознаются, разрешён
   assert.equal(isDeniedField('token'), true);
   assert.equal(isDeniedField('eventType'), false);
   assert.equal(createTraceId('chk').startsWith('chk_'), true);
+});
+
+test('маршрут попадает в журнал без query и без идентификаторов', () => {
+  assert.equal(normalizeRoute('/api/chats?token=abc'), '/api/chats');
+  assert.equal(
+    normalizeRoute('/api/clinics/3f1a9c42-8b21-4d4e-9a34-1b2c3d4e5f60/guest-invites'),
+    '/api/clinics/:id/guest-invites',
+  );
+  assert.equal(
+    normalizeRoute('/api/guest/join?token=f89f8da65d77ddb7ad65ff739b5d03a1e420cdb8562a9485c312a4416a0202bd'),
+    '/api/guest/join',
+  );
+  assert.equal(normalizeRoute('/api/chats/12/messages'), '/api/chats/:id/messages');
+  assert.equal(normalizeRoute(''), undefined);
+  assert.equal(normalizeRoute(null), undefined);
+});
+
+test('маршрут записывается только как нормализованный адрес', () => {
+  const event = sanitizeEvent({
+    traceId: 'trc_route',
+    eventType: 'http.request',
+    route: '/api/chats/:id/messages',
+    result: 'ok',
+  });
+
+  assert.equal(event.route, '/api/chats/:id/messages');
+});
+
+test('сводка считает события, ошибки и категории', () => {
+  const events = [
+    { component: 'api', result: 'ok', timestamp: '2026-01-01T00:00:01Z' },
+    { component: 'api', result: 'error', timestamp: '2026-01-01T00:00:02Z' },
+    { component: 'auth', result: 'warning', timestamp: '2026-01-01T00:00:03Z' },
+  ];
+  const result = summarize(events);
+
+  assert.equal(result.total, 3);
+  assert.equal(result.errors, 1);
+  assert.equal(result.warnings, 1);
+  assert.deepEqual(result.components[0], { name: 'api', count: 2 });
+  assert.equal(result.lastAt, '2026-01-01T00:00:03Z');
+  assert.deepEqual(summarize([]), {
+    total: 0,
+    errors: 0,
+    warnings: 0,
+    components: [],
+    lastAt: null,
+  });
+});
+
+test('событие приложения пишется в общий журнал и не падает без хранилища', () => {
+  const log = getTraceLog();
+  const before = log.events.length;
+  const event = traceEvent({ traceId: 'trc_shared', eventType: 'ui.open', component: 'ui' });
+
+  assert.ok(event);
+  assert.equal(getTraceLog().events.length, before + 1);
+  assert.equal(log.list({ query: 'trc_shared' }).length, 1);
 });

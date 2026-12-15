@@ -34,6 +34,7 @@ const Layout = ({ children }) => {
               <NavLink to="/chats">Чаты</NavLink>
               <NavLink to="/files">Файлы</NavLink>
               <NavLink to="/settings">Настройки</NavLink>
+              <NavLink to="/diagnostics">Диагностика и Trace</NavLink>
               {user && (user.role === 'clinic_admin' || user.role === 'system_admin') && (
                 <>
                   <NavLink to="/doctor-review">Подтверждение врачей</NavLink>
