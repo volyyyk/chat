@@ -220,8 +220,10 @@ module.exports = (sequelize, DataTypes) => {
       url: {
         type: DataTypes.VIRTUAL,
         get() {
-          // Generate URL based on storage configuration
-          return `${process.env.NODE_ENV === 'production' ? 'https' : 'http'}://${process.env.MINIO_ENDPOINT || 'localhost'}:${process.env.MINIO_PORT || 9000}/${this.storageBucket || 'medchat-files'}/${this.storagePath}`;
+          // Generate URL based on storage configuration. Honor a fully
+          // qualified MINIO_ENDPOINT exactly like config/minio.js does, and
+          // only fall back to the default scheme/port for a bare hostname.
+          return `${/^https?:\/\//i.test(process.env.MINIO_ENDPOINT || '') ? process.env.MINIO_ENDPOINT : `${process.env.NODE_ENV === 'production' ? 'https' : 'http'}://${process.env.MINIO_ENDPOINT || 'localhost'}:${process.env.MINIO_PORT || 9000}`}/${this.storageBucket || 'medchat-files'}/${this.storagePath}`;
         },
       },
       // Thumbnail URL (for images/videos)

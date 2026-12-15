@@ -416,3 +416,29 @@ describe('device list and revocation are scoped to the caller', () => {
     expect(res.json).toHaveBeenCalledWith({ message: 'Key deactivated' });
   });
 });
+
+describe('registerKeySchema keeps protocol key fields', () => {
+  const { registerKeySchema } = require('../src/validators/key');
+
+  test('accepts and preserves signingPublicKey and pqPublicKey (stripUnknown regression)', () => {
+    // Web/mobile publish both halves on POST /api/keys (e2eCrypto.ensureRegisteredKey).
+    // Before this test the schema silently stripped them, so the server later
+    // refused v3 envelopes from a freshly registered device (E2E_SIGNATURE_REQUIRED).
+    const { value, error } = registerKeySchema.validate({
+      keyId: 'device-1',
+      publicKey: b64(32),
+      signingPublicKey: b64(32),
+      pqPublicKey: b64(32 + 1184),
+      deviceName: 'web',
+    }, { allowUnknown: true, stripUnknown: true, convert: true });
+
+    expect(error).toBeUndefined();
+    expect(Buffer.from(value.signingPublicKey, 'base64')).toHaveLength(32);
+    expect(Buffer.from(value.pqPublicKey, 'base64')).toHaveLength(32 + 1184);
+  });
+
+  test('still rejects a malformed signing or pq key', () => {
+    expect(registerKeySchema.validate({ keyId: 'device-1', publicKey: b64(32), signingPublicKey: 'not-base64!!' }).error).toBeDefined();
+    expect(registerKeySchema.validate({ keyId: 'device-1', publicKey: b64(32), pqPublicKey: b64(32) }).error).toBeDefined();
+  });
+});

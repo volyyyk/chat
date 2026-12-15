@@ -11,11 +11,32 @@ const base64PublicKey = Joi.string()
   .max(44)
   .required();
 
+// Optional Ed25519 signing key published with the device record (32 bytes):
+// proof material for v3 envelopes and tombstone signatures. The controller
+// re-checks the decoded length; here base64 shape is enough.
+const base64SigningKey = Joi.string()
+  .base64({ paddingRequired: false })
+  .min(43)
+  .max(44)
+  .optional()
+  .allow(null);
+
+// Optional hybrid PQ key: X25519 (32 bytes) ‖ ML-KEM-768 encapsulation key
+// (1184 bytes), base64 of exactly 1216 bytes (1622 chars unpadded).
+const base64PqPublicKey = Joi.string()
+  .base64({ paddingRequired: false })
+  .min(1622)
+  .max(1624)
+  .optional()
+  .allow(null, '');
+
 const registerKeySchema = Joi.object({
   keyId: Joi.string().min(8).max(64).required(),
   publicKey: base64PublicKey,
   algorithm: Joi.string().valid('x25519-box').default('x25519-box'),
   deviceName: Joi.string().max(100).optional().allow(null, ''),
+  signingPublicKey: base64SigningKey,
+  pqPublicKey: base64PqPublicKey,
 });
 
 const olmKey = Joi.string().base64({ paddingRequired: false }).min(43).max(44);
