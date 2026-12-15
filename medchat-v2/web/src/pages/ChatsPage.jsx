@@ -231,30 +231,34 @@ const ChatsPage = () => {
 
   return (
     <div>
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">ПАЦИЕНТЫ</p>
+      <div className="list-head">
+        <div className="list-head-text">
+          <p className="eyebrow">ПЕРЕПИСКА</p>
           <h2>{isDoctor ? 'Чаты с пациентами' : 'Переписка с врачом'}</h2>
+          <p className="list-sub">Сервер не хранит содержимое переписки</p>
         </div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Сервер не хранит содержимое переписки
-        </p>
+        <div className="list-tools">
+          <span className="search-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="m15.5 15.5 4.5 4.5" />
+            </svg>
+            <input
+              className="search-input"
+              aria-label="Поиск по переписке"
+              placeholder={isDoctor ? 'Поиск по пациентам…' : 'Поиск по врачам…'}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </span>
+          {isDoctor && (
+            <button className="btn btn-primary" onClick={createInvite} disabled={inviteBusy}>
+              {inviteBusy ? 'Создаём…' : 'Пригласить по QR'}
+            </button>
+          )}
+        </div>
       </div>
       {error && <div className="alert alert-error">{error}</div>}
-
-      <div className="file-toolbar chats-toolbar">
-        <input
-          className="search-input"
-          placeholder="Поиск по пациентам..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {isDoctor && (
-          <button className="btn btn-primary" onClick={createInvite} disabled={inviteBusy}>
-            {inviteBusy ? 'Создаём...' : 'Пригласить пациента по QR'}
-          </button>
-        )}
-      </div>
 
       {isDoctor && inviteError && <div className="alert alert-error">{inviteError}</div>}
 
@@ -297,7 +301,8 @@ const ChatsPage = () => {
         </div>
       )}
 
-      <div className="card" style={{ padding: 6 }}>
+      <div className="card">
+        <div className="chat-list">
         {loading && chats.length === 0 && (
           <div aria-hidden="true">
             <div className="skeleton skeleton-row" />
@@ -345,6 +350,7 @@ const ChatsPage = () => {
             </Link>
           );
         })}
+        </div>
       </div>
     </div>
   );

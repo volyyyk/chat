@@ -161,19 +161,25 @@ const LoginPage = () => {
   return (
     <div className="auth-page">
       <ThemeSwitch floating />
-      <form className="auth-card" onSubmit={handleSubmit}>
-        <div className="auth-brand">
-          <div className="thread-stage">
-            <ThreadMark size={76} strands={5} animated tilt />
-          </div>
-          <p className="eyebrow">LOOMED · ПЕРЕПИСКА О ЗДОРОВЬЕ</p>
-          <h1 className="auth-headline">Спокойный разговор, который остаётся между вами</h1>
-          <p className="auth-body">
-            Врач и пациент видят только нужное: имя, тему, вложение. Переписка хранится
-            на устройствах, сервер лишь передаёт её.
-          </p>
+      <aside className="auth-story">
+        <div className="thread-stage">
+          <ThreadMark size={104} strands={5} animated tilt />
         </div>
-        <p className="auth-subtitle">Вход для врачей</p>
+        <p className="eyebrow">LOOMED · ПЕРЕПИСКА О ЗДОРОВЬЕ</p>
+        <h1 className="auth-headline">Спокойный разговор, который остаётся между вами</h1>
+        <p className="auth-body">
+          Врач и пациент видят только нужное: имя, тему, вложение. Переписка хранится
+          на устройствах, сервер лишь передаёт её.
+        </p>
+        <ul className="auth-story-list">
+          <li>Сервер передаёт сообщение и удаляет копию через 72 часа.</li>
+          <li>Расшифровка происходит только на устройстве участника.</li>
+          <li>Пациент входит по приглашению врача — без пароля и регистрации.</li>
+        </ul>
+      </aside>
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <h2 className="auth-title">Вход для врачей</h2>
+        <p className="auth-lead">Код клиники, почта и пароль — и вы в защищённой переписке.</p>
 
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-warning">{notice}</div>}
