@@ -1,0 +1,91 @@
+# Loomed — матрица завершённости закрытой беты
+
+- **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
+- **Срез:** `409625af8e4499c89e4b66133ed20602d95a8725`, 2026-12-15
+- **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
+- **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
+
+## Как читать статусы
+
+| Статус | Значение |
+|---|---|
+| **DONE** | Код в ветке, есть автоматическая проверка, падающая при регрессии, и поверхность (Web или сервер) реально прогнана. |
+| **PARTIAL** | Основной путь работает, часть требований спецификации не закрыта. |
+| **PROTOTYPE** | Есть только примитив или каркас, пользовательского пути нет. |
+| **NOT IMPLEMENTED** | Кода нет; ничего не имитируется заглушками. |
+| **BLOCKED** | Конкретное внешнее препятствие (устройство, Xcode, эмулятор, approval). |
+| **NOT VERIFIED** | Код есть, работоспособность на этой поверхности не доказана. |
+
+DONE ставится только там, где в этом срезе прошла проверка. Наличие файла само по себе DONE не даёт.
+Столбцы **Android** и **iOS** в этом срезе почти везде `NOT VERIFIED`: в среде нет ни Xcode, ни Android-эмулятора, ни устройства. Мобильный код покрыт только unit/contract-тестами (`mobile` jest), это не прогон на устройстве.
+
+## Матрица
+
+| № | Требование | Реализация | Web | Android | iOS | Сервер | Тест | Статус |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Сервер хранит только шифротекст | `server/src/utils/e2eEnvelope.js`, `services/relayService.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `relayEphemeral.pg.test.js` | DONE |
+| 2 | Временное хранение недоставленного, TTL 72 ч | `relayService.RELAY_TTL_HOURS` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `relayEphemeral.pg.test.js` | DONE |
+| 3 | Удаление серверной копии после подтверждения адресатом | `controllers/relayController.js`, `routes/files.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `relayEphemeral.pg.test.js` | DONE |
+| 4 | Учёт доставки по адресатам и устройствам | `models/MessageDelivery.js`, `relayService.ackFileDelivery` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `relayEphemeral.pg.test.js`, `web/scripts/v3Relay.test.mjs` | DONE |
+| 5 | Сервер не хранит ключи расшифровки и открытый текст | `models/UserKey.js`, валидатор конверта | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js`, `tombstoneSignature.test.js` | DONE |
+| 6 | Конверт v3: бокс на каждый активный ключ пользователя | `web/src/services/e2eCrypto.js`, `mobile/src/services/e2eCryptoService.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `web/scripts/e2e-multidevice-contract.test.mjs` | DONE |
+| 7 | Список устройств аккаунта и отзыв ключа | `controllers/keysController.js`, `web/src/pages/SettingsPage.jsx` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js` (3 теста) | DONE |
+| 8 | QR-сопряжение нового устройства (§5.3) | — | — | — | — | — | — | NOT IMPLEMENTED |
+| 9 | Шифрование файла на устройстве, на сервер только `nonce‖ciphertext` | `e2eCrypto.parseFileMessageContent`, `decryptFilePayload` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | DONE |
+| 10 | Долговременное хранилище файлов на телефоне (не кэш) | `mobile/src/services/fileVault.js` (`documentDirectory/e2e-files`) | — | NOT VERIFIED | NOT VERIFIED | — | `incomingFiles.jest.test.js` (7) | PARTIAL |
+| 11 | Долговременное хранилище файлов в вебе | `web/src/services/fileVault.js` (IndexedDB `loomed-file-vault`) | DONE | — | — | — | `v3Relay.test.mjs` | DONE |
+| 12 | Скачивание и расшифровка вложения в переписке | `web/src/pages/ChatPage.jsx`, `api.bytes` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs`, `npm run build` | DONE |
+| 13 | Без долговременной записи файл не подтверждается | `incomingFiles.ensureDeliveredFile` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` (порядок persist→ack) | DONE |
+| 14 | Почанковое шифрование MCF2 для больших файлов | `web/src/services/fileCrypto.mjs`, `core/src/file_crypto.rs` | — | — | — | — | `fileCrypto.test.mjs` | PROTOTYPE |
+| 15 | Подписанная команда удаления «у обоих», формат MCT1 | `server/src/utils/tombstoneSignature.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `tombstoneSignature.test.js` (6) | DONE |
+| 16 | Сервер проверяет устройство, чат, адресатов, свежесть | `services/deletionCommandService.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `messageDeletionCommands.pg.test.js` (13) | DONE |
+| 17 | Сначала локальное удаление, потом ack с ключом устройства | `web`/`mobile` `src/services/deletionCommands.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs`, `mobile/.../v3SendReceive.jest.test.js` | DONE |
+| 18 | Повтор команды идемпотентен, конфликт на удалённое | `deletionCommandService`, миграции `0013`, `0014` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `messageDeletionCommands.pg.test.js` | DONE |
+| 19 | Статусы сообщений выводятся из серверных строк | `server/src/services/messageStatusService.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `relayEphemeral.pg.test.js` (7–11b) | DONE |
+| 20 | Семь формулировок статусов, «Отправляется» — единственный оптимизм | `web`/`mobile` `src/services/messageStatus.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | DONE |
+| 21 | Статус «прочитано» в списке чатов на телефоне | `mobile/src/screens/ChatListScreen.js` | — | NOT VERIFIED | NOT VERIFIED | DONE | mobile jest (unit) | NOT VERIFIED |
+| 22 | Локальная подсветка триггеров, три категории, целыми словами | `web`/`mobile` `src/services/triggerHighlight.js` | DONE | NOT VERIFIED | NOT VERIFIED | — (на сервер не уходит) | `v3Relay.test.mjs`, mobile jest | DONE (Web) |
+| 23 | Регистрация врача с подтверждением администратора клиники | `web/src/pages/RegisterPage.jsx`, `routes/auth.js`, `routes/doctors.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | браузер + server jest | PARTIAL |
+| 24 | Специальность «Другое» | `web/src/pages/RegisterPage.jsx` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | браузер | PARTIAL |
+| 25 | Приглашение пациента по коду клиники / гостевой вход | `web/src/pages/GuestConnectPage.jsx`, `routes/guest.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
+| 26 | Удаление аккаунта | `routes/users.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | PARTIAL | server jest | PARTIAL |
+| 27 | Групповые чаты, MLS | — | — | — | — | — | — | NOT IMPLEMENTED |
+| 28 | Аудио/видеозвонки | — | — | — | — | — | — | NOT IMPLEMENTED |
+| 29 | Записи к врачу | `routes/appointments.js`, `mobile/src/screens/AppointmentsScreen.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
+| 30 | Баланс и платежи | `routes/payments.js`, `routes/transactions.js`, `mobile/src/screens/BalanceScreen.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
+| 31 | Резервное копирование ключей | `web/src/services/keyBackup.js`, `keyBackupCrypto.js`, `mobile/src/screens/BackupScreen.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyBackupCrypto.test.mjs` | PARTIAL |
+| 32 | Согласия | `mobile/src/screens/ConsentScreen.js`, `docs/LEGAL.md` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | PARTIAL | — | PARTIAL |
+| 33 | Offline / reconnect | `relayAck.js`, `incomingFiles.js`, `localArchive.js` | DONE (очередь ack и повтор) | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | PARTIAL |
+| 34 | Сборка Android | `mobile/app.json`, `eas.json` | — | BLOCKED | — | — | — | BLOCKED (нет эмулятора/устройства) |
+| 35 | Сборка iOS | `mobile/app.json`, `ios/` | — | — | BLOCKED | — | — | BLOCKED (нет Xcode на Linux) |
+| 36 | Дизайн-система «Тихая клиника» | `medchat-v2/DESIGN.md`, `web/src/styles.css`, `mobile/src/styles/` | DONE | NOT VERIFIED | NOT VERIFIED | — | браузер 390 / 1280, `npm run build` | DONE (Web) |
+| 37 | Доступность: контраст, focus, размеры целей, Reduce Motion | `web/src/styles.css`, `web/src/components/ThreadMark.jsx` | DONE (браузер) | NOT VERIFIED | NOT VERIFIED | — | `lowContrast 0`, `overlaps 0`, `clippedText 0` | PARTIAL (нет прогона screen reader) |
+
+## Проверки этого среза
+
+Все команды выполнены 2026-12-15 на `409625af`, каждая — с реальным кодом возврата.
+
+| Проверка | Команда | Итог | Код |
+|---|---|---|---|
+| Веб-тесты | `cd medchat-v2/web && npm test` | 74 теста, 74 pass, 0 fail | 0 |
+| Веб-lint | `npm run lint` | 0 ошибок, 11 предупреждений (прежние) | 0 |
+| Веб-сборка | `npm run build` | ✓ built in 247 ms | 0 |
+| Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 3 набора, 42 теста pass | 0 |
+| Мобильный lint | `npx eslint src/` | 0 ошибок, 93 предупреждения (прежние) | 0 |
+| Контракты | `npm run test:contracts` | без падений | 0 |
+| Сервер | `cd medchat-v2/server && npx jest --runInBand --silent` | 656 pass, 9 skipped (63 из 64 наборов) | 0 |
+| Сервер lint | `npm run lint` | 0 ошибок, 67 предупреждений | 0 |
+| PostgreSQL | `DB_PASSWORD=postgres npx jest --config tests/postgres/jest.config.js --runInBand --forceExit` | 5 наборов, 65 тестов pass | 0 |
+| Rust | `cd medchat-v2/core && cargo test --tests` | 30 pass, 0 fail | 0 |
+| Интерфейс 390×844 | сборка ветки: `assert_text` → `fill` → `click` → `assert_text` | success, overflow нет, клипа 0, наложений 0, низкого контраста 0 | 0 |
+| Интерфейс 1280×900 | то же + переключение тёмной темы | success, те же показатели | 0 |
+
+Единственная сетевая ошибка в браузерных прогонах — `GET /api/auth/refresh` → 401 при анонимной загрузке: локальный API без Redis не выдаёт сессию, к вёрстке отношения не имеет.
+
+## Что осталось
+
+1. QR-сопряжение (§5.3) не начато.
+2. MCF2 для больших файлов — примитив без транспорта.
+3. Android и iOS не прогнаны на устройстве: в среде нет Xcode, эмулятора и телефона.
+4. Подтверждение регистрации оператором и удаление аккаунта не прогнаны как пользовательский сценарий.
+5. Групповые чаты/MLS и звонки не реализованы.
