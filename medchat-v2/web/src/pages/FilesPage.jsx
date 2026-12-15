@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
+import ThreadMark from '../components/ThreadMark';
 
 const formatSize = (bytes) => {
   if (!bytes && bytes !== 0) return '';
@@ -11,6 +12,8 @@ const formatSize = (bytes) => {
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
   return (bytes / 1024 / 1024).toFixed(1) + ' МБ';
 };
+
+const fileTitle = (file) => file.originalFilename || file.originalName || file.name || (file.isEncrypted ? 'Зашифрованный файл' : 'Файл');
 
 const FilesPage = () => {
   const [searchParams] = useSearchParams();
@@ -28,6 +31,7 @@ const FilesPage = () => {
       if (search) query.push('search=' + encodeURIComponent(search));
       const data = await api.get('/api/files' + (query.length ? '?' + query.join('&') : ''));
       setFiles(data.data || []);
+      setError('');
     } catch (err) {
       setError(err.message);
     }
@@ -41,7 +45,7 @@ const FilesPage = () => {
   const sorted = () => {
     const copy = [...files];
     if (sortBy === 'name') {
-      copy.sort((a, b) => (a.originalName || a.name || '').localeCompare(b.originalName || b.name || '', 'ru'));
+      copy.sort((a, b) => fileTitle(a).localeCompare(fileTitle(b), 'ru'));
     } else {
       copy.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
@@ -49,82 +53,92 @@ const FilesPage = () => {
   };
 
   const handleDelete = async (file) => {
-    if (!window.confirm('Удалить файл ' + (file.originalName || file.name) + '?')) return;
+    if (!window.confirm('Удалить файл ' + fileTitle(file) + '?')) return;
     try {
       await api.delete('/api/files/' + file.id);
+      setNotice('Файл удалён');
       load();
     } catch (err) {
       setError(err.message);
     }
   };
 
+  const items = sorted();
+
   return (
-    <div>
+    <div className="files-page">
       <div className="page-head">
         <div>
           <p className="eyebrow">ВЛОЖЕНИЯ</p>
           <h2>Файлы {chatId ? 'пациента' : ''}</h2>
+          <p className="muted page-head-note">
+            {items.length ? items.length + ' вложений' : 'Пока пусто'} · хранятся 3 дня, затем удаляются с релея
+          </p>
         </div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Хранятся 3 дня, затем удаляются с релея</p>
       </div>
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
 
-      <div className="alert alert-warning">
-        Веб-клиент пока не поддерживает безопасную E2E-загрузку и расшифровку файлов.
-        Для отправки и открытия медицинских вложений используйте мобильный клиент.
-        Веб-загрузка отключена, чтобы не передавать файлы серверу в открытом виде.
-      </div>
+      <p className="files-note">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3.5 5 6v6c0 4 3 7 7 8.5 4-1.5 7-4.5 7-8.5V6l-7-2.5Z" />
+        </svg>
+        <span>
+          Веб-клиент не отправляет и не расшифровывает медицинские вложения: файл не должен попадать на сервер открытым.
+          Открывайте и отправляйте файлы в мобильном защищённом чате.
+        </span>
+      </p>
 
       <div className="file-toolbar">
         <input
           className="search-input"
-          placeholder="Поиск по названию..."
+          type="search"
+          placeholder="Поиск по названию…"
+          aria-label="Поиск по названию файла"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <button className="btn btn-secondary" onClick={() => setSortBy(sortBy === 'time' ? 'name' : 'time')}>
           Сортировка: {sortBy === 'time' ? 'по времени' : 'по названию'}
         </button>
-        <button className="btn btn-secondary" type="button" disabled title="E2E-загрузка файлов в веб-клиенте ещё не реализована">
-          Загрузка недоступна в веб-клиенте
-        </button>
       </div>
 
-      <div className="card">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Название</th>
-              <th>Размер</th>
-              <th>Категория</th>
-              <th>Загружен</th>
-              <th>Удалится</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted().map((file) => (
-              <tr key={file.id}>
-                <td>{file.isEncrypted ? 'Зашифрованный файл' : (file.originalFilename || file.originalName || file.name)}</td>
-                <td>{formatSize(file.size)}</td>
-                <td>{file.category || '—'}</td>
-                <td>{file.createdAt ? new Date(file.createdAt).toLocaleString('ru-RU') : ''}</td>
-                <td>{file.expiresAt ? new Date(file.expiresAt).toLocaleDateString('ru-RU') : '—'}</td>
-                <td>
-                  <span className="muted">Просмотр и скачивание — в мобильном защищённом чате</span>{' '}
-                  <button className="btn btn-secondary btn-small" style={{ color: 'var(--error)' }} onClick={() => handleDelete(file)}>
-                    Удалить
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {files.length === 0 && (
-              <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 24 }}>Файлов нет</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {items.length === 0 ? (
+        <div className="files-empty">
+          <ThreadMark size={64} strands={5} label="" />
+          <p className="files-empty-title">Вложений нет</p>
+          <p className="files-empty-text">
+            Файлы, которыми обмениваются врач и пациент, появятся здесь с датой и сроком хранения.
+          </p>
+        </div>
+      ) : (
+        <ul className="files-grid">
+          {items.map((file) => (
+            <li key={file.id} className="file-card">
+              <span className="file-card-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 3.5H7.5v17h9V6.5L14 3.5Zm0 0V6.5h2.5" />
+                </svg>
+              </span>
+              <div className="file-card-body">
+                <p className="file-card-name">{fileTitle(file)}</p>
+                <p className="file-card-meta">
+                  <span>{formatSize(file.size) || 'размер неизвестен'}</span>
+                  <span>{file.category || 'без категории'}</span>
+                  {file.isEncrypted && <span className="message-tag">зашифрован</span>}
+                </p>
+                <p className="file-card-dates">
+                  <span>загружен {file.createdAt ? new Date(file.createdAt).toLocaleDateString('ru-RU') : '—'}</span>
+                  <span>удалится {file.expiresAt ? new Date(file.expiresAt).toLocaleDateString('ru-RU') : '—'}</span>
+                </p>
+              </div>
+              <button className="file-card-delete" type="button" onClick={() => handleDelete(file)}>
+                Удалить
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 };

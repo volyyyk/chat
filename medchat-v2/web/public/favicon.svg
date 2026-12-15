@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Loomed">
+  <rect width="64" height="64" rx="14" fill="#F7F4EF"/>
+  <g fill="none" stroke="#2F6B5A" stroke-width="2.2" stroke-linecap="round">
+    <path d="M32 8v16"/>
+    <path d="M32 24c-7 3-9 8-9 12s2 9 9 12"/>
+    <path d="M32 24c7 3 9 8 9 12s-2 9-9 12"/>
+    <path d="M32 24c-3 4-4 8-4 12s1 8 4 12"/>
+    <path d="M32 24c3 4 4 8 4 12s-1 8-4 12"/>
+    <path d="M32 48v8"/>
+  </g>
+  <circle cx="32" cy="36" r="2.4" fill="#2F6B5A"/>
+</svg>

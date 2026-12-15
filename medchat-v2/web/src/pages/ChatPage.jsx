@@ -1120,6 +1120,33 @@ const ChatPage = () => {
     }
   };
 
+  // Разделители дней: время в пузыре не повторяет дату, её несёт строка дня.
+  const dayKeyOf = (m) => {
+    if (!m || !m.createdAt) return null;
+    const d = new Date(m.createdAt);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate();
+  };
+  const dayLabelOf = (m) => {
+    const today = new Date();
+    const todayKey = today.getFullYear() * 372 + today.getMonth() * 31 + today.getDate();
+    const yesterday = new Date(today.getTime() - 86400000);
+    const yesterdayKey = yesterday.getFullYear() * 372 + yesterday.getMonth() * 31 + yesterday.getDate();
+    const key = dayKeyOf(m);
+    if (key === todayKey) return "Сегодня";
+    if (key === yesterdayKey) return "Вчера";
+    return new Date(m.createdAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  };
+  const senderKeyOf = (m) => m.senderType || (m.sender && m.sender.role) || "unknown";
+  const timeLabelOf = (m) =>
+    m.createdAt ? new Date(m.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+  const attachmentNameOf = (m) => {
+    const file = m.fileAttachment;
+    if (file && typeof file === "object") return file.name || file.originalName || "Вложение";
+    if (m.files && m.files.length) return m.files[0].name || m.files[0].originalName || "Вложение";
+    return "Вложение";
+  };
+
   return (
     <div className="chat-layout">
       <div className="chat-window">
@@ -1258,69 +1285,114 @@ const ChatPage = () => {
               </button>
             </div>
           )}
-          {visible.map((m) => (
-            <div key={m.id} className={"message " + (m.senderType === "doctor" || (m.sender && m.sender.role === "doctor") ? "message-own" : "message-other")}>
-              <div>
-                {m.displayText !== undefined ? m.displayText : m.content}
-              </div>
-              {highlightedIds.has(m.id) && (
-                <div className="trigger-highlight" aria-label="Подсветка триггеров">
-                  {highlightTriggers(m.displayText !== undefined ? m.displayText : m.content).map((segment, index) =>
-                    segment.category ? (
-                      <mark key={index} className={"trigger trigger-" + segment.category} title={TRIGGER_CATEGORIES[segment.category].label}>
-                        {segment.text}
-                      </mark>
-                    ) : (
-                      <span key={index}>{segment.text}</span>
-                    )
-                  )}
-                </div>
-              )}
-              <div className="message-meta">
-                {m.createdAt ? new Date(m.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
-                {(m.isPaid || m.paymentStatus === "paid") ? " · оплачено" : ""}
-                {m.e2e ? " · защищено" : ""}
-              </div>
-              {ownMessageStatus(m) && (
-                <div className={"msg-status " + statusTone(ownMessageStatus(m))} aria-live="polite">
-                  <span className="dot" aria-hidden="true" />
-                  {ownMessageStatus(m)}
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {(m.fileAttachment || (m.files && m.files.length > 0)) && (
-                  <button
-                    className="btn btn-ghost btn-small"
-                    style={{ padding: "2px 6px", fontSize: 12 }}
-                    onClick={() => handleDownloadFile(m)}
-                    disabled={downloadingFileId === m.id}
-                    title="Файл расшифровывается на этом устройстве"
-                  >
-                    {downloadingFileId === m.id ? "Готовлю файл..." : "Скачать файл"}
-                  </button>
-                )}
-                {canDeleteEverywhere(m) && (
-                  <button
-                    className="btn btn-ghost btn-small"
-                    style={{ padding: "2px 6px", fontSize: 12 }}
-                    onClick={() => handleDeleteEverywhere(m)}
-                    disabled={deletingEverywhereId === m.id}
-                  >
-                    {deletingEverywhereId === m.id ? "Удаляю..." : "Удалить у обоих"}
-                  </button>
-                )}
-                <button
-                  className="btn btn-ghost btn-small"
-                  style={{ padding: "2px 6px", fontSize: 12 }}
-                  onClick={() => toggleHighlight(m.id)}
-                  aria-pressed={highlightedIds.has(m.id)}
-                  title="Локально, без отправки текста на сервер"
-                >
-                  {highlightedIds.has(m.id) ? "Убрать подсветку" : "Подсветить триггеры"}
-                </button>
-              </div>
+          {visible.length === 0 && messages.length === 0 && (
+            <div className="chat-empty">
+              <ThreadMark size={76} strands={5} label="" />
+              <p className="chat-empty-title">Здесь начнётся разговор</p>
+              <p className="chat-empty-text">
+                Первое сообщение уйдёт зашифрованным: ключи остаются на устройствах участников, на сервере лежит только конверт.
+              </p>
             </div>
-          ))}
+          )}
+          {visible.map((m, index) => {
+            const previous = visible[index - 1];
+            const own = m.senderType === "doctor" || !!(m.sender && m.sender.role === "doctor");
+            const dayKey = dayKeyOf(m);
+            const newDay = dayKey !== null && dayKeyOf(previous) !== dayKey;
+            const grouped = !newDay && !!previous && senderKeyOf(previous) === senderKeyOf(m);
+            const body = m.displayText !== undefined ? m.displayText : m.content;
+            const status = ownMessageStatus(m);
+            const hasFile = !!(m.fileAttachment || (m.files && m.files.length > 0));
+            return (
+              <React.Fragment key={m.id}>
+                {newDay && (
+                  <p className="chat-day" role="separator" aria-label={dayLabelOf(m)}>
+                    <span>{dayLabelOf(m)}</span>
+                  </p>
+                )}
+                <div className={"message " + (own ? "message-own" : "message-other") + (grouped ? " message-grouped" : "")}>
+                  {!own && !grouped && (
+                    <span className="chat-avatar message-avatar" aria-hidden="true">
+                      {initialsOf(patientName)}
+                    </span>
+                  )}
+                  <div className="message-body">
+                    {highlightedIds.has(m.id) ? (
+                      <div className="trigger-highlight" aria-label="Подсветка триггеров">
+                        {highlightTriggers(body).map((segment, segmentIndex) =>
+                          segment.category ? (
+                            <mark key={segmentIndex} className={"trigger trigger-" + segment.category} title={TRIGGER_CATEGORIES[segment.category].label}>
+                              {segment.text}
+                            </mark>
+                          ) : (
+                            <span key={segmentIndex}>{segment.text}</span>
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <p className="message-text">{body}</p>
+                    )}
+                    {hasFile && (
+                      <button
+                        type="button"
+                        className="message-file"
+                        onClick={() => handleDownloadFile(m)}
+                        disabled={downloadingFileId === m.id}
+                        title="Файл расшифровывается на этом устройстве"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M14 3.5H7.5v17h9V6.5L14 3.5Zm0 0V6.5h2.5M10 13h4M10 16.5h4" />
+                        </svg>
+                        <span>{downloadingFileId === m.id ? "Расшифровываю…" : attachmentNameOf(m)}</span>
+                      </button>
+                    )}
+                    <div className="message-foot">
+                      <time dateTime={m.createdAt || undefined}>{timeLabelOf(m)}</time>
+                      {(m.isPaid || m.paymentStatus === "paid") && <span className="message-tag">оплачено</span>}
+                      {m.e2e && <span className="message-tag">защищено</span>}
+                      {status && (
+                        <span className={"msg-status " + statusTone(status)} aria-live="polite">
+                          <span className="dot" aria-hidden="true" />
+                          {status}
+                        </span>
+                      )}
+                    </div>
+                    <div className="message-actions">
+                      {hasFile && (
+                        <button
+                          type="button"
+                          className="message-action"
+                          onClick={() => handleDownloadFile(m)}
+                          disabled={downloadingFileId === m.id}
+                        >
+                          Скачать файл
+                        </button>
+                      )}
+                      {canDeleteEverywhere(m) && (
+                        <button
+                          type="button"
+                          className="message-action"
+                          onClick={() => handleDeleteEverywhere(m)}
+                          disabled={deletingEverywhereId === m.id}
+                        >
+                          {deletingEverywhereId === m.id ? "Удаляю…" : "Удалить у обоих"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="message-action"
+                        onClick={() => toggleHighlight(m.id)}
+                        aria-pressed={highlightedIds.has(m.id)}
+                        title="Локально, без отправки текста на сервер"
+                      >
+                        {highlightedIds.has(m.id) ? "Убрать подсветку" : "Подсветить триггеры"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </React.Fragment>
+            );
+          })}
           {hiddenNewer > 0 && (
             <div style={{ textAlign: "center", padding: "8px 0" }}>
               <button className="btn btn-secondary btn-small" onClick={toLatest}>
@@ -1334,14 +1406,18 @@ const ChatPage = () => {
         <form className="chat-input" onSubmit={handleSend}>
           <textarea
             rows={2}
-            placeholder="Введите сообщение..."
+            placeholder="Напишите сообщение…"
+            aria-label="Сообщение"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleTyping}
           />
-          <button className="btn btn-primary" type="submit" disabled={sending || !text.trim()}>
-            {sending ? "..." : "Отправить"}
-          </button>
+          <div className="chat-send">
+            <span className="chat-hint">{text.trim() ? text.trim().length + " симв." : "Сквозное шифрование"}</span>
+            <button className="btn btn-primary chat-send-btn" type="submit" disabled={sending || !text.trim()}>
+              {sending ? "Отправляем…" : "Отправить"}
+            </button>
+          </div>
         </form>
       </div>
     </div>

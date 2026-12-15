@@ -171,19 +171,31 @@ const GuestConnectPage = () => {
 
       {preview && preview.valid && (
         <form onSubmit={join}>
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 18, fontWeight: 600 }}>{preview.doctor.fullName}</div>
-            {preview.doctor.clinic && preview.doctor.clinic.name && (
-              <div className="muted">{preview.doctor.clinic.name}</div>
-            )}
-            {preview.doctor.specialties && preview.doctor.specialties.length > 0 && (
-              <div className="muted">{preview.doctor.specialties.join(', ')}</div>
-            )}
+          <div className="guest-doctor">
+            <span className="guest-doctor-avatar" aria-hidden="true">
+              {preview.doctor.fullName
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0])
+                .join('')
+                .toUpperCase()}
+            </span>
+            <span className="guest-doctor-body">
+              <span className="guest-doctor-label">ВАШ ВРАЧ</span>
+              <span className="guest-doctor-name">{preview.doctor.fullName}</span>
+              {preview.doctor.clinic && preview.doctor.clinic.name && (
+                <span className="guest-doctor-meta">{preview.doctor.clinic.name}</span>
+              )}
+              {preview.doctor.specialties && preview.doctor.specialties.length > 0 && (
+                <span className="guest-doctor-meta">{preview.doctor.specialties.join(', ')}</span>
+              )}
+            </span>
           </div>
 
-          <p className="muted" style={{ fontSize: 14 }}>
-            Вход без регистрации: вы сразу попадёте в защищённый чат с врачом.
-            Имя и фамилию указывать не обязательно.
+          <p className="guest-note">
+            Вход без регистрации: вы сразу попадёте в защищённый чат с врачом. Имя и фамилию можно не указывать —
+            врач увидит только то, что вы напишете сами.
           </p>
 
           <label className="guest-field-label" htmlFor="guest-first-name">Имя (необязательно)</label>
