@@ -103,9 +103,9 @@ module.exports = (sequelize) => {
     {
       tableName: 'device_pairings',
       indexes: [
-        { fields: ['userId'] },
-        { fields: ['codeHash'] },
-        { fields: ['exchangeTokenHash'] },
+        { fields: ['user_id'] },
+        { fields: ['code_hash'] },
+        { fields: ['exchange_token_hash'] },
       ],
     }
   );
