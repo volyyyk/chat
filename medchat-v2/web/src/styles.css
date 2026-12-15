@@ -1056,7 +1056,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   padding: clamp(26px, 3.4vw, 48px) clamp(20px, 3.4vw, 52px);
   background: transparent; border: 0; border-radius: 0; box-shadow: none;
 }
-.auth-page > .auth-card .auth-brand { display: none; }
+.auth-page:has(.auth-story) > .auth-card .auth-brand { display: none; }
 .auth-card .auth-title {
   margin: 0 0 4px;
   font-family: var(--font-display); font-size: 27px; font-weight: 600;
