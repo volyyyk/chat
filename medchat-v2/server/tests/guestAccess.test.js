@@ -296,3 +296,41 @@ describe('региональные флаги гостевого сценари�
     expect(snapshot.categories.guest_access.allowedRange).toEqual({ min: 0, max: 1 });
   });
 });
+
+describe('ключи устройства гостя', () => {
+  const { guestKeyScope } = require('../src/middleware/guestScope');
+  const guest = { id: 'guest-1', isGuest: true };
+  const full = { id: 'user-1', isGuest: false };
+
+  function call(req) {
+    const next = jest.fn();
+    guestKeyScope()({ ...req, user: req.user }, {}, next);
+    return next;
+  }
+
+  test('гость публикует свою identity-пару и одноразовые ключи', () => {
+    expect(call({ method: 'POST', path: '/', user: guest })).toHaveBeenCalledWith();
+    expect(call({ method: 'POST', path: '/olm', user: guest })).toHaveBeenCalledWith();
+    expect(call({ method: 'GET', path: '/olm/key-1/otk-count', user: guest })).toHaveBeenCalledWith();
+  });
+
+  test('список, отзыв, бэкап и подтверждения устройств для гостя закрыты', () => {
+    for (const req of [
+      { method: 'GET', path: '/', user: guest },
+      { method: 'DELETE', path: '/key-1', user: guest },
+      { method: 'PUT', path: '/backup/key-1', user: guest },
+      { method: 'GET', path: '/backup', user: guest },
+      { method: 'POST', path: '/verifications', user: guest },
+    ]) {
+      const err = call(req).mock.calls[0][0];
+      expect(err).toMatchObject({ status: 403, code: 'GUEST_SCOPE_LIMITED' });
+    }
+  });
+
+  test('неизвестный маршрут закрыт по умолчанию, а полный аккаунт проходит весь реестр', () => {
+    const err = call({ method: 'PUT', path: '/olm', user: guest }).mock.calls[0][0];
+    expect(err).toMatchObject({ status: 403 });
+    expect(call({ method: 'GET', path: '/', user: full })).toHaveBeenCalledWith();
+    expect(call({ method: 'DELETE', path: '/key-1', user: full })).toHaveBeenCalledWith();
+  });
+});

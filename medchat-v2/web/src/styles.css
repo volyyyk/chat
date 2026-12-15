@@ -406,6 +406,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .sidebar-theme { padding: 14px 10px 0; }
 .theme-switch {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border-soft);
@@ -413,7 +414,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   background: var(--surface-soft);
 }
 .theme-switch-option {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-height: 34px;
   padding: 6px 8px;
   border: 0;

@@ -26,14 +26,20 @@ const Layout = ({ children }) => {
           </span>
         </div>
         <nav className="sidebar-nav">
-          <NavLink to="/" end>Главная</NavLink>
-          <NavLink to="/chats">Чаты</NavLink>
-          <NavLink to="/files">Файлы</NavLink>
-          <NavLink to="/settings">Настройки</NavLink>
-          {user && (user.role === 'clinic_admin' || user.role === 'system_admin') && (
+          {user?.isGuest ? (
+            <NavLink to="/chats">Чат с врачом</NavLink>
+          ) : (
             <>
-              <NavLink to="/doctor-review">Подтверждение врачей</NavLink>
-              <NavLink to="/clinic-invites">Приглашения пациентам</NavLink>
+              <NavLink to="/" end>Главная</NavLink>
+              <NavLink to="/chats">Чаты</NavLink>
+              <NavLink to="/files">Файлы</NavLink>
+              <NavLink to="/settings">Настройки</NavLink>
+              {user && (user.role === 'clinic_admin' || user.role === 'system_admin') && (
+                <>
+                  <NavLink to="/doctor-review">Подтверждение врачей</NavLink>
+                  <NavLink to="/clinic-invites">Приглашения пациентам</NavLink>
+                </>
+              )}
             </>
           )}
         </nav>
@@ -42,7 +48,8 @@ const Layout = ({ children }) => {
         </div>
         <div className="sidebar-user">
           <div className="sidebar-user-name">
-            {user ? (user.lastName + ' ' + user.firstName) : 'Врач'}
+            {[user?.lastName, user?.firstName].filter(Boolean).join(' ') ||
+              (user?.isGuest ? 'Гость' : 'Врач')}
           </div>
           <button className="btn btn-ghost btn-small" onClick={handleLogout}>
             Выйти

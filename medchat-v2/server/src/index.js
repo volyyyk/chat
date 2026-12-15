@@ -326,7 +326,7 @@ app.use('/api/reviews', authMiddleware.authenticate(), guestScope.requireFullAcc
 app.use('/api/appointments', authMiddleware.authenticate(), guestScope.requireFullAccount(), appointmentRoutes);
 app.use('/api/eprescriptions', authMiddleware.authenticate(), guestScope.requireFullAccount(), eprescriptionRoutes);
 app.use('/api/reminders', authMiddleware.authenticate(), guestScope.requireFullAccount(), reminderRoutes);
-app.use('/api/keys', authMiddleware.authenticate(), guestScope.requireFullAccount(), keyRoutes);
+app.use('/api/keys', authMiddleware.authenticate(), guestScope.guestKeyScope(), keyRoutes);
 app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/notifications'));
 app.use('/api/devices', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/devices'));
 app.use('/api/webhooks', webhookRoutes);
