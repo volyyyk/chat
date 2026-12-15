@@ -101,6 +101,9 @@ const FilesPage = () => {
         <button className="btn btn-secondary" onClick={() => setSortBy(sortBy === 'time' ? 'name' : 'time')}>
           Сортировка: {sortBy === 'time' ? 'по времени' : 'по названию'}
         </button>
+        <button className="btn btn-secondary" type="button" disabled title="E2E-загрузка файлов в веб-клиенте ещё не реализована">
+          Загрузка недоступна в веб-клиенте
+        </button>
       </div>
 
       {items.length === 0 ? (
