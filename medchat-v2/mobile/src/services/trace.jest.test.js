@@ -17,6 +17,11 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true });
 
+jest.mock('../config/config', () => ({
+  __esModule: true,
+  API_BASE_URL: 'https://api.test',
+}));
+
 const {
   TRACE_MAX_EVENTS,
   TraceLog,
@@ -210,5 +215,82 @@ describe('module helpers', () => {
   test('getTraceLog returns the same instance', () => {
     expect(getTraceLog()).toBe(getTraceLog());
     expect(TRACE_MAX_EVENTS).toBe(500);
+  });
+});
+
+describe('apiRequest trace integration', () => {
+  // traceEvent().record() is awaited inside apiRequest only as a fire-and-forget
+  // promise: give its microtasks a tick before reading the log.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeEach(async () => {
+    global.fetch = jest.fn();
+    getTraceLog().events = [];
+    await getTraceLog().ensureLoaded();
+  });
+
+  afterEach(() => {
+    delete global.fetch;
+  });
+
+  test('sends X-Request-Id and records an ok event with the normalized route', async () => {
+    global.fetch = jest.fn(async (url, opts) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+      __headers: opts.headers,
+    }));
+    const { apiRequest } = require('./apiRequest');
+    const data = await apiRequest(
+      'tok',
+      'GET',
+      '/api/chats/550e8400-e29b-41d4-a716-446655440000/messages?limit=10',
+    );
+    expect(data).toEqual({ ok: true });
+    await settle();
+    const headers = global.fetch.mock.calls[0][1].headers;
+    expect(headers['X-Request-Id']).toMatch(/^req_/);
+    const event = getTraceLog().events[getTraceLog().events.length - 1];
+    expect(event).toMatchObject({
+      component: 'api',
+      eventType: 'http.request',
+      result: 'ok',
+      route: '/api/chats/:id/messages',
+      requestId: headers['X-Request-Id'],
+    });
+    expect(event.traceId).toMatch(/^trc_/);
+  });
+
+  test('records an error event carrying the server error code', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ code: 'POLICY_DENIED', message: 'запрещено' }),
+    }));
+    const { apiRequest } = require('./apiRequest');
+    await expect(apiRequest(null, 'POST', '/api/files')).rejects.toThrow('запрещено');
+    await settle();
+    const event = getTraceLog().events[getTraceLog().events.length - 1];
+    expect(event).toMatchObject({
+      component: 'api',
+      eventType: 'http.request',
+      result: 'error',
+      route: '/api/files',
+      errorCode: 'HTTP_403_POLICY_DENIED',
+    });
+  });
+
+  test('a network failure is recorded with the NETWORK code and rethrown', async () => {
+    global.fetch = jest.fn(async () => { throw new TypeError('Network request failed'); });
+    const { apiRequest } = require('./apiRequest');
+    await expect(apiRequest('tok', 'GET', '/api/users/me')).rejects.toThrow('Network request failed');
+    await settle();
+    const event = getTraceLog().events[getTraceLog().events.length - 1];
+    expect(event).toMatchObject({
+      component: 'api',
+      result: 'error',
+      errorCode: 'NETWORK',
+      route: '/api/users/me',
+    });
   });
 });
