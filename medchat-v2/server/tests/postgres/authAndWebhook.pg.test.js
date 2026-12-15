@@ -198,6 +198,50 @@ describe('one-time guest transfer token', () => {
     expect(statuses.filter((status) => status === 410)).toHaveLength(4);
     expect(await models.Session.count({ where: { userId: user.id } })).toBe(1);
   });
+
+  test('an expired transfer token is rejected and never consumed', async () => {
+    const { user } = await createPatient();
+    const token = crypto.randomBytes(32).toString('hex');
+
+    await models.DataTransfer.create({
+      token,
+      userId: user.id,
+      payload: 'encrypted-key-blob',
+      expiresAt: new Date(Date.now() - 1000),
+    });
+
+    const response = await request(expressApp)
+      .post('/api/guest/transfer/consume')
+      .send({ token });
+
+    expect(response.status).toBe(410);
+    expect(response.body.code).toBe('TRANSFER_EXPIRED');
+
+    const record = await models.DataTransfer.findOne({ where: { token } });
+    expect(record.consumedAt).toBeNull();
+    expect(record.payload).toBe('encrypted-key-blob');
+  });
+
+  test('an unknown token is a 404 and opens no session', async () => {
+    const { user } = await createPatient();
+    const before = await models.Session.count({ where: { userId: user.id } });
+
+    const response = await request(expressApp)
+      .post('/api/guest/transfer/consume')
+      .send({ token: crypto.randomBytes(32).toString('hex') });
+
+    expect(response.status).toBe(404);
+    expect(await models.Session.count({ where: { userId: user.id } })).toBe(before);
+  });
+
+  test('a malformed token is a 400 before any lookup', async () => {
+    const response = await request(expressApp)
+      .post('/api/guest/transfer/consume')
+      .send({ token: 'javascript:alert(1)' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('VALIDATION_ERROR');
+  });
 });
 
 describe('the access token issued at registration', () => {
