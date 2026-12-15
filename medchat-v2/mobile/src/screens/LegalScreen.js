@@ -1,23 +1,23 @@
 import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
 import ScreenHeader from '../components/ScreenHeader';
-import { Alert } from '../utils/alert';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, cardStyles } from '../styles/commonStyles';
+import { OFFER_TEXT, PRIVACY_TEXT } from '../content/legal';
 
 const LegalScreen = ({ navigation, route }) => {
   const type = route.params?.type || 'privacy';
   const isOffer = type === 'offer' || type === 'terms';
   const title = isOffer ? 'Публичная оферта' : 'Политика конфиденциальности';
-  const url = isOffer ? 'https://medchat.example.com/docs/OFFER.md' : 'https://medchat.example.com/docs/PRIVACY_POLICY.md';
+  const body = isOffer ? OFFER_TEXT : PRIVACY_TEXT;
 
   const bullets = isOffer
     ? [
         'Сервис соединяет пациентов и врачей',
         'Цена консультации устанавливается врачом',
         'Оплата обрабатывается через приложение',
-        'Разрешение споров через support@medchat.ru',
+        'Споры разрешаются через службу поддержки в приложении',
       ]
     : [
         'Данные обрабатываются в соответствии с 152-ФЗ',
@@ -25,10 +25,6 @@ const LegalScreen = ({ navigation, route }) => {
         'Псевдонимная регистрация для пациентов',
         'Пользователь может запросить удаление данных',
       ];
-
-  const openDocument = () => {
-    Linking.openURL(url).catch(() => Alert.alert('Не удалось открыть документ'));
-  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -42,9 +38,10 @@ const LegalScreen = ({ navigation, route }) => {
             </View>
           ))}
         </View>
-        <TouchableOpacity onPress={openDocument} style={styles.linkButton}>
-          <Text style={textStyles.link}>Открыть полный текст</Text>
-        </TouchableOpacity>
+        <View style={[cardStyles.cardBase, cardStyles.cardElevated, styles.card]}>
+          <Text style={[textStyles.h2, styles.documentTitle]}>Полный текст</Text>
+          <Text style={textStyles.bodySmall}>{body}</Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -61,6 +58,7 @@ const styles = StyleSheet.create({
   card: {
     marginBottom: spacing[4],
   },
+  documentTitle: { marginBottom: spacing[2] },
   bulletItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -73,9 +71,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary[600],
     marginRight: spacing[2],
     marginTop: spacing[1],
-  },
-  linkButton: { minHeight: 44, justifyContent: 'center', paddingVertical: spacing[2],
-    padding: spacing[2],
   },
 });
 

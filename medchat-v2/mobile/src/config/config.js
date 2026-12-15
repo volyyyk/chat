@@ -1,5 +1,5 @@
 /**
- * MedChat Mobile App Configuration
+ * Loomed mobile app configuration
  * API endpoints, WebSocket URLs, and app settings
  */
 
@@ -70,6 +70,9 @@ const config = {
   // App settings
   APP_NAME: 'Loomed',
   APP_VERSION: '2.0.1',
+
+  // Single place to change the support mailbox before a release build
+  SUPPORT_EMAIL: 'support@loomed.ru',
 
   // Encryption settings
   ENCRYPTION_ALGORITHM: 'XChaCha20-Poly1305',

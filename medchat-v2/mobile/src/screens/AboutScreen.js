@@ -4,6 +4,7 @@ import ScreenHeader from '../components/ScreenHeader';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, cardStyles } from '../styles/commonStyles';
+import config from '../config/config';
 
 const VERSION = '1.0.0';
 
@@ -29,7 +30,7 @@ const AboutScreen = ({ navigation }) => {
           </Text>
         </View>
         <Text style={[textStyles.bodySmall, { marginTop: spacing[3] }]}>
-          Email: support@medchat.ru
+          Поддержка: {config.SUPPORT_EMAIL}
         </Text>
         <Text style={[textStyles.bodySmall, { marginTop: spacing[2], color: colors.text.secondary }]}>
           Версия {VERSION}

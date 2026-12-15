@@ -126,7 +126,7 @@ const ChatsPage = () => {
     }
     const link = document.createElement('a');
     link.href = qrImage;
-    link.download = 'medchat-invite-' + (typeof inv?.token === 'string' ? inv.token.slice(0, 8) : Date.now()) + '.png';
+    link.download = 'loomed-invite-' + (typeof inv?.token === 'string' ? inv.token.slice(0, 8) : Date.now()) + '.png';
     link.rel = 'noopener';
     document.body.appendChild(link);
     link.click();

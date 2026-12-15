@@ -175,7 +175,7 @@ class GuestController {
 
         const firstName = sanitizeGuestName(req.body && req.body.firstName) || 'Гость';
         const lastName = sanitizeGuestName(req.body && req.body.lastName) || null;
-        const guestEmail = 'guest-' + crypto.randomBytes(8).toString('hex') + '@guest.medchat.local';        const passwordHash = await AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
+        const guestEmail = 'guest-' + crypto.randomBytes(8).toString('hex') + '@guest.loomed.local';        const passwordHash = await AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
         const user = await models.User.create({
           email: guestEmail,
           passwordHash,
@@ -290,7 +290,7 @@ class GuestController {
       if (!user || user.status !== 'active') {
         throw new AppError('Пользователь не найден', 404, 'NOT_FOUND');
       }
-      if (!user.isGuest && !/@guest\.medchat\.local$/.test(user.email)) {
+      if (!user.isGuest && !/@guest\.(?:medchat|loomed)\.local$/.test(user.email)) {
         throw new AppError('Аккаунт уже не гостевой', 409, 'DUPLICATE_ERROR');
       }
 

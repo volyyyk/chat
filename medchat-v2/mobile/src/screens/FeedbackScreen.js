@@ -12,8 +12,9 @@ import ScreenHeader from '../components/ScreenHeader';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles } from '../styles/commonStyles';
+import config from '../config/config';
 
-const SUPPORT_EMAIL = 'support@medchat.ru';
+const SUPPORT_EMAIL = config.SUPPORT_EMAIL;
 
 const FeedbackScreen = ({ navigation }) => {
   const [text, setText] = useState('');

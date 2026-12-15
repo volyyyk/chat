@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, ScrollView, Linking,
+  SafeAreaView, ScrollView,
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -15,20 +15,12 @@ import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles, cardStyles } from '../styles/commonStyles';
 
-const OFFER_URL = 'https://medchat.example.com/docs/OFFER.md';
-const PRIVACY_URL = 'https://medchat.example.com/docs/PRIVACY_POLICY.md';
-
 const ConsentScreen = ({ navigation, route }) => {
   const [accepted, setAccepted] = useState(false);
   const [fullName, setFullName] = useState('');
 
-  const openDocument = async (url) => {
-    const supported = await Linking.canOpenURL(url);
-    if (supported) {
-      await Linking.openURL(url);
-    } else {
-      Alert.alert('Не удалось открыть документ');
-    }
+  const openDocument = (type) => {
+    navigation.navigate('Legal', { type });
   };
 
   const handleAccept = async () => {
@@ -69,11 +61,11 @@ const ConsentScreen = ({ navigation, route }) => {
             здоровья граждан в Российской Федерации» (врачебная тайна, ст. 13).
           </Text>
 
-          <TouchableOpacity style={styles.docLink} onPress={() => openDocument(OFFER_URL)}>
+          <TouchableOpacity style={styles.docLink} onPress={() => openDocument('offer')}>
             <MaterialIcons name="description" size={20} color={colors.primary[600]} />
             <Text style={[textStyles.link, styles.docLinkText]}>Публичная оферта</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.docLink} onPress={() => openDocument(PRIVACY_URL)}>
+          <TouchableOpacity style={styles.docLink} onPress={() => openDocument('privacy')}>
             <MaterialIcons name="privacy-tip" size={20} color={colors.primary[600]} />
             <Text style={[textStyles.link, styles.docLinkText]}>Политика конфиденциальности</Text>
           </TouchableOpacity>

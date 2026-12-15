@@ -36,7 +36,7 @@ const SettingsPage = () => {
 
   // Гостевой аккаунт (вход по QR): возможность создать полноценный аккаунт.
   const { user } = useAuth();
-  const isGuest = !!(user && user.email && user.email.endsWith('@guest.medchat.local'));
+  const isGuest = !!(user && user.email && /@guest\.(?:loomed|medchat)\.local$/.test(user.email));
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPassword, setGuestPassword] = useState('');
   const [guestBusy, setGuestBusy] = useState(false);
@@ -194,7 +194,7 @@ const SettingsPage = () => {
         // server requires, so the file is fetched by the API client instead.
         const saved = await api.downloadFile(
           url.replace(/^\/?api\//, '/api/'),
-          'medchat-backup.json'
+          'loomed-backup.json'
         );
         flash('Файл сохранён: ' + saved.filename);
       } else {

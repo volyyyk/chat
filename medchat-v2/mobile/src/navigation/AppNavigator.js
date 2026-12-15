@@ -154,6 +154,7 @@ function AuthStackNavigator() {
       <Stack.Screen name="DoctorLogin" component={DoctorLoginScreen} />
       <Stack.Screen name="DoctorRegister" component={DoctorRegisterScreen} />
       <Stack.Screen name="Consent" component={ConsentScreen} />
+      <Stack.Screen name="Legal" component={LegalScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
     </Stack.Navigator>
   );

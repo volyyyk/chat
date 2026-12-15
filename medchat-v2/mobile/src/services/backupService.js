@@ -154,7 +154,7 @@ class BackupService {
   static async importLocal(token, fileUri, fileName, password) {
     try {
       const formData = new FormData();
-      formData.append('file', { uri: fileUri, name: fileName || 'backup.medchat', type: 'application/octet-stream' });
+      formData.append('file', { uri: fileUri, name: fileName || 'backup.loomed', type: 'application/octet-stream' });
       formData.append('password', password);
 
       const response = await fetch(API_BASE_URL + '/api/backups/import', {

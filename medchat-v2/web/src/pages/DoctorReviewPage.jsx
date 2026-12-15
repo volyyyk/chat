@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import ThreadMark from '../components/ThreadMark';
+import { specialtyLabel } from '../utils/doctorSpecialty';
 
 const isOperator = (user) =>
   !!(user && (user.role === 'clinic_admin' || user.role === 'system_admin'));
@@ -19,8 +20,12 @@ const doctorName = (d) => {
   return [u.lastName, u.firstName, u.middleName].filter(Boolean).join(' ') || 'Без имени';
 };
 
+// A doctor who picked "Другое" is shown by the title they typed — the reviewer
+// has to judge that title, not the word "Другое".
 const doctorSpecialty = (d) => {
+  if (d.customSpecialty) return `Другое — ${d.customSpecialty}`;
   if (d.specialtyDetails && d.specialtyDetails.name) return d.specialtyDetails.name;
+  if (d.category) return specialtyLabel(d.category, d.customSpecialty);
   return 'Специальность не указана';
 };
 
