@@ -33,6 +33,7 @@ export default function ThreadMark({
   animated = false,
   tilt = false,
   label = 'Loomed',
+  state = 'idle',
   className = '',
 }) {
   const groupRef = useRef(null);
@@ -67,6 +68,16 @@ export default function ThreadMark({
   }, [tilt, staticFrame]);
 
   const paths = Array.from({ length: strands }, (_, index) => strandPath(spreadFor(index, strands)));
+  // Состояния соединения читаются не только цветом: класс задаёт форму/пульс,
+  // а aria-label называет состояние словами для скринридера.
+  const stateLabels = {
+    idle: '',
+    connecting: 'Устанавливаем защищённое соединение',
+    lost: 'Соединение потеряно, сообщения ждут отправки',
+    ok: 'Соединение восстановлено',
+  };
+  const stateClass = state === 'idle' ? '' : ' thread-mark--' + state;
+  const fullLabel = (stateLabels[state] ? stateLabels[state] + '. ' : '') + label;
   const classes = ['thread-mark'];
   if (animated && !staticFrame) classes.push('thread-mark--draw');
   if (staticFrame) classes.push('is-static');
@@ -74,12 +85,12 @@ export default function ThreadMark({
 
   return (
     <svg
-      className={classes.join(' ')}
+      className={classes.join(' ') + stateClass}
       width={Math.round((size * VIEW_W) / VIEW_H)}
       height={size}
       viewBox={'0 0 ' + VIEW_W + ' ' + VIEW_H}
       role="img"
-      aria-label={label || undefined}
+      aria-label={fullLabel || undefined}
       aria-hidden={label ? undefined : 'true'}
       focusable="false"
     >

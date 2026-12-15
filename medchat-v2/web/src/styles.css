@@ -530,6 +530,34 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   transition: transform var(--dur-state) var(--ease-out);
 }
 
+/* Состояния соединения нити: различимы формой и подписью, не только цветом */
+.thread-mark--connecting .thread-node {
+  animation: thread-pulse 1600ms var(--ease-out) infinite;
+}
+.thread-mark--connecting .thread-halo {
+  animation: thread-halo-pulse 1600ms var(--ease-out) infinite;
+}
+.thread-mark--lost .thread-strand {
+  stroke-dasharray: 3 4;
+  animation: none;
+}
+.thread-mark--lost .thread-halo { opacity: 0; }
+.thread-mark--ok .thread-halo {
+  animation: thread-halo-once var(--dur-state) var(--ease-out) both;
+}
+@keyframes thread-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.9); }
+}
+@keyframes thread-halo-pulse {
+  0%, 100% { opacity: .05; transform: scale(.8); }
+  50% { opacity: .2; transform: scale(1.15); }
+}
+@keyframes thread-halo-once {
+  from { opacity: .3; transform: scale(1.3); }
+  to { opacity: .14; transform: scale(1); }
+}
+
 /* Гость и приглашение */
 .guest-secure-label span { color: var(--success); }
 
@@ -623,6 +651,9 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
     scroll-behavior: auto !important;
   }
   .thread-mark .thread-strand { stroke-dashoffset: 0 !important; }
+  .thread-mark--connecting .thread-node,
+  .thread-mark--connecting .thread-halo { animation: none !important; }
+  .thread-mark--lost .thread-strand { stroke-dasharray: 3 4 !important; }
   .skeleton { animation: none; }
   .btn:hover:not(:disabled) { transform: none; }
 }

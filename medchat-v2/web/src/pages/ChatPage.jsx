@@ -26,6 +26,7 @@ import { saveThenAck, deviceKeyForEnvelope } from "../services/relayAck";
 import { syncPendingDeletions, requestDeleteEverywhere } from "../services/deletionCommands";
 import { highlightTriggers, TRIGGER_CATEGORIES } from "../services/triggerHighlight";
 import { fetchMessageStatuses, statusLabel } from "../services/messageStatus";
+import ThreadMark from "../components/ThreadMark";
 import { useAuth } from "../context/AuthContext";
 
 const cleanName = (value) =>
@@ -392,6 +393,7 @@ const ChatPage = () => {
   const [mergeList, setMergeList] = useState([]);
   const [mergeBusy, setMergeBusy] = useState(false);
   const [mergeError, setMergeError] = useState("");
+  const [threadState, setThreadState] = useState("idle");
   const bottomRef = useRef(null);
   const containerRef = useRef(null);
   const socketRef = useRef(null);
@@ -662,6 +664,12 @@ const ChatPage = () => {
 
     const socket = io(WS_URL, { auth: { token: getToken() }, withCredentials: true });
     socketRef.current = socket;
+    // Состояние нити в шапке: установление, потеря, восстановление соединения.
+    socket.on("connect", () => setThreadState((prev) => (prev === "lost" ? "ok" : "idle")));
+    socket.io.on("reconnect_attempt", () => setThreadState("connecting"));
+    socket.on("disconnect", (reason) => {
+      if (reason && reason !== "io client disconnect") setThreadState("lost");
+    });
     socket.emit("joinChat", chatId);
     socket.on("newMessage", async (message) => {
       // Собеседник мог зарегистрировать ключ после загрузки чата: для olm-v1
@@ -1124,8 +1132,16 @@ const ChatPage = () => {
             <div>
               <p className="eyebrow" style={{ marginBottom: 2 }}>ПЕРЕПИСКА · СКВОЗНОЕ ШИФРОВАНИЕ</p>
               <div style={{ fontWeight: 600 }}>{patientName}</div>
-              <div className="muted">{convenience ? "Отвечает: " + convenience : "Чат с пациентом"}</div>
+              <div className="muted">
+                {threadState === "lost" && "Офлайн: сообщения ждут отправки"}
+                {threadState === "connecting" && "Устанавливаем соединение…"}
+                {threadState === "ok" && "Соединение восстановлено"}
+                {threadState === "idle" && (convenience ? "Отвечает: " + convenience : "Чат с пациентом")}
+              </div>
             </div>
+            {threadState !== "idle" && (
+              <ThreadMark size={22} state={threadState} label="" className="chat-thread-state" />
+            )}
           </div>
           <div className="row">
             {isDoctor && (
