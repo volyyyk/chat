@@ -32,8 +32,10 @@
 - [CLIENT_STATUS.md](CLIENT_STATUS.md) — матрица возможностей и ограничений web, Android, Expo/RN, iOS и desktop.
 - [PUSH_NOTIFICATIONS.md](PUSH_NOTIFICATIONS.md) — Expo Push, EAS, FCM/APNs и тестирование уведомлений.
 - [DESKTOP_RELEASE.md](DESKTOP_RELEASE.md) — desktop-подпись и выпуск.
-- [ROADMAP_NATIVE.md](ROADMAP_NATIVE.md) — этапы нативных клиентов и общего ядра.
-- [ROADMAP_SIMPLE.md](ROADMAP_SIMPLE.md) — упрощённая продуктовая дорожная карта.
+- [ROADMAP.md](ROADMAP.md) — **единственная актуальная дорожная карта**: где проект сейчас, ближайшие этапы, блокеры и команды проверки.
+- [BRANCH_PREVIEW.md](BRANCH_PREVIEW.md) — как поднять витрину рабочей ветки на отдельном порту, не трогая превью на 3000.
+- [ROADMAP_NATIVE.md](ROADMAP_NATIVE.md) — **архив**: платформенная стратегия нативных клиентов.
+- [ROADMAP_SIMPLE.md](ROADMAP_SIMPLE.md) — **архив**: упрощённая продуктовая дорожная карта 2026-11-30.
 - [UI_REVIEW_PLAN.md](UI_REVIEW_PLAN.md) — план UX/UI проверки.
 
 ## Разработка и внутренние материалы

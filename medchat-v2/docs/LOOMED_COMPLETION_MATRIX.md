@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** `409625af8e4499c89e4b66133ed20602d95a8725`, 2026-12-15
+- **Срез:** `c88b519`, 2026-12-15 (вход/регистрация Quiet Clinic, `custom_specialty` до БД, pg-проверки кабинета)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
@@ -46,7 +46,7 @@ DONE ставится только там, где в этом срезе про�
 | 21 | Статус «прочитано» в списке чатов на телефоне | `mobile/src/screens/ChatListScreen.js` | — | NOT VERIFIED | NOT VERIFIED | DONE | mobile jest (unit) | NOT VERIFIED |
 | 22 | Локальная подсветка триггеров, три категории, целыми словами | `web`/`mobile` `src/services/triggerHighlight.js` | DONE | NOT VERIFIED | NOT VERIFIED | — (на сервер не уходит) | `triggerHighlight.test.mjs` (9), `triggerHighlight.jest.test.js` (6) | DONE (Web) |
 | 23 | Регистрация врача с подтверждением администратора клиники | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js`, `server/src/controllers/clinicController.js` (`verifyDoctor`), `server/src/routes/clinics.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (проверка только админом клиники или system_admin, отзыв сессий при отказе) | server jest | PARTIAL — экрана оператора в вебе нет |
-| 24 | Специальность «Другое» с обязательным пояснением | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (400 без пояснения, trim, findOrCreate) | `server/tests/integration/auth.test.js` | DONE |
+| 24 | Специальность «Другое» с обязательным пояснением | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js`, `server/migrations/0018-doctor-custom-specialty.js` | DONE | DONE (вход и регистрация проверены на 360/390/768/1024/1280/1440 px, обе темы) | NOT VERIFIED | DONE (400 без пояснения и из пробелов, trim, лимит 100, обычная специальность обнуляет поле) | `server/tests/integration/auth.test.js`, `server/tests/postgres/authAndWebhook.pg.test.js` (колонка `custom_specialty`, кабинет клиники, изоляция клиник) | DONE |
 | 25 | Приглашение пациента по коду клиники / гостевой вход | `web/src/pages/GuestConnectPage.jsx`, `web/src/pages/ClinicInvitesPage.jsx`, `server/src/services/guestAccessService.js`, `controllers/guestController.js`, `routes/clinics.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (токен 32 байта hex, один активный QR на область, гость ограничен `GUEST_SCOPE_LIMITED`) | `server/tests/guestAccess.test.js` — 23 pass | PARTIAL — экран клиники собран, браузерная проверка не выполнена |
 | 26 | Удаление аккаунта | `routes/users.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | PARTIAL | server jest | PARTIAL |
 | 27 | Групповые чаты, MLS | — | — | — | — | — | — | NOT IMPLEMENTED |

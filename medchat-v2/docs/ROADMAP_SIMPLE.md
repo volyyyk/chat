@@ -1,5 +1,9 @@
 # MedChat: дорожная карта простыми словами
 
+> **АРХИВ (2026-11-30).** Документ сохранён как история решений. Актуальная
+> дорожная карта — [ROADMAP.md](ROADMAP.md); фактическая готовность —
+> [LOOMED_COMPLETION_MATRIX.md](LOOMED_COMPLETION_MATRIX.md).
+
 Обновлено 2026-11-30. Технический план: [ROADMAP_NATIVE.md](ROADMAP_NATIVE.md).
 Фактическая матрица клиентов: [CLIENT_STATUS.md](CLIENT_STATUS.md).
 
