@@ -45,6 +45,13 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
         field: 'primary_specialty_id',
       },
+      // Own specialty name typed at signup when the list has no match
+      // ("Другое"). Never a catalogue entry: personal text stays on the profile.
+      customSpecialty: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        field: 'custom_specialty',
+      },
       // Professional title/degree
       degree: {
         type: DataTypes.STRING(100),

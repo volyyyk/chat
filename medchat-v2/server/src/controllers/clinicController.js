@@ -438,6 +438,10 @@ class ClinicController {
           metadata: {
             verified,
             notes: notes || null,
+            // The reviewer's decision is recorded together with what they saw:
+            // a doctor who typed their own specialty ("Другое") is judged on it.
+            category: doctor.category || null,
+            customSpecialty: doctor.customSpecialty || null,
           },
         });
       } catch (auditError) {

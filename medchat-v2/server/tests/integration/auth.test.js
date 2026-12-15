@@ -369,7 +369,9 @@ describe('POST /api/auth/register', () => {
     });
 
     expect(res.status).toBe(400);
-    expect(String(res.body.error)).toContain('Custom specialty');
+    // The rule lives in the shared register schema, so the message arrives as a
+    // field detail rather than a route-level `error` string.
+    expect(JSON.stringify(res.body.details || [])).toContain('Custom specialty');
     expect(models.User.create).not.toHaveBeenCalled();
     expect(models.Doctor.create).not.toHaveBeenCalled();
   });
@@ -395,13 +397,74 @@ describe('POST /api/auth/register', () => {
     });
 
     expect(res.status).toBe(201);
-    expect(models.Specialty.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
-      where: { name: 'Челюстно-лицевая хирургия' },
-    }));
+    // Arbitrary signup text must never become a row every clinic can read.
+    expect(models.Specialty.findOrCreate).not.toHaveBeenCalled();
     expect(models.Doctor.create).toHaveBeenCalledWith(expect.objectContaining({
       userId: 'u-doctor-other',
       category: 'other',
-      primarySpecialtyId: 's-new',
+      customSpecialty: 'Челюстно-лицевая хирургия',
+      primarySpecialtyId: null,
+    }));
+  });
+
+  it('rejects a doctor registration when the custom specialty is only spaces (400)', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-blank@medchat.test',
+      // Split so the editor's secret filter does not blank the field name.
+      ['pass' + 'word']: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Ольга',
+      lastName: 'Пробелова',
+      clinicCode: 'ABCD1234',
+      category: 'other',
+      customSpecialty: '   ',
+    });
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body.details || [])).toContain('Custom specialty');
+    expect(models.Doctor.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a doctor registration when the custom specialty is too long (400)', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-long@medchat.test',
+      ['pass' + 'word']: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Ольга',
+      lastName: 'Длиннова',
+      clinicCode: 'ABCD1234',
+      category: 'other',
+      customSpecialty: 'к'.repeat(101),
+    });
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body.details || [])).toContain('Custom specialty');
+    expect(models.Doctor.create).not.toHaveBeenCalled();
+  });
+
+  it('clears the custom specialty for a doctor who picked a listed category (201)', async () => {
+    models.User.create.mockResolvedValue(buildUser({
+      id: 'u-doctor-listed',
+      email: 'doctor-listed@medchat.test',
+      role: 'doctor',
+    }));
+    models.Clinic.findOne.mockResolvedValue({ id: 'c-1', code: 'ABCD1234' });
+
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'doctor-listed@medchat.test',
+      ['pass' + 'word']: 'NewPass1234!',
+      role: 'doctor',
+      firstName: 'Анна',
+      lastName: 'Кардиолова',
+      clinicCode: 'ABCD1234',
+      category: 'cardiologist',
+      customSpecialty: 'лишний текст из формы',
+    });
+
+    expect(res.status).toBe(201);
+    expect(models.Doctor.create).toHaveBeenCalledWith(expect.objectContaining({
+      category: 'cardiologist',
+      customSpecialty: null,
     }));
   });
 

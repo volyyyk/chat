@@ -96,7 +96,12 @@ class GuestController {
         doctor: {
           fullName: invite.doctor.user ? invite.doctor.user.fullName : 'Врач',
           clinic: invite.doctor.clinic ? { name: invite.doctor.clinic.name } : null,
-          specialties: (invite.doctor.specialtyDetails || []).map((s) => s.name).filter(Boolean),
+          specialties: [
+            ...(invite.doctor.specialtyDetails || []).map((s) => s.name).filter(Boolean),
+            // A doctor who picked "Другое" has no catalogue entry; the patient
+            // still has to see the title the doctor signed up with.
+            ...(invite.doctor.customSpecialty ? [invite.doctor.customSpecialty] : []),
+          ],
         },
       });
     } catch (error) {

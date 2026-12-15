@@ -3,7 +3,9 @@
 jest.mock('../src/models', () => ({
   Clinic: { findByPk: jest.fn() },
   User: { findOne: jest.fn(), create: jest.fn() },
-  Doctor: { findOne: jest.fn(), create: jest.fn() },
+  Doctor: { findOne: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() },
+  Specialty: {},
+  Sequelize: { Op: { iLike: '$iLike' } },
   Session: { destroy: jest.fn() },
   AuditLog: { create: jest.fn() },
 }));
@@ -237,7 +239,7 @@ describe('ClinicController.verifyDoctor contract and audit trail', () => {
       action: 'doctor_verification_approved',
       entityType: 'doctor',
       entityId: 'doctor-profile-1',
-      metadata: { verified: true, notes: 'Лицензия проверена' },
+      metadata: expect.objectContaining({ verified: true, notes: 'Лицензия проверена' }),
     }));
   });
 
@@ -253,7 +255,102 @@ describe('ClinicController.verifyDoctor contract and audit trail', () => {
 
     expect(models.AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
       action: 'doctor_verification_rejected',
-      metadata: { verified: false, notes: 'Документ о специализации не приложен' },
+      metadata: expect.objectContaining({ verified: false, notes: 'Документ о специализации не приложен' }),
+    }));
+  });
+});
+
+describe('clinic review queue keeps a doctor\'s own specialty ("Другое")', () => {
+  const makePendingDoctor = (customSpecialty) => ({
+    id: 'doctor-profile-2',
+    userId: 'doctor-user-2',
+    clinicId: 'clinic-1',
+    category: customSpecialty ? 'other' : 'cardiologist',
+    customSpecialty,
+    invitationStatus: 'pending',
+    verified: false,
+    user: { id: 'doctor-user-2', firstName: 'Пётр', lastName: 'Хирургов', update: jest.fn() },
+    update: jest.fn().mockResolvedValue(undefined),
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.Clinic.findByPk.mockResolvedValue({ id: 'clinic-1', adminId: 'admin-1' });
+    models.Session.destroy.mockResolvedValue(1);
+  });
+
+  test('lists the pending doctor with the free-text specialty the admin must judge', async () => {
+    const doctor = makePendingDoctor('клинический фармаколог');
+    models.Doctor.findAndCountAll.mockResolvedValue({ rows: [doctor], count: 1 });
+    const res = { json: jest.fn() };
+
+    await ClinicController.getDoctors(
+      { params: { id: 'clinic-1' }, query: { verified: 'false' }, user: { id: 'admin-1', role: 'clinic_admin' } },
+      res,
+      jest.fn()
+    );
+
+    const [payload] = res.json.mock.calls[0];
+    expect(payload.data[0].customSpecialty).toBe('клинический фармаколог');
+    expect(payload.data[0].category).toBe('other');
+  });
+
+  test('a clinic admin of another clinic never sees the queue (403)', async () => {
+    const next = jest.fn();
+    await ClinicController.getDoctors(
+      { params: { id: 'clinic-1' }, query: {}, user: { id: 'admin-other', clinicId: 'clinic-2', role: 'clinic_admin' } },
+      { json: jest.fn() },
+      next
+    );
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    expect(models.Doctor.findAndCountAll).not.toHaveBeenCalled();
+  });
+
+  test('the approval audit keeps the doctor\'s own specialty next to the decision', async () => {
+    const doctor = makePendingDoctor('медицинский физик');
+    models.Doctor.findOne.mockResolvedValue(doctor);
+
+    await ClinicController.verifyDoctor(
+      {
+        params: { id: 'clinic-1', doctorId: 'doctor-profile-2' },
+        validatedData: { verified: true, notes: 'Диплом и сертификат проверены' },
+        user: { id: 'admin-1', role: 'clinic_admin' },
+      },
+      { json: jest.fn() },
+      jest.fn()
+    );
+
+    expect(models.AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'doctor_verification_approved',
+      metadata: expect.objectContaining({
+        verified: true,
+        category: 'other',
+        customSpecialty: 'медицинский физик',
+      }),
+    }));
+  });
+
+  test('a rejection records the same specialty so the reason stays readable', async () => {
+    const doctor = makePendingDoctor('клинический фармаколог');
+    models.Doctor.findOne.mockResolvedValue(doctor);
+
+    await ClinicController.verifyDoctor(
+      {
+        params: { id: 'clinic-1', doctorId: 'doctor-profile-2' },
+        validatedData: { verified: false, notes: 'Специальность вне профиля клиники' },
+        user: { id: 'admin-1', role: 'clinic_admin' },
+      },
+      { json: jest.fn() },
+      jest.fn()
+    );
+
+    expect(models.AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'doctor_verification_rejected',
+      metadata: expect.objectContaining({
+        verified: false,
+        customSpecialty: 'клинический фармаколог',
+      }),
     }));
   });
 });

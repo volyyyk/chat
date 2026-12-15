@@ -62,11 +62,24 @@ const registerSchema = Joi.object({
     'otolaryngologist', 'psychiatrist', 'endocrinologist',
     'gastroenterologist', 'oncologist', 'other'
   ).optional().allow(null, ''),
-  // Free-text specialty, required from clients only when category is 'other'.
-  customSpecialty: Joi.string().trim().min(2).max(100).optional().allow(null, '').messages({
-    'string.min': 'Custom specialty must be at least 2 characters long',
-    'string.max': 'Custom specialty must be at most 100 characters long',
-  }),
+  // Own specialty name. Required exactly when the doctor picks "other" — the
+  // rule lives here so every client (web, mobile, direct API) hits the same
+  // check instead of each route re-implementing it.
+  customSpecialty: Joi.string()
+    .trim()
+    .min(2)
+    .max(100)
+    .when('category', {
+      is: 'other',
+      then: Joi.string().trim().min(2).max(100).required(),
+      otherwise: Joi.string().trim().max(100).optional().allow(null, ''),
+    })
+    .messages({
+      'string.min': 'Custom specialty must be at least 2 characters long',
+      'string.max': 'Custom specialty must be at most 100 characters long',
+      'any.required': 'Custom specialty is required when category is other',
+      'string.empty': 'Custom specialty is required when category is other',
+    }),
   consentGiven: Joi.boolean().default(true),
   consentVersion: Joi.string().optional(),
 });

@@ -119,22 +119,20 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
     // For doctor, create doctor profile
     if (role === 'doctor') {
       const models = require('../models');
-      // Free-text specialty ("other"): reuse an existing Specialty by its
-      // unique name or create it, then link it as the doctor's primary one.
-      let primarySpecialtyId = null;
-      if (category === 'other' && customSpecialty) {
-        const [specialty] = await models.Specialty.findOrCreate({
-          where: { name: customSpecialty.trim() },
-          defaults: { name: customSpecialty.trim(), isActive: true },
-        });
-        primarySpecialtyId = specialty.id;
-      }
+      // "Другое": the typed title is the doctor's own, so it is stored on the
+      // profile (custom_specialty) instead of being written into the shared
+      // specialties catalogue, which every clinic reads and nobody moderates.
+      // Any other category clears it.
+      const customProfession = category === 'other' && typeof customSpecialty === 'string'
+        ? customSpecialty.trim()
+        : null;
       await models.Doctor.create({
         userId: user.id,
         clinicId: clinicCode ? (await models.Clinic.findOne({ where: { code: clinicCode } })).id : null,
         invitationStatus: 'pending',
         category: category || null,
-        primarySpecialtyId,
+        customSpecialty: customProfession || null,
+        primarySpecialtyId: null,
       });
     }
 
