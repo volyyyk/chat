@@ -51,6 +51,7 @@ import {
 import { fetchMessageStatuses } from '../services/messageStatus';
 import * as FileSystem from 'expo-file-system/legacy';
 import { logDiagnostic } from '../services/diagnosticsLogger';
+import { createTraceId, traceEvent } from '../services/trace';
 
 const E2E_KEY_ERROR = 'У собеседника нет ключа шифрования, сообщение не отправлено';
 
@@ -522,6 +523,9 @@ export const useChat = (chatId) => {
         for (const { row, item } of pendingAck) {
           const envelope = getEnvelope(row);
           if (!envelope) continue;
+          // Один traceId на всю пару «локальная запись → ack»: аудит Trace
+          // ловит противоречие ACK_BEFORE_LOCAL_SAVE, если порядок нарушен.
+          const relayTraceId = createTraceId('trc');
           const outcome = await saveThenAck({
             save: () => database.saveMessage(item),
             ack: async () => {
@@ -532,7 +536,28 @@ export const useChat = (chatId) => {
               });
             },
           });
+          traceEvent({
+            traceId: relayTraceId,
+            component: 'relay',
+            eventType: 'message.saved',
+            result: outcome.saved ? 'ok' : 'error',
+          });
+          if (outcome.acked) {
+            traceEvent({
+              traceId: relayTraceId,
+              component: 'relay',
+              eventType: 'message.ack',
+              result: 'ok',
+            });
+          }
           if (!outcome.acked) {
+            traceEvent({
+              traceId: relayTraceId,
+              component: 'relay',
+              eventType: 'message.ack',
+              result: 'error',
+              errorCode: 'ACK_FAILED',
+            });
             logDiagnostic('relay.ack_failed', {
               messageId: item.id,
               saved: outcome.saved,
@@ -625,6 +650,7 @@ export const useChat = (chatId) => {
 
     setMessages((prev) => [optimistic, ...prev]);
     setIsSending(true);
+    const sendTraceId = createTraceId('trc');
     logDiagnostic('chat.send.started', { phase: 'encrypt', userRole: myUser && myUser.role, chatIdSuffix: String(chatId).slice(-6) });
 
     try {
@@ -663,6 +689,12 @@ export const useChat = (chatId) => {
       }
 
       logDiagnostic('chat.send.accepted', { status: result.status, phase: 'server', chatIdSuffix: String(chatId).slice(-6) });
+      traceEvent({
+        traceId: sendTraceId,
+        component: 'chat',
+        eventType: 'message.send',
+        result: 'ok',
+      });
       const mapped = await mapMessageWithE2E(result.data, myUser);
       // The server stores no plaintext for E2E messages; for our own message
       // we already know the text, so restore it locally after mapping.
@@ -672,6 +704,13 @@ export const useChat = (chatId) => {
       setMessages((prev) => prev.map((m) => (m.id === tempId ? finalMessage : m)));
       return finalMessage;
     } catch (err) {
+      traceEvent({
+        traceId: sendTraceId,
+        component: 'chat',
+        eventType: 'message.send',
+        result: 'error',
+        errorCode: 'SEND_FAILED',
+      });
       logDiagnostic('chat.send.failed', {
         phase: 'send',
         reason: err && err.message ? err.message : 'unknown',
