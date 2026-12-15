@@ -89,6 +89,18 @@ function authenticate() {
         });
       }
 
+      // Guest session expiry (migration 0016). A guest account is a real row;
+      // its session ends on its own schedule, independently of the JWT, and
+      // is never revived by a later login with the same invitation.
+      if (user.isGuest && user.guestExpiresAt &&
+          new Date(user.guestExpiresAt).getTime() <= Date.now()) {
+        return res.status(401).json({
+          error: 'Unauthorized',
+          code: 'GUEST_SESSION_EXPIRED',
+          message: 'Гостевая сессия истекла. Попросите клинику выдать новое приглашение.',
+        });
+      }
+
       // Attach user to request.
       // SECURITY: privateKey must NEVER be attached here — it is the user's
       // personal decryption key stored in the DB. Old code leaked it into
@@ -105,6 +117,9 @@ function authenticate() {
         fullName: user.fullName,
         avatar: user.avatar,
         publicKey: user.publicKey,
+        isGuest: Boolean(user.isGuest),
+        guestExpiresAt: user.guestExpiresAt || null,
+        jurisdiction: user.jurisdiction || null,
       };
 
       // Update last activity (throttled: at most once per 60 seconds,

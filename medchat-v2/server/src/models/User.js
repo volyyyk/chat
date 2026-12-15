@@ -145,6 +145,38 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
         field: 'consent_version',
       },
+      // Regional profile membership (migration 0015). Without these two
+      // attributes Sequelize silently drops the values authService.register
+      // writes, so the account would always fall back to the default profile.
+      jurisdiction: {
+        type: DataTypes.STRING(32),
+        allowNull: true,
+        field: 'jurisdiction',
+      },
+      jurisdictionConfirmedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'jurisdictionConfirmedAt',
+      },
+      // Guest patient (migration 0016). A guest is a real row, never a
+      // verified identity: `isGuest` keeps it out of discovery endpoints and
+      // `guestExpiresAt` bounds the session independently of the JWT.
+      isGuest: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        field: 'isGuest',
+      },
+      guestExpiresAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'guestExpiresAt',
+      },
+      guestUpgradedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'guestUpgradedAt',
+      },
       // Encryption keys for end-to-end encryption
       publicKey: {
         type: DataTypes.TEXT,

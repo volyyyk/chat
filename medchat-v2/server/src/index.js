@@ -81,6 +81,7 @@ const guestRoutes = require('./routes/guest');
 const errorHandler = require('./middleware/errorHandler');
 const { rateLimiter, mountAuthRateLimiter, mountGuestRateLimiter, storeFailureHandler, wsRateLimiter } = require('./middleware/rateLimiter');
 const authMiddleware = require('./middleware/auth');
+const guestScope = require('./middleware/guestScope');
 const requestLogger = require('./middleware/requestLogger');
 const { parseTrustProxy } = require('./utils/trustProxy');
 
@@ -311,23 +312,23 @@ mountAuthRateLimiter(app, authRoutes);
 // users router exposes username/email checks and profile avatars publicly;
 // all other user routes install their own authenticate() gate internally.
 app.use('/api/users', userRoutes);
-app.use('/api/clinics', authMiddleware.authenticate(), clinicRoutes);
-app.use('/api/doctors', authMiddleware.authenticate(), doctorRoutes);
-app.use('/api/patients', authMiddleware.authenticate(), patientRoutes);
+app.use('/api/clinics', authMiddleware.authenticate(), guestScope.requireFullAccount(), clinicRoutes);
+app.use('/api/doctors', authMiddleware.authenticate(), guestScope.requireFullAccount(), doctorRoutes);
+app.use('/api/patients', authMiddleware.authenticate(), guestScope.requireFullAccount(), patientRoutes);
 app.use('/api/chats', authMiddleware.authenticate(), chatRoutes);
 app.use('/api/messages', authMiddleware.authenticate(), messageRoutes);
 app.use('/api/files', authMiddleware.authenticate(), fileRoutes);
-app.use('/api/payments', authMiddleware.authenticate(), paymentRoutes);
-app.use('/api/transactions', authMiddleware.authenticate(), transactionRoutes);
-app.use('/api/backups', authMiddleware.authenticate(), backupRoutes);
+app.use('/api/payments', authMiddleware.authenticate(), guestScope.requireFullAccount(), paymentRoutes);
+app.use('/api/transactions', authMiddleware.authenticate(), guestScope.requireFullAccount(), transactionRoutes);
+app.use('/api/backups', authMiddleware.authenticate(), guestScope.requireFullAccount(), backupRoutes);
 app.use('/api/specialties', specialtyRoutes);
-app.use('/api/reviews', authMiddleware.authenticate(), reviewRoutes);
-app.use('/api/appointments', authMiddleware.authenticate(), appointmentRoutes);
-app.use('/api/eprescriptions', authMiddleware.authenticate(), eprescriptionRoutes);
-app.use('/api/reminders', authMiddleware.authenticate(), reminderRoutes);
-app.use('/api/keys', authMiddleware.authenticate(), keyRoutes);
+app.use('/api/reviews', authMiddleware.authenticate(), guestScope.requireFullAccount(), reviewRoutes);
+app.use('/api/appointments', authMiddleware.authenticate(), guestScope.requireFullAccount(), appointmentRoutes);
+app.use('/api/eprescriptions', authMiddleware.authenticate(), guestScope.requireFullAccount(), eprescriptionRoutes);
+app.use('/api/reminders', authMiddleware.authenticate(), guestScope.requireFullAccount(), reminderRoutes);
+app.use('/api/keys', authMiddleware.authenticate(), guestScope.requireFullAccount(), keyRoutes);
 app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/notifications'));
-app.use('/api/devices', authMiddleware.authenticate(), require('./routes/devices'));
+app.use('/api/devices', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/devices'));
 app.use('/api/webhooks', webhookRoutes);
 
 // QR-приглашения: guest-роутер публичный, глобальный rateLimiter применён выше

@@ -18,6 +18,7 @@
 const crypto = require('crypto');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
+const guestAccess = require('../services/guestAccessService');
 
 /**
  * Имена гостя приходят из свободного поля; клиенты с битой кодировкой
@@ -89,6 +90,9 @@ class GuestController {
         valid: !expired && doctorActive && !invite.usedAt && !invite.guestUserId,
         expired,
         alreadyUsed: !!(invite.usedAt || invite.guestUserId),
+        expiresAt: invite.expiresAt,
+        source: invite.source,
+        guestSessionDays: guestAccess.guestSessionTtlDays(),
         doctor: {
           fullName: invite.doctor.user ? invite.doctor.user.fullName : 'Врач',
           clinic: invite.doctor.clinic ? { name: invite.doctor.clinic.name } : null,
@@ -166,8 +170,7 @@ class GuestController {
 
         const firstName = sanitizeGuestName(req.body && req.body.firstName) || 'Гость';
         const lastName = sanitizeGuestName(req.body && req.body.lastName) || null;
-        const guestEmail = 'guest-' + crypto.randomBytes(8).toString('hex') + '@guest.medchat.local';
-        const passwordHash = await AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
+        const guestEmail = 'guest-' + crypto.randomBytes(8).toString('hex') + '@guest.medchat.local';        const passwordHash = await AuthService.hashPassword(crypto.randomBytes(32).toString('hex'));
         const user = await models.User.create({
           email: guestEmail,
           passwordHash,
@@ -177,6 +180,11 @@ class GuestController {
           status: 'active',
           emailVerified: false,
           phoneVerified: false,
+          isGuest: true,
+          guestExpiresAt: new Date(
+            Math.min(new Date(invite.expiresAt).getTime(),
+              Date.now() + guestAccess.guestSessionTtlDays() * 24 * 60 * 60 * 1000)
+          ),
           consentGiven: true,
           consentDate: new Date(),
           consentVersion: '1.0',
@@ -225,7 +233,7 @@ class GuestController {
           transaction,
         });
 
-        return { user, patient, chat: fullChat };
+        return { user, patient, chat: fullChat, invite };
       });
 
       const tokenPayload = {
@@ -253,6 +261,13 @@ class GuestController {
         patient: { id: created.patient.id },
         chat: created.chat,
       }, 201);
+
+      await guestAccess.audit('guest_invite.redeemed', created.invite, {
+        actorUserId: created.user.id,
+        ipAddress: req.ip || null,
+        userAgent: req.get('User-Agent'),
+        metadata: { chatId: created.chat.id },
+      });
     } catch (error) {
       next(error);
     }
@@ -270,7 +285,7 @@ class GuestController {
       if (!user || user.status !== 'active') {
         throw new AppError('Пользователь не найден', 404, 'NOT_FOUND');
       }
-      if (!/@guest\.medchat\.local$/.test(user.email)) {
+      if (!user.isGuest && !/@guest\.medchat\.local$/.test(user.email)) {
         throw new AppError('Аккаунт уже не гостевой', 409, 'DUPLICATE_ERROR');
       }
 
@@ -290,6 +305,25 @@ class GuestController {
 
       const passwordHash = await AuthService.hashPassword(password);
       await user.update({ email, passwordHash, emailVerified: false });
+
+      // Постоянный аккаунт: снимаем гостевой маркер и фиксируем переход.
+      // История чатов остаётся за тем же user.id — данные не переносятся,
+      // поэтому совпадение имени или телефона ничего не объединяет.
+      await user.update({ isGuest: false, guestUpgradedAt: new Date() });
+      try {
+        await models.AuditLog.create({
+          userId: user.id,
+          action: 'guest_account.upgraded',
+          entityType: 'user',
+          entityId: user.id,
+          ipAddress: req.ip || null,
+          userAgent: req.get('User-Agent'),
+          metadata: { from: 'guest_patient', to: 'patient' },
+        });
+      } catch (auditError) {
+        // eslint-disable-next-line no-console
+        console.error('[audit] guest upgrade: ' + auditError.message);
+      }
 
       const patient = await models.Patient.findOne({ where: { userId: user.id } });
       const tokenPayload = {

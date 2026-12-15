@@ -31,7 +31,10 @@ const Layout = ({ children }) => {
           <NavLink to="/files">Файлы</NavLink>
           <NavLink to="/settings">Настройки</NavLink>
           {user && (user.role === 'clinic_admin' || user.role === 'system_admin') && (
-            <NavLink to="/doctor-review">Подтверждение врачей</NavLink>
+            <>
+              <NavLink to="/doctor-review">Подтверждение врачей</NavLink>
+              <NavLink to="/clinic-invites">Приглашения пациентам</NavLink>
+            </>
           )}
         </nav>
         <div className="sidebar-theme">

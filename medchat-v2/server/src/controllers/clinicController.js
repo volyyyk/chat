@@ -7,6 +7,9 @@ const models = require('../models');
 const logger = require('../utils/logger');
 const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
+const guestAccess = require('../services/guestAccessService');
+const clinicalRecordsAdapter = require('../services/clinicalRecordsAdapter');
+const { assertEnabled } = require('../regional/policyEngine');
 
 // Payment credentials must never leave the server: any clinic member (not only
 // the admin) can read the clinic record through /clinics/:id.
@@ -546,6 +549,185 @@ class ClinicController {
       await clinic.update(updateData);
 
       res.json(publicClinicJSON(clinic));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Доступ администратора клиники к её приглашениям (или system_admin).
+   * Проверка владения выполняется здесь, а не только в роутере.
+   */
+  static async assertClinicAccess(req) {
+    const clinic = await models.Clinic.findByPk(req.params.id);
+    if (!clinic) {
+      throw new AppError('Clinic not found', 404, 'NOT_FOUND');
+    }
+    if (req.user.role !== 'system_admin' && req.user.id !== clinic.adminId) {
+      throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+    }
+    return clinic;
+  }
+
+  /**
+   * Выдать пациенту QR-приглашение от имени клиники.
+   * POST /api/clinics/:id/guest-invites
+   * { doctorId, appointmentId?, expiresInDays?, source? }
+   */
+  static async createGuestInvite(req, res, next) {
+    try {
+      const clinic = await ClinicController.assertClinicAccess(req);
+      const body = req.body || {};
+
+      const doctor = await models.Doctor.findOne({
+        where: { id: body.doctorId, clinicId: clinic.id },
+      });
+      if (!doctor) {
+        throw new AppError('Врач не найден в этой клинике', 404, 'NOT_FOUND');
+      }
+
+      const result = await guestAccess.issueInvite({
+        doctorId: doctor.id,
+        clinicId: clinic.id,
+        issuedByUserId: req.user.id,
+        appointmentId: body.appointmentId || null,
+        expiresInDays: body.expiresInDays,
+        source: body.source === 'mis_import' ? 'mis_import' : 'clinic_qr',
+        jurisdiction: req.user.jurisdiction,
+        req,
+      });
+
+      res.status(201).json({
+        inviteId: result.invite.id,
+        token: result.token,
+        inviteUrl: result.inviteUrl,
+        qrImage: result.qrImage,
+        expiresAt: result.expiresAt.toISOString(),
+        source: result.invite.source,
+        clinic: { id: clinic.id, name: clinic.name },
+        doctor: {
+          id: doctor.id,
+          fullName: result.doctor.user ? result.doctor.user.fullName : null,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Список приглашений клиники: активные, использованные и отозванные.
+   * Токен не возвращается — только статус и срок.
+   * GET /api/clinics/:id/guest-invites
+   */
+  static async listGuestInvites(req, res, next) {
+    try {
+      const clinic = await ClinicController.assertClinicAccess(req);
+      const invites = await models.ChatInvite.findAll({
+        where: { clinicId: clinic.id },
+        include: [
+          { model: models.Doctor, as: 'doctor', include: [{ model: models.User, as: 'user' }] },
+        ],
+        order: [['createdAt', 'DESC']],
+        limit: 50,
+      });
+
+      const now = Date.now();
+      res.json({
+        invites: invites.map((invite) => {
+          let status = 'active';
+          if (invite.revokedAt) status = 'revoked';
+          else if (invite.usedAt) status = 'used';
+          else if (new Date(invite.expiresAt).getTime() <= now) status = 'expired';
+          return {
+            id: invite.id,
+            status,
+            source: invite.source,
+            createdAt: invite.createdAt,
+            expiresAt: invite.expiresAt,
+            usedAt: invite.usedAt,
+            revokedAt: invite.revokedAt,
+            appointmentId: invite.appointmentId,
+            externalRecordId: invite.externalRecordId,
+            doctor: invite.doctor
+              ? {
+                id: invite.doctor.id,
+                fullName: invite.doctor.user ? invite.doctor.user.fullName : null,
+              }
+              : null,
+          };
+        }),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Отозвать приглашение клиники.
+   * DELETE /api/clinics/:id/guest-invites/:inviteId
+   */
+  static async revokeGuestInvite(req, res, next) {
+    try {
+      const clinic = await ClinicController.assertClinicAccess(req);
+      const invite = await models.ChatInvite.findOne({
+        where: { id: req.params.inviteId, clinicId: clinic.id },
+      });
+      if (!invite) {
+        throw new AppError('Приглашение не найдено', 404, 'NOT_FOUND');
+      }
+      await guestAccess.revokeInvite(invite, { actorUserId: req.user.id, req });
+      res.json({ id: invite.id, revokedAt: invite.revokedAt });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Импорт записи из клинической системы (адаптер).
+   * POST /api/clinics/:id/guest-invites/import
+   * { adapter?, record: { doctorId, externalRecordId?, appointmentId?, expiresInDays? } }
+   *
+   * Персональные и медицинские поля из записи отбрасываются до сохранения:
+   * Loomed нужен контекст чата, а не копия медицинской карты.
+   */
+  static async importGuestInvite(req, res, next) {
+    try {
+      const clinic = await ClinicController.assertClinicAccess(req);
+      // Флаг профиля: импорт из МИС выключен по умолчанию (нужен договор с
+      // конкретной системой и заключение о минимальном составе данных).
+      assertEnabled(req.user.jurisdiction, 'clinical_record_import');
+      const body = req.body || {};
+      const normalized = await clinicalRecordsAdapter.adapterRequest(
+        body.adapter,
+        body.record || {},
+        { clinicId: clinic.id }
+      );
+
+      const doctor = await models.Doctor.findOne({
+        where: { id: normalized.request.doctorId, clinicId: clinic.id },
+      });
+      if (!doctor) {
+        throw new AppError('Врач не найден в этой клинике', 404, 'NOT_FOUND');
+      }
+
+      const result = await guestAccess.issueInvite({
+        ...normalized.request,
+        doctorId: doctor.id,
+        issuedByUserId: req.user.id,
+        req,
+      });
+
+      res.status(201).json({
+        inviteId: result.invite.id,
+        token: result.token,
+        inviteUrl: result.inviteUrl,
+        qrImage: result.qrImage,
+        expiresAt: result.expiresAt.toISOString(),
+        source: result.invite.source,
+        adapter: normalized.adapter,
+        droppedFields: normalized.dropped,
+      });
     } catch (error) {
       next(error);
     }

@@ -119,6 +119,27 @@ function assertAllowed(jurisdictionId, category, requested) {
 }
 
 /**
+ * Feature-flag variant: the category is a mode (0/1) and the question is
+ * «включён ли сценарий в этом профиле», so the effective setting
+ * (`current`) decides, not the allowed range. A profile that turns the
+ * scenario off cannot be talked past by requesting 1.
+ */
+function assertEnabled(jurisdictionId, category) {
+  const decision = evaluate(jurisdictionId, category);
+  if (!decision.allowed || decision.value !== 1) {
+    const label = decision.category ? decision.category.label : category;
+    const error = new Error(
+      decision.reason || `Сценарий «${label}» выключен для профиля ${decision.profile.id}`
+    );
+    error.status = 403;
+    error.code = 'POLICY_DENIED';
+    error.isOperational = true;
+    throw error;
+  }
+  return decision;
+}
+
+/**
  * Full snapshot of the effective policies for an account — what the client
  * renders in Settings (region, data residency, retention notice) and what
  * the server exposes as the source of truth.
@@ -152,4 +173,4 @@ function describeFor(jurisdictionId) {
   };
 }
 
-module.exports = { evaluate, assertAllowed, describeFor };
+module.exports = { evaluate, assertAllowed, assertEnabled, describeFor };

@@ -25,6 +25,19 @@ router.use(authenticate());
 router.post('/:id/admin', authorize('system_admin'), validate(createClinicAdminSchema), ClinicController.createAdmin);
 
 /**
+ * QR-приглашения пациента (гостевой вход без регистрации).
+ * Доступ проверяет контроллер: администратор этой клиники или system_admin.
+ * POST /api/clinics/:id/guest-invites            { doctorId, appointmentId?, expiresInDays? }
+ * GET  /api/clinics/:id/guest-invites
+ * DELETE /api/clinics/:id/guest-invites/:inviteId
+ * POST /api/clinics/:id/guest-invites/import     { adapter?, record }
+ */
+router.post('/:id/guest-invites', ClinicController.createGuestInvite);
+router.get('/:id/guest-invites', ClinicController.listGuestInvites);
+router.post('/:id/guest-invites/import', ClinicController.importGuestInvite);
+router.delete('/:id/guest-invites/:inviteId', ClinicController.revokeGuestInvite);
+
+/**
  * @swagger
  * /api/clinics:
  *   post:

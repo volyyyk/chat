@@ -10,6 +10,7 @@ const CryptoService = require('../services/cryptoService');
 const PaymentService = require('../services/paymentService');
 const relayService = require('../services/relayService');
 const messageStatusService = require('../services/messageStatusService');
+const guestAccess = require('../services/guestAccessService');
 const { canAccessChat } = require('../utils/chatAccess');
 const { validateE2EEnvelope, isE2ERequired, isUserContentType } = require('../utils/e2eEnvelope');
 const {
@@ -965,33 +966,25 @@ class ChatController {
       // жить долго; одноразовость обеспечивает привязка инвайта к гостю).
       const days = Math.min(Math.max(parseInt(req.body && req.body.expiresInDays, 10) || 7, 1), 90);
 
-      // У врача один активный инвайт: предыдущие неиспользованные отзываем.
-      await models.ChatInvite.update(
-        { revokedAt: new Date() },
-        { where: { doctorId, revokedAt: null, usedAt: null } }
-      );
-
-      const token = crypto.randomBytes(32).toString('hex');
-      const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-      await models.ChatInvite.create({ token, doctorId, expiresAt });
-
-      const base = process.env.FRONTEND_URL || 'https://medchat.ru';
-      const inviteUrl = base.replace(/\/+$/, '') + '/connect?token=' + token;
-
-      // QR-картинка генерируется на сервере (пакет qrcode, CJS), чтобы
-      // web/desktop/mobile показывали готовый <img> без своих QR-библиотек.
-      const QRCode = require('qrcode');
-      const qrImage = await QRCode.toDataURL(inviteUrl, {
-        width: 512,
-        margin: 2,
-        errorCorrectionLevel: 'M',
+      // Выдача через общий сервис: отзыв предыдущего QR, привязка к клинике
+      // и запись в аудит — одинаково для врача, клиники и импорта из МИС.
+      const result = await guestAccess.issueInvite({
+        doctorId,
+        clinicId: doctor.clinicId || null,
+        issuedByUserId: req.user.id,
+        appointmentId: (req.body && req.body.appointmentId) || null,
+        expiresInDays: days,
+        source: 'doctor_qr',
+        jurisdiction: req.user.jurisdiction,
+        req,
       });
 
       res.status(201).json({
-        token,
-        inviteUrl,
-        qrImage,
-        expiresAt: expiresAt.toISOString(),
+        inviteId: result.invite.id,
+        token: result.token,
+        inviteUrl: result.inviteUrl,
+        qrImage: result.qrImage,
+        expiresAt: result.expiresAt.toISOString(),
         doctor: {
           id: doctor.id,
           fullName: doctor.user.fullName,

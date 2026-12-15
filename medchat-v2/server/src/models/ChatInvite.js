@@ -57,6 +57,34 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: true,
       field: 'revoked_at',
     },
+    // Клинический контекст (миграция 0016): кто выдал QR и в рамках какой
+    // организации/записи. По токену не передаётся ничего персонального.
+    clinicId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      field: 'clinic_id',
+    },
+    appointmentId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      field: 'appointment_id',
+    },
+    issuedByUserId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      field: 'issued_by_user_id',
+    },
+    source: {
+      type: DataTypes.STRING(32),
+      allowNull: false,
+      defaultValue: 'doctor_qr',
+      field: 'source',
+    },
+    externalRecordId: {
+      type: DataTypes.STRING(128),
+      allowNull: true,
+      field: 'external_record_id',
+    },
   }, {
     tableName: 'chat_invites',
     indexes: [
@@ -80,6 +108,16 @@ module.exports = (sequelize, DataTypes) => {
     ChatInvite.belongsTo(models.User, {
       foreignKey: 'guestUserId',
       as: 'guestUser',
+      onDelete: 'SET NULL',
+    });
+    ChatInvite.belongsTo(models.User, {
+      foreignKey: 'issuedByUserId',
+      as: 'issuedBy',
+      onDelete: 'SET NULL',
+    });
+    ChatInvite.belongsTo(models.Clinic, {
+      foreignKey: 'clinicId',
+      as: 'clinic',
       onDelete: 'SET NULL',
     });
   };
