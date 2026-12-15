@@ -438,11 +438,21 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
+/* Плавающий переключатель не сжимает подписи: иначе «Светлая / Тёмная / Как в системе»
+   наезжают друг на друга на узких экранах. */
+.theme-switch-floating { width: max-content; max-width: calc(100vw - 20px); }
+.theme-switch-floating .theme-switch-option { flex: 0 0 auto; }
 @media (max-width: 720px) {
   .sidebar-theme { display: none; }
-  .theme-switch-floating { top: 10px; right: 10px; }
-  .auth-page { padding-top: 74px; align-items: flex-start; }
-  .theme-switch-floating .theme-switch-option { min-height: 30px; padding: 4px 6px; font-size: 11px; }
+  /* На телефоне переключатель стоит над карточкой, а не плавает поверх полей:
+     на длинной форме регистрации плавающая пилюля накрывала текст. */
+  .auth-page { flex-direction: column; justify-content: flex-start; padding-top: 18px; }
+  .theme-switch-floating {
+    position: static;
+    align-self: center;
+    margin: 0 0 16px;
+  }
+  .theme-switch-floating .theme-switch-option { min-height: 44px; padding: 10px 12px; font-size: 12px; }
 }
 
 /* ============================================================
