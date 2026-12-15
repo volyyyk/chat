@@ -236,6 +236,10 @@ const LoginPage = () => {
         <p className="auth-switch">
           Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
         </p>
+        <p className="auth-switch muted">
+          Регистрация открыта только для врачей клиник-партнёров: нужен код клиники,
+          аккаунт активирует администратор.
+        </p>
         <div className="auth-patient-entry">
           <div>
             <strong>Вы пациент?</strong>
