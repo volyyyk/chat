@@ -18,6 +18,7 @@ const FilesPage = lazy(() => import('./pages/FilesPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const GuestConnectPage = lazy(() => import('./pages/GuestConnectPage'));
 const VkCallbackPage = lazy(() => import('./pages/VkCallbackPage'));
+const DoctorReviewPage = lazy(() => import('./pages/DoctorReviewPage'));
 
 function Protected({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -38,6 +39,7 @@ function AppRoutes() {
         <Route path="/chats/:chatId" element={<Protected><ChatPage /></Protected>} />
         <Route path="/files" element={<Protected><FilesPage /></Protected>} />
         <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
+        <Route path="/doctor-review" element={<Protected><DoctorReviewPage /></Protected>} />
         <Route path="/connect" element={<GuestConnectPage />} />
         <Route path="/vk-callback" element={<VkCallbackPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

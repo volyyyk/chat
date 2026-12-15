@@ -60,6 +60,95 @@ describe('ClinicController.inviteDoctor', () => {
   });
 });
 
+describe('ClinicController.verifyDoctor decisions', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    models.Clinic.findByPk.mockResolvedValue({ id: 'clinic-1', adminId: 'admin-1' });
+    models.Session.destroy.mockResolvedValue(1);
+  });
+
+  const makeDoctor = () => ({
+    id: 'doctor-profile-1',
+    userId: 'doctor-user-1',
+    user: { id: 'doctor-user-1', update: jest.fn().mockResolvedValue(undefined) },
+    update: jest.fn().mockResolvedValue(undefined),
+  });
+
+  test('approving a doctor stamps verifier and date, activates the account, keeps sessions', async () => {
+    const doctor = makeDoctor();
+    models.Doctor.findOne.mockResolvedValue(doctor);
+    const req = {
+      params: { id: 'clinic-1', doctorId: 'doctor-profile-1' },
+      validatedData: { verified: true, notes: 'Диплом проверен' },
+      user: { id: 'admin-1', role: 'clinic_admin' },
+    };
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await ClinicController.verifyDoctor(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(doctor.update).toHaveBeenCalledWith(expect.objectContaining({
+      verified: true,
+      verifiedBy: 'admin-1',
+      verificationNotes: 'Диплом проверен',
+      invitationStatus: 'accepted',
+    }));
+    expect(doctor.update.mock.calls[0][0].verificationDate).toBeInstanceOf(Date);
+    expect(doctor.user.update).toHaveBeenCalledWith({ status: 'active' });
+    // Подтверждение не должно отзывать сессии врача.
+    expect(AuthService.revokeAllRefreshTokens).not.toHaveBeenCalled();
+    expect(models.Session.destroy).not.toHaveBeenCalled();
+  });
+
+  test('rejecting a doctor records the reason and revokes sessions and sockets', async () => {
+    const doctor = makeDoctor();
+    models.Doctor.findOne.mockResolvedValue(doctor);
+    const req = {
+      params: { id: 'clinic-1', doctorId: 'doctor-profile-1' },
+      validatedData: { verified: false, notes: 'Документ о специализации не приложен' },
+      user: { id: 'admin-1', role: 'clinic_admin' },
+    };
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await ClinicController.verifyDoctor(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(doctor.update).toHaveBeenCalledWith(expect.objectContaining({
+      verified: false,
+      verifiedBy: null,
+      verificationDate: null,
+      verificationNotes: 'Документ о специализации не приложен',
+      invitationStatus: 'rejected',
+    }));
+    expect(AuthService.revokeAllRefreshTokens).toHaveBeenCalledWith(
+      'doctor-user-1',
+      'doctor_verification_revoked'
+    );
+    expect(models.Session.destroy).toHaveBeenCalledWith({ where: { userId: 'doctor-user-1' } });
+    expect(AuthService.disconnectUserSockets).toHaveBeenCalledWith('doctor-user-1');
+  });
+
+  test('a clinic admin of another clinic cannot verify (403)', async () => {
+    models.Doctor.findOne.mockResolvedValue(makeDoctor());
+    const req = {
+      params: { id: 'clinic-1', doctorId: 'doctor-profile-1' },
+      validatedData: { verified: true },
+      user: { id: 'admin-other', role: 'clinic_admin' },
+    };
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await ClinicController.verifyDoctor(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({
+      statusCode: 403,
+      code: 'AUTHORIZATION_ERROR',
+    }));
+  });
+});
+
 describe('ClinicController.verifyDoctor session revocation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
