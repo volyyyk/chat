@@ -9,14 +9,23 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { INVITE_ERRORS, buildInvitePath, parseInviteInput } from '../services/inviteLink';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
 import ThemeSwitch from '../components/ThemeSwitch';
 import ThreadMark from '../components/ThreadMark';
 
+const INVITE_ERROR_TEXT = {
+  [INVITE_ERRORS.EMPTY]: 'Ссылка приглашения пуста. Попросите врача показать QR-код заново.',
+  [INVITE_ERRORS.UNSAFE_LINK]: 'Это не ссылка приглашения Loomed.',
+  [INVITE_ERRORS.NOT_INVITE_LINK]: 'Ссылка ведёт не на страницу приглашения Loomed.',
+  [INVITE_ERRORS.BAD_TOKEN]: 'Код приглашения повреждён или скопирован не полностью.',
+};
+
 const GuestConnectPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const token = searchParams.get('token') || '';
+  const parsedInvite = parseInviteInput(searchParams.get('token') || '');
+  const token = parsedInvite.token || '';
   const [preview, setPreview] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
@@ -40,26 +49,27 @@ const GuestConnectPage = () => {
         if (!cancelled) setLoadError(err.message || 'Не удалось загрузить приглашение');
       }
     };
+    if (parsedInvite.error && parsedInvite.error !== INVITE_ERRORS.EMPTY) {
+      setLoadError(INVITE_ERROR_TEXT[parsedInvite.error] || INVITE_ERROR_TEXT[INVITE_ERRORS.BAD_TOKEN]);
+      return () => { cancelled = true; };
+    }
     if (token) load();
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, parsedInvite.error]);
 
   const openManualInvite = (e) => {
     e.preventDefault();
-    const raw = manualInvite.trim();
-    let candidate = raw;
-    try {
-      const parsed = new URL(raw);
-      candidate = parsed.searchParams.get('token') || '';
-    } catch (err) {
-      // A raw 64-character invite token is also accepted.
-    }
-    if (!/^[a-f0-9]{64}$/i.test(candidate)) {
-      setLoadError('Вставьте полную ссылку приглашения или 64-символьный токен.');
+    const parsed = parseInviteInput(manualInvite);
+    if (parsed.error) {
+      setLoadError(
+        parsed.error === INVITE_ERRORS.EMPTY
+          ? 'Вставьте полную ссылку приглашения или 64-символьный токен.'
+          : INVITE_ERROR_TEXT[parsed.error]
+      );
       return;
     }
     setLoadError('');
-    navigate('/connect?token=' + encodeURIComponent(candidate));
+    navigate(buildInvitePath(parsed.token));
   };
 
   const join = async (e) => {
