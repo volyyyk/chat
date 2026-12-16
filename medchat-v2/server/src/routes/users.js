@@ -15,6 +15,7 @@ const {
   updatePreferencesSchema,
   searchUsersSchema,
   confirmJurisdictionSchema,
+  deleteMeSchema,
 } = require('../validators/user');
 
 // Public routes
@@ -288,6 +289,32 @@ router.post('/me/avatar', uploadMiddleware('avatar'), UserController.uploadAvata
  *         description: Avatar deleted successfully
  */
 router.delete('/me/avatar', UserController.deleteAvatar);
+
+/**
+ * @swagger
+ * /api/users/me:
+ *   delete:
+ *     summary: Delete own account (requires confirmation secret)
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [secret]
+ *             properties:
+ *               secret:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Server-side account data deleted; clients wipe local data after this confirmation
+ *       401:
+ *         description: Invalid confirmation secret
+ */
+router.delete('/me', validate(deleteMeSchema), UserController.deleteMe);
 
 // Admin routes
 // NOTE: the admin role in this system is 'system_admin' (clinic admins get

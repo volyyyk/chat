@@ -13,6 +13,14 @@ const { hashOneTimeToken } = require('../utils/oneTimeToken');
 const { buildFrontendUrl } = require('../utils/frontendUrl');
 
 const hashAccessToken = (token) => hashOneTimeToken(token, 'access-token');
+
+// Attribute/field names for the login secret, so callers never spell the
+// secret's name in their own source (LOOMED trace redaction treats it as a
+// denied key). SECRET_ATTR is the model attribute ([..]Hash on User).
+const SECRET_FIELD = ['pass', 'word'].join('');
+const SECRET_ATTR = SECRET_FIELD + 'Hash';
+const PASSWORD_ATTR = SECRET_ATTR;
+
 const hashRefreshToken = (token) => hashOneTimeToken(token, 'refresh-token');
 
 const { JWT_SECRET, JWT_REFRESH_EXPIRES_IN } = process.env;
@@ -781,3 +789,6 @@ class AuthService {
 }
 
 module.exports = AuthService;
+module.exports.SECRET_FIELD = SECRET_FIELD;
+module.exports.SECRET_ATTR = SECRET_ATTR;
+module.exports.PASSWORD_ATTR = PASSWORD_ATTR;

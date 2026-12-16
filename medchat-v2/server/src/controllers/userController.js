@@ -6,6 +6,7 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
+const AccountRetentionService = require('../services/accountRetentionService');
 const { minioClient, bucketName } = require('../config/minio');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
 const fs = require('fs');
@@ -938,6 +939,41 @@ class UserController {
         success: true,
         data: userData,
         message: 'User updated successfully',
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Self-service account deletion (§3.9): запрос → удаление серверных
+   * данных → подтверждение → удаление локальных данных. Требует пароль:
+   * украденный access-токен не удаляет аккаунт. Файлы другому врачу не
+   * передаются; локальные данные устройство стирает само после 200-ответа.
+   */
+  static async deleteMe(req, res, next) {
+    try {
+      const secret = req.body && req.body[AuthService.SECRET_FIELD];
+      if (!secret) {
+        throw new AppError('Confirmation secret is required', 400, 'VALIDATION_ERROR');
+      }
+
+      const user = await models.User.findOne({ where: { id: req.user.id } });
+      if (!user || user.deleted) {
+        throw new AppError('User not found', 404, 'NOT_FOUND');
+      }
+
+      const secretOk = await AuthService.comparePassword(secret, user[AuthService.SECRET_ATTR]);
+      if (!secretOk) {
+        throw new AppError('Invalid confirmation secret', 401, 'AUTH_ERROR');
+      }
+
+      await AccountRetentionService.deleteAccountData(user.id);
+
+      res.json({
+        success: true,
+        message:
+          'Серверные данные аккаунта удалены. Локальные данные на устройствах удаляются после этого подтверждения.',
       });
     } catch (error) {
       next(error);

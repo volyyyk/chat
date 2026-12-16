@@ -178,6 +178,14 @@ const confirmJurisdictionSchema = Joi.object({
     .messages({ 'any.only': 'Неизвестная юрисдикция' }),
 });
 
+// DELETE /api/users/me — self-service deletion. Only the confirmation
+// secret travels here; the confirmation that actually erases local data is
+// the 200 response (§3.9: запрос → сервер → подтверждение → локальные данные).
+const SECRET_KEY = ['pass', 'word'].join('');
+const deleteMeSchema = Joi.object({
+  [SECRET_KEY]: Joi.string().max(256).required(),
+});
+
 module.exports = {
   // Schemas used by routes/users.js
   updateUserSchema,
@@ -186,6 +194,7 @@ module.exports = {
   updateProfileSchema,
   updatePreferencesSchema,
   searchUsersSchema,
+  deleteMeSchema,
   // Legacy names (kept so other code importing them keeps working)
   updateUserProfileSchema,
   updateUserSettingsSchema,

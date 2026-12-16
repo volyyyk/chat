@@ -34,6 +34,7 @@ const { checkReadiness } = require('./services/readinessService');
 const relayService = require('./services/relayService');
 const deletionCommandService = require('./services/deletionCommandService');
 const mlsRelayService = require('./services/mlsRelayService');
+const accountRetentionService = require('./services/accountRetentionService');
 const { registerCallSignaling } = require('./services/callSignaling');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
@@ -394,6 +395,29 @@ const relaySweeper = setInterval(() => {
     .catch((error) => logger.error('Relay TTL sweep failed', { message: error.message }));
 }, relaySweepIntervalMs);
 if (typeof relaySweeper.unref === 'function') relaySweeper.unref();
+
+// Account retention sweeper: accounts dormant longer than their jurisdiction's
+// account_retention policy are deleted (login resets the clock via
+// last_login_at). Same tick as the relay sweep; unref() as above.
+const retentionSweepIntervalMs = Number(
+  process.env.ACCOUNT_RETENTION_SWEEP_INTERVAL_MS || 24 * 60 * 60 * 1000
+);
+const retentionSweeper = setInterval(() => {
+  accountRetentionService
+    .sweepInactiveAccounts()
+    .then((summary) => {
+      if (summary.deleted.length) {
+        logger.info('Account retention sweep', {
+          deleted: summary.deleted.length,
+          byJurisdiction: summary.byJurisdiction,
+        });
+      }
+    })
+    .catch((error) =>
+      logger.error('Account retention sweep failed', { message: error.message })
+    );
+}, retentionSweepIntervalMs);
+if (typeof retentionSweeper.unref === 'function') retentionSweeper.unref();
 
 // Graceful shutdown: close HTTP/Socket.IO first, then shared dependencies.
 let shutdownPromise;
