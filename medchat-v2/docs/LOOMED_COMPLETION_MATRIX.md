@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** `e16d674`, 2026-12-16 (обновлены проверки среза после исправления декодирования путей в rate limiter; строки 1–37 — срез 2026-12-15/16)
+- **Срез:** `7c691e9`, 2026-12-16 (обновлены проверки после дизайн-прохода Web, клиентского Trace, Bluetooth LE и frame-level crypto звонков)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
@@ -68,18 +68,18 @@ DONE ставится только там, где в этом срезе про�
 
 | Проверка | Команда | Итог | Код |
 |---|---|---|---|
-| Веб-тесты | `cd medchat-v2/web && npm test` | 140 тестов, 140 pass, 0 fail | 0 |
-| Веб-lint | `npm run lint` | 0 ошибок, 17 предупреждений (прежние) | 0 |
-| Веб-сборка | `npm run build` | ✓ built in 272 ms | 0 |
-| Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 8 наборов, 81 тест pass | 0 |
+| Веб-тесты | `cd medchat-v2/web && npm test` | 154 теста, 154 pass, 0 fail | 0 |
+| Веб-lint | `npm run lint` | 0 ошибок, 19 предупреждений (прежние) | 0 |
+| Веб-сборка | `npm run build` | ✓ built in 299 ms | 0 |
+| Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 10 наборов, 94 теста pass | 0 |
 | Мобильный lint | `npx eslint src/` | 0 ошибок, 105 предупреждений (прежние) | 0 |
-| Сервер | `cd medchat-v2/server && DB_NAME=medchat_it_test JWT_SECRET=ci-test-secret-1234 NODE_ENV=test npx jest --runInBand --silent` | 779 pass, 9 skipped (74 из 75 наборов, 1 skipped), открытых handle нет | 0 |
+| Сервер | `cd medchat-v2/server && DB_NAME=medchat JWT_SECRET=ci-test-secret-1234 npx jest --runInBand --silent` | 792 pass, 9 skipped (75 наборов, 1 skipped) | 0 |
 | Сервер lint | `npx eslint src/` | 0 ошибок, 73 предупреждения (прежние) | 0 |
-| Интерфейс 390×844 | сборка ветки: вход → меню → Чаты → чат → Файлы; `/transfer` | success, overflow нет, клипа 0, наложений 0, низкого контраста 0, JS-ошибок нет | 0 |
-| Интерфейс 1280×900 | то же на десктопной ширине | success, те же показатели | 0 |
+| Интерфейс 390×844 | Preview (порт 3000, сборка ветки, API 5100, БД `loomed`): вход → «Последние чаты» → Чаты → чат → Настройки → Безопасность → Диагностика и Trace | success, overflow нет, клипа 0, наложений 0, низкого контраста 0, JS-ошибок страницы нет (два 401 `/api/auth/refresh` при анонимной загрузке — ожидаемо) | 0 |
+| Интерфейс 1280×900 | вход → «Последние чаты» → переключение тёмной темы → Диагностика и Trace | success, те же показатели | 0 |
 | QR-перенос (API+e2e) | init → chunk → finalize → consume через preview API; страница `/transfer` в браузере | consume 200, QR расшифрован; импорт ключей в HTTP-превью остановлен fail-closed WebCrypto | 0 |
 
-Единственная сетевая ошибка в браузерных прогонах — `GET /api/auth/refresh` → 401 при анонимной загрузке: локальный API без Redis не выдаёт сессию, к вёрстке отношения не имеет.
+Единственная сетевая ошибка в браузерных прогонах — `GET /api/auth/refresh` → 401 при анонимной загрузке: сессии ещё нет, к вёрстке отношения не имеет. Preview работает на `loomed` (миграции 0017–0021 применены), вход `doctor@medchat.test` / `TESTCLINIC` проверен через API (200).
 
 ## Региональный слой (срез 2026-12-15)
 
@@ -103,6 +103,9 @@ DONE ставится только там, где в этом срезе про�
 | Экран «Диагностика и Trace» (`web/src/pages/DiagnosticsPage.jsx`, маршрут `/diagnostics`, карточка в настройках) | PASS (Web) | браузер 390 и 1280, светлая и тёмная тема; фильтр по `trace_id` и подтверждение экспорта проверены вручную |
 | Журнал на мобильном клиенте (`mobile/src/services/trace.js`, `DiagnosticsScreen.js`) | DONE (мобильный Trace реализован в `0e06307`) | 15+ тестов `trace.jest.test.js`; прогон на устройстве NOT VERIFIED |
 | Серверное хранилище Trace: `POST /api/trace/events` (батч до 100, строгий whitelist, идемпотентность по `eventId`, нормализация route), `GET /api/trace/events` (только свои события, фильтры `traceId`/`requestId`/`eventType`, курсорная пагинация), TTL 72 ч + sweeper | DONE (сервер) | миграция `0021-trace-events`; 12 unit-тестов `server/tests/trace.test.js`; 5 Postgres-тестов `server/tests/postgres/trace.pg.test.js`; живой прогон через Preview API (login 200, POST 201, GET 200) |
+| Клиентская отправка Trace (`web/src/services/traceSync.js`): офлайн-очередь, повтор с backoff, идемпотентные `eventId`, rate limit, экспорт JSON/отчёт с подтверждением | DONE (Web) | `web/scripts/traceSync.test.mjs`; экран «Диагностика и Trace» проверен в браузере 390 и 1280 |
+| Bluetooth LE discovery/pairing: JS-протокол (`bluetoothProtocol.js`, `bluetoothService.js`, `webBluetooth.js`), нативные модули Swift/Kotlin | PARTIAL | `web/scripts/bluetooth.test.mjs`, `mobile/src/services/bluetoothService.jest.test.js`; нативные модули не компилировались, на устройствах NOT VERIFIED |
+| Frame-level E2EE групповых звонков (`web/src/services/groupCallCrypto.js`) | PARTIAL | `web/scripts/groupCallCrypto.test.mjs`; сессия/SFU и серверная валидация сигналов не сделаны |
 
 ## Что осталось
 
