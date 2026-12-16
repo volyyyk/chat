@@ -7,4 +7,18 @@ ignore = [
   # Мы собираем на stable, и x25519 (x-only умножение) баг не затрагивает.
   # Снять игнор, когда выйдет crypto_box на curve25519-dalek >= 5.1.0.
   "RUSTSEC-2026-0620",
+  # crypto-bigint 0.5.5 приходит через elliptic-curve 0.13 <- p256/p384/k256
+  # (openmls_rust_crypto 0.6.0 / hpke-rs-rust-crypto 0.7.0). Тайминговый
+  # advisory касается арифметики P-кривых; наш MLS ciphersuite — 1
+  # (X25519/AES-GCM/Ed25519), P-кривые в протоколе не вызываются.
+  # Снять после перехода на openmls 0.10 (стабильный) с elliptic-curve >= 0.14
+  # и crypto-bigint >= 0.7.6; совместимого обновления в 0.9.2 нет.
+  "RUSTSEC-2026-0387",
+  # libcrux-kem 0.0.9 попадает только в lockfile как optional-ветка hpke-rs
+  # (фича `libcrux`). `cargo tree -i hpke-rs-libcrux --features mls` пуст —
+  # в сборку крейта и wasm эта зависимость не входит; оба advisory (паника
+  # на коротких ключах/seed) относятся к неиспользуемому коду.
+  # Снять после openmls 0.10 (hpke-rs 0.8 / libcrux-kem 0.0.12).
+  "RUSTSEC-2026-0331",
+  "RUSTSEC-2026-0330",
 ]
