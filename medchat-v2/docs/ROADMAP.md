@@ -9,7 +9,7 @@
 - **Основная ветка:** `main` (стабильная). **Рабочая ветка:** `feat/closed-beta-2026-12`.
 - **Матрица готовности:** [LOOMED_COMPLETION_MATRIX.md](LOOMED_COMPLETION_MATRIX.md).
 - **Дизайн-система:** [../DESIGN.md](../DESIGN.md).
-- **Решения и их причины:** [../../.mlai/DECISIONS.md](../../.mlai/DECISIONS.md).
+- **Архитектура и протоколы:** [ARCHITECTURE.md](ARCHITECTURE.md), [E2E_PROTOCOL.md](E2E_PROTOCOL.md).
 
 ## 1. Где проект сейчас
 

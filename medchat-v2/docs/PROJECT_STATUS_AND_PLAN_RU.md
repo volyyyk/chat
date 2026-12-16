@@ -1,12 +1,13 @@
 # MedChat — статус проекта и план действий
 
-Обновлено: 12 декабря 2026. Источник статуса: репозиторий и GitHub Actions; зелёный CI относится только к конкретному commit.
+Обновлено: 16 декабря 2026. Источник статуса: репозиторий и GitHub Actions; зелёный CI относится только к конкретному commit.
+Сводная матрица готовности LOOMED по требованиям: [LOOMED_COMPLETION_MATRIX.md](LOOMED_COMPLETION_MATRIX.md).
 
 ## Коротко: где мы сейчас
 
-MedChat v2 — большой функциональный прототип с сервером, веб-клиентом, Android Compose, Expo/React Native reference-клиентом, Rust crypto core и desktop-каркасом. **Это ещё не публичный релиз и не система для реальных пациентов.** Пока использовать только вымышленные тестовые данные.
+MedChat v2 (продукт Loomed) — большой функциональный прототип с сервером, веб-клиентом, Android Compose, Expo/React Native reference-клиентом, Rust crypto core и desktop-каркасом. **Это ещё не публичный релиз и не система для реальных пациентов.** Пока использовать только вымышленные тестовые данные.
 
-Рабочая ветка: `chore/full-stack-modernization-2026-12`. PR #57 открыт, в `main` не слит. По состоянию на 12.12.2026 ветка diverged: она на 508 коммитов впереди общей точки, а main — на 4 коммита впереди. Четыре main-only коммита: добавление trustProxy.js и теста numeric/subnet proxy policy, затем два revert, удаливших оба файла. Итоговое дерево main не содержит этих двух файлов; содержательной незабранной функциональной разницы по этим четырём коммитам нет. При этом требуется отдельная проверка текущей реализации proxy policy в нашей ветке перед интеграцией. Не делать merge автоматически.
+Рабочая ветка: `feat/closed-beta-2026-12`, Draft PR #97. `main` (`fac392a78b71ac8be78e1a5e6b273bc15089bf76`) — предок ветки: fast-forward безопасен, конфликтов и посторонних коммитов в `main` нет. Слияние в `main` разрешено владельцем и выполняется fast-forward push после зелёного CI и approval gate.
 
 ## Что уже сделано (по коду и проверкам)
 
@@ -21,8 +22,9 @@ MedChat v2 — большой функциональный прототип с �
 
 ## Проверки: что действительно известно
 
-- Текущий head рабочей ветки с исправлением Android EAS: `6dbd3d47`. PR #57 открыт, в `main` не слит.
-- CI на `6dbd3d4` (проверено через check-runs GitHub API): 30 success, 1 skipped (`Refresh all npm and Cargo dependency manifests and locks` — ручной workflow), падений нет. В том числе зелёные: Release gate, Server tests, E2E smoke, Docker Compose smoke, PostgreSQL migration smoke, Web build, Rust core, N-API, WASM/Olm, оба Android-клиента, оба iOS smoke, desktop/Tauri, k6.
+- Текущий head рабочей ветки `feat/closed-beta-2026-12`: `332f30fb142f960fb7687bea27bbef4e85904860` (Draft PR #97; `main` — его предок, fast-forward безопасен).
+- CI run `49744084091` на `332f30f` (`workflow_dispatch`, проверено через GitHub API): 30 jobs success, 1 skipped (`Refresh all npm and Cargo dependency manifests and locks` — ручной workflow), 0 failures. Зелёные: Release gate, Server tests (unit + integration), Server tests on real Postgres, PostgreSQL 16→19 dump/restore smoke, E2E smoke, Docker Compose smoke, Web client build, Olm web/mobile client tests, Rust core, Rust dependency audit (cargo-audit), npm dependency audit, N-API, Olm WASM build, оба Android-клиента, Expo SDK 58 native module compile (Android и iOS), iOS smoke, desktop/Tauri, k6, fuzz smoke.
+- История ниже — проверки на прежнем head `6dbd3d4` (12.12.2026), до перехода на ветку закрытой беты.
 - EAS: Android preview APK и iOS Simulator — success в [run 48957975851](https://github.com/volyyyk/chat/actions/runs/48957975851). Падение Android было из-за R8 (`Missing class java.awt.Component` из JNA, которым UniFFI-биндинги грузят `libmedchat_core.so`); починено consumer-правилами в `modules/medcore-crypto/android/consumer-rules.pro`. Подробности — в `HANDOFF_WINDOWS_LOCAL_AI_RU.md`, раздел 3.
 - Последний прогон CI, который успел дойти до тестов до следующего push, выявил две реальные проблемы:
   - Server integration auth tests: тестовый mock не моделировал активные Session и оператор Sequelize `Op.in`; тест refresh всё ещё ожидал plaintext refresh-token, хотя реализация уже ищет хэшированный и legacy-токен. Исправлено в `46f9972d2bd8ab75923bc14fa79c8cf4c4e450ce`.
@@ -51,13 +53,11 @@ MedChat v2 — большой функциональный прототип с �
 
 ## План: что делаем дальше
 
-### Этап 1 — стабилизировать ветку (делаю сам)
-- Получить полный CI на актуальном head; устранить только подтверждённые причины падений.
-- Разобрать main-only commits: два proxy-файла добавлялись, но затем оба были удалены двумя revert-коммитами; перед интеграцией проверить, что текущий trust-proxy конфиг в нашей ветке не имеет дефекта.
-- Разобрать `ios-smoke: abandoned` и почему Expo iOS job был skipped; не ослаблять release gate ради зелёной галочки.
-- Проверить lint warnings и ошибки без отключения правил и без удаления работающей логики.
-- Сверить текущую ветку с main и подготовить безопасный план разрешения 4 коммитов расхождения.
-- Привести главные README и статусные документы к единому фактическому состоянию.
+### Этап 1 — стабилизировать ветку (выполнено на `332f30f`)
+- Полный CI на `332f30f` зелёный (run `49744084091`: 30 success, 1 skipped, 0 failures).
+- `main` — предок ветки, посторонних коммитов нет; слияние возможно fast-forward.
+- lint: 0 ошибок (предупреждения не блокируют CI).
+- README, ROADMAP, статусные документы и матрица LOOMED сверены с кодом и CI.
 
 ### Этап 2 — проверить EAS и push
 - Запустить отдельный ручной EAS verification workflow (только авторизация и project:info, без сборки).
@@ -78,7 +78,7 @@ MedChat v2 — большой функциональный прототип с �
 ## Что нужно от владельца проекта
 
 Сейчас от тебя не требуется компьютер или терминал. В нужный момент я попрошу только конкретное действие в браузере/телефоне:
-1. Если GitHub покажет `Approve and run` / подтверждение workflow — нажать его для PR #57.
+1. Если GitHub покажет `Approve and run` / подтверждение workflow — нажать его для PR #97; для fast-forward слияния в `main` подтвердить approval gate.
 2. Для настоящего push на Android — добавить FCM V1 service account в Expo/EAS (JSON-файл, не присылать его в чат).
 3. Когда будет готов staging — открыть тестовую ссылку и проверить приложение на телефоне.
 
@@ -86,8 +86,8 @@ MedChat v2 — большой функциональный прототип с �
 
 ## Главные ссылки
 
-- [Рабочая ветка](https://github.com/volyyyk/chat/tree/chore/full-stack-modernization-2026-12)
-- [PR #57](https://github.com/volyyyk/chat/pull/57)
+- [Рабочая ветка](https://github.com/volyyyk/chat/tree/feat/closed-beta-2026-12)
+- [Draft PR #97](https://github.com/volyyyk/chat/pull/97)
 - [GitHub Actions](https://github.com/volyyyk/chat/actions)
 - [GitHub Actions secrets](https://github.com/volyyyk/chat/settings/secrets/actions)
 - [Expo project](https://expo.dev)

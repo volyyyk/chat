@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** `bb022b7`, 2026-12-16 (обновлены строки 8, 26–28; добавлены self-delete аккаунта и sweeper неактивности)
+- **Срез:** `e16d674`, 2026-12-16 (обновлены проверки среза после исправления декодирования путей в rate limiter; строки 1–37 — срез 2026-12-15/16)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
@@ -63,22 +63,23 @@ DONE ставится только там, где в этом срезе про�
 
 ## Проверки этого среза
 
-Все команды выполнены 2026-12-15 на `409625af`, каждая — с реальным кодом возврата.
+Все команды выполнены 2026-12-16 на `e16d674`, каждая — с реальным кодом возврата.
 
 | Проверка | Команда | Итог | Код |
 |---|---|---|---|
-| Веб-тесты | `cd medchat-v2/web && npm test` | 74 теста, 74 pass, 0 fail | 0 |
-| Веб-lint | `npm run lint` | 0 ошибок, 11 предупреждений (прежние) | 0 |
-| Веб-сборка | `npm run build` | ✓ built in 247 ms | 0 |
-| Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 3 набора, 42 теста pass | 0 |
-| Мобильный lint | `npx eslint src/` | 0 ошибок, 93 предупреждения (прежние) | 0 |
-| Контракты | `npm run test:contracts` | без падений | 0 |
-| Сервер | `cd medchat-v2/server && npx jest --runInBand --silent` | 656 pass, 9 skipped (63 из 64 наборов) | 0 |
-| Сервер lint | `npm run lint` | 0 ошибок, 67 предупреждений | 0 |
-| PostgreSQL | `DB_PASSWORD=postgres npx jest --config tests/postgres/jest.config.js --runInBand --forceExit` | 5 наборов, 65 тестов pass | 0 |
+| Веб-тесты | `cd medchat-v2/web && npm test` | 132 теста, 132 pass, 0 fail | 0 |
+| Веб-lint | `npm run lint` | 0 ошибок, 16 предупреждений (прежние) | 0 |
+| Веб-сборка | `npm run build` | ✓ built in 281 ms | 0 |
+| Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 8 наборов, 81 тест pass | 0 |
+| Мобильный lint | `npx eslint src/` | 0 ошибок, 105 предупреждений (прежние) | 0 |
+| Контракты | `cd medchat-v2/mobile && npm run test:contracts` | 25 тестов pass, 0 fail | 0 |
+| Сервер | `cd medchat-v2/server && npx jest --runInBand --silent` (DB `medchat_it_test`) | 775 pass, 9 skipped (74 из 75 наборов, 1 skipped) | 0 |
+| Сервер lint | `npm run lint` | 0 ошибок, 74 предупреждения | 0 |
+| PostgreSQL | `DB_PASSWORD=postgres npx jest --config tests/postgres/jest.config.js --runInBand --forceExit` | 6 наборов, 76 тестов pass | 0 |
 | Rust | `cd medchat-v2/core && cargo test --tests` | 30 pass, 0 fail | 0 |
-| Интерфейс 390×844 | сборка ветки: `assert_text` → `fill` → `click` → `assert_text` | success, overflow нет, клипа 0, наложений 0, низкого контраста 0 | 0 |
-| Интерфейс 1280×900 | то же + переключение тёмной темы | success, те же показатели | 0 |
+| npm audit | `npm audit --omit=dev` в `server`, `web`, `mobile` | 0 уязвимостей в каждом | 0 |
+| Интерфейс 390×844 | сборка ветки: `assert_text` → `fill` → `click` → `assert_text` | success, overflow нет, клипа 0, наложений 0, низкого контраста 0 (срез 2026-12-15, в этом срезе не перепроверялось) | 0 |
+| Интерфейс 1280×900 | то же + переключение тёмной темы | success, те же показатели (срез 2026-12-15, в этом срезе не перепроверялось) | 0 |
 
 Единственная сетевая ошибка в браузерных прогонах — `GET /api/auth/refresh` → 401 при анонимной загрузке: локальный API без Redis не выдаёт сессию, к вёрстке отношения не имеет.
 
