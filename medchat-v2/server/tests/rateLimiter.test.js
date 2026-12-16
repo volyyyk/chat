@@ -154,6 +154,9 @@ describe('rate limiter security configuration', () => {
     // Windows-разделитель режет сегменты так же, как слэш.
     expect(skipped('/static/..\\api\\chats')).toBe(false);
 
+    // Кодирование, снятое на четвёртом и более слое, тоже указывает на '..'.
+    expect(skipped('/static/%2525252e%2525252e/api/chats')).toBe(false);
+
     // Битая escape-последовательность не должна ни бросать, ни освобождать
     // защищённый путь.
     expect(() => skipped('/static/%zz')).not.toThrow();

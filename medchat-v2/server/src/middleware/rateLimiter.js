@@ -349,7 +349,7 @@ function normaliseRequestPath(req) {
 // один слой (прокси, статика, будущий код), поэтому решение об освобождении не
 // должно зависеть от числа слоёв кодирования. Ограничение в MAX_PATH_DECODE_ROUNDS
 // не даёт зациклиться на патологических входах.
-const MAX_PATH_DECODE_ROUNDS = 3;
+const MAX_PATH_DECODE_ROUNDS = 8;
 
 function decodePathRepeatedly(requestPath) {
   let decoded = requestPath;
@@ -358,8 +358,9 @@ function decodePathRepeatedly(requestPath) {
     try {
       next = decodeURIComponent(decoded);
     } catch {
-      // Битая escape-последовательность не раскодируется дальше: проверка идёт
-      // по тому, что удалось прочитать.
+      // Битая escape-последовательность (например, '%' из имени файла вроде
+      // 100%25.png после первого раскодирования) не раскодируется дальше:
+      // проверка идёт по тому, что удалось прочитать.
       return decoded;
     }
     if (next === decoded) return decoded;
@@ -368,17 +369,15 @@ function decodePathRepeatedly(requestPath) {
   return decoded;
 }
 
-function hasDotDotSegment(requestPath) {
+function hasDotDotSegment(decodedPath) {
   // '\' — разделитель пути на Windows-хостинге статики; на Linux он обычный
   // символ, но резать по нему сегменты дешевле, чем ждать такого развёртывания.
-  return decodePathRepeatedly(requestPath)
-    .split(/[/\\]/)
-    .some((segment) => segment === '..');
+  return decodedPath.split(/[/\\]/).some((segment) => segment === '..');
 }
 
 function isRateLimitSkipPath(req) {
   const requestPath = normaliseRequestPath(req);
-  if (hasDotDotSegment(requestPath)) return false;
+  if (hasDotDotSegment(decodePathRepeatedly(requestPath))) return false;
   if (RATE_LIMIT_SKIP_EXACT_PATHS.includes(requestPath)) return true;
   // /api-docs и /static смонтированы как префиксы: под ними живут ассеты
   // (swagger-ui.css, /static/app.js), но соседние /api-docs-foo и /statics —
