@@ -1,11 +1,12 @@
 /**
  * MedChat Web App
  */
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import Layout from './components/Layout';
+import { startTraceSync } from './services/traceSync';
 
 // Страницы грузятся по требованию: стартовый чанк — оболочка и вход, а
 // тяжёлый чат (olm/ratchet/tweetnacl) приезжает только при открытии.
@@ -33,6 +34,10 @@ function Protected({ children }) {
 
 function AppRoutes() {
   const { isAuthenticated, isLoading } = useAuth();
+  useEffect(() => {
+    const sync = startTraceSync();
+    if (isAuthenticated) sync.flush().catch(() => {});
+  }, [isAuthenticated]);
   return (
     <Suspense fallback={<div className="page-loading">Загрузка...</div>}>
       <Routes>

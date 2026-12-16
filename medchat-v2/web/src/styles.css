@@ -755,6 +755,8 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 }
 .diag-toggle input { width: 18px; height: 18px; accent-color: var(--primary); }
 .diag-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+.diag-sync { margin-bottom: 20px; }
+.diag-sync .diag-actions { margin: 8px 0 12px; }
 .diag-export { margin-bottom: 20px; border-color: var(--primary-light); }
 .diag-export-title { margin: 0 0 6px; font-family: var(--font-display); font-size: 18px; }
 .diag-export-check { font-size: 13px; margin: 0 0 8px; }

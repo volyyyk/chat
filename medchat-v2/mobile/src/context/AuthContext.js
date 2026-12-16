@@ -10,6 +10,7 @@ import { authService } from '../services/authService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
 import { getPushToken } from '../services/pushToken';
+import { startTraceSync } from '../services/traceSync';
 
 export const AuthContext = createContext(null);
 
@@ -18,6 +19,11 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const sync = startTraceSync({ tokenProvider: async () => token || getSecret('authToken') });
+    if (token) sync.flush().catch(() => {});
+  }, [token]);
 
   // Load user data from storage on startup
   useEffect(() => {

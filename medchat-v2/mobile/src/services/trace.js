@@ -14,7 +14,7 @@ export const TRACE_STORAGE_KEY = 'loomed.trace.v1';
 export const TRACE_MAX_EVENTS = 500;
 export const TRACE_MAX_STRING = 120;
 
-const ALLOWED_KEYS = [
+export const ALLOWED_TRACE_KEYS = [
   'eventId',
   'traceId',
   'requestId',
@@ -56,6 +56,7 @@ export function createTraceId(prefix = 'trc') {
 
 const UUID_LIKE = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const LONG_ID_LIKE = /\/[0-9a-f]{16,}/gi;
+const OPAQUE_SEGMENT = /\/[A-Za-z0-9_-]{40,}/g;
 const NUMERIC_ID = /\/\d+/g;
 
 /** Маршрут без query и конкретных идентификаторов. */
@@ -65,6 +66,7 @@ export function normalizeRoute(path) {
   const normalized = clean
     .replace(UUID_LIKE, '/:id')
     .replace(LONG_ID_LIKE, '/:id')
+    .replace(OPAQUE_SEGMENT, '/:id')
     .replace(NUMERIC_ID, '/:id');
   return normalized.length > TRACE_MAX_STRING
     ? `${normalized.slice(0, TRACE_MAX_STRING)}…`
@@ -81,7 +83,7 @@ function cleanString(value) {
 export function sanitizeEvent(input = {}) {
   if (!input || typeof input !== 'object') return null;
   const event = {};
-  for (const key of ALLOWED_KEYS) {
+  for (const key of ALLOWED_TRACE_KEYS) {
     if (!(key in input)) continue;
     const value = input[key];
     if (value === undefined || value === null || value === '') continue;
@@ -223,6 +225,13 @@ export class TraceLog {
       this.events = this.events.slice(this.events.length - this.max);
     }
     await this.persist();
+    if (recordListener) {
+      try {
+        recordListener(event);
+      } catch {
+        /* сбой синхронизации не должен ломать запись события */
+      }
+    }
     return event;
   }
 
@@ -277,6 +286,13 @@ export class TraceLog {
     }
     return lines.join('\n');
   }
+}
+
+let recordListener = null;
+
+/** Подписка синхронизации на новые события; не более одного слушателя. */
+export function setTraceListener(listener) {
+  recordListener = typeof listener === 'function' ? listener : null;
 }
 
 let sharedLog = null;

@@ -9,6 +9,7 @@ import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles, cardStyles } from '../styles/commonStyles';
 import { auditEvents, getTraceLog, summarize } from '../services/trace';
+import { getTraceSync, startTraceSync } from '../services/traceSync';
 import { Alert } from '../utils/alert';
 
 const MODE_STORAGE_KEY = 'loomed.trace.mode';
@@ -19,6 +20,13 @@ const DiagnosticsScreen = ({ navigation }) => {
   const [mode, setMode] = useState('simple');
   const [pendingReport, setPendingReport] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(() => getTraceSync().status());
+  const [syncing, setSyncing] = useState(false);
+  const [serverEvents, setServerEvents] = useState([]);
+  const [serverCursor, setServerCursor] = useState(null);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverError, setServerError] = useState('');
+  const [pendingServerReport, setPendingServerReport] = useState(null);
 
   const refresh = useCallback(async () => {
     await log.ensureLoaded();
@@ -32,6 +40,81 @@ const DiagnosticsScreen = ({ navigation }) => {
   }, [log]);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  useEffect(() => {
+    const sync = startTraceSync({ log });
+    sync.init().then(() => {
+      setSyncStatus(sync.status());
+      if (sync.pending().length) sync.flush().catch(() => {});
+    }).catch(() => {});
+    const unsubscribe = sync.subscribe(setSyncStatus);
+    return unsubscribe;
+  }, [log]);
+
+  const syncNow = async () => {
+    setSyncing(true);
+    try {
+      const sync = getTraceSync();
+      const status = await sync.flush({ force: true });
+      setSyncStatus(status);
+      await refresh();
+      if (status.lastStatus === 'auth_required') {
+        Alert.alert('Нужен вход', 'Очередь сохранена на устройстве и уйдёт после входа в аккаунт.');
+      } else if (status.pending > 0) {
+        Alert.alert('Очередь сохранена', `Будут отправлены позже: ${status.pending}.`);
+      } else {
+        Alert.alert('Готово', 'Разрешённые события Trace отправлены на сервер.');
+      }
+    } catch (error) {
+      Alert.alert('Нет связи', 'Очередь сохранена на устройстве.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const loadServerEvents = async (cursor = null) => {
+    setServerLoading(true);
+    setServerError('');
+    try {
+      const data = await getTraceSync().listServer({ limit: 50, cursor: cursor || undefined });
+      const items = Array.isArray(data.events) ? data.events : [];
+      setServerEvents((prev) => (cursor ? [...prev, ...items] : items));
+      setServerCursor(data.nextCursor || null);
+    } catch (error) {
+      setServerError(error && error.status ? `Сервер отклонил запрос (HTTP ${error.status}).` : 'Нет связи с сервером. Очередь не затронута.');
+    } finally {
+      setServerLoading(false);
+    }
+  };
+
+  const prepareServerReport = () => {
+    if (!serverEvents.length) return;
+    setPendingServerReport({
+      content: JSON.stringify({
+        generatedAt: new Date().toISOString(),
+        source: 'server-trace',
+        eventCount: serverEvents.length,
+        events: serverEvents,
+      }, null, 2),
+      check: `Событий вашего аккаунта: ${serverEvents.length}. Только разрешённые поля: без текста сообщений, файлов, медицинских данных и секретов.`,
+    });
+  };
+
+  const shareServerReport = async () => {
+    const content = pendingServerReport && pendingServerReport.content;
+    if (!content) return;
+    setPendingServerReport(null);
+    try {
+      await Share.share({ message: content, title: 'Loomed server Trace' });
+    } catch (error) {
+      try {
+        await Clipboard.setStringAsync(content);
+        Alert.alert('Готово', 'Отчёт скопирован в буфер обмена.');
+      } catch (copyError) {
+        Alert.alert('Ошибка', 'Не удалось открыть отправку отчёта.');
+      }
+    }
+  };
 
   const checks = useMemo(() => auditEvents(log.events), [events, log]);
   const stats = useMemo(() => summarize(log.events), [events, log]);
@@ -130,6 +213,40 @@ const DiagnosticsScreen = ({ navigation }) => {
             : 'Несоответствий ACK, доставки, удаления и сохранения нет'}
         </Text>
       </View>
+      <View style={styles.syncPanel}>
+        <Text style={[textStyles.bodySmall, styles.syncTitle]}>Серверный Trace</Text>
+        <Text style={[textStyles.bodySmall, styles.syncStatus]}>
+          В очереди: {syncStatus.pending} · отправлено: {syncStatus.sentTotal}
+          {syncStatus.lastStatus === 'offline' ? ' · нет сети' : ''}
+          {syncStatus.lastStatus === 'auth_required' ? ' · нужен вход' : ''}
+          {syncStatus.lastError ? ` · ${syncStatus.lastError}` : ''}
+        </Text>
+        {serverError ? <Text style={[textStyles.bodySmall, styles.checkWarn]}>{serverError}</Text> : null}
+        <View style={styles.syncButtons}>
+          <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.syncButton]} onPress={syncNow} disabled={syncing}>
+            <Text style={buttonStyles.buttonPrimaryText}>{syncing ? 'Отправка…' : 'Синхронизировать'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[buttonStyles.buttonSecondary, styles.syncButton]} onPress={() => loadServerEvents(null)} disabled={serverLoading}>
+            <Text style={styles.secondaryText}>{serverLoading ? 'Загрузка…' : 'Серверные события'}</Text>
+          </TouchableOpacity>
+        </View>
+        {serverEvents.length > 0 ? (
+          <TouchableOpacity style={[buttonStyles.buttonSecondary, styles.syncButton]} onPress={prepareServerReport}>
+            <Text style={styles.secondaryText}>Экспорт серверных событий ({serverEvents.length})</Text>
+          </TouchableOpacity>
+        ) : null}
+        {serverCursor ? (
+          <TouchableOpacity style={styles.clearButton} onPress={() => loadServerEvents(serverCursor)} disabled={serverLoading}>
+            <Text style={styles.secondaryText}>Показать ещё</Text>
+          </TouchableOpacity>
+        ) : null}
+        {serverEvents.slice(0, 10).map((entry, index) => (
+          <Text key={entry.eventId || `${entry.traceId}-${index}`} style={styles.meta}>
+            {entry.eventType} · {entry.result || '—'} · {entry.traceId}
+            {entry.expiresAt ? ` · до ${entry.expiresAt}` : ''}
+          </Text>
+        ))}
+      </View>
       <View style={styles.actions}>
         <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.action]} onPress={prepareReport} disabled={busy}>
           <MaterialIcons name="description" size={18} color={colors.text.primaryInverse} />
@@ -175,6 +292,25 @@ const DiagnosticsScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+      <Modal visible={Boolean(pendingServerReport)} transparent animationType="fade" onRequestClose={() => setPendingServerReport(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={[textStyles.h5, styles.modalTitle]}>Подтвердите экспорт серверного Trace</Text>
+            <Text style={[textStyles.bodySmall, styles.modalCheck]}>{pendingServerReport && pendingServerReport.check}</Text>
+            <ScrollView style={styles.preview}>
+              <Text style={styles.previewText}>{pendingServerReport ? pendingServerReport.content : ''}</Text>
+            </ScrollView>
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={[buttonStyles.buttonSecondary, styles.modalButton]} onPress={() => setPendingServerReport(null)}>
+                <Text style={styles.secondaryText}>Отмена</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.modalButton]} onPress={shareServerReport}>
+                <Text style={buttonStyles.buttonPrimaryText}>Подтвердить и отправить</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -195,6 +331,11 @@ const styles = StyleSheet.create({
   summaryText: { color: colors.text.secondary },
   checkOk: { color: colors.primary[700] },
   checkWarn: { color: colors.error[600] },
+  syncPanel: { margin: spacing[4], marginBottom: 0, padding: spacing[3], gap: spacing[2], backgroundColor: colors.surface.primary, borderRadius: spacing[3] },
+  syncTitle: { color: colors.text.primary, fontWeight: '700' },
+  syncStatus: { color: colors.text.secondary },
+  syncButtons: { flexDirection: 'row', gap: spacing[2] },
+  syncButton: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing[2] },
   actions: { padding: spacing[4], gap: spacing[2] },
   action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing[2] },
   clearButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

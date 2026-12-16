@@ -7,6 +7,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { auditEvents, getTraceLog, summarize } from '../services/trace';
+import { getTraceSync, startTraceSync } from '../services/traceSync';
 
 const RESULT_LABEL = {
   ok: 'Успех',
@@ -62,8 +63,16 @@ const DiagnosticsPage = () => {
   const [alphaMode, setAlphaMode] = useState(false);
   const [pendingExport, setPendingExport] = useState(null);
   const [notice, setNotice] = useState('');
+  const [syncStatus, setSyncStatus] = useState(() => getTraceSync().status());
+  const [syncing, setSyncing] = useState(false);
+  const [serverEvents, setServerEvents] = useState([]);
+  const [serverCursor, setServerCursor] = useState(null);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverError, setServerError] = useState('');
+  const [pendingServerExport, setPendingServerExport] = useState(null);
 
   const log = useMemo(() => getTraceLog(), []);
+  const sync = useMemo(() => getTraceSync(), []);
 
   const reload = useCallback(() => {
     setEvents(log.list({ limit: 500 }));
@@ -72,6 +81,69 @@ const DiagnosticsPage = () => {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  useEffect(() => {
+    const active = startTraceSync({ log });
+    setSyncStatus(active.status());
+    const unsubscribe = active.subscribe(setSyncStatus);
+    active.flush().catch(() => {});
+    return unsubscribe;
+  }, [log]);
+
+  const syncNow = async () => {
+    setSyncing(true);
+    setNotice('');
+    try {
+      const status = await sync.flush({ force: true });
+      setSyncStatus(status);
+      reload();
+      if (status.lastStatus === 'auth_required') {
+        setNotice('Сессия истекла: очередь сохранена на устройстве и уйдёт после повторного входа.');
+      } else if (status.pending > 0) {
+        setNotice(`Очередь сохранена: ${status.pending} событий будут отправлены позже.`);
+      } else {
+        setNotice('Разрешённые события Trace отправлены на сервер.');
+      }
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const loadServerEvents = async (cursor = null) => {
+    setServerLoading(true);
+    setServerError('');
+    try {
+      const data = await sync.listServer({ limit: 50, cursor: cursor || undefined });
+      const items = Array.isArray(data.events) ? data.events : [];
+      setServerEvents((prev) => (cursor ? [...prev, ...items] : items));
+      setServerCursor(data.nextCursor || null);
+    } catch (error) {
+      const status = error && error.status;
+      setServerError(status ? `Сервер отклонил запрос (HTTP ${status}).` : 'Нет связи с сервером. Очередь не затронута.');
+    } finally {
+      setServerLoading(false);
+    }
+  };
+
+  const startServerExport = () => {
+    if (!serverEvents.length) return;
+    setPendingServerExport({
+      content: JSON.stringify({
+        generatedAt: new Date().toISOString(),
+        source: 'server-trace',
+        eventCount: serverEvents.length,
+        events: serverEvents,
+      }, null, 2),
+    });
+  };
+
+  const confirmServerExport = () => {
+    if (!pendingServerExport) return;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    download(pendingServerExport.content, `loomed-server-trace-${stamp}.json`);
+    setPendingServerExport(null);
+    setNotice('Серверный отчёт сохранён на устройство.');
+  };
 
   const components = useMemo(() => {
     const names = new Set(events.map((event) => event.component || 'app'));
@@ -129,9 +201,10 @@ const DiagnosticsPage = () => {
       </div>
 
       <p className="muted diag-lede">
-        Журнал живёт только на этом устройстве: сообщения, файлы, пароли и ключи в него не
-        попадают. Одна операция ищется по trace_id, а request_id совпадает с тем, что получил
-        сервер.
+        Журнал хранится на этом устройстве, а разрешённые поля (тип события, код ошибки,
+        длительность, обезличенный маршрут) по команде отправляются в защищённый Trace вашего
+        аккаунта. Содержимое сообщений, файлы, медицинские данные, пароли, токены и ключи не
+        попадают ни в журнал, ни на сервер.
       </p>
 
       {notice && (
@@ -235,6 +308,77 @@ const DiagnosticsPage = () => {
           Очистить журнал
         </button>
       </div>
+
+      <section className="card diag-sync" aria-label="Синхронизация Trace с сервером">
+        <h4 className="diag-export-title">Серверный Trace</h4>
+        <p className="muted diag-export-check">
+          В очереди: {syncStatus.pending} · Отправлено: {syncStatus.sentTotal} ·
+          Последняя синхронизация: {syncStatus.lastSyncAt ? formatTime(syncStatus.lastSyncAt) : '—'}
+          {syncStatus.lastStatus === 'offline' ? ' · Нет сети' : ''}
+          {syncStatus.lastStatus === 'auth_required' ? ' · Нужен вход' : ''}
+          {syncStatus.lastError ? ` · ${syncStatus.lastError}` : ''}
+        </p>
+        <div className="diag-actions">
+          <button type="button" className="btn btn-primary" onClick={syncNow} disabled={syncing}>
+            {syncing ? 'Отправка…' : 'Синхронизировать'}
+          </button>
+          <button type="button" className="btn" onClick={() => loadServerEvents(null)} disabled={serverLoading}>
+            {serverLoading ? 'Загрузка…' : 'Показать серверные события'}
+          </button>
+          <button type="button" className="btn" onClick={startServerExport} disabled={!serverEvents.length}>
+            Экспорт серверных событий
+          </button>
+        </div>
+        {serverError && <div className="alert alert-error" role="alert">{serverError}</div>}
+        {serverEvents.length > 0 && (
+          <>
+            <ul className="diag-events">
+              {serverEvents.map((event, index) => (
+                <li key={event.eventId || `${event.traceId}-${event.receivedAt}-${index}`} className={`diag-event diag-${event.result || 'ok'}`}>
+                  <div className="diag-event-head">
+                    <span className="diag-event-time">{formatTime(event.timestamp || event.receivedAt)}</span>
+                    <span className="diag-event-type">{event.eventType}</span>
+                    <span className="diag-event-result">{RESULT_LABEL[event.result] || event.result || '—'}</span>
+                  </div>
+                  <div className="diag-event-meta">
+                    <span>{componentLabel(event.component)}</span>
+                    {event.route && <span className="diag-mono">{event.route}</span>}
+                    {event.errorCode && <span className="diag-mono">{event.errorCode}</span>}
+                    <span className="diag-mono">{event.traceId}</span>
+                    <span>{event.expiresAt ? `до ${formatTime(event.expiresAt)}` : ''}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {serverCursor && (
+              <div className="diag-actions">
+                <button type="button" className="btn" onClick={() => loadServerEvents(serverCursor)} disabled={serverLoading}>
+                  Показать ещё
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {pendingServerExport && (
+          <div className="card diag-export" role="dialog" aria-label="Подтверждение экспорта серверного Trace">
+            <h4 className="diag-export-title">Экспорт серверных событий</h4>
+            <ul className="diag-export-list">
+              <li>Загружено событий вашего аккаунта: {serverEvents.length}</li>
+              <li>Только разрешённые поля: без текста сообщений, файлов, медицинских данных и секретов</li>
+              <li>В файл попадут поля, показанные выше</li>
+            </ul>
+            <pre className="diag-export-preview">{pendingServerExport.content.split('\n').slice(0, 8).join('\n')}</pre>
+            <div className="diag-actions">
+              <button type="button" className="btn btn-primary" onClick={confirmServerExport}>
+                Подтвердить и скачать
+              </button>
+              <button type="button" className="btn" onClick={() => setPendingServerExport(null)}>
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       {pendingExport && (
         <div className="card diag-export" role="dialog" aria-label="Подтверждение экспорта">
