@@ -899,7 +899,7 @@ jobs:
         run: node --test src/services/olmCrypto.test.mjs
         working-directory: medchat-v2/web
 
-      - name: Web MLS client tests (OpenMLS wasm: group, key packages, epochs, ack purge)
+      - name: Web MLS client tests (OpenMLS wasm - group, key packages, epochs, ack purge)
         run: node --test src/services/mlsClient.test.mjs
         working-directory: medchat-v2/web
 
@@ -923,7 +923,7 @@ jobs:
         run: node --test src/services/olmCrypto.test.mjs
         working-directory: medchat-v2/mobile
 
-      - name: Mobile MLS client tests (OpenMLS wasm: group, welcome, ack purge, replay, removal)
+      - name: Mobile MLS client tests (OpenMLS wasm - group, welcome, ack purge, replay, removal)
         run: node --test src/services/mlsClient.test.mjs
         working-directory: medchat-v2/mobile
 
