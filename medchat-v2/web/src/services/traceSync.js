@@ -23,6 +23,11 @@ export const TRACE_MIN_INTERVAL_MS = 15000;
 export const TRACE_MAX_BACKOFF_MS = 5 * 60 * 1000;
 export const TRACE_SENT_LIMIT = 500;
 
+const AUTH_REQUIRED_CODES = new Map([
+  [401, 'UNAUTHORIZED'],
+  [403, 'FORBIDDEN'],
+]);
+
 const ID_RE = /^[A-Za-z0-9_.:-]+$/;
 const RESULT_RE = /^[A-Za-z0-9_-]+$/;
 const ERROR_CODE_RE = /^[A-Z0-9_]{1,120}$/;
@@ -260,9 +265,10 @@ export class TraceSync {
           this.emit();
           continue;
         }
-        if (status === 401 || status === 403) {
+        const authError = AUTH_REQUIRED_CODES.get(status);
+        if (authError) {
           this.state.lastStatus = 'auth_required';
-          this.state.lastError = status === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN';
+          this.state.lastError = authError;
           this.state.nextAttemptAt = this.now() + this.minIntervalMs;
           this.persist();
           this.emit();

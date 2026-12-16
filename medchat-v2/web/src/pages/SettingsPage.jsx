@@ -500,6 +500,7 @@ const SettingsPage = () => {
         <input className="search-input" type="password" value={restorePassword} onChange={(e) => setRestorePassword(e.target.value)} placeholder="Пароль от копии" />
 
         <h3 className="section-title">Мои копии</h3>
+        <div className="table-wrap">
         <table className="table">
           <thead>
             <tr><th>Дата</th><th>Тип</th><th>Статус</th><th></th></tr>
@@ -519,6 +520,7 @@ const SettingsPage = () => {
             {backups.length === 0 && <tr><td colSpan="4" className="muted">Копий нет</td></tr>}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="card">

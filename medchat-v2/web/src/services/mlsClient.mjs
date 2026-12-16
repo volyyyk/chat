@@ -37,12 +37,14 @@ export function bytesToBase64(bytes) {
   return out;
 }
 
+const BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
 export function base64ToBytes(str) {
   if (typeof str !== 'string') throw new Error('mls: invalid base64');
   const clean = str.replace(/\s+/g, '');
-  if (clean.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(clean)) throw new Error('mls: invalid base64');
+  if (!BASE64_RE.test(clean)) throw new Error('mls: invalid base64');
   const pad = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
-  const out = new Uint8Array((clean.length / 4) * 3 - pad);
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4) - pad);
   let p = 0;
   for (let i = 0; i < clean.length; i += 4) {
     const n =

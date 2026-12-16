@@ -79,6 +79,7 @@ import {
   ChatReplayGuard,
   V3ChatError,
 } from "../services/v3Chat";
+import { ENVELOPE_V3 } from "../services/envelopeV3.mjs";
 import {
   ratchetEnabled,
   setRatchetEnabled,
@@ -246,12 +247,15 @@ function decorateV3Message(m, env, myUserId, keys, chatId, v3) {
   }
 }
 
+const ENVELOPE_DECORATORS = new Map([[ENVELOPE_V3, decorateV3Message]]);
+
 async function decorateMessage(m, myUserId, keys, chatId, v3) {
   const env = getEnvelope(m);
   if (!env) {
     return { ...m, displayText: m.content || "", e2e: false };
   }
-  if (env.v === 3) return decorateV3Message(m, env, myUserId, keys, chatId, v3);
+  const decorateVersion = ENVELOPE_DECORATORS.get(env.v);
+  if (decorateVersion) return decorateVersion(m, env, myUserId, keys, chatId, v3);
   let plain = null;
   try {
     if (env.alg === "olm-v1") {

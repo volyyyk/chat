@@ -68,7 +68,7 @@ export function deriveCallSession({ callId, role, mySecretKey, peerPublicKey }) 
   } catch (error) {
     throw new Error('CALL_KEY_INVALID');
   }
-  if (!shared || shared.length !== 32 || shared.every((byte) => byte === 0)) {
+  if (!shared || shared.length !== KEY_BYTES || shared.every((byte) => byte === 0)) {
     throw new Error('CALL_KEY_INVALID');
   }
   const okm = hkdf(

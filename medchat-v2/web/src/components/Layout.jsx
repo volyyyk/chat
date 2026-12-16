@@ -1,11 +1,12 @@
 /**
  * Оболочка приложения Loomed.
  *
- * Одна нить на экран: активный раздел помечен коротким штрихом-волокном слева,
- * а не заливкой-пилюлей. На телефоне навигация уходит в шторку под шапкой,
- * чтобы горизонтальная лента пунктов не выглядела как чужой продукт.
+ * На компьютере разделы живут в боковой колонке, а на телефоне — в нижней
+ * панели из четырёх вкладок: «Главная», «Чаты», «Файлы» и «Ещё» (шторка с
+ * диагностикой, Trace, настройками, темой и выходом). Так экран занят
+ * содержанием, а не меню.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ThreadMark from './ThreadMark';
@@ -20,8 +21,8 @@ const ICONS = {
   pulse: 'M3 12.5h4l2.5-6 4 12 2.5-6H21',
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8-3-2.2-.9-.6-1.5 1-2.1-2-2-2 1-1.6-.6L11.7 3h-2.8L8 5.9l-1.6.6-2-1-2 2 1 2.1-.6 1.5L1 12l1.8.9.6 1.5-1 2.1 2 2 2-1 1.6.6.9 2.9h2.8l.9-2.9 1.6-.6 2 1 2-2-1-2.1.6-1.5L20 12Z',
   logout: 'M15 6.5V4.5H4.5v15H15v-2M12 12h9m0 0-3.2-3.2M21 12l-3.2 3.2',
-  menu: 'M4 7h16M4 12h16M4 17h16',
   close: 'M6 6l12 12M18 6 6 18',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 };
 
 const Icon = ({ name, size = 18 }) => (
@@ -32,7 +33,7 @@ const Icon = ({ name, size = 18 }) => (
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.5"
+    strokeWidth={name === 'more' ? 2.2 : 1.5}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
@@ -61,6 +62,12 @@ const Layout = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const closeRef = useRef(null);
+  const moreRef = useRef(null);
+
+  const isChatRoom = /^\/chats\/[^/]+/.test(location.pathname);
+  const isMoreActive =
+    /^\/(diagnostics|settings|doctor-review|clinic-invites)/.test(location.pathname);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -70,9 +77,32 @@ const Layout = ({ children }) => {
     if (!menuOpen) return undefined;
     const onKey = (event) => {
       if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key === 'Tab') {
+        const nodes = document.querySelectorAll(
+          '.more-sheet a[href], .more-sheet button:not(:disabled), .more-sheet [tabindex]:not([tabindex="-1"])'
+        );
+        if (!nodes.length) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const timer = setTimeout(() => closeRef.current?.focus(), 30);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+      if (moreRef.current) moreRef.current.focus();
+    };
   }, [menuOpen]);
 
   const handleLogout = async () => {
@@ -92,26 +122,34 @@ const Layout = ({ children }) => {
     </NavLink>
   );
 
+  const tabLink = (to, icon, label, end = false) => (
+    <NavLink key={to} to={to} end={end} className="tabbar-item">
+      <Icon name={icon} size={22} />
+      <span>{label}</span>
+    </NavLink>
+  );
+
+  const sheetLink = (to, icon, label) => (
+    <NavLink key={to} to={to} className="more-sheet-link" onClick={() => setMenuOpen(false)}>
+      <Icon name={icon} size={20} />
+      <span>{label}</span>
+      <span className="more-sheet-arrow" aria-hidden="true">›</span>
+    </NavLink>
+  );
+
+  const layoutClass =
+    'layout' + (menuOpen ? ' is-menu-open' : '') + (isChatRoom ? ' is-chat-route' : '');
+
   return (
-    <div className={'layout' + (menuOpen ? ' is-menu-open' : '')}>
+    <div className={layoutClass}>
       <header className="topbar">
-        <button
-          className="topbar-burger"
-          type="button"
-          aria-expanded={menuOpen}
-          aria-controls="loomed-nav"
-          aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          <Icon name={menuOpen ? 'close' : 'menu'} size={20} />
-        </button>
         <span className="brand-lockup brand-lockup--top">
           <ThreadMark size={24} strands={3} label="" />
           <span className="brand-wordmark">Loomed</span>
         </span>
         <span className="topbar-status">
           <span className="status-dot" aria-hidden="true" />
-          Защищённая связь
+          <span className="topbar-status-text">Защищённая связь</span>
         </span>
       </header>
 
@@ -174,15 +212,100 @@ const Layout = ({ children }) => {
         </div>
       </aside>
 
-      <button
-        className="nav-scrim"
-        type="button"
-        tabIndex={-1}
-        aria-hidden="true"
-        onClick={() => setMenuOpen(false)}
-      />
-
       <main className="content">{children}</main>
+
+      <nav className="tabbar" aria-label="Основные разделы">
+        {user?.isGuest ? (
+          <>
+            {tabLink('/chats', 'chat', 'Чат с врачом')}
+            <button
+              ref={moreRef}
+              type="button"
+              className={'tabbar-item tabbar-more' + (isMoreActive ? ' active' : '')}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              aria-controls="loomed-more"
+              aria-current={isMoreActive ? 'page' : undefined}
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon name="more" size={22} />
+              <span>Ещё</span>
+            </button>
+          </>
+        ) : (
+          <>
+            {tabLink('/', 'home', 'Главная', true)}
+            {tabLink('/chats', 'chat', 'Чаты')}
+            {tabLink('/files', 'file', 'Файлы')}
+            <button
+              ref={moreRef}
+              type="button"
+              className={'tabbar-item tabbar-more' + (isMoreActive ? ' active' : '')}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              aria-controls="loomed-more"
+              aria-current={isMoreActive ? 'page' : undefined}
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon name="more" size={22} />
+              <span>Ещё</span>
+            </button>
+          </>
+        )}
+      </nav>
+
+      {menuOpen && (
+        <>
+          <button
+            className="sheet-scrim"
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => setMenuOpen(false)}
+          />
+          <section
+            className="more-sheet"
+            id="loomed-more"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ещё"
+          >
+            <div className="more-sheet-head">
+              <span className="more-sheet-title">Ещё</span>
+              <button
+                ref={closeRef}
+                type="button"
+                className="more-sheet-close"
+                aria-label="Закрыть меню"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            <div className="more-sheet-list">
+              {sheetLink('/settings', 'settings', 'Настройки')}
+              {!user?.isGuest && sheetLink('/diagnostics', 'pulse', 'Диагностика и Trace')}
+              {isClinicAdmin && sheetLink('/doctor-review', 'shield', 'Подтверждение врачей')}
+              {isClinicAdmin && sheetLink('/clinic-invites', 'users', 'Приглашения пациентам')}
+            </div>
+            <div className="more-sheet-theme">
+              <span className="more-sheet-label">Тема оформления</span>
+              <ThemeSwitch />
+            </div>
+            <div className="more-sheet-user">
+              <span className="user-avatar" aria-hidden="true">{initialsOf(user)}</span>
+              <span className="user-meta">
+                <span className="user-name">{displayName}</span>
+                <span className="user-role">{ROLE_LABEL[user?.role] || (user?.isGuest ? 'Гость' : 'Участник')}</span>
+              </span>
+              <button className="btn btn-secondary btn-small more-sheet-exit" type="button" onClick={handleLogout}>
+                <Icon name="logout" size={16} />
+                Выйти
+              </button>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 };

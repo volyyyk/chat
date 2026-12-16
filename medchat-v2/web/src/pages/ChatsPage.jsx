@@ -1,7 +1,7 @@
 /**
  * Chats list with search
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -81,6 +81,8 @@ const ChatsPage = () => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const loadSeq = useRef(0);
 
   const { user } = useAuth();
   const isDoctor = !!(user && user.role === 'doctor');
@@ -202,8 +204,20 @@ const ChatsPage = () => {
   };
 
   const load = useCallback(async () => {
+    void reloadKey;
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setError('');
+    let watchdog;
     try {
-      const data = await api.get('/api/chats?limit=50' + (search ? '&search=' + encodeURIComponent(search) : ''));
+      const data = await Promise.race([
+        api.get('/api/chats?limit=50' + (search ? '&search=' + encodeURIComponent(search) : '')),
+        new Promise((_, reject) => {
+          watchdog = setTimeout(() => reject(new Error('Сервер не ответил вовремя. Попробуйте ещё раз.')), 10000);
+        }),
+      ]);
+      clearTimeout(watchdog);
+      if (seq !== loadSeq.current) return;
       const rows = data.data || [];
       setChats(rows);
       setPreviews({});
@@ -215,22 +229,29 @@ const ChatsPage = () => {
         await ensureRegisteredKey(myId).catch(() => {});
       }
       decryptPreviews(rows, myId)
-        .then((map) => setPreviews(map))
+        .then((map) => {
+          if (seq === loadSeq.current) setPreviews(map);
+        })
         .catch(() => {});
     } catch (err) {
-      setError(err.message);
+      clearTimeout(watchdog);
+      if (seq !== loadSeq.current) return;
+      setError(err.message || 'Не удалось загрузить переписку');
+      setChats([]);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
-  }, [search, user]);
+  }, [search, user, reloadKey]);
 
   useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
 
+  const showSkeleton = loading && chats.length === 0;
+
   return (
-    <div>
+    <div className="chats-page">
       <div className="list-head">
         <div className="list-head-text">
           <p className="eyebrow">ПЕРЕПИСКА</p>
@@ -245,46 +266,81 @@ const ChatsPage = () => {
             </svg>
             <input
               className="search-input"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
               aria-label="Поиск по переписке"
               placeholder={isDoctor ? 'Поиск по пациентам…' : 'Поиск по врачам…'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Очистить поиск"
+                onClick={() => setSearch('')}
+              >
+                ×
+              </button>
+            )}
           </span>
           {isDoctor && (
-            <button className="btn btn-primary" onClick={createInvite} disabled={inviteBusy}>
+            <button className="btn btn-primary list-invite-btn" onClick={createInvite} disabled={inviteBusy}>
               {inviteBusy ? 'Создаём…' : 'Пригласить по QR'}
             </button>
           )}
         </div>
       </div>
-      {error && <div className="alert alert-error">{error}</div>}
+      <p className="list-count" aria-live="polite">
+        {loading && chats.length > 0
+          ? 'Обновляем список…'
+          : !error && !showSkeleton
+            ? (search ? 'Найдено: ' : 'Переписок: ') + chats.length
+            : ''}
+      </p>
+      {error && (
+        <div className="alert alert-error list-error" role="alert">
+          <span className="list-error-text">Не удалось загрузить переписку: {error}</span>
+          <button type="button" className="btn btn-secondary btn-small" onClick={() => setReloadKey((k) => k + 1)}>
+            Повторить
+          </button>
+        </div>
+      )}
 
       {isDoctor && inviteError && <div className="alert alert-error">{inviteError}</div>}
 
       {isDoctor && invite && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3 style={{ marginTop: 0 }}>Приглашение создано</h3>
-          <p className="muted" style={{ fontSize: 14 }}>
+        <div className="card invite-panel">
+          <div className="invite-panel-head">
+            <h3>Приглашение создано</h3>
+            <button className="btn btn-small invite-close" type="button" onClick={() => setInvite(null)}>Закрыть</button>
+          </div>
+          <p className="muted invite-text">
             Покажите QR-код пациенту или скачайте картинку и отправьте её в мессенджер:
             пациент откроет фото в приложении Loomed (галерея вместо камеры), даст согласие
             на обработку персональных данных и сразу попадёт в чат с вами, без регистрации.
           </p>
-          <img src={invite.qrImage} alt="QR-код приглашения" width={220} height={220} style={{ display: 'block' }} />
-          <p style={{ wordBreak: 'break-all', fontSize: 13 }}>{invite.inviteUrl}</p>
-          <p className="muted" style={{ fontSize: 13 }}>
-            Действует до: {new Date(invite.expiresAt).toLocaleString('ru-RU')}
-          </p>
-          <button className="btn btn-secondary" onClick={() => printInvite(invite)}>Распечатать QR</button>{' '}
-          <button className="btn btn-secondary" onClick={() => downloadInvite(invite)}>Скачать QR-файл</button>{' '}
-          <button className="btn" onClick={() => setInvite(null)}>Закрыть</button>
+          <div className="invite-body">
+            <img src={invite.qrImage} alt="QR-код приглашения" width={200} height={200} />
+            <div className="invite-info">
+              <p className="invite-url">{invite.inviteUrl}</p>
+              <p className="muted invite-expiry">
+                Действует до: {new Date(invite.expiresAt).toLocaleString('ru-RU')}
+              </p>
+              <div className="invite-actions">
+                <button className="btn btn-secondary btn-small" onClick={() => printInvite(invite)}>Распечатать QR</button>
+                <button className="btn btn-secondary btn-small" onClick={() => downloadInvite(invite)}>Скачать QR-файл</button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
       {!isDoctor && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3 style={{ marginTop: 0 }}>Добавить врача</h3>
-          <p className="muted" style={{ fontSize: 14 }}>
+        <div className="card connect-panel">
+          <h3>Добавить врача</h3>
+          <p className="muted">
             Вставьте ссылку-приглашение от врача (или отсканируйте QR-код камерой
             телефона). Врачей может быть несколько: каждый добавляется отдельно.
           </p>
@@ -293,6 +349,7 @@ const ChatsPage = () => {
             <input
               className="search-input"
               placeholder="Ссылка-приглашение или токен"
+              aria-label="Ссылка-приглашение или токен"
               value={connectValue}
               onChange={(e) => { setConnectValue(e.target.value); setConnectError(''); }}
             />
@@ -301,31 +358,51 @@ const ChatsPage = () => {
         </div>
       )}
 
-      <div className="card">
-        <div className="chat-list chat-list-page">
-        {loading && chats.length === 0 && (
-          <div aria-hidden="true">
-            <div className="skeleton skeleton-row" />
-            <div className="skeleton skeleton-row" />
-            <div className="skeleton skeleton-row" />
+      <div className="card list-card">
+        <div className="chat-list chat-list-page" aria-busy={loading ? 'true' : 'false'}>
+        {showSkeleton && (
+          <div className="skeleton-list" role="status" aria-label="Загружаем переписку">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="skeleton-row skeleton-chat" aria-hidden="true">
+                <span className="skeleton skeleton-avatar" />
+                <span className="skeleton-chat-lines">
+                  <span className="skeleton skeleton-line skeleton-line-name" />
+                  <span className="skeleton skeleton-line skeleton-line-text" />
+                </span>
+              </div>
+            ))}
           </div>
         )}
-        {!loading && chats.length === 0 && (
-          <div className="empty" style={{ border: 'none', background: 'transparent' }}>
-            <ThreadMark size={56} strands={5} label="" />
+        {!loading && !error && chats.length === 0 && (
+          <div className="empty">
+            <ThreadMark size={52} strands={5} label="" />
             <p className="empty-title">{search ? 'Ничего не найдено' : 'Пока нет переписки'}</p>
             <p className="empty-text">
               {search
-                ? 'Проверьте написание имени или очистите поиск.'
+                ? 'Проверьте написание имени или очистите поиск — список вернётся к полной переписке.'
                 : isDoctor
                   ? 'Создайте приглашение по QR — пациент подключится без регистрации и напишет вам первым.'
                   : 'Вставьте ссылку-приглашение от врача в блоке выше, и переписка появится здесь.'}
             </p>
-            {isDoctor && !search && (
+            {search ? (
+              <button className="btn btn-secondary btn-small" type="button" onClick={() => setSearch('')}>
+                Очистить поиск
+              </button>
+            ) : isDoctor ? (
               <button className="btn btn-primary btn-small" onClick={createInvite} disabled={inviteBusy}>
                 {inviteBusy ? 'Создаём…' : 'Создать приглашение'}
               </button>
-            )}
+            ) : null}
+          </div>
+        )}
+        {error && chats.length === 0 && (
+          <div className="empty list-empty-error">
+            <ThreadMark size={44} strands={4} label="" />
+            <p className="empty-title">Переписка не загрузилась</p>
+            <p className="empty-text">Проверьте соединение и попробуйте ещё раз. Сообщения не потеряны — они на сервере.</p>
+            <button type="button" className="btn btn-primary btn-small" onClick={() => setReloadKey((k) => k + 1)}>
+              Повторить загрузку
+            </button>
           </div>
         )}
         {chats.map((chat) => {
@@ -344,7 +421,9 @@ const ChatsPage = () => {
               </div>
               <div className="meta">
                 {time && <span className="chat-time">{time}</span>}
-                {(chat.unreadCount || 0) > 0 && <span className="unread-badge">{chat.unreadCount}</span>}
+                {(chat.unreadCount || 0) > 0 && (
+                  <span className="unread-badge" aria-label={'Непрочитанных: ' + chat.unreadCount}>{chat.unreadCount}</span>
+                )}
               </div>
               <span className="chat-chevron" aria-hidden="true">›</span>
             </Link>
