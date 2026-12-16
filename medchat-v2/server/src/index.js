@@ -33,6 +33,7 @@ const { minioClient, bucketName } = require('./config/minio');
 const { checkReadiness } = require('./services/readinessService');
 const relayService = require('./services/relayService');
 const deletionCommandService = require('./services/deletionCommandService');
+const mlsRelayService = require('./services/mlsRelayService');
 const { registerCallSignaling } = require('./services/callSignaling');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
@@ -338,6 +339,7 @@ app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/n
 // claim/exchange/poll are public and gated by the one-time code/token.
 app.use('/api/devices/pairing', require('./routes/devicePairing'));
 app.use('/api/devices', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/devices'));
+app.use('/api/mls', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/mls'));
 app.use('/api/webhooks', webhookRoutes);
 
 // QR-приглашения: guest-роутер публичный, глобальный rateLimiter применён выше
@@ -371,6 +373,14 @@ const relaySweeper = setInterval(() => {
         .catch((error) =>
           logger.error('Deletion command sweep failed', { message: error.message })
         );
+      mlsRelayService
+        .purgeExpired()
+        .then((mlsSummary) => {
+          if (mlsSummary.messages || mlsSummary.keyPackages) {
+            logger.info('MLS TTL sweep', mlsSummary);
+          }
+        })
+        .catch((error) => logger.error('MLS TTL sweep failed', { message: error.message }));
       if (
         summary.purgedMessages ||
         summary.purgedFiles ||
