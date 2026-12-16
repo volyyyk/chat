@@ -14,6 +14,11 @@ jest.mock('../../src/utils/logger', () => ({
   info: jest.fn(),
 }));
 
+jest.mock('../../src/models', () => ({
+  sequelize: { close: jest.fn() },
+  User: {},
+}));
+
 const crypto = require('crypto');
 const request = require('supertest');
 const express = require('express');

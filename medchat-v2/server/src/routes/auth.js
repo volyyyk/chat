@@ -240,7 +240,7 @@ router.post('/refresh', validate(refreshTokenSchema), async (req, res, next) => 
     if (rejectUntrustedCookieRequest(req, res)) return;
     const refreshToken = authCookie.isWebCookieTransport(req)
       ? authCookie.getRefreshToken(req)
-      : req.body.refreshToken;
+      : req.body?.refreshToken;
     if (!refreshToken) return res.status(401).json({ error: 'Invalid refresh token' });
     const result = await AuthService.refreshToken(refreshToken, req);
     authCookie.sendAuthResult(req, res, result);

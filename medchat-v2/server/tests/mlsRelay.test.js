@@ -6,6 +6,20 @@
 process.env.DB_NAME = process.env.DB_NAME || 'medchat_it_test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'ci-test-secret-1234';
 
+jest.mock('../src/models', () => ({
+  sequelize: { transaction: jest.fn() },
+  MlsKeyPackage: {},
+  MlsGroup: {},
+  MlsGroupMember: {},
+  MlsMessage: {},
+  MlsMessageReceipt: {},
+  User: {},
+  Doctor: {},
+  Patient: {},
+  Chat: {},
+  ChatParticipant: {},
+}));
+
 const mlsRelay = require('../src/services/mlsRelayService');
 
 const user = { id: 'user-1', role: 'patient' };

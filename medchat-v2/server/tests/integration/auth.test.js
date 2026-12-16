@@ -313,6 +313,56 @@ describe('POST /api/auth/refresh cookie transport', () => {
     expect(res.status).toBe(403);
     expect(models.RefreshToken.findOne).not.toHaveBeenCalled();
   });
+
+  it('returns 401 when refresh has no body and no cookie', async () => {
+    const res = await request(app).post('/api/auth/refresh');
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'Invalid refresh token' });
+    expect(models.RefreshToken.findOne).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when cookie transport has no refresh cookie', async () => {
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'MedChat-Web')
+      .set('Origin', 'http://localhost:3002')
+      .send({});
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'Invalid refresh token' });
+    expect(models.RefreshToken.findOne).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 for an invalid refresh token', async () => {
+    models.RefreshToken.findOne.mockResolvedValue(null);
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .send({ refreshToken: 'not-a-valid-token' });
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'Invalid refresh token' });
+    expect(models.RefreshToken.findOne).toHaveBeenCalled();
+  });
+
+  it('returns 401 for an expired refresh token', async () => {
+    models.RefreshToken.findOne.mockResolvedValue({
+      token: 'expired-refresh-token',
+      isRevoked: false,
+      expiresAt: new Date(Date.now() - 60_000),
+      user: buildUser(),
+      update: jest.fn(),
+    });
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .send({ refreshToken: 'expired-refresh-token' });
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'Refresh token has expired' });
+    expect(models.RefreshToken.update).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/auth/register', () => {

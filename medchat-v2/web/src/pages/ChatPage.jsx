@@ -688,6 +688,11 @@ const ChatPage = () => {
     scrollBottomRef.current = true;
   };
 
+  const clearRemoteMedia = useCallback(() => {
+    if (remoteMediaRef.current) remoteMediaRef.current.srcObject = null;
+    remoteStreamRef.current = null;
+  }, []);
+
   useEffect(() => {
     // Не скрываем отказ регистрации ключа: без собственного ключа отправка
     // невозможна, даже если у собеседника ключ уже есть.
@@ -1235,11 +1240,6 @@ const ChatPage = () => {
       if (played && typeof played.catch === "function") played.catch(() => {});
     }
   }, [call]);
-
-  const clearRemoteMedia = useCallback(() => {
-    if (remoteMediaRef.current) remoteMediaRef.current.srcObject = null;
-    remoteStreamRef.current = null;
-  }, []);
 
   const focusRemoteVideo = (stream) => {
     if (!remoteMediaRef.current) return;
