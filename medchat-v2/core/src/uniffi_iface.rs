@@ -52,6 +52,8 @@ pub enum MedCryptoError {
     BadHash,
     /// Неверная длина аргумента-байтового буфера на границе обёртки.
     InvalidArgument { detail: String },
+    /// Ошибка MLS-движка; detail начинается с кода ("REPLAY", "EPOCH_MISMATCH", ...).
+    Failed { detail: String },
 }
 
 // uniffi::Error (0.28) требует Display у ошибок экспортов: байндинг Result
@@ -75,8 +77,23 @@ impl std::fmt::Display for MedCryptoError {
             MedCryptoError::BadHeader => write!(f, "malformed ratchet header or wire"),
             MedCryptoError::BadHash => write!(f, "invalid bcrypt hash format"),
             MedCryptoError::InvalidArgument { detail } => write!(f, "{}", detail),
+            MedCryptoError::Failed { detail } => write!(f, "{}", detail),
         }
     }
+}
+
+/// MLS-движок (RFC 9420, OpenMLS 0.9.2): JSON-запрос → JSON-ответ, состояние
+/// устройства — непрозрачный base64 в поле `state` (см. src/mls_engine.rs).
+#[cfg(feature = "mls")]
+#[uniffi::export]
+pub fn mls_invoke(request_json: String) -> Result<String, MedCryptoError> {
+    crate::mls_engine::invoke(&request_json).map_err(|e| {
+        if e.starts_with("INVALID_ARGUMENT") || e.starts_with("BAD_") {
+            MedCryptoError::InvalidArgument { detail: e }
+        } else {
+            MedCryptoError::Failed { detail: e }
+        }
+    })
 }
 
 impl From<CoreError> for MedCryptoError {

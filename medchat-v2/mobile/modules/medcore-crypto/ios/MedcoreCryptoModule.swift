@@ -104,6 +104,11 @@ public class MedcoreCryptoModule: Module {
       }
     }
 
+    // MLS-движок (RFC 9420, OpenMLS): JSON-запрос -> JSON-ответ со state.
+    AsyncFunction("mlsInvoke") { (requestJson: String) -> String in
+      return try self.guarded { try mlsInvoke(requestJson: requestJson) }
+    }
+
     // Идемпотентен: неизвестный handle игнорируется.
     AsyncFunction("release") { (handle: String) in
       self.lock.lock()
@@ -158,6 +163,13 @@ public class MedcoreCryptoModule: Module {
         throw MedcoreError("Failed", detail)
       case .InvalidArgument(let detail):
         throw MedcoreError("InvalidArgument", detail)
+      }
+    } catch let e as MedCryptoError {
+      switch e {
+      case .InvalidArgument(let detail):
+        throw MedcoreError("InvalidArgument", detail)
+      default:
+        throw MedcoreError("Failed", String(describing: e))
       }
     }
   }

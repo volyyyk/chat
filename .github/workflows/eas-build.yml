@@ -81,7 +81,7 @@ jobs:
         working-directory: medchat-v2/core
         run: |
           set -euo pipefail
-          cargo build --no-default-features --features uniffi-bind,serde,olm
+          cargo build --no-default-features --features uniffi-bind,serde,olm,mls
           uniffi-bindgen-cli generate --library target/debug/libmedchat_core.so --language kotlin --out-dir uniffi-out/kotlin
           test -f uniffi-out/kotlin/uniffi/medchat_core/medchat_core.kt
 
@@ -89,7 +89,7 @@ jobs:
         working-directory: medchat-v2/core
         run: |
           set -euo pipefail
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde,olm
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 21 build --release --no-default-features --features uniffi-bind,serde,olm,mls
           test -f target/aarch64-linux-android/release/libmedchat_core.so
           test -f target/armv7-linux-androideabi/release/libmedchat_core.so
           test -f target/x86_64-linux-android/release/libmedchat_core.so
@@ -198,8 +198,8 @@ jobs:
         working-directory: medchat-v2/core
         run: |
           set -euo pipefail
-          cargo build --release --no-default-features --features uniffi-bind,serde,olm
-          cargo build --no-default-features --features uniffi-bind,serde,olm
+          cargo build --release --no-default-features --features uniffi-bind,serde,olm,mls
+          cargo build --no-default-features --features uniffi-bind,serde,olm,mls
           uniffi-bindgen-cli generate --library target/debug/libmedchat_core.dylib --language swift --out-dir uniffi-out/swift
           test -f uniffi-out/swift/medchat_core.swift
           test -f uniffi-out/swift/medchat_coreFFI.h
@@ -209,9 +209,9 @@ jobs:
         working-directory: medchat-v2/core
         run: |
           set -euo pipefail
-          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios -- --crate-type staticlib
-          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target aarch64-apple-ios-sim -- --crate-type staticlib
-          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm --target x86_64-apple-ios -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm,mls --target aarch64-apple-ios -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm,mls --target aarch64-apple-ios-sim -- --crate-type staticlib
+          cargo rustc --release --no-default-features --features uniffi-bind,serde,olm,mls --target x86_64-apple-ios -- --crate-type staticlib
           DEV_A="$(find target/aarch64-apple-ios/release -name 'libmedchat_core*.a' -print -quit)"
           ARM_SIM_A="$(find target/aarch64-apple-ios-sim/release -name 'libmedchat_core*.a' -print -quit)"
           X86_SIM_A="$(find target/x86_64-apple-ios/release -name 'libmedchat_core*.a' -print -quit)"

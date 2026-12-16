@@ -57,10 +57,10 @@ pq = ["dep:ml-kem", "dep:hkdf"]
 # XChaCha20-Poly1305 (24-байтный nonce — безопасен при потоковой записи),
 # Ed25519-подпись отправителя, JSON-сериализация wire-формата.
 pq-envelope = ["pq", "dep:chacha20poly1305", "dep:ed25519-dalek", "dep:base64", "dep:serde", "dep:serde_json"]
-# MLS-группы (src/group_mls.rs): прототип поверх OpenMLS 0.10.0-rc.2 (RFC 9420).
-# НЕ default: зависимость в статусе release candidate, в production не включать
-# до внешнего аудита и до подключения к серверу доставки.
-mls-prototype = ["dep:openmls", "dep:openmls_rust_crypto", "dep:openmls_basic_credential"]
+# MLS-группы (RFC 9420) на OpenMLS 0.9.2 — стабильный релиз (MIT), не RC.
+# src/mls_engine.rs — движок с JSON-диспетчером (UniFFI/wasm), src/group_mls.rs —
+# низкоуровневая обёртка. НЕ default, как olm/pq: включается явно.
+mls = ["dep:openmls", "dep:openmls_rust_crypto", "dep:openmls_basic_credential", "dep:base64", "dep:serde_json", "dep:serde"]
 
 [dependencies]
 crypto_box = "0.9"
@@ -97,9 +97,9 @@ chacha20poly1305 = { version = "0.10", optional = true }
 ed25519-dalek = { version = "2", features = ["rand_core"], optional = true }
 base64 = { version = "0.22", optional = true }
 serde_json = { version = "1", optional = true }
-openmls = { version = "0.10.0-rc.2", optional = true }
-openmls_rust_crypto = { version = "0.7.0-rc.2", optional = true }
-openmls_basic_credential = { version = "0.7.0-rc.2", optional = true }
+openmls = { version = "0.9.2", optional = true }
+openmls_rust_crypto = { version = "0.6.0", optional = true }
+openmls_basic_credential = { version = "0.6.0", optional = true }
 # bcrypt (src/lib.rs::bcrypt_verify): проверка паролей в формате OpenBSD
 # ($2a$/$2b$/$2y$, любой cost) — паритет с сервером (нативный bcrypt-пакет,
 # cost 12 в authService). Pure Rust (крейт blowfish), НЕ гейтится за

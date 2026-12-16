@@ -152,3 +152,14 @@ impl WasmOlmSession {
         Ok(WasmOlmSession { inner: OlmSession::from_pickle(pickle, &key32(key, "key")?).map_err(err)? })
     }
 }
+
+#[path = "../../src/mls_engine.rs"]
+#[allow(dead_code)]
+mod mls_engine;
+
+/// MLS-движок (RFC 9420, OpenMLS 0.9.2): JSON-запрос → JSON-ответ, состояние
+/// устройства — непрозрачный base64 в поле `state`. См. src/mls_engine.rs.
+#[wasm_bindgen(js_name = mlsInvoke)]
+pub fn mls_invoke(request_json: &str) -> Result<String, JsError> {
+    mls_engine::invoke(request_json).map_err(|e| JsError::new(&e))
+}

@@ -97,6 +97,11 @@ class MedcoreCryptoModule : Module() {
       guarded { putSession(MedOlmSession.fromPickle(pickle, fromB64(keyB64))) }
     }
 
+    // MLS-движок (RFC 9420, OpenMLS): JSON-запрос -> JSON-ответ со state.
+    AsyncFunction("mlsInvoke") { requestJson: String ->
+      guarded { mlsInvoke(requestJson) }
+    }
+
     // Идемпотентен: неизвестный handle игнорируется.
     AsyncFunction("release") { handle: String ->
       accounts.remove(handle)
