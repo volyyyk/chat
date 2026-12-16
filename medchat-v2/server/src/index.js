@@ -33,6 +33,7 @@ const { minioClient, bucketName } = require('./config/minio');
 const { checkReadiness } = require('./services/readinessService');
 const relayService = require('./services/relayService');
 const deletionCommandService = require('./services/deletionCommandService');
+const { registerCallSignaling } = require('./services/callSignaling');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -151,6 +152,8 @@ io.on('connection', (socket) => {
     const allowed = await canAccessChat(user, chat);
     return allowed ? chat : null;
   };
+
+  registerCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logger });
 
   // Handle chat joining (membership is verified against the database)
   socket.on('joinChat', async (chatId, cb) => {

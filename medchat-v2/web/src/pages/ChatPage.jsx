@@ -27,6 +27,7 @@ import { syncPendingDeletions, requestDeleteEverywhere } from "../services/delet
 import { highlightTriggers, TRIGGER_CATEGORIES } from "../services/triggerHighlight";
 import { fetchMessageStatuses, statusLabel } from "../services/messageStatus";
 import { createTraceId, traceEvent } from "../services/trace";
+import { createCallSession, detectE2eeSupport } from "../services/callSession";
 import ThreadMark from "../components/ThreadMark";
 
 const traceDeletionResults = (results) => {
@@ -348,6 +349,15 @@ const ChatPage = () => {
   const [diagnosticCopyStatus, setDiagnosticCopyStatus] = useState("");
   const participantIdsRef = useRef([]);
   const diagnosticEventsRef = useRef([]);
+  const [callPeerId, setCallPeerId] = useState(null);
+  const [call, setCall] = useState(null);
+  const [incomingCall, setIncomingCall] = useState(null);
+  const [callNotice, setCallNotice] = useState("");
+  const [callMuted, setCallMuted] = useState(false);
+  const [callVideoOn, setCallVideoOn] = useState(false);
+  const callSessionRef = useRef(null);
+  const remoteMediaRef = useRef(null);
+  const remoteStreamRef = useRef(null);
 
   const recordDiagnostic = useCallback((event, details = {}) => {
     const sanitize = (value) => String(value)
@@ -453,6 +463,8 @@ const ChatPage = () => {
         throw new Error("Ваш аккаунт не найден среди участников этого чата.");
       }
       participantIdsRef.current = ids;
+      const peer = ids.length === 2 ? ids.find((id) => String(id) !== String(user.id)) : null;
+      setCallPeerId(peer ? String(peer) : null);
       setParticipantError("");
       recordDiagnostic("participants_loaded", { count: ids.length, currentUserIncluded: true });
       return ids;
@@ -520,6 +532,7 @@ const ChatPage = () => {
           participants = await refreshParticipants();
         } catch (participantLoadError) {
           participantIdsRef.current = [];
+          setCallPeerId(null);
           setParticipantError(participantLoadError.message || "Не удалось получить состав участников.");
         }
         // Ключ olm-v1 этого устройства должен быть в реестре до запроса ключей чата.
@@ -693,6 +706,22 @@ const ChatPage = () => {
       if (reason && reason !== "io client disconnect") setThreadState("lost");
     });
     socket.emit("joinChat", chatId);
+    socket.on("call:signal", (msg) => {
+      if (!msg || String(msg.from) === String(user && user.id)) return;
+      if (msg.kind !== "invite") return;
+      const payload = msg.payload || {};
+      if (callSessionRef.current) {
+        socket.emit("call:signal", { chatId, callId: msg.callId, to: msg.from, kind: "decline", payload: {} }, () => {});
+        return;
+      }
+      setIncomingCall({
+        callId: msg.callId,
+        from: String(msg.from),
+        video: Boolean(payload.video),
+        sdp: payload.sdp,
+        pub: payload.pub,
+      });
+    });
     socket.on("newMessage", async (message) => {
       // Собеседник мог зарегистрировать ключ после загрузки чата: для olm-v1
       // от неизвестного ключа перечитываем реестр.
@@ -769,10 +798,17 @@ const ChatPage = () => {
     });
 
     return () => {
+      if (callSessionRef.current) {
+        callSessionRef.current.close(true);
+        callSessionRef.current = null;
+      }
+      clearRemoteMedia();
+      setCall(null);
+      setIncomingCall(null);
       socket.emit("leaveChat", chatId);
       socket.disconnect();
     };
-  }, [chatId, loadChat, refreshKeys, user, recordDiagnostic]);
+  }, [chatId, loadChat, refreshKeys, user, recordDiagnostic, clearRemoteMedia]);
 
   // Якорь прокрутки после препенда старших/сдвига окна: контент вырос
   // сверху — компенсируем разницей высот, позиция чтения сохраняется.
@@ -1095,6 +1131,177 @@ const ChatPage = () => {
 
   useEffect(() => { handleMarkRead(); }, [chatId]);
 
+  useEffect(() => {
+    if (call && remoteMediaRef.current && remoteStreamRef.current && remoteMediaRef.current.srcObject !== remoteStreamRef.current) {
+      remoteMediaRef.current.srcObject = remoteStreamRef.current;
+      const played = remoteMediaRef.current.play();
+      if (played && typeof played.catch === "function") played.catch(() => {});
+    }
+  }, [call]);
+
+  const clearRemoteMedia = useCallback(() => {
+    if (remoteMediaRef.current) remoteMediaRef.current.srcObject = null;
+    remoteStreamRef.current = null;
+  }, []);
+
+  const focusRemoteVideo = (stream) => {
+    if (!remoteMediaRef.current) return;
+    remoteMediaRef.current.srcObject = stream;
+    const played = remoteMediaRef.current.play();
+    if (played && typeof played.catch === "function") played.catch(() => {});
+  };
+
+  const callHandlers = (targetCallId) => ({
+    onState: (next, detail) => {
+      if (next === "ended") {
+        if (callSessionRef.current && callSessionRef.current.callId === targetCallId) {
+          callSessionRef.current = null;
+          clearRemoteMedia();
+        }
+        setCall((prev) => (prev && prev.callId === targetCallId ? null : prev));
+        return;
+      }
+      let message = "";
+      if (next === "failed") {
+        message = detail === "CALL_E2EE_NOT_ACTIVE"
+          ? "Медиа не защищено сквозным ключом — звонок остановлен."
+          : "Не удалось установить защищённое соединение.";
+      }
+      setCall((prev) => (prev && prev.callId === targetCallId ? { ...prev, state: next, error: message || prev.error } : prev));
+    },
+    onRemoteStream: (stream) => {
+      remoteStreamRef.current = stream;
+      focusRemoteVideo(stream);
+    },
+    onSas: (code) => setCall((prev) => (prev && prev.callId === targetCallId ? { ...prev, sas: code } : prev)),
+    onError: (err) => {
+      const message = err && err.code === "CALL_FRAME_AUTH_FAILED"
+        ? "Кадр звонка не прошёл проверку целостности — звонок остановлен."
+        : (err && err.message) || "Ошибка звонка.";
+      setCall((prev) => (prev && prev.callId === targetCallId ? { ...prev, error: message } : prev));
+    },
+  });
+
+  const startCall = async (withVideo) => {
+    setCallNotice("");
+    if (!detectE2eeSupport()) {
+      setCallNotice("Браузер не поддерживает сквозное шифрование медиа (Encoded Transform). Звонок не начат, чтобы не передавать звук и видео без защиты.");
+      traceEvent({ traceId: createTraceId("call"), component: "call", eventType: "call.failed", result: "error", errorCode: "CALL_E2EE_UNSUPPORTED" });
+      return;
+    }
+    const socket = socketRef.current;
+    if (!socket || !user || !user.id || !callPeerId) {
+      setCallNotice("Звонок доступен только в личном чате один-на-один при активном соединении.");
+      return;
+    }
+    if (callSessionRef.current) return;
+    const randomId = globalThis.crypto && typeof globalThis.crypto.randomUUID === "function"
+      ? globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 20)
+      : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const callId = "call_" + randomId;
+    setCallMuted(false);
+    setCallVideoOn(Boolean(withVideo));
+    setCall({ callId, role: "caller", peerId: callPeerId, video: Boolean(withVideo), state: "calling", sas: "", error: "" });
+    const session = createCallSession({
+      socket,
+      chatId,
+      callId,
+      myUserId: String(user.id),
+      peerId: String(callPeerId),
+      video: Boolean(withVideo),
+      role: "caller",
+      ...callHandlers(callId),
+    });
+    callSessionRef.current = session;
+    try {
+      await session.start();
+    } catch (err) {
+      setCall((prev) => (prev ? { ...prev, state: "failed", error: (err && err.message) || "Не удалось начать звонок." } : prev));
+    }
+  };
+
+  const acceptCall = async () => {
+    const invite = incomingCall;
+    if (!invite) return;
+    setIncomingCall(null);
+    setCallNotice("");
+    const socket = socketRef.current;
+    if (!socket || !user || !user.id) {
+      setCallNotice("Нет соединения с сервером — принять звонок нельзя.");
+      return;
+    }
+    if (callSessionRef.current) return;
+    const video = Boolean(invite.video);
+    setCallMuted(false);
+    setCallVideoOn(video);
+    setCall({ callId: invite.callId, role: "callee", peerId: invite.from, video, state: "negotiating", sas: "", error: "" });
+    const session = createCallSession({
+      socket,
+      chatId,
+      callId: invite.callId,
+      myUserId: String(user.id),
+      peerId: String(invite.from),
+      video,
+      role: "callee",
+      ...callHandlers(invite.callId),
+    });
+    callSessionRef.current = session;
+    try {
+      await session.acceptInvite({ sdp: invite.sdp, pub: invite.pub, video });
+    } catch (err) {
+      setCall((prev) => (prev ? { ...prev, state: "failed", error: (err && err.message) || "Не удалось принять звонок." } : prev));
+    }
+  };
+
+  const declineCall = () => {
+    const invite = incomingCall;
+    if (!invite) return;
+    setIncomingCall(null);
+    const socket = socketRef.current;
+    if (socket) socket.emit("call:signal", { chatId, callId: invite.callId, to: invite.from, kind: "decline", payload: {} }, () => {});
+  };
+
+  const endCall = () => {
+    const session = callSessionRef.current;
+    if (session) session.hangup();
+  };
+
+  const closeCallPanel = () => {
+    const session = callSessionRef.current;
+    callSessionRef.current = null;
+    if (session) session.close(false);
+    clearRemoteMedia();
+    setCall(null);
+    setCallNotice("");
+  };
+
+  const toggleMute = () => {
+    const session = callSessionRef.current;
+    if (!session) return;
+    const next = !callMuted;
+    session.setMuted(next);
+    setCallMuted(next);
+  };
+
+  const toggleCamera = () => {
+    const session = callSessionRef.current;
+    if (!session) return;
+    const next = !callVideoOn;
+    session.setVideoEnabled(next);
+    setCallVideoOn(next);
+  };
+
+  const callStateLabel = (state) => {
+    switch (state) {
+      case "calling": return "Вызываем собеседника…";
+      case "negotiating": return "Соединяем защищённый канал…";
+      case "connected": return "Соединение защищено сквозным ключом";
+      case "reconnecting": return "Связь прервалась, восстанавливаем…";
+      case "failed": return "Звонок остановлен";
+      default: return "Подготовка звонка…";
+    }
+  };
+
   const patientName = chat ? (cleanName((chat.patient && chat.patient.user && chat.patient.user.fullName) || chat.title) || "Пациент") : "Пациент";
   const settings = (chat && chat.settings) || {};
   const convenience = settings.convenienceTime || (chat && chat.convenienceTime);
@@ -1218,6 +1425,26 @@ const ChatPage = () => {
             )}
           </div>
           <div className="row chat-actions" role="toolbar" aria-label="Действия с пациентом">
+            {callPeerId && !call && !incomingCall && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small call-start-btn"
+                  onClick={() => startCall(false)}
+                  title="Аудиозвонок со сквозным шифрованием"
+                >
+                  Аудиозвонок
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small call-start-btn"
+                  onClick={() => startCall(true)}
+                  title="Видеозвонок со сквозным шифрованием"
+                >
+                  Видеозвонок
+                </button>
+              </>
+            )}
             {isDoctor && (
               <>
                 <button
@@ -1324,6 +1551,89 @@ const ChatPage = () => {
           </div>
         )}
 
+        {callNotice && (
+          <div className="alert alert-error call-notice" role="alert">
+            <span>{callNotice}</span>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setCallNotice("")}>Понятно</button>
+          </div>
+        )}
+        {incomingCall && (
+          <div className="call-incoming" role="dialog" aria-modal="false" aria-label="Входящий звонок">
+            <div className="call-incoming-text">
+              <strong>Входящий {incomingCall.video ? "видеозвонок" : "аудиозвонок"}</strong>
+              <span>Собеседник звонит в этот чат. Звук и видео шифруются сквозным ключом.</span>
+            </div>
+            <div className="call-controls">
+              <button type="button" className="btn btn-primary btn-small" onClick={acceptCall}>Принять</button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={declineCall}>Отклонить</button>
+            </div>
+          </div>
+        )}
+        {call && (
+          <section className="call-panel" aria-label="Звонок">
+            <div className="call-stage">
+              {call.video ? (
+                <video
+                  ref={remoteMediaRef}
+                  className="call-video"
+                  autoPlay
+                  playsInline
+                  aria-label="Видео собеседника"
+                />
+              ) : (
+                <div className="call-audio-stage" aria-hidden="true">
+                  <span className="call-audio-dot" />
+                  <span>{patientName}</span>
+                </div>
+              )}
+              {!call.video && <audio ref={remoteMediaRef} autoPlay />}
+            </div>
+            <div className="call-info">
+              <div className="call-status" data-state={call.state} role="status" aria-live="polite">
+                {callStateLabel(call.state)}
+              </div>
+              {call.error && <div className="alert alert-error call-error" role="alert">{call.error}</div>}
+              {call.sas && (
+                <div className="call-sas">
+                  <span className="call-sas-label">Код сверки — произнесите его собеседнику голосом</span>
+                  <output className="call-sas-code" aria-label={"Код сверки " + call.sas}>{call.sas}</output>
+                </div>
+              )}
+              <div className="call-controls">
+                {call.state !== "failed" && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-small"
+                      onClick={toggleMute}
+                      aria-pressed={callMuted}
+                    >
+                      {callMuted ? "Включить микрофон" : "Выключить микрофон"}
+                    </button>
+                    {call.video && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-small"
+                        onClick={toggleCamera}
+                        aria-pressed={!callVideoOn}
+                      >
+                        {callVideoOn ? "Выключить камеру" : "Включить камеру"}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-primary btn-small call-end-btn" onClick={endCall}>
+                      Завершить
+                    </button>
+                  </>
+                )}
+                {call.state === "failed" && (
+                  <button type="button" className="btn btn-secondary btn-small" onClick={closeCallPanel}>
+                    Закрыть
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
         <div className="chat-messages" ref={containerRef}>
           {(viewStart > 0 || remainingOlder > 0) && (
             <div style={{ textAlign: "center", padding: "8px 0" }}>
