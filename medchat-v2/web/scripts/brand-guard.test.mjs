@@ -53,6 +53,7 @@ const TECHNICAL_PATTERNS = [
   /medchat-olm/gi,                        // IndexedDB name of the crypto store
   /medchat:diagnostics:v1/gi,             // diagnostics storage key
   /medchat-transfer:\/\/t\//gi,           // transfer QR payload prefix
+  /medchat-direct:\/\/v1/gi,              // direct-transfer QR payload prefix (wire id, read by older builds)
   /medchat:\\?\/\\?\//gi,                // deep link scheme, also written escaped inside a RegExp literal
   /medchat_doctor/gi,                     // QR payload type read by older builds
   /medchat_backup_/gi,                    // backup file name, must stay readable by older builds

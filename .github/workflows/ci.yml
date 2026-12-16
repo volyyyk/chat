@@ -899,6 +899,10 @@ jobs:
         run: node --test src/services/olmCrypto.test.mjs
         working-directory: medchat-v2/web
 
+      - name: Web MLS client tests (OpenMLS wasm: group, key packages, epochs, ack purge)
+        run: node --test src/services/mlsClient.test.mjs
+        working-directory: medchat-v2/web
+
       - name: Web HttpOnly cookie auth contract tests
         run: node --test scripts/auth-cookie-contract.test.mjs
         working-directory: medchat-v2/web

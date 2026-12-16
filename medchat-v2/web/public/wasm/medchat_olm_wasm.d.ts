@@ -51,6 +51,12 @@ export class WasmOlmSession {
     pickle(key: Uint8Array | number[]): string;
 }
 
+/**
+ * MLS-движок (RFC 9420, OpenMLS 0.9.2): JSON-запрос → JSON-ответ, состояние
+ * устройства — непрозрачный base64 в поле `state`. См. src/mls_engine.rs.
+ */
+export function mlsInvoke(request_json: string): string;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -59,6 +65,7 @@ export interface InitOutput {
     readonly __wbg_wasmolminbound_free: (a: number, b: number) => void;
     readonly __wbg_wasmolmmessage_free: (a: number, b: number) => void;
     readonly __wbg_wasmolmsession_free: (a: number, b: number) => void;
+    readonly mlsInvoke: (a: number, b: number) => [number, number, number, number];
     readonly wasmolmaccount_acceptInbound: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmolmaccount_fromPickle: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly wasmolmaccount_identityKey: (a: number) => [number, number];
@@ -79,9 +86,9 @@ export interface InitOutput {
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 
