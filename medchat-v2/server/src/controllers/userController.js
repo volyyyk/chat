@@ -7,6 +7,7 @@ const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const AuthService = require('../services/authService');
 const { minioClient, bucketName } = require('../config/minio');
+const { isProductionLike } = require('../utils/runtimeEnvironment');
 const fs = require('fs');
 
 function avatarObjectKey(user) {
@@ -35,7 +36,7 @@ function avatarObjectKey(user) {
 
 function publicAvatarUrl(req, userId) {
   const configuredBase = process.env.PUBLIC_API_URL;
-  if (process.env.NODE_ENV === 'production' && !configuredBase) {
+  if (isProductionLike() && !configuredBase) {
     throw new AppError('PUBLIC_API_URL must be configured in production', 500, 'CONFIGURATION_ERROR');
   }
   const base = configuredBase || `${req.protocol}://${req.get('host')}`;

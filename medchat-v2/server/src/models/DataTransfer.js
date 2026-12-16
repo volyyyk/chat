@@ -37,6 +37,26 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    // JSON map index -> base64 ciphertext chunk for resumable uploads
+    chunks: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    totalChunks: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      field: 'total_chunks',
+    },
+    payloadSha512: {
+      type: DataTypes.STRING(128),
+      allowNull: true,
+      field: 'payload_sha512',
+    },
+    // Count-only manifest: what was transferred, left or impossible
+    manifest: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
     expiresAt: {
       type: DataTypes.DATE,
       allowNull: false,

@@ -105,6 +105,26 @@ test('автосверка находит ACK раньше локального 
   assert.equal(findings[0].severity, 'critical');
 });
 
+test('автосверка находит ACK после ошибки сохранения и ACK удаления до локального удаления', () => {
+  const afterFailedSave = auditEvents([
+    { traceId: 'trace_f', eventType: 'message.saved', result: 'error', errorCode: 'DB_FAILED' },
+    { traceId: 'trace_f', eventType: 'message.ack', result: 'ok' },
+  ]);
+  assert.ok(afterFailedSave.some((f) => f.code === 'ACK_AFTER_FAILED_SAVE'));
+
+  const deletionAckFirst = auditEvents([
+    { traceId: 'trace_d', eventType: 'deletion.ack', result: 'ok' },
+    { traceId: 'trace_d', eventType: 'deletion.applied', result: 'ok' },
+  ]);
+  assert.ok(deletionAckFirst.some((f) => f.code === 'DELETION_ACK_BEFORE_LOCAL_DELETE'));
+
+  const properDeletion = auditEvents([
+    { traceId: 'trace_g', eventType: 'deletion.applied', result: 'ok' },
+    { traceId: 'trace_g', eventType: 'deletion.ack', result: 'ok' },
+  ]);
+  assert.deepEqual(properDeletion, []);
+});
+
 test('ошибка без error_code попадает в замечания, а корректный сценарий — нет', () => {
   const bad = auditEvents([{ traceId: 'trace_y', eventType: 'file.save', result: 'error' }]);
   assert.equal(bad.length, 1);

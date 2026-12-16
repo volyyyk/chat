@@ -26,7 +26,28 @@ import { saveThenAck, deviceKeyForEnvelope } from "../services/relayAck";
 import { syncPendingDeletions, requestDeleteEverywhere } from "../services/deletionCommands";
 import { highlightTriggers, TRIGGER_CATEGORIES } from "../services/triggerHighlight";
 import { fetchMessageStatuses, statusLabel } from "../services/messageStatus";
+import { createTraceId, traceEvent } from "../services/trace";
 import ThreadMark from "../components/ThreadMark";
+
+const traceDeletionResults = (results) => {
+  for (const result of results || []) {
+    const traceId = createTraceId("del");
+    traceEvent({
+      traceId,
+      component: "deletion",
+      eventType: "deletion.applied",
+      result: result.applied ? "ok" : "error",
+      errorCode: result.applied ? undefined : "DELETE_FAILED",
+    });
+    traceEvent({
+      traceId,
+      component: "deletion",
+      eventType: "deletion.ack",
+      result: result.acked ? "ok" : "error",
+      errorCode: result.acked ? undefined : "ACK_FAILED",
+    });
+  }
+};
 import { useAuth } from "../context/AuthContext";
 
 const cleanName = (value) =>
@@ -543,11 +564,12 @@ const ChatPage = () => {
       // Команды «удалить у обоих», накопленные, пока устройство было офлайн:
       // сначала локальное удаление из архива и открытого списка, затем ack.
       try {
-        const { deleted, unacked } = await syncPendingDeletions(
+        const { deleted, unacked, results } = await syncPendingDeletions(
           api,
           v3Ref.current && v3Ref.current.keyId,
           { deleteLocal: (id) => deleteFromArchive(id) }
         );
+        traceDeletionResults(results);
         if (deleted.length) {
           setMessages((prev) => prev.filter((x) => !deleted.includes(x.id)));
         }
@@ -726,11 +748,12 @@ const ChatPage = () => {
     // чужой tombstone (сервер ответил бы 403).
     socket.on("messageDeletedEverywhere", async () => {
       try {
-        const { deleted, unacked } = await syncPendingDeletions(
+        const { deleted, unacked, results } = await syncPendingDeletions(
           api,
           v3Ref.current && v3Ref.current.keyId,
           { deleteLocal: (id) => deleteFromArchive(id) }
         );
+        traceDeletionResults(results);
         if (deleted.length) {
           setMessages((prev) => prev.filter((x) => !deleted.includes(x.id)));
         }
@@ -863,15 +886,39 @@ const ChatPage = () => {
         throw new Error("Удаление недоступно: устройство не зарегистрировано");
       }
       const chatIdForCommand = m.chatId || chatId;
-      await requestDeleteEverywhere(api, m.id, {
-        commandId: crypto.randomUUID(),
-        signingSecretKey: identity.signingSecretKey,
-        keyId,
-        userId: user.id,
-        chatId: chatIdForCommand,
+      const traceId = createTraceId("del");
+      try {
+        await requestDeleteEverywhere(api, m.id, {
+          commandId: crypto.randomUUID(),
+          signingSecretKey: identity.signingSecretKey,
+          keyId,
+          userId: user.id,
+          chatId: chatIdForCommand,
+        });
+      } catch (requestError) {
+        traceEvent({
+          traceId,
+          component: "deletion",
+          eventType: "deletion.requested",
+          result: "error",
+          errorCode: "DELETE_REQUEST_FAILED",
+        });
+        throw requestError;
+      }
+      traceEvent({
+        traceId,
+        component: "deletion",
+        eventType: "deletion.requested",
+        result: "ok",
       });
       // Своя копия тоже удаляется: «у обоих» значит у обоих, включая отправителя.
       await deleteFromArchive(m.id);
+      traceEvent({
+        traceId,
+        component: "deletion",
+        eventType: "deletion.applied",
+        result: "ok",
+      });
       setMessages((prev) => prev.filter((x) => x.id !== m.id));
       recordDiagnostic("delete_everywhere_requested", { messageId: m.id });
     } catch (err) {

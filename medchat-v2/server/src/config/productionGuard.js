@@ -73,8 +73,13 @@ function validateProductionSecrets() {
     failures.push('JWT_SECRET must not use the public repository placeholder');
   }
 
+  const { validatePublicUrlEnv } = require('./publicUrls');
+  const publicUrlFailures = validatePublicUrlEnv(process.env, { requireHttps: true });
+  for (const failure of publicUrlFailures) {
+    failures.push(failure.replace(/^(\S+) must use https$/, '$1 must be a valid HTTPS URL'));
+  }
   const publicApiUrl = process.env.PUBLIC_API_URL;
-  if (!isHttpsOrigin(publicApiUrl)) {
+  if (isHttpsUrl(publicApiUrl) && !isHttpsOrigin(publicApiUrl)) {
     failures.push('PUBLIC_API_URL must be a valid HTTPS URL');
   }
 

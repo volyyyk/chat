@@ -70,12 +70,14 @@ export async function syncPendingDeletions(request, deviceKeyId, { removeLocal }
   const pending = await fetchPendingDeletions(request, deviceKeyId);
   const deleted = [];
   const unacked = [];
+  const results = [];
   for (const command of pending) {
     const outcome = await applyDeletionCommand(request, command, { removeLocal, deviceKeyId });
+    results.push({ command, applied: outcome.applied, acked: outcome.acked, error: outcome.error });
     if (outcome.applied) deleted.push(command.messageId);
     if (!outcome.acked) unacked.push({ command, error: outcome.error });
   }
-  return { deleted, unacked };
+  return { deleted, unacked, results };
 }
 
 /**

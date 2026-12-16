@@ -21,7 +21,9 @@ describe('production startup guard', () => {
     REDIS_URL: '',
     MINIO_ACCESS_KEY: 'medchat-prod',
     MINIO_SECRET_KEY: 'minio-secret-long-enough',
+    FRONTEND_URL: 'https://app.example.test',
     PUBLIC_API_URL: 'https://medchat.example.test',
+    PUBLIC_STORAGE_URL: 'https://storage.example.test',
     CORS_ORIGINS: 'https://medchat.example.test',
     E2E_REQUIRED: 'true',
     AUTH_COOKIE_SECURE: 'true',
@@ -143,6 +145,8 @@ describe('production startup guard', () => {
     process.env.APP_ENV = 'development';
     delete process.env.JWT_SECRET;
     delete process.env.PUBLIC_API_URL;
+    delete process.env.FRONTEND_URL;
+    delete process.env.PUBLIC_STORAGE_URL;
     expect(() => require('../src/config/productionGuard')).not.toThrow();
     expect(exitSpy).not.toHaveBeenCalled();
   });

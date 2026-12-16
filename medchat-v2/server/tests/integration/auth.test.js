@@ -51,6 +51,9 @@ jest.mock('../../src/controllers/guestController', () => ({
   upgrade: (req, res) => res.json({ ok: true }),
   transferInit: (req, res) => res.json({ ok: true }),
   transferBlob: (req, res) => res.json({ ok: true }),
+  transferChunk: (req, res) => res.json({ ok: true }),
+  transferStatus: (req, res) => res.json({ ok: true }),
+  transferFinalize: (req, res) => res.json({ ok: true }),
   transferConsume: (req, res) => res.json({ ok: true }),
 }));
 
@@ -696,8 +699,10 @@ describe('POST /api/auth/forgot-password delivery safety', () => {
   it('returns a reset link only in local development and never logs the token', async () => {
     const previousNodeEnv = process.env.NODE_ENV;
     const previousAppEnv = process.env.APP_ENV;
+    const previousFrontendUrl = process.env.FRONTEND_URL;
     process.env.NODE_ENV = 'development';
     process.env.APP_ENV = 'development';
+    process.env.FRONTEND_URL = 'http://localhost:3000';
     try {
       models.User.findOne.mockResolvedValue(buildUser());
       const res = await request(app).post('/api/auth/forgot-password')
@@ -713,6 +718,29 @@ describe('POST /api/auth/forgot-password delivery safety', () => {
     } finally {
       process.env.NODE_ENV = previousNodeEnv || 'test';
       process.env.APP_ENV = previousAppEnv || 'test';
+      if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previousFrontendUrl;
+    }
+  });
+
+  it('returns an explicit configuration error instead of a guessed reset link', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAppEnv = process.env.APP_ENV;
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    process.env.NODE_ENV = 'development';
+    process.env.APP_ENV = 'development';
+    delete process.env.FRONTEND_URL;
+    try {
+      models.User.findOne.mockResolvedValue(buildUser());
+      const res = await request(app).post('/api/auth/forgot-password')
+        .send({ email: 'patient1@medchat.test' });
+      expect(res.status).toBe(500);
+      expect(res.body.code).toBe('FRONTEND_URL_NOT_CONFIGURED');
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv || 'test';
+      process.env.APP_ENV = previousAppEnv || 'test';
+      if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previousFrontendUrl;
     }
   });
 });

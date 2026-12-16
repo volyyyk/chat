@@ -97,6 +97,19 @@ export async function durableFileInfo(fileId, extension = '.bin') {
   }
 }
 
+/** Читает долговременный файл как base64 для переноса на новое устройство. */
+export async function readDurableFileBase64(fileId, extension = '.bin') {
+  const info = await durableFileInfo(fileId, extension);
+  if (!info || !info.exists) return null;
+  try {
+    return await FileSystem.readAsStringAsync(info.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function removeDurableFile(fileId, extension = '.bin') {
   try {
     await FileSystem.deleteAsync(durableFileUri(fileId, extension), { idempotent: true });

@@ -115,6 +115,31 @@ describe('TraceLog', () => {
     expect(stored).toHaveLength(3);
   });
 
+  test('auditEvents flags ACK after a failed save and deletion ACK before local delete', () => {
+    const afterFailedSave = auditEvents([
+      { traceId: 'trc_f', eventType: 'message.saved', result: 'error', errorCode: 'DB_FAILED' },
+      { traceId: 'trc_f', eventType: 'message.ack', result: 'ok' },
+    ]);
+    expect(afterFailedSave.map((f) => f.code)).toContain('ACK_AFTER_FAILED_SAVE');
+
+    const deletionAckFirst = auditEvents([
+      { traceId: 'trc_d', eventType: 'deletion.ack', result: 'ok' },
+      { traceId: 'trc_d', eventType: 'deletion.applied', result: 'ok' },
+    ]);
+    expect(deletionAckFirst.map((f) => f.code)).toContain('DELETION_ACK_BEFORE_LOCAL_DELETE');
+
+    const deletionWithoutApply = auditEvents([
+      { traceId: 'trc_e', eventType: 'deletion.ack', result: 'ok' },
+    ]);
+    expect(deletionWithoutApply.map((f) => f.code)).toContain('DELETION_ACK_BEFORE_LOCAL_DELETE');
+
+    const properDeletion = auditEvents([
+      { traceId: 'trc_g', eventType: 'deletion.applied', result: 'ok' },
+      { traceId: 'trc_g', eventType: 'deletion.ack', result: 'ok' },
+    ]);
+    expect(properDeletion).toEqual([]);
+  });
+
   test('auditEvents flags ACK recorded before the local save', () => {
     const findings = auditEvents([
       { traceId: 'trc_a', eventType: 'message.ack', result: 'ok', component: 'chat' },

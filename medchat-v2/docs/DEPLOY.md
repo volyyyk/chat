@@ -50,7 +50,10 @@
 
     cd medchat-v2/mobile
     cp .env.example .env.local
-    # задайте EXPO_PUBLIC_API_URL и EXPO_PUBLIC_WS_URL на один HTTPS origin API
+    # задайте EXPO_PUBLIC_API_URL и EXPO_PUBLIC_WS_URL на один HTTPS origin API,
+    # а EXPO_PUBLIC_STORAGE_URL — на публичный HTTPS origin файлового хранилища.
+    # Без любого из трёх release-сборка падает с MOBILE_PUBLIC_URL_NOT_CONFIGURED;
+    # адреса medchat.ru больше не подставляются по умолчанию.
 
 Для тестового релиза используйте адрес вашего staging-сервера или временный HTTPS URL туннеля. В изолированном staging с синтетическими пользователями можно отдельно задать EXPO_PUBLIC_TEST_BALANCE_ENABLED=true, только если на сервере также установлено APP_ENV=staging и TEST_BALANCE_ENABLED=true. Для production оставьте оба флага выключенными. app.json и package.json синхронизированы на версию 2.0.1; Android versionCode и iOS buildNumber нужно увеличивать для каждого следующего store build.
 
@@ -95,7 +98,7 @@ Quick Tunnel временный: URL меняется после останов�
 
 ### Приватность файлов
 
-Production требует `PUBLIC_API_URL` с каноническим HTTPS origin: он используется для абсолютных URL профилей и должен совпадать с публичным адресом reverse proxy. Production Compose передаёт API явный внутренний endpoint `http://minio:9000`: TLS завершается на внешнем nginx/reverse proxy, а соединение API → MinIO остаётся внутри приватной Docker-сети. Для удалённого MinIO используйте явный `https://` endpoint или `MINIO_USE_SSL=true`. В production `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY` и `MINIO_SECRET_KEY` обязательны; dev-значения `minioadmin` не используются как production fallback.
+Production требует три публичных HTTPS-адреса в `.env.prod`: `FRONTEND_URL` (ссылки-приглашения, сброс пароля), `PUBLIC_API_URL` (канонический origin для абсолютных URL профилей и аватаров) и `PUBLIC_STORAGE_URL` (база публичного файлового хранилища). Все три проверяются production-guard при старте API; при отсутствии или невалидном значении сервер не запускается и перечисляет переменные в ошибке. Эти же значения задаются при сборке мобильного клиента как `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WS_URL` и `EXPO_PUBLIC_STORAGE_URL`; в release-сборке нет скрытых доменов-фолбэков. Production Compose передаёт API явный внутренний endpoint `http://minio:9000`: TLS завершается на внешнем nginx/reverse proxy, а соединение API → MinIO остаётся внутри приватной Docker-сети. Для удалённого MinIO используйте явный `https://` endpoint или `MINIO_USE_SSL=true`. В production `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY` и `MINIO_SECRET_KEY` обязательны; dev-значения `minioadmin` не используются как production fallback.
 
 Production Compose запускает `minio-init` до API: он создаёт bucket при необходимости и выполняет `mc anonymous set none`. Сам MinIO bucket остаётся приватным: медицинские файлы загружаются и скачиваются только через авторизованные API routes. Профильные аватары — единственное исключение по видимости: они отдаются как публичные изображения через `GET /api/users/:id/avatar`, который проксирует объект из приватного bucket и не раскрывает MinIO endpoint. Не включайте public/download policy для bucket или медицинских файлов.
 

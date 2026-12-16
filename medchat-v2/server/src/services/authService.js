@@ -10,6 +10,7 @@ const models = require('../models');
 const { parseDurationMs } = require('../utils/parseDuration');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
 const { hashOneTimeToken } = require('../utils/oneTimeToken');
+const { buildFrontendUrl } = require('../utils/frontendUrl');
 
 const hashAccessToken = (token) => hashOneTimeToken(token, 'access-token');
 const hashRefreshToken = (token) => hashOneTimeToken(token, 'refresh-token');
@@ -480,11 +481,13 @@ class AuthService {
     });
 
     // A reset URL is exposed only to local development; never log reset tokens.
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const resetLink = frontendUrl + '/reset-password?token=' + resetToken;
+    // The public web address comes only from FRONTEND_URL (no guessed domain).
+    const resetLink = process.env.NODE_ENV === 'development'
+      ? buildFrontendUrl('/reset-password', { token: resetToken })
+      : undefined;
     return {
       message: genericMessage,
-      resetLink: process.env.NODE_ENV === 'development' ? resetLink : undefined,
+      resetLink,
     };
   }
   /**

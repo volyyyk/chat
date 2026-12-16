@@ -181,6 +181,33 @@ export function auditEvents(events = []) {
         traceId,
         detail: 'Подтверждение доставки записано раньше локального сохранения',
       });
+    } else if (
+      ackIndex !== -1 &&
+      list[ackIndex].result === 'ok' &&
+      list[savedIndex].result === 'error'
+    ) {
+      findings.push({
+        code: 'ACK_AFTER_FAILED_SAVE',
+        severity: 'critical',
+        traceId,
+        detail: 'Подтверждение доставки записано после ошибки локального сохранения',
+      });
+    }
+    const deletionAckIndex = list.findIndex(
+      (event) => event.eventType === 'deletion.ack' && event.result === 'ok'
+    );
+    if (deletionAckIndex !== -1) {
+      const appliedIndex = list.findIndex(
+        (event) => event.eventType === 'deletion.applied' && event.result === 'ok'
+      );
+      if (appliedIndex === -1 || deletionAckIndex < appliedIndex) {
+        findings.push({
+          code: 'DELETION_ACK_BEFORE_LOCAL_DELETE',
+          severity: 'critical',
+          traceId,
+          detail: 'Подтверждение удаления записано раньше локального удаления',
+        });
+      }
     }
     for (const event of list) {
       if (event.result === 'error' && !event.errorCode) {

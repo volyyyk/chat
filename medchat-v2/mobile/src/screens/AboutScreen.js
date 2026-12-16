@@ -29,9 +29,11 @@ const AboutScreen = ({ navigation }) => {
             • Запись на прием к врачу
           </Text>
         </View>
-        <Text style={[textStyles.bodySmall, { marginTop: spacing[3] }]}>
-          Поддержка: {config.SUPPORT_EMAIL}
-        </Text>
+        {config.SUPPORT_EMAIL ? (
+          <Text style={[textStyles.bodySmall, { marginTop: spacing[3] }]}>
+            Поддержка: {config.SUPPORT_EMAIL}
+          </Text>
+        ) : null}
         <Text style={[textStyles.bodySmall, { marginTop: spacing[2], color: colors.text.secondary }]}>
           Версия {VERSION}
         </Text>

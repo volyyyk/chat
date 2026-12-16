@@ -78,6 +78,17 @@ const TransferExportScreen = ({ navigation }) => {
               Откройте на новом устройстве: сканер - «Перенос данных», и
               отсканируйте этот QR. Он одноразовый и действует 10 минут.
             </Text>
+            {transfer.manifest ? (
+              <View style={[cardStyles.cardBase, styles.warningCard]}>
+                <Text style={[textStyles.bodySmall, styles.warningText]}>
+                  В перенос войдёт: чатов {transfer.manifest.chats}, сообщений {transfer.manifest.messages},
+                  файлов {transfer.manifest.files}
+                  {transfer.manifest.leftOnOldDevice > 0
+                    ? `. Останется на этом устройстве: файлов ${transfer.manifest.leftOnOldDevice}.`
+                    : '.'}
+                </Text>
+              </View>
+            ) : null}
             <TouchableOpacity
               style={styles.actionButton}
               onPress={() => setTransfer(null)}

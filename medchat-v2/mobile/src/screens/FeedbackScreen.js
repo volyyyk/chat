@@ -20,6 +20,10 @@ const FeedbackScreen = ({ navigation }) => {
   const [text, setText] = useState('');
 
   const send = async () => {
+    if (!SUPPORT_EMAIL) {
+      Alert.alert('Обратная связь', 'Почтовый адрес поддержки не настроен в этой сборке');
+      return;
+    }
     if (!text.trim()) {
       Alert.alert('Обратная связь', 'Напишите сообщение');
       return;

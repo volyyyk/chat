@@ -79,8 +79,15 @@ const AddChatScreen = ({ navigation }) => {
           onPress: async () => {
             setTransferBusy(true);
             try {
-              await receiveTransfer(parsed.token, parsed.keyB64, applySession);
-              Alert.alert('Готово', 'Данные перенесены, вы вошли в свой профиль.');
+              const result = await receiveTransfer(parsed.token, parsed.keyB64, applySession);
+              const r = (result && result.report) || {};
+              const left = (r.leftOnOldDevice || 0) + (r.impossibleToRestore || 0);
+              Alert.alert(
+                'Готово',
+                `Перенесено: чатов ${r.chats || 0}, сообщений ${r.messages || 0}, файлов ${r.files || 0}. ` +
+                `Вы вошли в свой профиль.` +
+                (left > 0 ? ` Не перенесено и осталось на старом устройстве: ${left}.` : '')
+              );
               navigation.goBack();
             } catch (err) {
               Alert.alert('Ошибка', err.message || 'Перенос не удался');

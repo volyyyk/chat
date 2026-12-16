@@ -144,6 +144,9 @@ router.post('/transfer/init', authenticate(), GuestController.transferInit);
  *         description: Срок действия истёк
  */
 router.post('/transfer/:token/blob', authenticate(), GuestController.transferBlob);
+router.post('/transfer/:token/chunk', authenticate(), GuestController.transferChunk);
+router.get('/transfer/:token/status', authenticate(), GuestController.transferStatus);
+router.post('/transfer/:token/finalize', authenticate(), GuestController.transferFinalize);
 
 /**
  * @swagger

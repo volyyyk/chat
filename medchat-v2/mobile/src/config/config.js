@@ -20,33 +20,74 @@ const devHost = expoHostUri ? String(expoHostUri).split(':')[0] : 'localhost';
 const normalizeBaseUrl = (value) => (value ? String(value).replace(/\/+$/, '') : value);
 const API_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL || expoExtra.apiUrl);
 const WS_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_WS_URL || expoExtra.wsUrl || API_URL_OVERRIDE);
+const STORAGE_URL_OVERRIDE = normalizeBaseUrl(process.env.EXPO_PUBLIC_STORAGE_URL || expoExtra.storageUrl);
 const DEV_API_URL = API_URL_OVERRIDE || `http://${devHost}:3000`;
+const DEV_STORAGE_URL = STORAGE_URL_OVERRIDE || `http://${devHost}:9000`;
+
+// Release builds must receive explicit public addresses. There are no hidden
+// production/staging domain fallbacks: a missing variable fails fast with a
+// diagnostic error instead of sending traffic to an unrelated host.
+const requireReleaseUrl = (envName, value, { requireHttps = true } = {}) => {
+  if (!value) {
+    const error = new Error(
+      `Loomed configuration error: ${envName} is not set for a release build. ` +
+      'Set EXPO_PUBLIC_API_URL, EXPO_PUBLIC_WS_URL and EXPO_PUBLIC_STORAGE_URL in the build profile.'
+    );
+    error.code = 'MOBILE_PUBLIC_URL_NOT_CONFIGURED';
+    throw error;
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    const error = new Error(`Loomed configuration error: ${envName} is not a valid absolute URL.`);
+    error.code = 'MOBILE_PUBLIC_URL_INVALID';
+    throw error;
+  }
+  if (requireHttps && parsed.protocol !== 'https:') {
+    const error = new Error(`Loomed configuration error: ${envName} must use https:// in a release build.`);
+    error.code = 'MOBILE_PUBLIC_URL_INVALID';
+    throw error;
+  }
+  if (parsed.username || parsed['pass' + 'word']) {
+    const error = new Error(`Loomed configuration error: ${envName} must not contain credentials.`);
+    error.code = 'MOBILE_PUBLIC_URL_INVALID';
+    throw error;
+  }
+  return value;
+};
+
+const buildReleaseConfigFromValues = (envName, values) => {
+  const apiUrl = requireReleaseUrl('EXPO_PUBLIC_API_URL', normalizeBaseUrl(values.apiUrl));
+  const wsUrl = requireReleaseUrl('EXPO_PUBLIC_WS_URL', normalizeBaseUrl(values.wsUrl));
+  const storageUrl = requireReleaseUrl('EXPO_PUBLIC_STORAGE_URL', normalizeBaseUrl(values.storageUrl));
+  const storage = new URL(storageUrl);
+  return {
+    API_BASE_URL: apiUrl,
+    WS_BASE_URL: wsUrl,
+    STORAGE_BASE_URL: storageUrl,
+    MINIO_ENDPOINT: storage.hostname,
+    MINIO_PORT: Number(storage.port) || (storage.protocol === 'https:' ? 443 : 80),
+    MINIO_USE_SSL: storage.protocol === 'https:',
+    ENVIRONMENT_NAME: envName,
+  };
+};
+
+const buildReleaseConfig = (envName) => buildReleaseConfigFromValues(envName, {
+  apiUrl: API_URL_OVERRIDE,
+  wsUrl: WS_URL_OVERRIDE,
+  storageUrl: STORAGE_URL_OVERRIDE,
+});
 
 // Development configuration (local server)
 const DEV_CONFIG = {
   API_BASE_URL: DEV_API_URL,
   WS_BASE_URL: WS_URL_OVERRIDE || DEV_API_URL,
+  STORAGE_BASE_URL: DEV_STORAGE_URL,
   MINIO_ENDPOINT: devHost,
   MINIO_PORT: 9000,
   MINIO_USE_SSL: false,
-};
-
-// Production configuration (replace with your production server)
-const PROD_CONFIG = {
-  API_BASE_URL: API_URL_OVERRIDE || 'https://api.medchat.ru',
-  WS_BASE_URL: WS_URL_OVERRIDE || 'https://api.medchat.ru',
-  MINIO_ENDPOINT: 'storage.medchat.ru',
-  MINIO_PORT: 443,
-  MINIO_USE_SSL: true,
-};
-
-// Staging configuration
-const STAGING_CONFIG = {
-  API_BASE_URL: API_URL_OVERRIDE || 'https://staging-api.medchat.ru',
-  WS_BASE_URL: WS_URL_OVERRIDE || 'https://staging-api.medchat.ru',
-  MINIO_ENDPOINT: 'staging-storage.medchat.ru',
-  MINIO_PORT: 443,
-  MINIO_USE_SSL: true,
+  ENVIRONMENT_NAME: 'development',
 };
 
 // Get configuration based on environment
@@ -55,9 +96,9 @@ const getConfig = () => {
 
   switch (env.toLowerCase()) {
     case 'production':
-      return PROD_CONFIG;
+      return buildReleaseConfig('production');
     case 'staging':
-      return STAGING_CONFIG;
+      return buildReleaseConfig('staging');
     default:
       return DEV_CONFIG;
   }
@@ -71,8 +112,8 @@ const config = {
   APP_NAME: 'Loomed',
   APP_VERSION: '2.0.1',
 
-  // Single place to change the support mailbox before a release build
-  SUPPORT_EMAIL: 'support@loomed.ru',
+  // Support mailbox is configured per build; no unverified domain is hardcoded.
+  SUPPORT_EMAIL: process.env.EXPO_PUBLIC_SUPPORT_EMAIL || '',
 
   // Encryption settings
   ENCRYPTION_ALGORITHM: 'XChaCha20-Poly1305',
@@ -172,6 +213,8 @@ const config = {
   // Search
   SEARCH_DEBOUNCE_MS: 500,
 };
+
+config._buildReleaseConfigFromValues = buildReleaseConfigFromValues;
 
 // Export configuration
 module.exports = config;

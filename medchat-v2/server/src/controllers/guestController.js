@@ -41,6 +41,58 @@ const CryptoService = require('../services/cryptoService');
 
 const TOKEN_RE = /^[a-f0-9]{64}$/;
 
+const TRANSFER_MAX_CHUNK_CHARS = 200 * 1024;
+const TRANSFER_MAX_CHUNKS = 512;
+const TRANSFER_MAX_TOTAL_CHARS = 96 * 1024 * 1024;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+const MANIFEST_COUNT_FIELDS = [
+  'chats',
+  'messages',
+  'files',
+  'fileBytes',
+  'settings',
+  'skippedFiles',
+  'unavailableFiles',
+  'leftOnOldDevice',
+  'impossibleToRestore',
+];
+
+function parseTransferChunks(record) {
+  if (!record.chunks) return {};
+  try {
+    const parsed = JSON.parse(record.chunks);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function receivedChunkIndexes(chunks) {
+  return Object.keys(chunks)
+    .map((key) => Number(key))
+    .filter((index) => Number.isInteger(index) && index >= 0)
+    .sort((a, b) => a - b);
+}
+
+function sanitizeTransferManifest(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const manifest = {};
+  for (const field of MANIFEST_COUNT_FIELDS) {
+    const value = Number(source[field]);
+    manifest[field] = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+  return manifest;
+}
+
+function assertTransferOwner(record, userId) {
+  if (!record || record.userId !== userId) {
+    throw new AppError('Перенос не найден', 404, 'NOT_FOUND');
+  }
+  if (record.consumedAt || record.expiresAt <= new Date()) {
+    throw new AppError('Срок действия переноса истёк', 410, 'TRANSFER_EXPIRED');
+  }
+}
+
 function sanitizeUser(user) {
   return {
     id: user.id,
@@ -408,8 +460,144 @@ class GuestController {
       if (record.consumedAt || record.expiresAt <= new Date()) {
         throw new AppError('Срок действия переноса истёк', 410, 'TRANSFER_EXPIRED');
       }
-      await record.update({ payload });
-      res.json({ ok: true });
+      const payloadSha512 = crypto.createHash('sha512').update(Buffer.from(payload, 'base64')).digest('hex');
+      await record.update({ payload, payloadSha512, chunks: null, totalChunks: null });
+      res.json({ ok: true, sha512: payloadSha512 });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /api/guest/transfer/:token/chunk { index, totalChunks, data }
+   * Идемпотентная загрузка одного шифрованного чанка. Повтор после обрыва
+   * связи с тем же содержимым принимается, с другим — 409.
+   */
+  static async transferChunk(req, res, next) {
+    try {
+      const token = String(req.params.token || '').toLowerCase().trim();
+      if (!TOKEN_RE.test(token)) {
+        throw new AppError('Некорректный токен переноса', 400, 'VALIDATION_ERROR');
+      }
+      const body = req.body || {};
+      const index = Number(body.index);
+      const totalChunks = Number(body.totalChunks);
+      const data = typeof body.data === 'string' ? body.data : '';
+      if (!Number.isInteger(index) || !Number.isInteger(totalChunks)
+        || totalChunks < 1 || totalChunks > TRANSFER_MAX_CHUNKS
+        || index < 0 || index >= totalChunks) {
+        throw new AppError('Некорректные параметры чанка', 400, 'VALIDATION_ERROR');
+      }
+      if (!data || data.length > TRANSFER_MAX_CHUNK_CHARS || !BASE64_RE.test(data) || data.length % 4 !== 0) {
+        throw new AppError('Некорректный чанк переноса', 400, 'VALIDATION_ERROR');
+      }
+      const record = await models.DataTransfer.findOne({ where: { token } });
+      assertTransferOwner(record, req.user.id);
+      if (record.totalChunks != null && record.totalChunks !== totalChunks) {
+        throw new AppError('Число чанков не совпадает с начатой загрузкой', 409, 'TRANSFER_CHUNK_CONFLICT');
+      }
+      const chunks = parseTransferChunks(record);
+      if (chunks[index] && chunks[index] !== data) {
+        throw new AppError('Чанк с этим номером уже загружен с другим содержимым', 409, 'TRANSFER_CHUNK_CONFLICT');
+      }
+      const totalChars = receivedChunkIndexes(chunks)
+        .filter((i) => i !== index)
+        .reduce((sum, i) => sum + chunks[i].length, 0) + data.length;
+      if (totalChars > TRANSFER_MAX_TOTAL_CHARS) {
+        throw new AppError('Размер переноса превышает допустимый', 413, 'TRANSFER_TOO_LARGE');
+      }
+      chunks[index] = data;
+      const received = receivedChunkIndexes(chunks);
+      await record.update({ chunks: JSON.stringify(chunks), totalChunks, payload: null });
+      res.json({
+        ok: true,
+        index,
+        received,
+        totalChunks,
+        complete: received.length === totalChunks,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /api/guest/transfer/:token/status
+   * Возвращает номера уже принятых чанков, чтобы старое устройство
+   * продолжило прерванную загрузку без повторной отправки всего архива.
+   */
+  static async transferStatus(req, res, next) {
+    try {
+      const token = String(req.params.token || '').toLowerCase().trim();
+      if (!TOKEN_RE.test(token)) {
+        throw new AppError('Некорректный токен переноса', 400, 'VALIDATION_ERROR');
+      }
+      const record = await models.DataTransfer.findOne({ where: { token } });
+      assertTransferOwner(record, req.user.id);
+      const chunks = parseTransferChunks(record);
+      const received = receivedChunkIndexes(chunks);
+      const totalChunks = record.totalChunks || null;
+      res.json({
+        totalChunks,
+        received,
+        complete: Boolean(totalChunks && received.length === totalChunks),
+        finalized: Boolean(record.payload && record.payloadSha512),
+        expiresAt: record.expiresAt,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /api/guest/transfer/:token/finalize { sha512, totalBytes, manifest }
+   * Склеивает чанки, сверяет SHA-512 расшифрованного снимка (его посчитало
+   * старое устройство) и сохраняет манифест-отчёт без содержимого.
+   */
+  static async transferFinalize(req, res, next) {
+    try {
+      const token = String(req.params.token || '').toLowerCase().trim();
+      if (!TOKEN_RE.test(token)) {
+        throw new AppError('Некорректный токен переноса', 400, 'VALIDATION_ERROR');
+      }
+      const body = req.body || {};
+      const sha512 = String(body.sha512 || '').toLowerCase();
+      const totalBytes = Number(body.totalBytes);
+      if (!/^[a-f0-9]{128}$/.test(sha512) || !Number.isInteger(totalBytes) || totalBytes < 1) {
+        throw new AppError('Некорректные параметры финализации', 400, 'VALIDATION_ERROR');
+      }
+      const record = await models.DataTransfer.findOne({ where: { token } });
+      assertTransferOwner(record, req.user.id);
+      const chunks = parseTransferChunks(record);
+      const totalChunks = record.totalChunks;
+      if (!totalChunks || totalChunks < 1) {
+        throw new AppError('Загрузка чанков ещё не начата', 409, 'TRANSFER_NOT_READY');
+      }
+      const parts = [];
+      for (let i = 0; i < totalChunks; i += 1) {
+        if (!chunks[i]) {
+          throw new AppError(`Не получен чанк ${i}`, 409, 'TRANSFER_INCOMPLETE');
+        }
+        parts.push(chunks[i]);
+      }
+      const payload = parts.join('');
+      const bytes = Buffer.from(payload, 'base64');
+      if (bytes.length !== totalBytes) {
+        throw new AppError('Размер переноса не совпадает с заявленным', 400, 'TRANSFER_SIZE_MISMATCH');
+      }
+      const actual = crypto.createHash('sha512').update(bytes).digest('hex');
+      if (actual !== sha512) {
+        throw new AppError('Контрольная сумма переноса не совпадает', 400, 'TRANSFER_INTEGRITY_ERROR');
+      }
+      const manifest = sanitizeTransferManifest(body.manifest);
+      await record.update({
+        payload,
+        payloadSha512: sha512,
+        manifest: JSON.stringify(manifest),
+        chunks: null,
+        totalChunks: null,
+      });
+      res.json({ ok: true, sha512, totalBytes, manifest });
     } catch (error) {
       next(error);
     }
@@ -455,11 +643,24 @@ class GuestController {
         }
         const patient = await models.Patient.findOne({ where: { userId: user.id }, transaction });
         const payload = record.payload;
-        await record.update({ consumedAt: new Date(), payload: null }, { transaction });
-        return { user, patient, payload };
+        const payloadSha512 = record.payloadSha512 || crypto.createHash('sha512').update(Buffer.from(payload, 'base64')).digest('hex');
+        let manifest = null;
+        if (record.manifest) {
+          try {
+            manifest = sanitizeTransferManifest(JSON.parse(record.manifest));
+          } catch {
+            manifest = null;
+          }
+        }
+        await record.update({ consumedAt: new Date(), payload: null, chunks: null, manifest: null }, { transaction });
+        return { user, patient, payload, payloadSha512, manifest };
       });
 
-      const { user, patient, payload } = claimed;
+      const { user, patient, payload, payloadSha512, manifest } = claimed;
+      const actualSha512 = crypto.createHash('sha512').update(Buffer.from(payload, 'base64')).digest('hex');
+      if (actualSha512 !== payloadSha512) {
+        throw new AppError('Контрольная сумма переноса не совпадает', 409, 'TRANSFER_INTEGRITY_ERROR');
+      }
 
       const tokenPayload = {
         id: user.id,
@@ -484,6 +685,8 @@ class GuestController {
         refreshToken,
         user: sanitizeUser(user),
         payload,
+        payloadSha512,
+        manifest,
       });
     } catch (error) {
       next(error);

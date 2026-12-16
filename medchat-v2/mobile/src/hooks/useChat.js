@@ -348,9 +348,26 @@ export const useChat = (chatId) => {
 
   const applyRelayDeletions = useCallback(async () => {
     const deviceKeyId = await deviceKeyIdForDeletion();
-    const { deleted, unacked } = await syncPendingDeletions(deletionRequest, deviceKeyId, {
+    const { deleted, unacked, results } = await syncPendingDeletions(deletionRequest, deviceKeyId, {
       removeLocal: (id) => database.deleteMessage(id),
     });
+    for (const result of results || []) {
+      const traceId = createTraceId('del');
+      traceEvent({
+        traceId,
+        component: 'deletion',
+        eventType: 'deletion.applied',
+        result: result.applied ? 'ok' : 'error',
+        errorCode: result.applied ? undefined : 'DELETE_FAILED',
+      });
+      traceEvent({
+        traceId,
+        component: 'deletion',
+        eventType: 'deletion.ack',
+        result: result.acked ? 'ok' : 'error',
+        errorCode: result.acked ? undefined : 'ACK_FAILED',
+      });
+    }
     if (deleted.length) {
       const gone = new Set(deleted);
       setMessages((prev) => prev.filter((m) => !gone.has(m.id)));
@@ -378,12 +395,30 @@ export const useChat = (chatId) => {
     if (!identity || !identity.signingSecretKey || !keyId) {
       throw new Error('Удаление недоступно: устройство не имеет ключа подписи');
     }
-    await requestDeleteEverywhere(deletionRequest, messageId, {
-      commandId: randomCommandId(),
-      signingSecretKey: identity.signingSecretKey,
-      keyId,
-      userId: myUserRef.current.id,
-      chatId,
+    const traceId = createTraceId('del');
+    try {
+      await requestDeleteEverywhere(deletionRequest, messageId, {
+        commandId: randomCommandId(),
+        signingSecretKey: identity.signingSecretKey,
+        keyId,
+        userId: myUserRef.current.id,
+        chatId,
+      });
+    } catch (error) {
+      traceEvent({
+        traceId,
+        component: 'deletion',
+        eventType: 'deletion.requested',
+        result: 'error',
+        errorCode: 'DELETE_REQUEST_FAILED',
+      });
+      throw error;
+    }
+    traceEvent({
+      traceId,
+      component: 'deletion',
+      eventType: 'deletion.requested',
+      result: 'ok',
     });
     await database.deleteMessage(messageId);
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
