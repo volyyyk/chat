@@ -183,7 +183,7 @@ function DirectSender({ userId, native, platform }) {
     <View>
       {prepared ? (
         <View style={styles.qrBox}>
-          <QRCode value={prepared.qrValue} size={220} backgroundColor="#FFFFFF" />
+          <QRCode value={prepared.qrValue} size={220} backgroundColor={colors.background.primary} />
           <Text style={textStyles.bodySmall}>
             Чатов: {prepared.manifest.chats}, сообщений: {prepared.manifest.messages}, файлов:{' '}
             {prepared.manifest.files}, размер: {formatBytes(prepared.totalBytes)}
@@ -431,14 +431,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: colors.border ? colors.border.primary : '#ccc',
+    borderColor: colors.border.primary,
     marginRight: 8,
     alignItems: 'center',
   },
   tabActive: { backgroundColor: colors.primary[600], borderColor: colors.primary[600] },
   tabText: { color: colors.text.primary, fontSize: 13 },
   tabTextActive: { color: colors.text.primaryInverse, fontSize: 13, fontWeight: '600' },
-  qrBox: { alignItems: 'center', marginVertical: 12, padding: 12, backgroundColor: '#FFFFFF', borderRadius: 8 },
+  qrBox: { alignItems: 'center', marginVertical: 12, padding: 12, backgroundColor: colors.background.primary, borderRadius: 8 },
   confirmBox: { marginVertical: 12, gap: 8 },
   error: { color: colors.error[600], marginTop: 8, marginBottom: 8 },
   scannerContainer: { height: 320, borderRadius: 8, overflow: 'hidden', marginTop: 12 },

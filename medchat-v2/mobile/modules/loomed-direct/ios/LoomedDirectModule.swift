@@ -193,7 +193,7 @@ public class LoomedDirectModule: Module {
         if earlyOffset != nil {
           self.outgoing.removeValue(forKey: connectionId)
           self.lock.unlock()
-          promise.reject("InvalidOffset", "Peer requested an invalid offset", nil)
+          promise.reject("InvalidOffset", "Peer requested an invalid offset")
           return
         }
         self.lock.unlock()
@@ -228,7 +228,7 @@ public class LoomedDirectModule: Module {
         self.lock.lock()
         self.incoming.removeValue(forKey: connectionId)
         self.lock.unlock()
-        promise.reject("ReceiveFailed", error.localizedDescription, error)
+        promise.reject("ReceiveFailed", error.localizedDescription)
       }
     }
 
@@ -245,13 +245,13 @@ public class LoomedDirectModule: Module {
 
   private func startSending(_ state: OutgoingSend, peer: MCPeerID, connectionId: String, from offset: UInt64) {
     guard let s = session else {
-      state.promise.reject("SendFailed", "Session is not available", nil)
+      state.promise.reject("SendFailed", "Session is not available")
       return
     }
     do {
       try s.send(LoomedDirectModule.uint64Bytes(state.total), toPeers: [peer], with: .reliable)
     } catch {
-      state.promise.reject("SendFailed", error.localizedDescription, error)
+      state.promise.reject("SendFailed", error.localizedDescription)
       return
     }
     state.sent = offset
@@ -267,7 +267,7 @@ public class LoomedDirectModule: Module {
         do {
           try s.send(chunk, toPeers: [peer], with: .reliable)
         } catch {
-          state.promise.reject("SendFailed", error.localizedDescription, error)
+          state.promise.reject("SendFailed", error.localizedDescription)
           return
         }
         state.sent += UInt64(chunk.count)
@@ -285,7 +285,7 @@ public class LoomedDirectModule: Module {
       }
       state.handle.closeFile()
       if state.sent < total {
-        state.promise.reject("TransferInterrupted", "Could not send \(state.sent) of \(total) bytes", nil)
+        state.promise.reject("TransferInterrupted", "Could not send \(state.sent) of \(total) bytes")
       } else {
         state.promise.resolve(Double(state.sent))
       }
@@ -343,7 +343,7 @@ public class LoomedDirectModule: Module {
         let promise = out.promise
         outgoing.removeValue(forKey: name)
         lock.unlock()
-        promise.reject("InvalidOffset", "Peer requested an invalid offset", nil)
+        promise.reject("InvalidOffset", "Peer requested an invalid offset")
         return
       }
       lock.unlock()
@@ -361,7 +361,7 @@ public class LoomedDirectModule: Module {
           let promise = inc.promise
           incoming.removeValue(forKey: name)
           lock.unlock()
-          promise.reject("SizeMismatch", "Sender size does not match expected size", nil)
+          promise.reject("SizeMismatch", "Sender size does not match expected size")
           return
         }
         inc.total = total
@@ -372,7 +372,7 @@ public class LoomedDirectModule: Module {
           let promise = inc.promise
           incoming.removeValue(forKey: name)
           lock.unlock()
-          promise.reject("ReceiveFailed", "Cannot open destination file", nil)
+          promise.reject("ReceiveFailed", "Cannot open destination file")
           return
         }
         handle.seekToEndOfFile()
