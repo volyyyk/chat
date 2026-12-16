@@ -43,6 +43,7 @@ describe('devicePairingService', () => {
 
   beforeEach(() => {
     jest.resetModules();
+    process.env.FRONTEND_URL = 'https://app.loomed.test';
 
     const makePairing = (overrides) => {
       const row = buildPairing(overrides);
@@ -119,7 +120,9 @@ describe('devicePairingService', () => {
       oldEphemeralPublicKey: 'old-eph',
     });
     expect(session.code).toBeDefined();
-    expect(session.url).toContain('/settings/pair/');
+    expect(session.url).toContain('https://app.loomed.test/settings/pair/');
+    expect(session.url).not.toContain('medchat.ru');
+    expect(session.url).not.toContain('loomed.ru');
     expect(session.qrImage).toMatch(/^data:image\/png;base64,/);
   });
 

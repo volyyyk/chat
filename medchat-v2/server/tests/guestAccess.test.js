@@ -50,11 +50,42 @@ function makeInvite(overrides) {
   return Object.assign(invite, overrides || {});
 }
 
+const ORIGINAL_FRONTEND_URL = process.env.FRONTEND_URL;
+const TEST_FRONTEND_URL = 'https://app.loomed.test';
+
 beforeEach(() => {
   jest.clearAllMocks();
+  process.env.FRONTEND_URL = TEST_FRONTEND_URL;
   models.AuditLog.create.mockResolvedValue({ id: 'audit-1' });
   models.ChatInvite.update.mockResolvedValue([0]);
   models.ChatInvite.create.mockImplementation(async (row) => makeInvite({ ...row, id: 'inv-new' }));
+});
+
+afterAll(() => {
+  if (ORIGINAL_FRONTEND_URL === undefined) delete process.env.FRONTEND_URL;
+  else process.env.FRONTEND_URL = ORIGINAL_FRONTEND_URL;
+});
+
+describe('выдача приглашения', () => {
+  test('ссылка и QR строятся от FRONTEND_URL, а не от устаревшего домена', async () => {
+    models.Doctor.findByPk.mockResolvedValue(ACTIVE_DOCTOR);
+    const result = await guestAccess.issueInvite({ doctorId: 'doc-1', source: 'doctor_qr' });
+
+    expect(result.inviteUrl).toBe(`${TEST_FRONTEND_URL}/connect?token=${result.token}`);
+    expect(result.inviteUrl).not.toContain('medchat.ru');
+    expect(result.inviteUrl).not.toContain('loomed.ru');
+  });
+
+  test('без FRONTEND_URL выдаёт диагностическую ошибку и не создаёт приглашение', async () => {
+    delete process.env.FRONTEND_URL;
+    models.Doctor.findByPk.mockResolvedValue(ACTIVE_DOCTOR);
+
+    await expect(guestAccess.issueInvite({ doctorId: 'doc-1' })).rejects.toMatchObject({
+      statusCode: 500,
+      code: 'FRONTEND_URL_NOT_CONFIGURED',
+    });
+    expect(models.ChatInvite.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('выдача приглашения', () => {

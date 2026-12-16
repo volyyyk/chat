@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { assertEnabled } = require('../regional/policyEngine');
+const { getFrontendUrl, buildFrontendUrl } = require('../utils/frontendUrl');
 
 const SOURCES = ['doctor_qr', 'clinic_qr', 'mis_import'];
 
@@ -38,8 +39,7 @@ function inviteTtlDays(requested) {
 }
 
 function inviteUrlFor(token) {
-  const base = process.env.FRONTEND_URL || 'https://medchat.ru';
-  return base.replace(/\/+$/, '') + '/connect?token=' + token;
+  return buildFrontendUrl('/connect', { token });
 }
 
 async function qrDataUrl(url) {
@@ -123,6 +123,7 @@ async function issueInvite(options) {
   // (current=0) или профиль неизвестен, выдача QR запрещена — политика
   // fail-closed, а не тихий дефолт.
   assertEnabled(opts.jurisdiction, 'guest_access');
+  getFrontendUrl();
 
   const doctor = await models.Doctor.findByPk(doctorId, {
     include: [

@@ -12,6 +12,7 @@ const relayService = require('../services/relayService');
 const messageStatusService = require('../services/messageStatusService');
 const guestAccess = require('../services/guestAccessService');
 const { canAccessChat } = require('../utils/chatAccess');
+const { buildFrontendUrl } = require('../utils/frontendUrl');
 const { validateE2EEnvelope, isE2ERequired, isUserContentType } = require('../utils/e2eEnvelope');
 const {
   evaluateEnvelopeSignature,
@@ -932,7 +933,7 @@ class ChatController {
       res.json({
         qrData,
         chatId: chat.chatId,
-        deepLink: `${process.env.FRONTEND_URL || 'https://medchat.ru'}/connect?chatId=${chat.chatId}`,
+        deepLink: buildFrontendUrl('/connect', { chatId: chat.chatId }),
       });
     } catch (error) {
       next(error);

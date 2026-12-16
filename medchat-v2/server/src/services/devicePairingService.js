@@ -40,6 +40,7 @@ const { Op } = require('sequelize');
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const policyEngine = require('../regional/policyEngine');
+const { getFrontendUrl, buildFrontendUrl } = require('../utils/frontendUrl');
 
 /** A pairing QR is valid for minutes, not days. */
 const SESSION_TTL_MS = 10 * 60 * 1000;
@@ -51,14 +52,7 @@ const MAX_CLAIM_ATTEMPTS = 5;
 const MAX_EXCHANGE_ATTEMPTS = 5;
 
 function pairingUrlFor(pairingId, code) {
-  const base = process.env.FRONTEND_URL || 'https://medchat.ru';
-  return (
-    base.replace(/\/+$/, '') +
-    '/settings/pair/' +
-    encodeURIComponent(pairingId) +
-    '?c=' +
-    encodeURIComponent(code)
-  );
+  return buildFrontendUrl(`/settings/pair/${encodeURIComponent(pairingId)}`, { c: code });
 }
 
 async function qrDataUrl(url) {
@@ -166,6 +160,7 @@ class DevicePairingService {
     }
 
     policyEngine.assertEnabled(jurisdiction, 'device_pairing_create');
+    getFrontendUrl();
 
     // Close the account's stale open sessions so only one QR is live.
     await models.DevicePairing.update(
