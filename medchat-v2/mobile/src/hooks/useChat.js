@@ -40,6 +40,7 @@ import {
   getLocalKeyPair,
   ensureV3Identity,
 } from '../services/e2eCryptoService';
+import { ensureMlsRegistered } from '../services/mlsRuntime';
 import { apiRequest } from '../services/apiRequest';
 import { database } from '../services/database';
 import { saveThenAck, deviceKeyForEnvelope } from '../services/relayAck';
@@ -252,6 +253,8 @@ export const useChat = (chatId) => {
         logDiagnostic('e2e.key_registration.accepted', { userRole: u.role || 'unknown', phase: 'server' });
         // olm-v1: только при включённом флаге и нативном модуле, иначе no-op
         await ensureOlmRegistered(u.id);
+        // MLS (OpenMLS): публикация KeyPackage один раз на устройство
+        await ensureMlsRegistered(u.id, token);
         if (!cancelled) e2eRegisteredRef.current = true;
         return true;
       } catch (registrationError) {

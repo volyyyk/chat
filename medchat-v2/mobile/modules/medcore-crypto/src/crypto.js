@@ -144,5 +144,9 @@ export function createMedcoreCrypto(native) {
     }
   }
 
-  return { OlmAccount, OlmSession };
+  // MLS-движок (OpenMLS): сырой JSON-диспетчер нативного модуля. В моках без
+  // MLS-метода возвращается null, чтобы вызывающий код явно показал отсутствие.
+  const mlsInvoke = typeof native.mlsInvoke === 'function' ? (requestJson) => native.mlsInvoke(requestJson) : null;
+
+  return { OlmAccount, OlmSession, mlsInvoke };
 }

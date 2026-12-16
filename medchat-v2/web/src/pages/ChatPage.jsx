@@ -97,6 +97,7 @@ import {
   decryptOlm,
   chooseAlg,
 } from "../services/olmCrypto";
+import { ensureMlsRegistered } from "../services/mlsRuntime";
 
 // Olm (olm-v1) работает рядом с x25519-box: алгоритм чата выбирает chooseAlg
 // (olm только если у ВСЕХ участников есть ключ olm-v1). В dev-сборке включён
@@ -542,6 +543,12 @@ const ChatPage = () => {
           } catch (e) {
             // без olm чат работает на x25519-box
           }
+        }
+        // MLS (OpenMLS wasm): KeyPackage один раз на устройство, без блокировки чата.
+        try {
+          await ensureMlsRegistered(user.id);
+        } catch (e) {
+          // без MLS чат работает на envelope v3
         }
         try {
           const resp = await api.get("/api/chats/" + chatId + "/keys");

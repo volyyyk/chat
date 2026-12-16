@@ -157,6 +157,7 @@ async function request(path, {
     const message = (data && (data.message || data.error)) || ('HTTP ' + response.status);
     const error = new Error(message);
     error.status = response.status;
+    if (safeCode) error.code = safeCode;
     throw error;
   }
   traceEvent({
