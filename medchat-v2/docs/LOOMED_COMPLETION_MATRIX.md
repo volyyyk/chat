@@ -101,7 +101,8 @@ DONE ставится только там, где в этом срезе про�
 | Автосверка: ACK раньше локального сохранения, ошибка без `error_code` | PASS | тесты 7–8 |
 | Маршрут в журнале без query и идентификаторов (`normalizeRoute`), `request_id` уходит на сервер заголовком | PASS | 4 новых теста, `web/src/services/api.js` |
 | Экран «Диагностика и Trace» (`web/src/pages/DiagnosticsPage.jsx`, маршрут `/diagnostics`, карточка в настройках) | PASS (Web) | браузер 390 и 1280, светлая и тёмная тема; фильтр по `trace_id` и подтверждение экспорта проверены вручную |
-| Журнал на мобильном клиенте (`mobile/src/services/trace.js`, `DiagnosticsScreen.js`) и приём событий на сервере | DONE (мобильный Trace реализован в `0e06307`, приём на сервере — через `request_id`-заголовок; серверного хранилища trace-событий нет) | 15+ тестов `trace.jest.test.js`; прогон на устройстве NOT VERIFIED |
+| Журнал на мобильном клиенте (`mobile/src/services/trace.js`, `DiagnosticsScreen.js`) | DONE (мобильный Trace реализован в `0e06307`) | 15+ тестов `trace.jest.test.js`; прогон на устройстве NOT VERIFIED |
+| Серверное хранилище Trace: `POST /api/trace/events` (батч до 100, строгий whitelist, идемпотентность по `eventId`, нормализация route), `GET /api/trace/events` (только свои события, фильтры `traceId`/`requestId`/`eventType`, курсорная пагинация), TTL 72 ч + sweeper | DONE (сервер) | миграция `0021-trace-events`; 12 unit-тестов `server/tests/trace.test.js`; 5 Postgres-тестов `server/tests/postgres/trace.pg.test.js`; живой прогон через Preview API (login 200, POST 201, GET 200) |
 
 ## Что осталось
 

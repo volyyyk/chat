@@ -34,6 +34,7 @@ const { checkReadiness } = require('./services/readinessService');
 const relayService = require('./services/relayService');
 const deletionCommandService = require('./services/deletionCommandService');
 const mlsRelayService = require('./services/mlsRelayService');
+const traceService = require('./services/traceService');
 const accountRetentionService = require('./services/accountRetentionService');
 const { registerCallSignaling } = require('./services/callSignaling');
 
@@ -341,6 +342,7 @@ app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/n
 app.use('/api/devices/pairing', require('./routes/devicePairing'));
 app.use('/api/devices', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/devices'));
 app.use('/api/mls', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/mls'));
+app.use('/api/trace', authMiddleware.authenticate(), guestScope.requireFullAccount(), require('./routes/trace'));
 app.use('/api/webhooks', webhookRoutes);
 
 // QR-приглашения: guest-роутер публичный, глобальный rateLimiter применён выше
@@ -382,6 +384,12 @@ const relaySweeper = setInterval(() => {
           }
         })
         .catch((error) => logger.error('MLS TTL sweep failed', { message: error.message }));
+      traceService
+        .sweepExpired()
+        .then((traceSummary) => {
+          if (traceSummary.deleted) logger.info('Trace TTL sweep', traceSummary);
+        })
+        .catch((error) => logger.error('Trace TTL sweep failed', { message: error.message }));
       if (
         summary.purgedMessages ||
         summary.purgedFiles ||
