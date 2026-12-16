@@ -31,6 +31,9 @@ public class LoomedDirectModule: Module {
   private var incoming: [String: IncomingReceive] = [:]
   private var pendingOffsets: [String: UInt64] = [:]
   private let lock = NSLock()
+  private let sessionDelegate = SessionDelegate()
+  private let advertiserDelegate = AdvertiserDelegate()
+  private let browserDelegate = BrowserDelegate()
 
   private final class OutgoingSend {
     let handle: FileHandle
@@ -88,7 +91,8 @@ public class LoomedDirectModule: Module {
     let id = peerID ?? MCPeerID(displayName: UIDevice.current.name)
     peerID = id
     let created = MCSession(peer: id, securityIdentity: nil, encryptionPreference: .required)
-    created.delegate = self
+    sessionDelegate.module = self
+    created.delegate = sessionDelegate
     session = created
     return created
   }
@@ -119,9 +123,11 @@ public class LoomedDirectModule: Module {
       self.browser?.stopBrowsingForPeers()
       self.advertiser?.stopAdvertisingPeer()
       let adv = MCNearbyServiceAdvertiser(peer: id, discoveryInfo: nil, serviceType: self.serviceType)
-      adv.delegate = self
+      self.advertiserDelegate.module = self
+      adv.delegate = self.advertiserDelegate
       let brw = MCNearbyServiceBrowser(peer: id, serviceType: self.serviceType)
-      brw.delegate = self
+      self.browserDelegate.module = self
+      brw.delegate = self.browserDelegate
       self.advertiser = adv
       self.browser = brw
       adv.startAdvertisingPeer()
@@ -292,9 +298,9 @@ public class LoomedDirectModule: Module {
     }
   }
 
-  // MARK: - MCSessionDelegate
+  // MARK: - delegate handlers
 
-  public func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+  func handleSessionState(_ peerID: MCPeerID, _ state: MCSessionState) {
     let name = peerID.displayName
     lock.lock()
     switch state {
@@ -324,7 +330,7 @@ public class LoomedDirectModule: Module {
     }
   }
 
-  public func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+  func handleReceivedData(_ data: Data, from peerID: MCPeerID) {
     let name = peerID.displayName
     lock.lock()
     if outgoing[name] == nil, incoming[name] == nil, data.count == 8 {
@@ -415,49 +421,20 @@ public class LoomedDirectModule: Module {
     lock.unlock()
   }
 
-  public func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {
-  }
-
-  public func session(
-    _ session: MCSession,
-    didStartReceivingResourceWithName resourceName: String,
-    fromPeer peerID: MCPeerID,
-    with progress: Progress
-  ) {
-  }
-
-  public func session(
-    _ session: MCSession,
-    didFinishReceivingResourceWithName resourceName: String,
-    fromPeer peerID: MCPeerID,
-    at localURL: URL?,
-    withError error: Error?
-  ) {
-  }
-}
-
-extension LoomedDirectModule: MCNearbyServiceAdvertiserDelegate {
-  public func advertiser(
-    _ advertiser: MCNearbyServiceAdvertiser,
-    didReceiveInvitationFromPeer peerID: MCPeerID,
-    withContext context: Data?,
-    invitationHandler: @escaping (Bool, MCSession?) -> Void
-  ) {
+  func handleInvitation(from peerID: MCPeerID, handler: @escaping (Bool, MCSession?) -> Void) {
     lock.lock()
-    pendingInvitation = invitationHandler
+    pendingInvitation = handler
     lock.unlock()
     DispatchQueue.main.async {
       self.sendEvent("onInvitation", ["peer": peerID.displayName, "name": peerID.displayName])
     }
   }
 
-  public func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
+  func handleAdvertisingError(_ error: Error) {
     emitError("AdvertisingFailed", error.localizedDescription)
   }
-}
 
-extension LoomedDirectModule: MCNearbyServiceBrowserDelegate {
-  public func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+  func handleFoundPeer(_ peerID: MCPeerID) {
     lock.lock()
     foundPeers[peerID.displayName] = peerID
     let names = foundPeers.keys.sorted()
@@ -467,7 +444,7 @@ extension LoomedDirectModule: MCNearbyServiceBrowserDelegate {
     }
   }
 
-  public func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+  func handleLostPeer(_ peerID: MCPeerID) {
     lock.lock()
     foundPeers.removeValue(forKey: peerID.displayName)
     let names = foundPeers.keys.sorted()
@@ -477,8 +454,73 @@ extension LoomedDirectModule: MCNearbyServiceBrowserDelegate {
     }
   }
 
-  public func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
+  func handleBrowsingError(_ error: Error) {
     emitError("BrowsingFailed", error.localizedDescription)
+  }
+}
+
+private final class SessionDelegate: NSObject, MCSessionDelegate {
+  weak var module: LoomedDirectModule?
+
+  func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+    module?.handleSessionState(peerID, state)
+  }
+
+  func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+    module?.handleReceivedData(data, from: peerID)
+  }
+
+  func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {
+  }
+
+  func session(
+    _ session: MCSession,
+    didStartReceivingResourceWithName resourceName: String,
+    fromPeer peerID: MCPeerID,
+    with progress: Progress
+  ) {
+  }
+
+  func session(
+    _ session: MCSession,
+    didFinishReceivingResourceWithName resourceName: String,
+    fromPeer peerID: MCPeerID,
+    at localURL: URL?,
+    withError error: Error?
+  ) {
+  }
+}
+
+private final class AdvertiserDelegate: NSObject, MCNearbyServiceAdvertiserDelegate {
+  weak var module: LoomedDirectModule?
+
+  func advertiser(
+    _ advertiser: MCNearbyServiceAdvertiser,
+    didReceiveInvitationFromPeer peerID: MCPeerID,
+    withContext context: Data?,
+    invitationHandler: @escaping (Bool, MCSession?) -> Void
+  ) {
+    module?.handleInvitation(from: peerID, handler: invitationHandler)
+  }
+
+  func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
+    module?.handleAdvertisingError(error)
+  }
+}
+
+private final class BrowserDelegate: NSObject, MCNearbyServiceBrowserDelegate {
+  weak var module: LoomedDirectModule?
+
+  func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+    module?.handleFoundPeer(peerID)
+  }
+
+  func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+    module?.handleLostPeer(peerID)
+  }
+
+  func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
+    module?.handleBrowsingError(error)
   }
 }
 
