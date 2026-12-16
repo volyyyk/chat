@@ -13,8 +13,7 @@
 
 - [GETTING_STARTED.md](GETTING_STARTED.md) — локальный запуск и тестовые сценарии.
 - [FIRST_TEST_RUN.md](FIRST_TEST_RUN.md) — первый ручной прогон клиентов.
-- [DEPLOY.md](DEPLOY.md) — production-подобный Docker-контур: состав, переменные и порядок запуска.
-- [DEPLOYMENT.md](DEPLOYMENT.md) — дополнительные детали развёртывания; перед командами сверяйтесь с актуальным DEPLOY.md.
+- [DEPLOY.md](DEPLOY.md) — production-подобный Docker-контур: состав, переменные, порядок запуска, откаты и регуляторные шаги; перед командами сверяйтесь с ним.
 - [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) — обязательные секреты, TLS, БД, безопасность и эксплуатационные проверки.
 - [dock/TEST_HOSTING_RU.md](dock/TEST_HOSTING_RU.md) — заметки по тестовому хостингу.
 

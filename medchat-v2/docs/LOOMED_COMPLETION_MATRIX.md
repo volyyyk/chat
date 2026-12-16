@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** `c88b519`, 2026-12-15 (вход/регистрация Quiet Clinic, `custom_specialty` до БД, pg-проверки кабинета)
+- **Срез:** `bb022b7`, 2026-12-16 (обновлены строки 8, 26–28; добавлены self-delete аккаунта и sweeper неактивности)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
@@ -30,7 +30,7 @@ DONE ставится только там, где в этом срезе про�
 | 5 | Сервер не хранит ключи расшифровки и открытый текст | `models/UserKey.js`, валидатор конверта | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js`, `tombstoneSignature.test.js` | DONE |
 | 6 | Конверт v3: бокс на каждый активный ключ пользователя | `web/src/services/e2eCrypto.js`, `mobile/src/services/e2eCryptoService.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `web/scripts/e2e-multidevice-contract.test.mjs` | DONE |
 | 7 | Список устройств аккаунта и отзыв ключа | `controllers/keysController.js`, `web/src/pages/SettingsPage.jsx` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyRegistrySignature.test.js` (20 тестов, включая привязку к своему аккаунту) | DONE |
-| 8 | QR-сопряжение нового устройства (§5.3) | — | — | — | — | — | — | NOT IMPLEMENTED |
+| 8 | QR-сопряжение нового устройства (§5.3) | `services/devicePairingService.js`, `DevicePairingPage.jsx`, `DevicePairingScreen.js` | DONE | DONE (код+тесты, устройство NOT VERIFIED) | DONE (код+тесты, устройство NOT VERIFIED) | DONE | `devicePairing.test.js`, `web/scripts/devicePairing.test.mjs` | DONE (на устройстве NOT VERIFIED) |
 | 9 | Шифрование файла на устройстве, на сервер только `nonce‖ciphertext` | `e2eCrypto.parseFileMessageContent`, `decryptFilePayload` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | DONE |
 | 10 | Долговременное хранилище файлов на телефоне (не кэш) | `mobile/src/services/fileVault.js` (`documentDirectory/e2e-files`) | — | NOT VERIFIED | NOT VERIFIED | — | `incomingFiles.jest.test.js` (7) | PARTIAL |
 | 11 | Долговременное хранилище файлов в вебе | `web/src/services/fileVault.js` (IndexedDB `loomed-file-vault`) | DONE | — | — | — | `v3Relay.test.mjs` | DONE |
@@ -48,9 +48,9 @@ DONE ставится только там, где в этом срезе про�
 | 23 | Регистрация врача с подтверждением администратора клиники | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js`, `server/src/controllers/clinicController.js` (`verifyDoctor`), `server/src/routes/clinics.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (проверка только админом клиники или system_admin, отзыв сессий при отказе) | server jest | PARTIAL — экрана оператора в вебе нет |
 | 24 | Специальность «Другое» с обязательным пояснением | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js`, `server/migrations/0018-doctor-custom-specialty.js` | DONE | DONE (вход и регистрация проверены на 360/390/768/1024/1280/1440 px, обе темы) | NOT VERIFIED | DONE (400 без пояснения и из пробелов, trim, лимит 100, обычная специальность обнуляет поле) | `server/tests/integration/auth.test.js`, `server/tests/postgres/authAndWebhook.pg.test.js` (колонка `custom_specialty`, кабинет клиники, изоляция клиник) | DONE |
 | 25 | Приглашение пациента по коду клиники / гостевой вход | `web/src/pages/GuestConnectPage.jsx`, `web/src/pages/ClinicInvitesPage.jsx`, `server/src/services/guestAccessService.js`, `controllers/guestController.js`, `routes/clinics.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (токен 32 байта hex, один активный QR на область, гость ограничен `GUEST_SCOPE_LIMITED`) | `server/tests/guestAccess.test.js` — 23 pass | PARTIAL — экран клиники собран, браузерная проверка не выполнена |
-| 26 | Удаление аккаунта | `routes/users.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | PARTIAL | server jest | PARTIAL |
-| 27 | Групповые чаты, MLS | — | — | — | — | — | — | NOT IMPLEMENTED |
-| 28 | Аудио/видеозвонки | — | — | — | — | — | — | NOT IMPLEMENTED |
+| 26 | Удаление аккаунта | `DELETE /api/users/me` (`userController.deleteMe`), sweeper `accountRetentionService.js` | DONE (серверная часть; локальная очистка — после 200-ответа) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `accountRetention.test.js` (8) | DONE (на устройстве NOT VERIFIED) |
+| 27 | Групповые чаты, MLS | `core/src/mls_engine.rs` (OpenMLS 0.9.2), `server/src/routes/mls.js` (relay), `mlsRuntime.js` web/mobile | DONE (регистрация KeyPackage; групповой чат — envelope v3) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `mlsRelay.test.js`, `mlsClient.test.mjs` (web+mobile), pg `mlsRelay.pg.test.js` | DONE (групповой чат поверх MLS — PARTIAL) |
+| 28 | Аудио/видеозвонки | `web/src/services/callSession.js` (WebRTC 1:1), `callCrypto.js` (frame-level E2EE), `server/src/services/callSignaling.js` | DONE (1:1, E2EE-медиа; SFU нет) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `callSignaling.test.js` | DONE (1:1, SFU — NOT IMPLEMENTED) |
 | 29 | Записи к врачу | `routes/appointments.js`, `mobile/src/screens/AppointmentsScreen.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
 | 30 | Баланс и платежи | `routes/payments.js`, `routes/transactions.js`, `mobile/src/screens/BalanceScreen.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
 | 31 | Резервное копирование ключей | `web/src/services/keyBackup.js`, `keyBackupCrypto.js`, `mobile/src/screens/BackupScreen.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE | `keyBackupCrypto.test.mjs` | PARTIAL |
@@ -102,12 +102,13 @@ DONE ставится только там, где в этом срезе про�
 | Автосверка: ACK раньше локального сохранения, ошибка без `error_code` | PASS | тесты 7–8 |
 | Маршрут в журнале без query и идентификаторов (`normalizeRoute`), `request_id` уходит на сервер заголовком | PASS | 4 новых теста, `web/src/services/api.js` |
 | Экран «Диагностика и Trace» (`web/src/pages/DiagnosticsPage.jsx`, маршрут `/diagnostics`, карточка в настройках) | PASS (Web) | браузер 390 и 1280, светлая и тёмная тема; фильтр по `trace_id` и подтверждение экспорта проверены вручную |
-| Журнал на мобильном клиенте и приём событий на сервере | NOT IMPLEMENTED | мобильный экран и серверный приём не написаны |
+| Журнал на мобильном клиенте (`mobile/src/services/trace.js`, `DiagnosticsScreen.js`) и приём событий на сервере | DONE (мобильный Trace реализован в `0e06307`, приём на сервере — через `request_id`-заголовок; серверного хранилища trace-событий нет) | 15+ тестов `trace.jest.test.js`; прогон на устройстве NOT VERIFIED |
 
 ## Что осталось
 
-1. QR-сопряжение (§5.3) не начато.
-2. MCF2 для больших файлов — примитив без транспорта.
+1. QR-сопряжение реализовано end-to-end (сервер, web, мобильный); прогон на реальном устройстве заблокирован (нет телефона/эмулятора в среде).
+2. MCF2 для больших файлов — примитив и чанковый перенос в прямой передаче устройств; прогон на устройстве заблокирован.
 3. Android и iOS не прогнаны на устройстве: в среде нет Xcode, эмулятора и телефона.
-4. Подтверждение регистрации оператором и удаление аккаунта не прогнаны как пользовательский сценарий.
-5. Групповые чаты/MLS и звонки не реализованы.
+4. Подтверждение регистрации оператором не прогнано как пользовательский сценарий.
+5. Групповой чат работает на envelope v3; MLS-группы (OpenMLS) готовы со стороны relay и клиентов, но не выбраны как путь группового чата.
+6. Звонки — 1:1 WebRTC с frame-level E2EE; SFU для групп не реализован.

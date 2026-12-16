@@ -183,7 +183,7 @@ medchat-v2/
 │                          uniffi_iface.rs — UniFFI-биндинги Swift/Kotlin
 │                          (feature uniffi-bind, джоба CI uniffi-bindings)
 ├── launcher/            — launch.js, stop.js, README.md — «запуск по кнопке», ПАПКА УДАЛЯЕМАЯ
-├── docs/                — API, ARCHITECTURE, DEPLOYMENT, GETTING_STARTED, LEGAL, OFFER,
+├── docs/                — API, ARCHITECTURE, DEPLOY, GETTING_STARTED, LEGAL, OFFER,
 │                          PRIVACY_POLICY, SECURITY_AUDIT, ROADMAP_NATIVE,
 │                          E2E_PROTOCOL (спецификация E2E-конвертов + Double Ratchet,
 │                          DoD этапа 7), INTEGRATION_BINDINGS (гайд подключения
