@@ -1,0 +1,12 @@
+{
+  "name": "loomed-direct",
+  "version": "0.1.0",
+  "description": "Loomed direct device-to-device transport: Android Wi-Fi Direct, iOS MultipeerConnectivity",
+  "main": "src/index.js",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --test src/__tests__/"
+  }
+}

@@ -29,7 +29,14 @@
       "versionCode": 1
     },
     "ios": {
-      "bundleIdentifier": "medchat.rn"
+      "bundleIdentifier": "medchat.rn",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Loomed использует локальную сеть, чтобы без сервера перенести ваши чаты и файлы на новое устройство.",
+        "NSBonjourServices": [
+          "_loomed-xfer._tcp",
+          "_loomed-xfer._udp"
+        ]
+      }
     },
     "plugins": [
       [

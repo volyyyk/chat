@@ -164,7 +164,7 @@ export async function exportLocalSnapshot(userId) {
   return { snapshot, manifest: buildTransferManifest(snapshot) };
 }
 
-function encryptSnapshot(snapshot) {
+export function encryptSnapshot(snapshot) {
   const plaintext = utf8Encode(JSON.stringify(snapshot));
   const key = nacl.randomBytes(nacl.secretbox.keyLength);
   const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
@@ -289,7 +289,7 @@ export function parseTransferQr(data) {
   return { token, keyB64 };
 }
 
-function decryptBlob(payloadB64, keyB64) {
+export function decryptBlob(payloadB64, keyB64) {
   const wire = base64ToBytes(payloadB64);
   if (wire.length <= nacl.secretbox.nonceLength) {
     throw new Error('Повреждённые данные переноса');

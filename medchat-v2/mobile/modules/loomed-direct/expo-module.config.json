@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["LoomedDirectModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.loomeddirect.LoomedDirectModule"]
+  }
+}

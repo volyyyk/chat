@@ -16,6 +16,7 @@
     "prebuild": "expo prebuild",
     "doctor": "expo-doctor",
     "test:crypto-contract": "node --test modules/medcore-crypto/src/__tests__/crypto.test.mjs",
+    "test:direct-contract": "node --test modules/loomed-direct/src/__tests__/directProtocol.test.mjs",
     "build": "expo export --platform android --output-dir dist/android && expo export --platform ios --output-dir dist/ios"
   },
   "dependencies": {
@@ -46,6 +47,7 @@
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "loomed-direct": "file:./modules/loomed-direct",
     "medcore-crypto": "file:./modules/medcore-crypto",
     "react": "19.3.0",
     "react-dom": "19.3.0",
