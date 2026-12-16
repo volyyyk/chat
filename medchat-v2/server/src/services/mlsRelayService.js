@@ -491,6 +491,7 @@ async function listMessages({ user, deviceId, mlsGroupId, sinceEpoch, limit }) {
     where: { groupId: group.id, userId: user.id, deviceId: cleanDeviceId, status: 'active' },
   });
   if (!membership) throw invalid('device is not an active group member', 'NOT_GROUP_MEMBER', 403);
+  const joinedEpoch = Number(membership.joinedEpoch) || 0;
 
   let max = 200;
   if (limit !== undefined && limit !== null && limit !== '') {
@@ -500,14 +501,38 @@ async function listMessages({ user, deviceId, mlsGroupId, sinceEpoch, limit }) {
     }
     max = parsed;
   }
+  const pendingReceipts = await models.MlsMessageReceipt.findAll({
+    where: { userId: user.id, deviceId: cleanDeviceId, storedAt: null },
+    attributes: ['messageId'],
+  });
+  const pendingIds = pendingReceipts.map((r) => r.messageId);
+  if (pendingIds.length === 0) {
+    return {
+      group: {
+        mlsGroupId: group.mlsGroupId,
+        chatId: group.chatId,
+        epoch: Number(group.epoch),
+        ciphersuite: group.ciphersuite,
+      },
+      messages: [],
+    };
+  }
+  const epochFilter = {
+    [Op.or]: [
+      { epoch: { [Op.gte]: joinedEpoch } },
+      { messageType: 'commit', epoch: joinedEpoch - 1 },
+    ],
+  };
   const where = {
+    id: { [Op.in]: pendingIds },
     mlsGroupId: cleanGroupId,
     expiresAt: { [Op.gt]: new Date() },
+    [Op.and]: [epochFilter],
   };
   if (sinceEpoch !== undefined && sinceEpoch !== null && sinceEpoch !== '') {
     const parsed = Number(sinceEpoch);
     if (!Number.isInteger(parsed) || parsed < 0) throw invalid('sinceEpoch must be a non-negative integer');
-    where.epoch = { [Op.gte]: parsed };
+    where[Op.and].push({ epoch: { [Op.gte]: parsed } });
   }
   const rows = await models.MlsMessage.findAll({
     where,
@@ -577,6 +602,62 @@ async function ackMessage({ user, deviceId, messageId }) {
   });
 }
 
+/**
+ * Active KeyPackage metadata (never the key material itself) for every
+ * participant of a chat the caller can access. Clients use this to add all
+ * active devices of each participant, so a group reaches every device and
+ * not just one arbitrary KeyPackage picked by claimKeyPackage.
+ */
+async function listKeyPackagesForChat({ user, chatId }) {
+  if (!user || !user.id) throw invalid('user is required', 'UNAUTHORIZED', 401);
+  if (!chatId || typeof chatId !== 'string') throw invalid('chatId is required');
+
+  const chat = await models.Chat.findByPk(chatId);
+  if (!chat) throw invalid('chat not found', 'CHAT_NOT_FOUND', 404);
+
+  const caller = await enrichUser(user);
+  const allowed = await canAccessChat(caller, chat);
+  if (!allowed) throw invalid('access denied', 'FORBIDDEN', 403);
+
+  const userIds = new Set();
+  const participants = await models.ChatParticipant.findAll({
+    where: { chatId: chat.id, isActive: true },
+    attributes: ['userId'],
+  });
+  participants.forEach((p) => userIds.add(String(p.userId)));
+  if (chat.doctorId) {
+    const doctor = await models.Doctor.findByPk(chat.doctorId, { attributes: ['userId'] });
+    if (doctor && doctor.userId) userIds.add(String(doctor.userId));
+  }
+  if (chat.patientId) {
+    const patient = await models.Patient.findByPk(chat.patientId, { attributes: ['userId'] });
+    if (patient && patient.userId) userIds.add(String(patient.userId));
+  }
+  userIds.add(String(user.id));
+
+  if (userIds.size === 0) return { keyPackages: [] };
+  const now = new Date();
+  const rows = await models.MlsKeyPackage.findAll({
+    where: {
+      userId: { [Op.in]: Array.from(userIds) },
+      consumedAt: null,
+      expiresAt: { [Op.gt]: now },
+    },
+    attributes: ['id', 'userId', 'deviceId', 'ciphersuite', 'keyPackageRef', 'expiresAt'],
+    order: [['createdAt', 'ASC']],
+  });
+  return {
+    keyPackages: rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      deviceId: row.deviceId,
+      ciphersuite: row.ciphersuite,
+      keyPackageRef: row.keyPackageRef,
+      expiresAt: row.expiresAt,
+    })),
+  };
+}
+
 async function purgeExpired({ now = new Date(), limit = 500 } = {}) {
   const expiredMessages = await models.MlsMessage.findAll({
     where: { expiresAt: { [Op.lte]: now } },
@@ -608,6 +689,7 @@ module.exports = {
   keyPackageExpiry,
   usersShareChat,
   publishKeyPackage,
+  listKeyPackagesForChat,
   claimKeyPackage,
   createGroup,
   getGroup,

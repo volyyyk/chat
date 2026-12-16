@@ -55,14 +55,14 @@ export async function ensureMlsDeviceId(store) {
   return id;
 }
 
-function relayRequest(path, { method = "GET", body } = {}) {
+export function relayRequest(path, { method = "GET", body } = {}) {
   if (method === "GET") return api.get(path);
   return api.post(path, body);
 }
 
-export const MLS_ENABLED =
-  import.meta.env.VITE_MLS === "1" ||
-  (import.meta.env.DEV && import.meta.env.VITE_MLS !== "0");
+// Group chats use MLS as their only E2E transport, so it is on by default and
+// can only be disabled explicitly for a diagnostic build.
+export const MLS_ENABLED = import.meta.env.VITE_MLS !== "0";
 
 export async function getMlsClient(userId) {
   if (!MLS_ENABLED || !userId) return null;

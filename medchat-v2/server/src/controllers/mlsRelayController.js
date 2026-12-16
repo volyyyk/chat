@@ -23,6 +23,15 @@ class MlsRelayController {
     res.status(201).json({ success: true, data });
   }
 
+  // GET /api/mls/key-packages?chatId=...
+  static async listKeyPackages(req, res) {
+    const data = await mlsRelayService.listKeyPackagesForChat({
+      user: req.user,
+      chatId: req.query.chatId,
+    });
+    res.json({ success: true, data });
+  }
+
   // POST /api/mls/key-packages/claim
   static async claimKeyPackage(req, res) {
     const data = await mlsRelayService.claimKeyPackage({

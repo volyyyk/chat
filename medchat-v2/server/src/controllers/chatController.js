@@ -159,6 +159,122 @@ class ChatController {
   }
 
   /**
+   * Create an MLS group chat. The server stores no group secrets: it binds the
+   * chat to a deterministic mlsGroupId and relays OpenMLS commits/messages via
+   * /api/mls. Every participant must already share a chat with the creator
+   * (or be the creator), so a user cannot add arbitrary accounts to a group.
+   */
+  static async createGroup(req, res, next) {
+    try {
+      if (!req.user || !req.user.id) {
+        throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+      }
+      if (req.user.role === 'guest' || req.user.isGuest) {
+        throw new AppError('Guests cannot create MLS group chats', 403, 'GUEST_FORBIDDEN');
+      }
+      const rawIds = Array.isArray(req.body.participantUserIds) ? req.body.participantUserIds : [];
+      const others = Array.from(
+        new Set(rawIds.map((id) => String(id)).filter((id) => id && id !== String(req.user.id)))
+      );
+      if (others.length === 0) {
+        throw new AppError('participantUserIds must include at least one other user', 400, 'VALIDATION_ERROR');
+      }
+      if (others.length + 1 > 50) {
+        throw new AppError('Group chat cannot have more than 50 participants', 400, 'VALIDATION_ERROR');
+      }
+
+      const mlsRelayService = require('../services/mlsRelayService');
+      const creatorShape = {
+        id: req.user.id,
+        role: req.user.role,
+        doctorId: req.user.doctorId,
+        patientId: req.user.patientId,
+      };
+      const memberRoles = [];
+      for (const targetId of others) {
+        const target = await models.User.findByPk(targetId, {
+          attributes: ['id', 'role', 'clinicId', 'isGuest'],
+        });
+        if (!target) {
+          throw new AppError('Participant not found', 404, 'NOT_FOUND');
+        }
+        if (target.role === 'guest' || target.isGuest) {
+          throw new AppError('Guests cannot join MLS group chats', 403, 'GUEST_FORBIDDEN');
+        }
+        const shared = await mlsRelayService.usersShareChat(creatorShape, String(target.id));
+        if (!shared) {
+          throw new AppError(
+            'Participant must share an existing chat with the group creator',
+            403,
+            'AUTHORIZATION_ERROR'
+          );
+        }
+        memberRoles.push({
+          userId: target.id,
+          role:
+            target.role === 'doctor'
+              ? 'doctor'
+              : target.role === 'clinic_admin' || target.role === 'system_admin'
+                ? 'clinic'
+                : 'patient',
+        });
+      }
+
+      const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
+      const publicChatId = `GROUP_${Date.now()}_${suffix}`;
+      const mlsGroupId = Buffer.from(`loomed-mls-chat:${publicChatId}`, 'utf8').toString('base64');
+      const createdBy =
+        req.user.role === 'doctor'
+          ? 'doctor'
+          : req.user.role === 'clinic_admin'
+            ? 'clinic'
+            : req.user.role === 'system_admin'
+              ? 'system'
+              : 'patient';
+      const creatorParticipantRole =
+        req.user.role === 'doctor'
+          ? 'doctor'
+          : req.user.role === 'clinic_admin' || req.user.role === 'system_admin'
+            ? 'clinic'
+            : 'patient';
+      const title = String(req.body.title || '').trim() || 'Групповой чат';
+
+      const chat = await models.sequelize.transaction(async (transaction) => {
+        const created = await models.Chat.create(
+          {
+            chatId: publicChatId,
+            type: 'group',
+            title,
+            clinicId: req.user.clinicId || null,
+            priority: req.body.priority || 'normal',
+            status: 'active',
+            settings: {},
+            fileRetentionDays: req.body.fileRetentionDays || 3,
+            createdBy,
+            isEncrypted: true,
+            metadata: { mls: true, mlsGroupId },
+            lastMessageAt: new Date(),
+          },
+          { transaction }
+        );
+        await models.ChatParticipant.bulkCreate(
+          [
+            { chatId: created.id, userId: req.user.id, role: creatorParticipantRole },
+            ...memberRoles.map((m) => ({ chatId: created.id, userId: m.userId, role: m.role })),
+          ],
+          { transaction }
+        );
+        return created;
+      });
+
+      const fullChat = await models.Chat.findByPk(chat.id, { include: CHAT_INCLUDE });
+      res.status(201).json(fullChat);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * Get chat by ID
    */
   static async getById(req, res, next) {
@@ -202,20 +318,25 @@ class ChatController {
         where.title = { [models.Sequelize.Op.iLike]: `%${search}%` };
       }
 
-      // For non-admin users, only show their chats
+      // For non-admin users, only show chats they belong to: their doctor or
+      // patient chats plus any chat (such as an MLS group) where they are a
+      // ChatParticipant. A doctor/patient can be a member of a group without
+      // being its doctorId/patientId.
+      const { Op } = models.Sequelize;
       if (req.user.role !== 'system_admin' && req.user.role !== 'clinic_admin') {
-        if (req.user.doctorId) {
-          where.doctorId = req.user.doctorId;
-        } else if (req.user.patientId) {
-          where.patientId = req.user.patientId;
+        const access = [];
+        if (req.user.doctorId) access.push({ doctorId: req.user.doctorId });
+        if (req.user.patientId) access.push({ patientId: req.user.patientId });
+        const participantChats = await models.ChatParticipant.findAll({
+          where: { userId: req.user.id, isActive: true },
+          attributes: ['chatId'],
+        });
+        const chatIds = participantChats.map((p) => p.chatId);
+        if (chatIds.length) access.push({ id: chatIds });
+        if (access.length === 0) {
+          where.id = [];
         } else {
-          // Get chats where user is a participant
-          const participantChats = await models.ChatParticipant.findAll({
-            where: { userId: req.user.id },
-            attributes: ['chatId'],
-          });
-          const chatIds = participantChats.map((p) => p.chatId);
-          where.id = chatIds;
+          where[Op.and] = [...(where[Op.and] || []), { [Op.or]: access }];
         }
       }
 

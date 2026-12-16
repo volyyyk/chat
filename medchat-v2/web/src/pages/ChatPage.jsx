@@ -97,7 +97,8 @@ import {
   decryptOlm,
   chooseAlg,
 } from "../services/olmCrypto";
-import { ensureMlsRegistered } from "../services/mlsRuntime";
+import { ensureMlsRegistered, getMlsClient, relayRequest, MLS_ENABLED } from "../services/mlsRuntime";
+import { addMissingDevices, chatMlsGroupId, ensureChatGroup, sendChatMessage, syncChatMessages } from "../services/mlsChat.mjs";
 
 // Olm (olm-v1) работает рядом с x25519-box: алгоритм чата выбирает chooseAlg
 // (olm только если у ВСЕХ участников есть ключ olm-v1). В dev-сборке включён
@@ -345,6 +346,8 @@ const ChatPage = () => {
   const [ratchetOn, setRatchetOnState] = useState(() => ratchetEnabled(chatId));
   const [ratchetNotice, setRatchetNotice] = useState("");
   const [participantError, setParticipantError] = useState("");
+  const [mlsStatus, setMlsStatus] = useState(null);
+  const [mlsNotice, setMlsNotice] = useState("");
   const [keyRegistrationError, setKeyRegistrationError] = useState("");
   const [keyFetchError, setKeyFetchError] = useState("");
   const [diagnosticCopyStatus, setDiagnosticCopyStatus] = useState("");
@@ -982,10 +985,97 @@ const ChatPage = () => {
     });
   };
 
+  const isMlsChat = !!(chat && (chat.type === "group" || (chat.metadata && chat.metadata.mls)));
+
+  useEffect(() => {
+    if (!user || !user.id || !chat || !isMlsChat) {
+      setMlsStatus(null);
+      setMlsNotice("");
+      return undefined;
+    }
+    let cancelled = false;
+    let timer = null;
+    const merge = (result) => {
+      const incoming = (result && result.messages) || [];
+      if (incoming.length === 0) return;
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        const fresh = incoming.filter((m) => !known.has(m.id));
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
+    };
+    const run = async () => {
+      try {
+        setMlsStatus("syncing");
+        if (!MLS_ENABLED) throw new Error("MLS выключен в этой сборке");
+        await ensureMlsRegistered(user.id);
+        const ctx = await getMlsClient(user.id);
+        if (!ctx) throw new Error("MLS недоступен на этом устройстве");
+        const gid = chatMlsGroupId(chat);
+        const joined = await ensureChatGroup({ client: ctx.client, request: relayRequest, chatId, mlsGroupId: gid });
+        if (cancelled) return;
+        if (!joined.joined) {
+          setMlsStatus("needs_invite");
+          setMlsNotice("Устройство ещё не в MLS-группе. Ожидаем приглашение от участника.");
+          return;
+        }
+        const syncOnce = async () => {
+          let result = await syncChatMessages({ client: ctx.client, mlsGroupId: gid, chatId });
+          if (result && result.failed && result.failed.code === "EPOCH_MISMATCH") {
+            await addMissingDevices({ client: ctx.client, request: relayRequest, chatId, mlsGroupId: gid }).catch(() => null);
+            result = await syncChatMessages({ client: ctx.client, mlsGroupId: gid, chatId });
+          }
+          if (!cancelled) merge(result);
+          return result;
+        };
+        const first = await syncOnce();
+        if (cancelled) return;
+        setMlsStatus("ready");
+        setMlsNotice(first && first.failed ? "Часть сообщений ожидает синхронизации эпох." : "");
+        timer = setInterval(() => {
+          syncOnce().catch(() => null);
+        }, 4000);
+      } catch (err) {
+        if (!cancelled) {
+          setMlsStatus("error");
+          setMlsNotice(err.message || "Ошибка MLS-синхронизации");
+        }
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [chatId, user, chat, isMlsChat]);
+
   const handleSend = async (e) => {
     e.preventDefault();
     if (!text.trim()) return;
     setSending(true);
+    if (isMlsChat) {
+      try {
+        if (!user || !user.id) throw new Error("Нужно войти в аккаунт");
+        const ctx = await getMlsClient(user.id);
+        if (!ctx) throw new Error("MLS недоступен на этом устройстве");
+        const sent = await sendChatMessage({
+          client: ctx.client,
+          mlsGroupId: chatMlsGroupId(chat),
+          chatId,
+          userId: user.id,
+          deviceId: ctx.deviceId,
+          text: text.trim(),
+        });
+        setMessages((prev) => (prev.some((x) => x.id === sent.id) ? prev : [...prev, { ...sent, displayText: sent.text }]));
+        setText("");
+        setMlsNotice("");
+      } catch (err) {
+        setError(err.message || "Не удалось отправить MLS-сообщение");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     let usedRatchet = false;
     let usedV3 = false;
     try {
@@ -1488,6 +1578,11 @@ const ChatPage = () => {
         )}
         {keyFetchError && <div className="alert alert-warning" style={{ margin: 12 }}>Не удалось обновить реестр ключей: {keyFetchError}</div>}
         {participantError && <div className="alert alert-warning" style={{ margin: 12 }}>{participantError}</div>}
+        {isMlsChat && (mlsStatus === "syncing" || mlsStatus === "needs_invite" || mlsStatus === "error" || mlsNotice) && (
+          <div className={"alert " + (mlsStatus === "error" ? "alert-error" : "alert-warning")} role="status" style={{ margin: 12 }}>
+            {mlsStatus === "syncing" ? "Синхронизация MLS-группы…" : mlsNotice}
+          </div>
+        )}
         {diagnosticCopyStatus && <div className="muted" style={{ margin: "0 12px" }}>{diagnosticCopyStatus}</div>}
 
         {isDoctor && mergeOpen && (
@@ -1660,7 +1755,9 @@ const ChatPage = () => {
           )}
           {visible.map((m, index) => {
             const previous = visible[index - 1];
-            const own = m.senderType === "doctor" || !!(m.sender && m.sender.role === "doctor");
+            const own = m.transport === "mls"
+              ? String(m.senderUserId) === String(user && user.id)
+              : m.senderType === "doctor" || !!(m.sender && m.sender.role === "doctor");
             const dayKey = dayKeyOf(m);
             const newDay = dayKey !== null && dayKeyOf(previous) !== dayKey;
             const grouped = !newDay && !!previous && senderKeyOf(previous) === senderKeyOf(m);

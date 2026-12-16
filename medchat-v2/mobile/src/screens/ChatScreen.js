@@ -69,6 +69,8 @@ const ChatScreen = ({ navigation, route }) => {
     markMessagesAsRead,
     setTypingStatus,
     clearError,
+    mlsStatus,
+    mlsNotice,
   } = useChat(chatId);
 
   const [newMessage, setNewMessage] = useState('');
@@ -970,18 +972,30 @@ const ChatScreen = ({ navigation, route }) => {
 
   // Render error
   const renderError = useCallback(() => {
-    if (!error) return null;
+    const mlsVisible = mlsStatus === 'syncing' || mlsStatus === 'needs_invite' || mlsStatus === 'error' || !!mlsNotice;
+    if (!error && !mlsVisible) return null;
 
     return (
       <View style={chatStyles.errorContainer}>
-        <MaterialIcons name="error" size={24} color={colors.error[500]} />
-        <Text style={[textStyles.bodySmall, chatStyles.errorText]}>{error}</Text>
-        <TouchableOpacity onPress={clearError}>
-          <Text style={[textStyles.link, styles.clearError]}>Очистить</Text>
-        </TouchableOpacity>
+        {error ? (
+          <>
+            <MaterialIcons name="error" size={24} color={colors.error[500]} />
+            <Text style={[textStyles.bodySmall, chatStyles.errorText]}>{error}</Text>
+            <TouchableOpacity onPress={clearError}>
+              <Text style={[textStyles.link, styles.clearError]}>Очистить</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <MaterialIcons name="sync" size={24} color={colors.primary[600]} />
+            <Text style={[textStyles.bodySmall, chatStyles.errorText]}>
+              {mlsStatus === 'syncing' ? 'Синхронизация MLS-группы…' : mlsNotice}
+            </Text>
+          </>
+        )}
       </View>
     );
-  }, [error, clearError]);
+  }, [error, clearError, mlsStatus, mlsNotice]);
 
   // Main render
   return (

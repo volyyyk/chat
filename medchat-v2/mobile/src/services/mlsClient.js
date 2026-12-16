@@ -390,6 +390,7 @@ function createMlsClient({ invoke, request, store, userId, deviceId, identity })
     claimKeyPackage,
     createGroup,
     groupInfo,
+    hasGroup,
     addMembers,
     removeMember,
     joinGroup,

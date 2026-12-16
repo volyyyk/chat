@@ -9,6 +9,7 @@ const mlsRelayController = require('../controllers/mlsRelayController');
 const router = express.Router();
 
 router.post('/key-packages', mlsRelayController.publishKeyPackage);
+router.get('/key-packages', mlsRelayController.listKeyPackages);
 router.post('/key-packages/claim', mlsRelayController.claimKeyPackage);
 router.post('/groups', mlsRelayController.createGroup);
 router.get('/groups/:mlsGroupId', mlsRelayController.getGroup);

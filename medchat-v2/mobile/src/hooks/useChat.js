@@ -21,6 +21,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { chatService } from '../services/chatService';
 import config, { API_BASE_URL } from '../config/config';
+import { getMlsService, getMlsDeviceId } from '../services/mlsRuntime';
+import { createMlsRequest } from '../services/mlsService';
+import mlsChatLib from '../services/mlsChat';
 import {
   ensureRegisteredKey,
   getChatKeys,
@@ -221,6 +224,11 @@ export const useChat = (chatId) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [files, setFiles] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
+  const [mlsStatus, setMlsStatus] = useState(null);
+  const [mlsNotice, setMlsNotice] = useState('');
+  const [mlsChat, setMlsChat] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const mlsChatRef = useRef(null);
 
   const messagesEndRef = useRef(null);
   const pageRef = useRef(1);
@@ -233,7 +241,10 @@ export const useChat = (chatId) => {
   useEffect(() => {
     let cancelled = false;
     getUser().then((u) => {
-      if (!cancelled) myUserRef.current = u;
+      if (!cancelled) {
+        myUserRef.current = u;
+        setCurrentUser(u);
+      }
     });
     return () => { cancelled = true; };
   }, []);
@@ -669,10 +680,134 @@ export const useChat = (chatId) => {
   }, [loadMessages]);
 
   // ---- Send a text message ----
+  useEffect(() => {
+    const user = currentUser;
+    if (!mlsChat || !user || !user.id) {
+      setMlsStatus(null);
+      setMlsNotice('');
+      return undefined;
+    }
+    let cancelled = false;
+    let timer = null;
+    const mergeIncoming = (list) => {
+      if (!list || list.length === 0) return;
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        const fresh = list
+          .filter((m) => !known.has(m.id))
+          .map((m) => ({
+            id: m.id,
+            chatId,
+            content: m.text,
+            sender: String(m.senderUserId) === String(user.id)
+              ? (user.role === 'doctor' ? 'doctor' : 'patient')
+              : (String(m.senderUserId) === String(mlsChat.doctorUserId) ? 'doctor' : 'patient'),
+            senderUserId: m.senderUserId,
+            createdAt: m.createdAt,
+            status: 'delivered',
+            mls: true,
+          }))
+          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return fresh.length ? [...fresh, ...prev] : prev;
+      });
+    };
+    const run = async () => {
+      try {
+        setMlsStatus('syncing');
+        const token = await AsyncStorage.getItem('authToken');
+        if (!token) throw new Error('Нет активной сессии');
+        await ensureMlsRegistered(user.id, token);
+        const service = await getMlsService({ userId: user.id, token });
+        if (!service) throw new Error('MLS недоступен в этой сборке');
+        const request = createMlsRequest({ token, baseUrl: API_BASE_URL });
+        const gid = mlsChat.mlsGroupId
+          ? mlsChat.mlsGroupId
+          : mlsChatLib.mlsGroupIdForChat(mlsChat.chatId);
+        const joined = await mlsChatLib.ensureChatGroup({
+          client: service,
+          request,
+          chatId: mlsChat.chatId,
+          mlsGroupId: gid,
+        });
+        if (cancelled) return;
+        if (!joined.joined) {
+          setMlsStatus('needs_invite');
+          setMlsNotice('Устройство ещё не в MLS-группе. Ожидаем приглашение.');
+          return;
+        }
+        const syncOnce = async () => {
+          let res = await mlsChatLib.syncChatMessages({
+            client: service,
+            mlsGroupId: gid,
+            chatId: mlsChat.chatId,
+          });
+          if (res && res.failed && res.failed.code === 'EPOCH_MISMATCH') {
+            await mlsChatLib.addMissingDevices({
+              client: service,
+              request,
+              chatId: mlsChat.chatId,
+              mlsGroupId: gid,
+            }).catch(() => null);
+            res = await mlsChatLib.syncChatMessages({
+              client: service,
+              mlsGroupId: gid,
+              chatId: mlsChat.chatId,
+            });
+          }
+          if (!cancelled) mergeIncoming(res.messages);
+          return res;
+        };
+        const first = await syncOnce();
+        if (cancelled) return;
+        setMlsStatus('ready');
+        setMlsNotice(first && first.failed ? 'Часть сообщений ожидает синхронизации эпох.' : '');
+        timer = setInterval(() => {
+          syncOnce().catch(() => null);
+        }, 4000);
+      } catch (err) {
+        if (!cancelled) {
+          setMlsStatus('error');
+          setMlsNotice(err.message || 'Ошибка MLS-синхронизации');
+        }
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [chatId, mlsChat, currentUser, setMessages]);
+
   const sendMessage = useCallback(async (content, options = {}) => {
     if (!chatId || !content) return null;
 
     const myUser = myUserRef.current || (await getUser());
+    if (mlsChatRef.current) {
+      const token = await AsyncStorage.getItem('authToken');
+      const service = await getMlsService({ userId: myUser && myUser.id, token });
+      if (!service) throw new Error('MLS недоступен в этой сборке');
+      const info = mlsChatRef.current;
+      const gid = info.mlsGroupId || mlsChatLib.mlsGroupIdForChat(info.chatId);
+      const sent = await mlsChatLib.sendChatMessage({
+        client: service,
+        mlsGroupId: gid,
+        chatId: info.chatId,
+        userId: myUser.id,
+        deviceId: await getMlsDeviceId(),
+        text: content,
+      });
+      const finalMessage = {
+        id: sent.id,
+        chatId,
+        content: sent.text,
+        sender: (myUser && myUser.role) === 'doctor' ? 'doctor' : 'patient',
+        createdAt: sent.createdAt,
+        status: 'delivered',
+        mls: true,
+      };
+      setMessages((prev) => (prev.some((m) => m.id === finalMessage.id) ? prev : [finalMessage, ...prev]));
+      return finalMessage;
+    }
     const tempId = 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     const optimistic = {
       id: tempId,
@@ -793,6 +928,12 @@ export const useChat = (chatId) => {
       });
 
       setConvenientTime(doctor.convenientResponseTime || config.DEFAULT_CONVENIENT_TIME);
+      const mls = chat.type === 'group' || !!(chat.metadata && chat.metadata.mls);
+      const info = mls
+        ? { id: chat.id, chatId: chat.chatId || chat.id, mlsGroupId: chat.metadata && chat.metadata.mlsGroupId }
+        : null;
+      mlsChatRef.current = info;
+      setMlsChat(info);
     } catch (err) {
       console.warn('loadChatInfo:', err.message);
     }
@@ -1233,6 +1374,8 @@ export const useChat = (chatId) => {
     unreadCount,
     files,
     isTyping,
+    mlsStatus,
+    mlsNotice,
     messagesEndRef,
 
     // Actions

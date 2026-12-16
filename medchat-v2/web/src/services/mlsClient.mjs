@@ -364,7 +364,12 @@ export function createMlsClient({ invoke, request, store, userId, deviceId, iden
         const out = await receive({ mlsGroupId, messageId: msg.id, messageType: msg.messageType, ciphertext: msg.ciphertext });
         processed++;
         if (out.plaintext !== undefined) {
-          plaintexts.push({ messageId: msg.id, epoch: out.epoch, plaintext: out.plaintext });
+          plaintexts.push({
+            messageId: msg.id,
+            epoch: out.epoch,
+            plaintext: out.plaintext,
+            senderDeviceId: msg.senderDeviceId || null,
+          });
         }
       } catch (err) {
         failed = {
@@ -390,6 +395,7 @@ export function createMlsClient({ invoke, request, store, userId, deviceId, iden
     claimKeyPackage,
     createGroup,
     groupInfo,
+    hasGroup,
     addMembers,
     removeMember,
     joinGroup,

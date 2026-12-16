@@ -11,6 +11,7 @@ const { validate } = require('../middleware/validation');
 const { authenticate, authorize, isDoctor, isPatient } = require('../middleware/auth');
 const {
   createChatSchema,
+  createGroupChatSchema,
   updateChatSchema,
   listChatSchema,
   chatSettingsSchema,
@@ -59,6 +60,17 @@ router.param('id', async (req, res, next, value) => {
  *               $ref: '#/components/schemas/Chat'
  */
 router.post('/', validate(createChatSchema), ChatController.create);
+
+/**
+ * @swagger
+ * /api/chats/group:
+ *   post:
+ *     summary: Create MLS group chat
+ *     tags: [Chats]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.post('/group', validate(createGroupChatSchema), ChatController.createGroup);
 
 /**
  * @swagger

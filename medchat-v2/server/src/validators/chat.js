@@ -24,6 +24,14 @@ const createChatSchema = Joi.object({
   createdBy: Joi.string().valid('doctor', 'patient', 'clinic', 'system').default('patient'),
 });
 
+// Create group chat schema (MLS group over the chat)
+const createGroupChatSchema = Joi.object({
+  title: Joi.string().max(255).allow('', null).optional(),
+  participantUserIds: Joi.array().items(Joi.string().uuid()).min(1).max(49).required(),
+  priority: Joi.string().valid('low', 'normal', 'high', 'urgent').default('normal'),
+  fileRetentionDays: Joi.number().min(1).max(30).default(3),
+});
+
 // Update chat schema
 const updateChatSchema = Joi.object({
   title: Joi.string().max(255).optional().allow(null, ''),
@@ -75,6 +83,7 @@ const messageStatusSchema = Joi.object({
 
 module.exports = {
   createChatSchema,
+  createGroupChatSchema,
   updateChatSchema,
   listChatSchema,
   chatSettingsSchema,

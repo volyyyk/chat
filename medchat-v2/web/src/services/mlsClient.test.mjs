@@ -18,6 +18,15 @@ import {
   encodeWire,
   decodeWire,
 } from './mlsClient.mjs';
+import {
+  MLS_CHAT_APP,
+  addMissingDevices,
+  ensureChatGroup,
+  listChatKeyPackages,
+  mlsGroupIdForChat,
+  sendChatMessage,
+  syncChatMessages,
+} from './mlsChat.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -52,6 +61,7 @@ function createRelay() {
   const keyPackages = [];
   const groups = new Map();
   const messages = [];
+  const chats = new Map();
 
   const activeMembers = (g) => g.members.filter((m) => m.status === 'active');
 
@@ -87,6 +97,25 @@ function createRelay() {
         };
         keyPackages.push(row);
         return { success: true, data: { id: row.id, deviceId: row.deviceId, keyPackageRef: row.keyPackageRef } };
+      }
+      if (method === 'GET' && pathOnly === '/api/mls/key-packages') {
+        const chatId = new URLSearchParams(query || '').get('chatId');
+        const participants = chats.get(chatId) || [];
+        if (!participants.includes(asUserId)) throw new RelayError('FORBIDDEN', 403);
+        return {
+          success: true,
+          data: {
+            keyPackages: keyPackages
+              .filter((p) => !p.consumedAt && participants.includes(p.userId))
+              .map((p) => ({
+                id: p.id,
+                userId: p.userId,
+                deviceId: p.deviceId,
+                ciphersuite: p.ciphersuite,
+                keyPackageRef: p.keyPackageRef,
+              })),
+          },
+        };
       }
       if (method === 'POST' && pathOnly === '/api/mls/key-packages/claim') {
         const target = body.targetUserId || asUserId;
@@ -148,9 +177,17 @@ function createRelay() {
         if (!group) throw new RelayError('GROUP_NOT_FOUND', 404);
         if (method === 'GET') {
           const params = new URLSearchParams(query || '');
-          requireMember(group, asUserId, params.get('deviceId'));
+          const member = requireMember(group, asUserId, params.get('deviceId'));
+          const receiptKey = `${asUserId}:${params.get('deviceId')}`;
+          const joinedEpoch = Number(member.joinedEpoch) || 0;
           const list = messages
             .filter((m) => m.mlsGroupId === group.mlsGroupId)
+            .filter((m) => Object.prototype.hasOwnProperty.call(m.receipts, receiptKey) && m.receipts[receiptKey] === null)
+            .filter(
+              (m) =>
+                m.epoch >= joinedEpoch ||
+                (m.messageType === 'commit' && m.epoch === joinedEpoch - 1)
+            )
             .sort((a, b) => a.epoch - b.epoch || a.seq - b.seq)
             .map((m) => ({
               id: m.id,
@@ -245,7 +282,7 @@ function createRelay() {
     };
   }
 
-  return { requestAs, groups, messages, keyPackages };
+  return { requestAs, groups, messages, keyPackages, chats };
 }
 
 test('wire helpers round-trip UTF-8 and base64', () => {
@@ -452,5 +489,240 @@ test('missed epoch: an early application is refused without ack, then sync catch
   await assert.rejects(
     () => tablet.sync({ mlsGroupId: groupId }),
     (err) => err.code === 'NOT_GROUP_MEMBER'
+  );
+});
+
+test('group chat MLS: create, add every device of every participant, encrypt/decrypt, spoof drop, late device', async () => {
+  const relay = createRelay();
+  const alice = 'user-alice';
+  const bob = 'user-bob';
+  const carol = 'user-carol';
+  const dave = 'user-dave';
+  const make = (userId, deviceId) =>
+    createMlsClient({ invoke, request: relay.requestAs(userId), store: memoryStore(), userId, deviceId });
+
+  const alicePhone = make(alice, 'alice-phone');
+  const aliceTablet = make(alice, 'alice-tablet');
+  const bobPhone = make(bob, 'bob-phone');
+  const bobTablet = make(bob, 'bob-tablet');
+  const carolPhone = make(carol, 'carol-phone');
+  const davePhone = make(dave, 'dave-phone');
+  for (const c of [alicePhone, aliceTablet, bobPhone, bobTablet, carolPhone, davePhone]) {
+    await c.publishKeyPackage();
+  }
+
+  const chatId = 'GROUP_1700000000000_ABCD';
+  const gid = mlsGroupIdForChat(chatId);
+  relay.chats.set(chatId, [alice, bob, carol]);
+
+  const listed = await listChatKeyPackages(relay.requestAs(alice), chatId);
+  assert.equal(listed.length, 5, 'only chat participants and no stranger device');
+  assert.ok(listed.every((p) => p.keyPackage === undefined), 'listing never returns key material');
+
+  const created = await ensureChatGroup({
+    client: alicePhone,
+    request: relay.requestAs(alice),
+    chatId,
+    mlsGroupId: gid,
+  });
+  assert.equal(created.created, true);
+  assert.equal(created.joined, true);
+  assert.equal(created.added.addedDevices.length, 4, 'tablet, bob phone, bob tablet, carol phone');
+
+  for (const c of [aliceTablet, bobPhone, bobTablet, carolPhone]) {
+    const joined = await ensureChatGroup({ client: c, request: relay.requestAs(c === aliceTablet ? alice : bob), chatId, mlsGroupId: gid });
+    assert.equal(joined.joined, true);
+  }
+
+  const sent = await sendChatMessage({
+    client: alicePhone,
+    request: relay.requestAs(alice),
+    mlsGroupId: gid,
+    chatId,
+    userId: alice,
+    deviceId: 'alice-phone',
+    text: 'Привет, группа',
+  });
+  assert.equal(sent.epoch, 1);
+
+  for (const [c, user] of [
+    [aliceTablet, alice],
+    [bobPhone, bob],
+    [bobTablet, bob],
+    [carolPhone, carol],
+  ]) {
+    const sync = await syncChatMessages({ client: c, mlsGroupId: gid, chatId });
+    assert.equal(sync.failed, null);
+    assert.equal(sync.messages.length, 1);
+    assert.equal(sync.messages[0].text, 'Привет, группа');
+    assert.equal(sync.messages[0].senderUserId, alice);
+    assert.equal(sync.messages[0].verified, true);
+  }
+
+  // Bob's client encrypts a payload that claims to be from alice-phone: the
+  // chat layer must drop it because the relay-addressed sender is bob-phone.
+  await bobPhone.sendApplication({
+    mlsGroupId: gid,
+    plaintext: JSON.stringify({
+      v: 1,
+      app: MLS_CHAT_APP,
+      chatId,
+      kind: 'text',
+      text: 'подделка',
+      senderUserId: alice,
+      senderDeviceId: 'alice-phone',
+      sentAt: '2026-12-16T10:00:00.000Z',
+    }),
+  });
+  const spoof = await syncChatMessages({ client: carolPhone, mlsGroupId: gid, chatId });
+  assert.equal(spoof.failed, null);
+  assert.equal(spoof.messages.length, 0, 'spoofed sender dropped');
+  const spoofCopy = relay.messages.find((m) => m.messageType === 'application');
+  assert.ok(spoofCopy, 'MLS message was valid and relayed, dropped only at chat layer');
+
+  // A late device publishes a KeyPackage later and is added by an existing member.
+  const aliceLaptop = make(alice, 'alice-laptop');
+  await aliceLaptop.publishKeyPackage();
+  const addedLate = await addMissingDevices({
+    client: aliceTablet,
+    request: relay.requestAs(alice),
+    chatId,
+    mlsGroupId: gid,
+  });
+  assert.deepEqual(addedLate.addedDevices, [{ userId: alice, deviceId: 'alice-laptop' }]);
+
+  const laptopJoin = await ensureChatGroup({
+    client: aliceLaptop,
+    request: relay.requestAs(alice),
+    chatId,
+    mlsGroupId: gid,
+  });
+  assert.equal(laptopJoin.joined, true);
+
+  for (const [c] of [
+    [alicePhone, alice],
+    [aliceTablet, alice],
+    [bobPhone, bob],
+    [bobTablet, bob],
+    [carolPhone, carol],
+  ]) {
+    await syncChatMessages({ client: c, mlsGroupId: gid, chatId });
+  }
+
+  await sendChatMessage({
+    client: bobPhone,
+    request: relay.requestAs(bob),
+    mlsGroupId: gid,
+    chatId,
+    userId: bob,
+    deviceId: 'bob-phone',
+    text: 'Ответ с телефона врача',
+  });
+  const laptopSync = await syncChatMessages({ client: aliceLaptop, mlsGroupId: gid, chatId });
+  assert.equal(laptopSync.failed, null);
+  assert.equal(laptopSync.messages.length, 1);
+  assert.equal(laptopSync.messages[0].text, 'Ответ с телефона врача');
+  assert.equal(laptopSync.messages[0].senderUserId, bob);
+
+  // Outsider: not a chat participant, cannot list key packages and cannot join.
+  await assert.rejects(
+    () => listChatKeyPackages(relay.requestAs(dave), chatId),
+    (err) => err.code === 'FORBIDDEN'
+  );
+  const outsider = await ensureChatGroup({
+    client: davePhone,
+    request: relay.requestAs(dave),
+    chatId,
+    mlsGroupId: gid,
+  });
+  assert.equal(outsider.joined, false);
+  assert.equal(outsider.needsInvite, true);
+});
+
+test('relay inbox contract: acked messages and pre-join messages are not re-delivered to a new device', async () => {
+  const relay = createRelay();
+  const alice = 'user-alice';
+  const bob = 'user-bob';
+  const make = (userId, deviceId) =>
+    createMlsClient({ invoke, request: relay.requestAs(userId), store: memoryStore(), userId, deviceId });
+
+  const alicePhone = make(alice, 'alice-phone');
+  const aliceTablet = make(alice, 'alice-tablet');
+  const bobPhone = make(bob, 'bob-phone');
+  await alicePhone.publishKeyPackage();
+  await aliceTablet.publishKeyPackage();
+  await bobPhone.publishKeyPackage();
+
+  const chatId = 'GROUP_1700000000001_REGRESSION';
+  const gid = mlsGroupIdForChat(chatId);
+
+  await alicePhone.createGroup({ mlsGroupId: gid, chatId });
+  await alicePhone.addMembers({
+    mlsGroupId: gid,
+    chatId,
+    devices: [{ userId: alice, deviceId: 'alice-tablet' }],
+  });
+  const tabletJoin = await aliceTablet.sync({ mlsGroupId: gid });
+  assert.equal(tabletJoin.failed, null);
+  assert.equal(tabletJoin.processed, 1);
+
+  // The tablet keeps this application message pending (no sync/ack), so its
+  // relay copy still exists while the group moves on.
+  await alicePhone.sendApplication({
+    mlsGroupId: gid,
+    plaintext: JSON.stringify({
+      v: 1,
+      app: MLS_CHAT_APP,
+      chatId,
+      kind: 'text',
+      text: 'до подключения ноутбука',
+      senderUserId: alice,
+      senderDeviceId: 'alice-phone',
+      sentAt: '2026-12-16T10:00:00.000Z',
+    }),
+  });
+  assert.equal(relay.messages.length, 1, 'message is pending for alice-tablet');
+
+  // Bob joins after that message was sent: he has no receipt for it and must
+  // not receive it (it would fail decryption with EPOCH_MISMATCH).
+  const added = await alicePhone.addMembers({
+    mlsGroupId: gid,
+    chatId,
+    devices: [{ userId: bob, deviceId: 'bob-phone' }],
+  });
+  assert.equal(added.epoch, 2);
+  const bobJoin = await bobPhone.sync({ mlsGroupId: gid });
+  assert.equal(bobJoin.failed, null, 'new device joins via welcome without touching pre-join traffic');
+  assert.equal(bobJoin.processed, 1);
+
+  // A second sync must not replay the welcome commit already acked by bob.
+  const bobSyncAgain = await bobPhone.sync({ mlsGroupId: gid });
+  assert.equal(bobSyncAgain.processed, 0);
+  assert.equal(bobSyncAgain.failed, null);
+
+  await alicePhone.sendApplication({
+    mlsGroupId: gid,
+    plaintext: JSON.stringify({
+      v: 1,
+      app: MLS_CHAT_APP,
+      chatId,
+      kind: 'text',
+      text: 'после подключения',
+      senderUserId: alice,
+      senderDeviceId: 'alice-phone',
+      sentAt: '2026-12-16T10:05:00.000Z',
+    }),
+  });
+  const incoming = await syncChatMessages({ client: bobPhone, mlsGroupId: gid, chatId });
+  assert.equal(incoming.failed, null);
+  assert.equal(incoming.messages.length, 1);
+  assert.equal(incoming.messages[0].text, 'после подключения');
+
+  // The tablet still has its own pending message plus the new one.
+  const tabletSync = await syncChatMessages({ client: aliceTablet, mlsGroupId: gid, chatId });
+  assert.equal(tabletSync.failed, null);
+  assert.deepEqual(
+    tabletSync.messages.map((m) => m.text),
+    ['до подключения ноутбука', 'после подключения']
   );
 });

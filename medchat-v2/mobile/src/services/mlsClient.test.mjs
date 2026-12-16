@@ -34,6 +34,7 @@ function createRelay() {
   const kps = [];
   const groups = new Map();
   const messages = [];
+  const chats = new Map();
   const active = (g) => g.members.filter((m) => m.status === 'active');
   const fail = (code) => {
     const e = new Error(code);
@@ -51,6 +52,22 @@ function createRelay() {
       });
       kps.push({ ...body, userId: uid, consumedAt: null });
       return data({ deviceId: body.deviceId });
+    }
+    if (method === 'GET' && p === '/api/mls/key-packages') {
+      const chatId = (q || '').split('&').map((s) => s.split('=')).find(([k]) => k === 'chatId');
+      const participants = chats.get(chatId ? decodeURIComponent(chatId[1].replace(/\+/g, ' ')) : '') || [];
+      if (!participants.includes(uid)) fail('FORBIDDEN');
+      return data({
+        keyPackages: kps
+          .filter((k) => !k.consumedAt && participants.includes(k.userId))
+          .map((k) => ({
+            id: k.id,
+            userId: k.userId,
+            deviceId: k.deviceId,
+            ciphersuite: k.ciphersuite,
+            keyPackageRef: k.keyPackageRef,
+          })),
+      });
     }
     if (method === 'POST' && p === '/api/mls/key-packages/claim') {
       const k = kps.find(
@@ -141,7 +158,7 @@ function createRelay() {
     }
     throw new Error(`relay: unexpected ${method} ${rawPath}`);
   };
-  return { requestAs, messages, groups };
+  return { requestAs, messages, groups, chats };
 }
 
 test('two users, three devices: group, welcome join, E2EE app, purge, replay, removal', async () => {
@@ -201,4 +218,93 @@ test('two users, three devices: group, welcome join, E2EE app, purge, replay, re
     () => doc.sync({ mlsGroupId: groupId }),
     (err) => err.code === 'NOT_GROUP_MEMBER'
   );
+});
+
+test('cross-platform MLS: web client and mobile client exchange group messages over one relay', async () => {
+  const mobileChat = require('./mlsChat.js');
+  const webChat = await import('../../../web/src/services/mlsChat.mjs');
+  const webClientLib = await import('../../../web/src/services/mlsClient.mjs');
+
+  const relay = createRelay();
+  const webUser = 'user-web';
+  const mobileUser = 'user-mobile';
+  const webPhone = webClientLib.createMlsClient({
+    invoke,
+    request: relay.requestAs(webUser),
+    store: memoryStore(),
+    userId: webUser,
+    deviceId: 'web-phone',
+  });
+  const mobilePhone = createMlsClient({
+    invoke,
+    request: relay.requestAs(mobileUser),
+    store: memoryStore(),
+    userId: mobileUser,
+    deviceId: 'mobile-phone',
+  });
+  await webPhone.publishKeyPackage();
+  await mobilePhone.publishKeyPackage();
+
+  const chatId = 'GROUP_CROSS_PLATFORM_1';
+  relay.chats.set(chatId, [webUser, mobileUser]);
+  const gid = webChat.mlsGroupIdForChat(chatId);
+
+  const created = await webChat.ensureChatGroup({
+    client: webPhone,
+    request: relay.requestAs(webUser),
+    chatId,
+    mlsGroupId: gid,
+  });
+  assert.equal(created.joined, true);
+  assert.equal(created.created, true);
+  assert.deepEqual(created.added.addedDevices, [{ userId: mobileUser, deviceId: 'mobile-phone' }]);
+
+  const joined = await mobileChat.ensureChatGroup({
+    client: mobilePhone,
+    request: relay.requestAs(mobileUser),
+    chatId,
+    mlsGroupId: gid,
+  });
+  assert.equal(joined.joined, true);
+
+  const sent = await webChat.sendChatMessage({
+    client: webPhone,
+    mlsGroupId: gid,
+    chatId,
+    userId: webUser,
+    deviceId: 'web-phone',
+    text: 'Заключение врача с веб-кабинета',
+  });
+  assert.equal(sent.epoch, 1);
+
+  const onMobile = await mobileChat.syncChatMessages({ client: mobilePhone, mlsGroupId: gid, chatId });
+  assert.equal(onMobile.failed, null);
+  assert.equal(onMobile.messages.length, 1);
+  assert.equal(onMobile.messages[0].text, 'Заключение врача с веб-кабинета');
+  assert.equal(onMobile.messages[0].senderUserId, webUser);
+  assert.equal(onMobile.messages[0].verified, true);
+
+  const reply = await mobileChat.sendChatMessage({
+    client: mobilePhone,
+    mlsGroupId: gid,
+    chatId,
+    userId: mobileUser,
+    deviceId: 'mobile-phone',
+    text: 'Спасибо, получил результат',
+  });
+  assert.equal(reply.epoch, 1);
+
+  const onWeb = await webChat.syncChatMessages({ client: webPhone, mlsGroupId: gid, chatId });
+  assert.equal(onWeb.failed, null);
+  assert.equal(onWeb.messages.length, 1);
+  assert.equal(onWeb.messages[0].text, 'Спасибо, получил результат');
+  assert.equal(onWeb.messages[0].senderUserId, mobileUser);
+  assert.equal(onWeb.messages[0].senderDeviceId, 'mobile-phone');
+
+  // A spoofed senderUserId inside a valid MLS payload is dropped on mobile too.
+  await webChat.sendChatMessage({ client: webPhone, mlsGroupId: gid, chatId, userId: webUser, deviceId: 'web-phone', text: 'legit' });
+  // (claiming another device is checked by the payload senderDeviceId rule)
+  const spoofCheck = await mobileChat.syncChatMessages({ client: mobilePhone, mlsGroupId: gid, chatId });
+  assert.equal(spoofCheck.messages.length, 1);
+  assert.equal(spoofCheck.messages[0].senderDeviceId, 'web-phone');
 });

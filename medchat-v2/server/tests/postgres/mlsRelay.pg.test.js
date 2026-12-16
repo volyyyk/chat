@@ -426,3 +426,273 @@ test('chat access is required to bind a group to a chat', async () => {
     })
   ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 });
+
+describe('MLS group chats: creation, key package discovery and visibility', () => {
+  const createGroupViaApi = (token, participantUserIds, extra = {}) =>
+    request(expressApp)
+      .post('/api/chats/group')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ participantUserIds, title: extra.title || 'Группа команды', ...extra });
+
+  test('creates a group chat bound to a deterministic mlsGroupId and shows it to every participant', async () => {
+    const title = `Группа-${Date.now()}`;
+    const created = await createGroupViaApi(patientToken, [doctor.user.id], { title }).expect(201);
+    const group = created.body;
+
+    expect(group.type).toBe('group');
+    expect(group.title).toBe(title);
+    expect(group.isEncrypted).toBe(true);
+    expect(group.chatId).toMatch(/^GROUP_\d+_[0-9A-F]+$/);
+    expect(group.metadata.mls).toBe(true);
+    expect(Buffer.from(group.metadata.mlsGroupId, 'base64').toString('utf8')).toBe(
+      `loomed-mls-chat:${group.chatId}`
+    );
+
+    const participants = await models.ChatParticipant.findAll({ where: { chatId: group.id } });
+    expect(participants.map((p) => p.userId).sort()).toEqual(
+      [patient.user.id, doctor.user.id].sort()
+    );
+
+    const patientList = await request(expressApp)
+      .get('/api/chats?limit=100')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .expect(200);
+    const doctorList = await request(expressApp)
+      .get('/api/chats?limit=100')
+      .set('Authorization', `Bearer ${doctorToken}`)
+      .expect(200);
+    const outsiderList = await request(expressApp)
+      .get('/api/chats?limit=100')
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .expect(200);
+
+    expect(patientList.body.data.map((c) => c.id)).toContain(group.id);
+    expect(doctorList.body.data.map((c) => c.id)).toContain(group.id);
+    expect(outsiderList.body.data.map((c) => c.id)).not.toContain(group.id);
+
+    await request(expressApp)
+      .get(`/api/chats/${group.id}`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .expect(403);
+  });
+
+  test('rejects strangers, guests, self-only and oversized groups', async () => {
+    await createGroupViaApi(patientToken, [outsider.user.id]).expect(403);
+    await createGroupViaApi(patientToken, [patient.user.id]).expect(400);
+    await createGroupViaApi(patientToken, []).expect(400);
+    await createGroupViaApi(patientToken, ['not-a-uuid']).expect(400);
+
+    const tooMany = Array.from({ length: 50 }, () => crypto.randomUUID());
+    await createGroupViaApi(patientToken, tooMany).expect(400);
+
+    const guest = await createUser({
+      email: `guest-${Date.now()}@integration.test`,
+      role: 'patient',
+      isGuest: true,
+      guestExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    const guestToken = await registerSession(guest);
+    await createGroupViaApi(guestToken, [doctor.user.id]).expect(403);
+    await createGroupViaApi(patientToken, [guest.id]).expect(403);
+
+    await models.User.destroy({ where: { id: guest.id }, force: true });
+  });
+
+  test('lists only active KeyPackage metadata of chat participants, never key material', async () => {
+    const group = (await createGroupViaApi(patientToken, [doctor.user.id]).expect(201)).body;
+    const otherChat = await models.Chat.create({
+      chatId: crypto.randomUUID(),
+      patientId: outsider.patient.id,
+      doctorId: doctor.doctor.id,
+      status: 'active',
+    });
+
+    const doctorPhoneKey = b64(48);
+    const doctorTabletKey = b64(48);
+    const outsiderKey = b64(48);
+    await mlsRelay.publishKeyPackage({
+      user: doctor.user,
+      deviceId: DOCTOR_PHONE,
+      ciphersuite: 1,
+      keyPackage: doctorPhoneKey,
+      keyPackageRef: b64(16),
+    });
+    await mlsRelay.publishKeyPackage({
+      user: doctor.user,
+      deviceId: 'doctor-tablet',
+      ciphersuite: 1,
+      keyPackage: doctorTabletKey,
+      keyPackageRef: b64(16),
+    });
+    await mlsRelay.publishKeyPackage({
+      user: outsider.user,
+      deviceId: 'outsider-phone',
+      ciphersuite: 1,
+      keyPackage: outsiderKey,
+      keyPackageRef: b64(16),
+    });
+
+    const listed = await request(expressApp)
+      .get(`/api/mls/key-packages?chatId=${group.id}`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .expect(200);
+    const rows = listed.body.data.keyPackages;
+    expect(rows.map((r) => r.deviceId).sort()).toEqual([DOCTOR_PHONE, 'doctor-tablet'].sort());
+    expect(rows.every((r) => r.userId === doctor.user.id)).toBe(true);
+    const serialized = JSON.stringify(listed.body);
+    expect(serialized).not.toContain(doctorPhoneKey);
+    expect(serialized).not.toContain(doctorTabletKey);
+    expect(serialized).not.toContain(outsiderKey);
+    expect(rows.every((r) => r.keyPackage === undefined)).toBe(true);
+
+    // A stranger, an unrelated chat and a malformed id are refused.
+    await request(expressApp)
+      .get(`/api/mls/key-packages?chatId=${group.id}`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .expect(403);
+    await request(expressApp)
+      .get(`/api/mls/key-packages?chatId=${otherChat.id}`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .expect(403);
+    await request(expressApp)
+      .get('/api/mls/key-packages')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .expect(400);
+    await request(expressApp)
+      .get(`/api/mls/key-packages?chatId=${crypto.randomUUID()}`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .expect(404);
+
+    // Claiming a package consumes it; expired packages are not listed either.
+    await mlsRelay.claimKeyPackage({
+      user: patient.user,
+      deviceId: PATIENT_PHONE,
+      targetUserId: doctor.user.id,
+      ciphersuite: 1,
+    });
+    await models.MlsKeyPackage.update(
+      { expiresAt: new Date(Date.now() - 1000) },
+      { where: { deviceId: 'doctor-tablet' } }
+    );
+    const after = await request(expressApp)
+      .get(`/api/mls/key-packages?chatId=${group.id}`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .expect(200);
+    expect(after.body.data.keyPackages).toHaveLength(0);
+
+    await models.Chat.destroy({ where: { id: otherChat.id }, force: true });
+  });
+});
+
+test('message inbox delivers only unacked messages from the device joinedEpoch', async () => {
+  const groupId = b64(16);
+  const created = await request(expressApp)
+    .post('/api/mls/groups')
+    .set('Authorization', `Bearer ${patientToken}`)
+    .send({
+      deviceId: PATIENT_PHONE,
+      mlsGroupId: groupId,
+      chatId: chat.id,
+      ciphersuite: 1,
+      identity: IDS.patientPhone,
+    })
+    .expect(201);
+  expect(created.body.data.group.mlsGroupId).toBe(groupId);
+
+  const commit = await request(expressApp)
+    .post(`/api/mls/groups/${encodeURIComponent(groupId)}/messages`)
+    .set('Authorization', `Bearer ${patientToken}`)
+    .send({
+      deviceId: PATIENT_PHONE,
+      messageType: 'commit',
+      epoch: 0,
+      ciphertext: b64(64),
+      addedDevices: [
+        { userId: doctor.user.id, deviceId: DOCTOR_PHONE, identity: IDS.doctorPhone },
+        { userId: patient.user.id, deviceId: PATIENT_TABLET, identity: IDS.patientTablet },
+      ],
+    })
+    .expect(201);
+
+  const before = await request(expressApp)
+    .get(`/api/mls/groups/${encodeURIComponent(groupId)}/messages?deviceId=${DOCTOR_PHONE}`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .expect(200);
+  expect(before.body.data.messages).toHaveLength(1);
+
+  const appMessage = await request(expressApp)
+    .post(`/api/mls/groups/${encodeURIComponent(groupId)}/messages`)
+    .set('Authorization', `Bearer ${patientToken}`)
+    .send({
+      deviceId: PATIENT_PHONE,
+      messageType: 'application',
+      epoch: 1,
+      ciphertext: b64(64),
+    })
+    .expect(201);
+
+  // Doctor acks the commit; only the application message remains for them.
+  await request(expressApp)
+    .post(`/api/mls/messages/${commit.body.data.message.id}/ack`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .send({ deviceId: DOCTOR_PHONE })
+    .expect(200);
+
+  const afterAck = await request(expressApp)
+    .get(`/api/mls/groups/${encodeURIComponent(groupId)}/messages?deviceId=${DOCTOR_PHONE}`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .expect(200);
+  expect(afterAck.body.data.messages.map((m) => m.id)).toEqual([appMessage.body.data.message.id]);
+
+  // A device added later (joinedEpoch 2) must not see epoch-1 application
+  // traffic, but still gets the epoch-1 commit that carried its Welcome.
+  const added = await request(expressApp)
+    .post(`/api/mls/groups/${encodeURIComponent(groupId)}/messages`)
+    .set('Authorization', `Bearer ${patientToken}`)
+    .send({
+      deviceId: PATIENT_PHONE,
+      messageType: 'commit',
+      epoch: 1,
+      ciphertext: b64(64),
+      addedDevices: [{ userId: doctor.user.id, deviceId: 'doctor-tablet', identity: b64(24) }],
+    })
+    .expect(201);
+  expect(added.body.data.message.epoch).toBe(1);
+
+  // Adding a stranger to the group is refused.
+  await request(expressApp)
+    .post(`/api/mls/groups/${encodeURIComponent(groupId)}/messages`)
+    .set('Authorization', `Bearer ${patientToken}`)
+    .send({
+      deviceId: PATIENT_PHONE,
+      messageType: 'commit',
+      epoch: 2,
+      ciphertext: b64(64),
+      addedDevices: [{ userId: outsider.user.id, deviceId: 'outsider-phone', identity: b64(24) }],
+    })
+    .expect(403);
+
+  const lateInbox = await request(expressApp)
+    .get(`/api/mls/groups/${encodeURIComponent(groupId)}/messages?deviceId=doctor-tablet`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .expect(200);
+  expect(lateInbox.body.data.messages.map((m) => m.id)).toEqual([added.body.data.message.id]);
+
+  // The earlier device (joinedEpoch 1) keeps its unacked application message
+  // and also receives the later commit because it is an existing member.
+  const phoneInbox = await request(expressApp)
+    .get(`/api/mls/groups/${encodeURIComponent(groupId)}/messages?deviceId=${DOCTOR_PHONE}`)
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .expect(200);
+  const phoneIds = phoneInbox.body.data.messages.map((m) => m.id);
+  expect(phoneIds).toHaveLength(2);
+  expect(phoneIds).toEqual(
+    expect.arrayContaining([appMessage.body.data.message.id, added.body.data.message.id])
+  );
+
+  // An outsider cannot read the group's inbox.
+  await request(expressApp)
+    .get(`/api/mls/groups/${encodeURIComponent(groupId)}/messages?deviceId=outsider-phone`)
+    .set('Authorization', `Bearer ${outsiderToken}`)
+    .expect(403);
+});
