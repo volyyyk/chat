@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Platform,
   ScrollView,
@@ -23,6 +24,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 
 import { useAuth } from '../context/AuthContext';
 import { textStyles, buttonStyles } from '../styles/commonStyles';
+import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import {
   createPairingSession,
@@ -45,18 +47,27 @@ export default function DevicePairingScreen({ route, navigation }) {
   const [mode, setMode] = useState(params.mode || 'old');
 
   return (
-    <ScrollView style={styles.flex} contentContainerStyle={styles.container}>
-      <Text style={textStyles.h1}>Сопряжение устройств</Text>
-      <Text style={textStyles.bodySmall}>
-        Ключ аккаунта передаётся напрямую между устройствами в зашифрованном виде.
-        Сервер не видит секретов.
-      </Text>
-      {mode === 'old' ? (
-        <InitiatorFlow token={token} userId={user && user.id} onSwitch={() => setMode('new')} />
-      ) : (
-        <JoinerFlow token={token} userId={user && user.id} onSwitch={() => setMode('old')} />
-      )}
-    </ScrollView>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={textStyles.h1}>Сопряжение устройств</Text>
+        <Text style={textStyles.bodySmall}>
+          Ключ аккаунта передаётся напрямую между устройствами в зашифрованном виде.
+          Сервер не видит секретов.
+        </Text>
+        {mode === 'old' ? (
+          <InitiatorFlow token={token} userId={user && user.id} onSwitch={() => setMode('new')} />
+        ) : (
+          <JoinerFlow token={token} userId={user && user.id} onSwitch={() => setMode('old')} />
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -412,8 +423,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: { padding: 16, paddingBottom: 40 },
   qr: { width: 240, height: 240, alignSelf: 'center', marginVertical: 12, borderRadius: 8 },
-  error: { color: '#a33', marginTop: 8 },
-  link: { color: '#2F6B5A', marginTop: 12, textDecorationLine: 'underline' },
+  error: { color: colors.error[600], marginTop: 8 },
+  link: { color: colors.primary[600], marginTop: 12, textDecorationLine: 'underline' },
   scannerContainer: { height: 320, borderRadius: 8, overflow: 'hidden', marginTop: 12 },
   scannerFrame: { ...StyleSheet.absoluteFillObject, borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', borderRadius: 8 },
   scannerHint: { marginTop: 8, textAlign: 'center' },

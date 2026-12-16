@@ -34,7 +34,7 @@ const EMPTY_FORM = {
   lastName: '',
   firstName: '',
   middleName: '',
-  category: '',
+  category: SPECIALTIES[0].value,
   customSpecialty: '',
   jurisdiction: 'ru',
   attested: false,
@@ -238,6 +238,7 @@ export default function RegisterPage() {
                   onBlur={blur('clinicCode')}
                   placeholder="Например: CLN-8F2A1D"
                   autoComplete="organization"
+                  minLength={4} maxLength={20}
                   aria-invalid={showError('clinicCode') ? 'true' : undefined}
                   aria-describedby={showError('clinicCode') ? 'clinicCode-error' : 'clinicCode-hint'}
                 />
