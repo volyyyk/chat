@@ -45,6 +45,9 @@ class LoomedDirectModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private val io = Executors.newCachedThreadPool()
   private val connections = ConcurrentHashMap<String, Socket>()
+  private val ble: LoomedBleTransport by lazy {
+    LoomedBleTransport(requireContext()) { name, payload -> sendEvent(name, payload) }
+  }
 
   private var manager: WifiP2pManager? = null
   private var channel: WifiP2pManager.Channel? = null
@@ -177,10 +180,125 @@ class LoomedDirectModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LoomedDirect")
 
-    Events("onPeers", "onConnection", "onIncomingConnection", "onTransferProgress", "onError")
+    Events(
+      "onPeers", "onConnection", "onIncomingConnection", "onTransferProgress", "onError",
+      "onBlePeers", "onBleMessage", "onBleConnected", "onBleError"
+    )
 
     OnDestroy {
+      try {
+        ble.shutdown()
+      } catch (_: Throwable) {
+      }
       shutdown()
+    }
+
+    Function("bleSupported") {
+      ble.isSupported()
+    }
+
+    Function("blePermissionsGranted") {
+      ble.hasPermissions()
+    }
+
+    AsyncFunction("bleStartScan") { promise: Promise ->
+      runOnMain {
+        try {
+          if (!ble.hasPermissions()) {
+            promise.reject("PermissionDenied", "Bluetooth permissions are required", null)
+          } else {
+            ble.startScan()
+            promise.resolve(true)
+          }
+        } catch (e: SecurityException) {
+          promise.reject("PermissionDenied", e.message ?: "permission denied", e)
+        } catch (e: Throwable) {
+          promise.reject("BleScanFailed", e.message ?: "BLE scan failed", e)
+        }
+      }
+    }
+
+    AsyncFunction("bleStopScan") { promise: Promise ->
+      runOnMain {
+        try {
+          ble.stopScan()
+          promise.resolve(true)
+        } catch (e: Throwable) {
+          promise.reject("BleScanFailed", e.message ?: "BLE stop failed", e)
+        }
+      }
+    }
+
+    AsyncFunction("bleStartAdvertising") { promise: Promise ->
+      runOnMain {
+        try {
+          if (!ble.hasPermissions()) {
+            promise.reject("PermissionDenied", "Bluetooth permissions are required", null)
+          } else {
+            ble.startAdvertising()
+            promise.resolve(true)
+          }
+        } catch (e: SecurityException) {
+          promise.reject("PermissionDenied", e.message ?: "permission denied", e)
+        } catch (e: Throwable) {
+          promise.reject("BleAdvertiseFailed", e.message ?: "BLE advertise failed", e)
+        }
+      }
+    }
+
+    AsyncFunction("bleStopAdvertising") { promise: Promise ->
+      runOnMain {
+        try {
+          ble.stopAdvertising()
+          promise.resolve(true)
+        } catch (e: Throwable) {
+          promise.reject("BleAdvertiseFailed", e.message ?: "BLE stop failed", e)
+        }
+      }
+    }
+
+    AsyncFunction("bleConnect") { deviceId: String, promise: Promise ->
+      runOnMain {
+        try {
+          if (!ble.hasPermissions()) {
+            promise.reject("PermissionDenied", "Bluetooth permissions are required", null)
+          } else {
+            ble.connect(
+              deviceId,
+              { promise.resolve(true) },
+              { code, message -> promise.reject(code, message, null) }
+            )
+          }
+        } catch (e: SecurityException) {
+          promise.reject("PermissionDenied", e.message ?: "permission denied", e)
+        } catch (e: Throwable) {
+          promise.reject("BleConnectFailed", e.message ?: "BLE connect failed", e)
+        }
+      }
+    }
+
+    AsyncFunction("bleSend") { deviceId: String, data: String, promise: Promise ->
+      runOnMain {
+        try {
+          ble.send(deviceId, data)
+          promise.resolve(true)
+        } catch (e: SecurityException) {
+          promise.reject("PermissionDenied", e.message ?: "permission denied", e)
+        } catch (e: Throwable) {
+          promise.reject("BleSendFailed", e.message ?: "BLE send failed", e)
+        }
+      }
+    }
+
+    AsyncFunction("bleDisconnect") { promise: Promise ->
+      runOnMain {
+        try {
+          ble.disconnect()
+          promise.resolve(true)
+        } catch (e: Throwable) {
+          promise.reject("BleDisconnectFailed", e.message ?: "BLE disconnect failed", e)
+        }
+      }
     }
 
     Function("isSupported") {

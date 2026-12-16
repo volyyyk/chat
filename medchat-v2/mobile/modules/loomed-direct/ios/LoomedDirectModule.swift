@@ -34,6 +34,11 @@ public class LoomedDirectModule: Module {
   private let sessionDelegate = SessionDelegate()
   private let advertiserDelegate = AdvertiserDelegate()
   private let browserDelegate = BrowserDelegate()
+  private lazy var bleTransport: LoomedBleTransport = {
+    LoomedBleTransport(emit: { [weak self] name, payload in
+      self?.sendEvent(name, payload)
+    })
+  }()
 
   private final class OutgoingSend {
     let handle: FileHandle
@@ -100,9 +105,15 @@ public class LoomedDirectModule: Module {
   public func definition() -> ModuleDefinition {
     Name("LoomedDirect")
 
-    Events("onPeers", "onConnection", "onInvitation", "onTransferProgress", "onError")
+    Events(
+      "onPeers", "onConnection", "onInvitation", "onTransferProgress", "onError",
+      "onBlePeers", "onBleMessage", "onBleConnected", "onBleError"
+    )
 
     OnDestroy {
+      self.bleTransport.stopScan()
+      self.bleTransport.stopAdvertising()
+      self.bleTransport.disconnect()
       self.browser?.stopBrowsingForPeers()
       self.advertiser?.stopAdvertisingPeer()
       self.session?.disconnect()
@@ -113,6 +124,70 @@ public class LoomedDirectModule: Module {
 
     Function("isSupported") {
       true
+    }
+
+    Function("bleSupported") {
+      self.bleTransport.isSupported()
+    }
+
+    Function("blePermissionsGranted") {
+      true
+    }
+
+    AsyncFunction("bleStartScan") { (promise: Promise) in
+      DispatchQueue.main.async {
+        self.bleTransport.startScan()
+        promise.resolve(true)
+      }
+    }
+
+    AsyncFunction("bleStopScan") { (promise: Promise) in
+      DispatchQueue.main.async {
+        self.bleTransport.stopScan()
+        promise.resolve(true)
+      }
+    }
+
+    AsyncFunction("bleStartAdvertising") { (promise: Promise) in
+      DispatchQueue.main.async {
+        self.bleTransport.startAdvertising()
+        promise.resolve(true)
+      }
+    }
+
+    AsyncFunction("bleStopAdvertising") { (promise: Promise) in
+      DispatchQueue.main.async {
+        self.bleTransport.stopAdvertising()
+        promise.resolve(true)
+      }
+    }
+
+    AsyncFunction("bleConnect") { (deviceId: String, promise: Promise) in
+      DispatchQueue.main.async {
+        self.bleTransport.connect(deviceId: deviceId, resolve: {
+          promise.resolve(true)
+        }, reject: { (code: String, message: String) in
+          promise.reject(code, message)
+        })
+      }
+    }
+
+    AsyncFunction("bleSend") { (deviceId: String, data: String, promise: Promise) in
+      DispatchQueue.main.async {
+        guard let bytes = Data(base64Encoded: data) else {
+          promise.reject("BleSendFailed", "Invalid base64 payload")
+          return
+        }
+        self.bleTransport.send(deviceId: deviceId, data: bytes)
+        promise.resolve(true)
+      }
+    }
+
+    AsyncFunction("bleDisconnect") { (promise: Promise) in
+      DispatchQueue.main.async {
+        self.bleTransport.disconnect()
+        promise.resolve(true)
+      }
     }
 
     AsyncFunction("startDiscovery") { (promise: Promise) in
@@ -458,6 +533,8 @@ public class LoomedDirectModule: Module {
     emitError("BrowsingFailed", error.localizedDescription)
   }
 }
+
+// BLE transport lives in LoomedBle.swift.
 
 private final class SessionDelegate: NSObject, MCSessionDelegate {
   weak var module: LoomedDirectModule?

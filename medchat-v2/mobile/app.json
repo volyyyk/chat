@@ -24,13 +24,17 @@
         "backgroundColor": "#F7F4EF"
       },
       "permissions": [
-        "android.permission.ACCESS_LOCAL_NETWORK"
+        "android.permission.ACCESS_LOCAL_NETWORK",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_ADVERTISE"
       ],
       "versionCode": 1
     },
     "ios": {
       "bundleIdentifier": "medchat.rn",
       "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "Loomed использует Bluetooth LE, чтобы найти расположенное рядом устройство и подтвердить сопряжение по коду.",
         "NSLocalNetworkUsageDescription": "Loomed использует локальную сеть, чтобы без сервера перенести ваши чаты и файлы на новое устройство.",
         "NSBonjourServices": [
           "_loomed-xfer._tcp",

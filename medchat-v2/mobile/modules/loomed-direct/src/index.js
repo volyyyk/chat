@@ -19,6 +19,24 @@ export {
   normalizeDirectPeers,
 } from './directProtocol.js';
 
+export {
+  BLE_SERVICE_UUID,
+  BLE_PAIR_CHAR_UUID,
+  BLE_PREFIX,
+  BLE_FRAME_HEADER,
+  BLE_FRAME_DATA_MAX,
+  BLE_MAX_MESSAGE_BYTES,
+  BLE_PAIR_TIMEOUT_MS,
+  bluetoothCapabilities,
+  buildBlePairingQr,
+  parseBlePairingQr,
+  encodeBleFrames,
+  BleFrameAssembler,
+  buildPairingHello,
+  buildPairingConfirm,
+  parsePairingMessage,
+} from './bluetoothProtocol.js';
+
 let cached = null;
 let loaded = false;
 
