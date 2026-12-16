@@ -309,3 +309,31 @@ test('EAS archive inspection fails when the native iOS files are missing', () =>
   assert.match(step, /if ! archive_files="\$\(find/, 'an empty match set must fail the step, as on Android');
   assert.match(step, /exit 1/);
 });
+
+test('settings screen uses defined spacing and colour tokens throughout', () => {
+  const spacingSource = read('src/styles/spacing.js');
+  const colorsSource = read('src/styles/colors.js');
+  const settings = read('src/screens/SettingsScreen.js');
+  for (const match of settings.matchAll(/spacing\.([a-zA-Z]+)/g)) {
+    const key = match[1];
+    assert.ok(
+      new RegExp('(^|\\s)' + key + ':').test(spacingSource),
+      'spacing.' + key + ' is defined in spacing.js'
+    );
+  }
+  for (const match of settings.matchAll(/colors\.border\.([a-zA-Z]+)/g)) {
+    assert.ok(
+      new RegExp('const border = \\{[\\s\\S]*?\\b' + match[1] + ':').test(colorsSource),
+      'colors.border.' + match[1] + ' is defined in colors.js'
+    );
+  }
+});
+
+test('settings cards keep consistent padding and 44px touch targets', () => {
+  const settings = read('src/screens/SettingsScreen.js');
+  assert.match(settings, /settingItem: \{[\s\S]*?minHeight: spacing\[14\]/);
+  assert.match(settings, /themeOption: \{[\s\S]*?minHeight: 44/);
+  assert.match(settings, /themeOption: \{[\s\S]*?borderColor: colors\.border\.primary/);
+  assert.match(settings, /themeCard: \{[\s\S]*?padding: spacing\[3\]/);
+  assert.match(settings, /Diagnostics/);
+});

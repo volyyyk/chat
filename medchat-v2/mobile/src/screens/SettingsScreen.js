@@ -256,13 +256,14 @@ const SettingsScreen = ({ navigation }) => {
         </View>
 
         {/* User info */}
-        <View style={styles.userInfoContainer}>          <View style={styles.userInfo}>
+        <View style={styles.userInfoContainer}>
+          <View style={styles.userInfo}>
             <View style={styles.userInfoAvatar}>
               <MaterialIcons name="account-circle" size={48} color={colors.primary[600]} />
             </View>
             <View style={styles.userInfoText}>
-              <Text style={[textStyles.h4, styles.userInfoName]}>
-                {user ? `${user.lastName} ${user.firstName}` : 'Пользователь'}
+              <Text style={[textStyles.h4, styles.userInfoName]} numberOfLines={2}>
+                {user ? `${user.lastName || ''} ${user.firstName || ''}`.trim() || 'Пользователь' : 'Пользователь'}
               </Text>
               <Text style={[textStyles.bodySmall, styles.userInfoRole]}>
                 {user?.role === 'doctor' ? 'Врач' : 'Пациент'}
@@ -272,6 +273,7 @@ const SettingsScreen = ({ navigation }) => {
         </View>
 
         {renderSettingItem('person', 'Профиль', 'Управление профилем', handleProfilePress)}
+        {renderSettingItem('bug-report', 'Диагностика и Trace', 'Журнал событий, проверка и экспорт отчёта', () => navigation.navigate('Diagnostics'))}
 
         {/* Appearance: светлая, тёмная или системная тема */}
         {renderSection('Оформление', (
@@ -403,12 +405,6 @@ const SettingsScreen = ({ navigation }) => {
               'Сообщить о проблеме или предложить идею',
               () => navigation.navigate('Feedback')
             )}
-            {renderSettingItem(
-              'bug-report',
-              'Диагностика',
-              'Скопировать журнал ошибок для разработчика',
-              () => navigation.navigate('Diagnostics')
-            )}
           </>
         ))}
 
@@ -465,6 +461,7 @@ const styles = StyleSheet.create({
   userInfo: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: spacing[16],
     padding: spacing[3],
     backgroundColor: colors.surface.primary,
     borderRadius: spacing[3],
@@ -478,6 +475,7 @@ const styles = StyleSheet.create({
   
   userInfoText: {
     flex: 1,
+    minWidth: 0,
   },
   
   userInfoName: {
@@ -501,8 +499,10 @@ const styles = StyleSheet.create({
   settingItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing[2],
-    marginBottom: spacing[1],
+    minHeight: spacing[14],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[3],
+    marginBottom: spacing[2],
   },
   
   settingItemDisabled: {
@@ -515,6 +515,8 @@ const styles = StyleSheet.create({
   
   settingInfo: {
     flex: 1,
+    minWidth: 0,
+    marginRight: spacing[2],
   },
   
   settingTitle: {
@@ -530,7 +532,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: spacing[2],
+    minHeight: spacing[14],
+    padding: spacing[3],
+    backgroundColor: colors.surface.primary,
+    borderRadius: spacing[3],
+    borderWidth: 1,
+    borderColor: colors.border.primary,
   },
   
   convenientTimeInfo: {
@@ -553,7 +560,10 @@ const styles = StyleSheet.create({
   },
   
   convenientTimeEdit: {
-    padding: spacing[1],
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing[2],
+    marginLeft: spacing[2],
   },
   
   editLink: {
@@ -567,34 +577,42 @@ const styles = StyleSheet.create({
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing[2],
+    minHeight: spacing[14],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[3],
     backgroundColor: colors.error[50],
     borderWidth: 1,
     borderColor: colors.error[200],
-    borderRadius: spacing[2],
+    borderRadius: spacing[3],
   },
   
   logoutText: {
     color: colors.error[600],
   },
   themeCard: {
-    padding: spacing.md,
-    gap: spacing.sm,
+    padding: spacing[3],
+    gap: spacing[3],
+    borderRadius: spacing[3],
   },
   themeHint: {
     color: colors.text.secondary,
   },
   themeOptions: {
     flexDirection: 'row',
-    gap: spacing.xs,
+    flexWrap: 'wrap',
+    gap: spacing[2],
   },
   themeOption: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderRadius: 10,
+    flexGrow: 1,
+    flexBasis: spacing[24],
+    minHeight: 44,
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[2],
+    borderRadius: spacing[2],
     borderWidth: 1,
-    borderColor: colors.border.light,
+    borderColor: colors.border.primary,
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.background.secondary,
   },
   themeOptionActive: {
