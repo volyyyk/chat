@@ -496,8 +496,10 @@ async function main() {
   const unread = await request('GET', '/api/messages/unread-count', { token: doctor.accessToken });
   log(unread.status === 200, 'GET /api/messages/unread-count отвечает 200 (не 404)', unread.status);
 
+  // /api/payments/statistics — только system_admin (tenant isolation fix):
+  // clinic_admin получает 403, и это и есть правильное поведение.
   const txStats = await request('GET', '/api/payments/statistics', { token: admin.accessToken });
-  log(txStats.status === 200, 'GET /api/payments/statistics отвечает 200', txStats.status);
+  log(txStats.status === 403, 'GET /api/payments/statistics отвечает 403 clinic_admin (system_admin-only)', txStats.status);
 
   const txList = await request('GET', '/api/transactions?limit=20', { token: patient2.accessToken });
   log(txList.status === 200, 'GET /api/transactions не 404', txList.status);
