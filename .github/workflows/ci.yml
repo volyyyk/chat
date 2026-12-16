@@ -923,6 +923,10 @@ jobs:
         run: node --test src/services/olmCrypto.test.mjs
         working-directory: medchat-v2/mobile
 
+      - name: Mobile MLS client tests (OpenMLS wasm: group, welcome, ack purge, replay, removal)
+        run: node --test src/services/mlsClient.test.mjs
+        working-directory: medchat-v2/mobile
+
       - name: Mobile authenticated file download contract tests
         run: node --test src/services/fileAuthContract.test.mjs
         working-directory: medchat-v2/mobile
