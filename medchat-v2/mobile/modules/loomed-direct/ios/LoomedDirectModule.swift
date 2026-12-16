@@ -29,6 +29,7 @@ public class LoomedDirectModule: Module {
   private var pendingInvitation: ((Bool, MCSession?) -> Void)?
   private var outgoing: [String: OutgoingSend] = [:]
   private var incoming: [String: IncomingReceive] = [:]
+  private var pendingOffsets: [String: UInt64] = [:]
   private let lock = NSLock()
 
   private final class OutgoingSend {
@@ -165,6 +166,7 @@ public class LoomedDirectModule: Module {
       self.connectedPeers.removeAll()
       self.outgoing.removeAll()
       self.incoming.removeAll()
+      self.pendingOffsets.removeAll()
       self.lock.unlock()
       promise.resolve(true)
     }
@@ -180,9 +182,22 @@ public class LoomedDirectModule: Module {
         throw DirectError("FileNotFound", "File does not exist")
       }
       let total = handle.seekToEndOfFile()
-      self.outgoing[connectionId] = OutgoingSend(handle: handle, total: total, promise: promise)
-      self.lock.unlock()
-      _ = peer
+      let state = OutgoingSend(handle: handle, total: total, promise: promise)
+      self.outgoing[connectionId] = state
+      let earlyOffset = self.pendingOffsets.removeValue(forKey: connectionId)
+      if let offset = earlyOffset, offset <= total {
+        state.started = true
+        self.lock.unlock()
+        self.startSending(state, peer: peer, connectionId: connectionId, from: offset)
+      } else {
+        if earlyOffset != nil {
+          self.outgoing.removeValue(forKey: connectionId)
+          self.lock.unlock()
+          promise.reject("InvalidOffset", "Peer requested an invalid offset", nil)
+          return
+        }
+        self.lock.unlock()
+      }
     }
 
     AsyncFunction("receiveFile") { (connectionId: String, path: String, expectedSize: Double, promise: Promise) in
@@ -312,6 +327,11 @@ public class LoomedDirectModule: Module {
   public func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
     let name = peerID.displayName
     lock.lock()
+    if outgoing[name] == nil, incoming[name] == nil, data.count == 8 {
+      pendingOffsets[name] = LoomedDirectModule.readUInt64(data)
+      lock.unlock()
+      return
+    }
     if let out = outgoing[name], !out.started {
       guard data.count == 8 else {
         lock.unlock()

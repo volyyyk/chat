@@ -146,3 +146,34 @@ export function chunkRanges(totalBytes, chunkBytes = DIRECT_CHUNK_BYTES) {
   }
   return ranges;
 }
+
+/**
+ * Адрес группы Wi-Fi Direct на Android: группа всегда доступна по
+ * 192.168.49.1, владелец группы (group owner) слушает порт передачи.
+ */
+export const DIRECT_GO_HOST = '192.168.49.1';
+
+/**
+ * Что делает сторона после того, как Wi-Fi Direct группа сформирована:
+ * владелец группы слушает, клиент подключается к адресу владельца группы.
+ * На iOS сессия MultipeerConnectivity симметрична — роль не нужна.
+ */
+export function directLinkRole({ platform, isGroupOwner, port = DIRECT_PORT }) {
+  if (platform === 'ios') {
+    return { action: 'session', port };
+  }
+  if (isGroupOwner) {
+    return { action: 'listen', port };
+  }
+  return { action: 'connect', host: DIRECT_GO_HOST, port };
+}
+
+export function normalizeDirectPeers(payload) {
+  const list = payload && Array.isArray(payload.peers) ? payload.peers : [];
+  return list
+    .filter((peer) => peer && typeof peer.id === 'string' && peer.id.length > 0)
+    .map((peer) => ({
+      id: peer.id,
+      name: typeof peer.name === 'string' && peer.name.length > 0 ? peer.name : peer.id,
+    }));
+}

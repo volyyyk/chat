@@ -14,6 +14,9 @@ export {
   parseDirectQr,
   directTransportPlan,
   chunkRanges,
+  DIRECT_GO_HOST,
+  directLinkRole,
+  normalizeDirectPeers,
 } from './directProtocol.js';
 
 let cached = null;
@@ -28,4 +31,11 @@ export function getDirectNative() {
     cached = null;
   }
   return cached;
+}
+
+export function directEventEmitter(native) {
+  if (!native) return null;
+  const Ctor = globalThis.expo && globalThis.expo.EventEmitter;
+  if (!Ctor) return null;
+  return new Ctor(native);
 }

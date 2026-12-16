@@ -38,6 +38,7 @@ import {
   getTransferReport,
 } from '../services/devicePairing';
 import { traceEvent } from '../services/trace';
+import DirectTransferPanel from '../components/DirectTransferPanel';
 
 const POLL_MS = 2000;
 
@@ -45,6 +46,7 @@ export default function DevicePairingScreen({ route, navigation }) {
   const { user, token } = useAuth();
   const params = route.params || {};
   const [mode, setMode] = useState(params.mode || 'old');
+  const [transport, setTransport] = useState(params.transport === 'direct' ? 'direct' : 'relay');
 
   return (
     <KeyboardAvoidingView
@@ -61,7 +63,30 @@ export default function DevicePairingScreen({ route, navigation }) {
           Ключ аккаунта передаётся напрямую между устройствами в зашифрованном виде.
           Сервер не видит секретов.
         </Text>
-        {mode === 'old' ? (
+        <View style={styles.transportTabs}>
+          <TouchableOpacity
+            style={[styles.transportTab, transport === 'relay' && styles.transportTabActive]}
+            onPress={() => setTransport('relay')}
+          >
+            <Text style={transport === 'relay' ? styles.transportTabTextActive : styles.transportTabText}>
+              Через сервер
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.transportTab, transport === 'direct' && styles.transportTabActive]}
+            onPress={() => setTransport('direct')}
+          >
+            <Text style={transport === 'direct' ? styles.transportTabTextActive : styles.transportTabText}>
+              Напрямую
+            </Text>
+          </TouchableOpacity>
+        </View>
+        {transport === 'direct' ? (
+          <DirectTransferPanel
+            userId={user && user.id}
+            onFallback={() => setTransport('relay')}
+          />
+        ) : mode === 'old' ? (
           <InitiatorFlow token={token} userId={user && user.id} onSwitch={() => setMode('new')} />
         ) : (
           <JoinerFlow token={token} userId={user && user.id} onSwitch={() => setMode('old')} />
@@ -428,4 +453,17 @@ const styles = StyleSheet.create({
   scannerContainer: { height: 320, borderRadius: 8, overflow: 'hidden', marginTop: 12 },
   scannerFrame: { ...StyleSheet.absoluteFillObject, borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', borderRadius: 8 },
   scannerHint: { marginTop: 8, textAlign: 'center' },
+  transportTabs: { flexDirection: 'row', marginVertical: 12 },
+  transportTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border.primary,
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  transportTabActive: { backgroundColor: colors.primary[600], borderColor: colors.primary[600] },
+  transportTabText: { color: colors.text.primary, fontSize: 14 },
+  transportTabTextActive: { color: colors.text.primaryInverse, fontSize: 14, fontWeight: '600' },
 });
