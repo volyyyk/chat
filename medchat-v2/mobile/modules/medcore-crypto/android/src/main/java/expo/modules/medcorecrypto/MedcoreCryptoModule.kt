@@ -10,6 +10,7 @@ import uniffi.medchat_core.MedCryptoException
 import uniffi.medchat_core.MedOlmAccount
 import uniffi.medchat_core.MedOlmException
 import uniffi.medchat_core.MedOlmSession
+import uniffi.medchat_core.mlsInvoke
 
 /**
  * Olm (vodozemac) из ядра medchat-core через UniFFI.
