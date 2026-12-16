@@ -532,6 +532,6 @@ router.put('/:id/status', UserController.updateStatus);
  *             schema:
  *               $ref: '#/components/schemas/User'
  */
-router.put('/:id/role', UserController.updateRole);
+router.put('/:id/role', authorize(['system_admin']), UserController.updateRole);
 
 module.exports = router;

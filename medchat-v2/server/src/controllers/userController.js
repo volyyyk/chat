@@ -10,6 +10,29 @@ const { minioClient, bucketName } = require('../config/minio');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
 const fs = require('fs');
 
+function isClinicAdmin(req) {
+  return Boolean(req.user && req.user.role === 'clinic_admin');
+}
+
+function assertCanManageUser(req, user) {
+  if (!isClinicAdmin(req)) return;
+  if (!req.user.clinicId || user.clinicId !== req.user.clinicId || user.role === 'system_admin') {
+    throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+  }
+}
+
+function scopedUserWhere(req, id) {
+  if (!isClinicAdmin(req)) return { id };
+  if (!req.user.clinicId) {
+    throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+  }
+  return {
+    id,
+    clinicId: req.user.clinicId,
+    role: { [models.Sequelize.Op.ne]: 'system_admin' },
+  };
+}
+
 function avatarObjectKey(user) {
   if (!user || !user.avatar) return null;
   const avatar = String(user.avatar);
@@ -784,7 +807,14 @@ class UserController {
       const where = {};
 
       if (role) where.role = role;
-      if (clinicId) where.clinicId = clinicId;
+      if (isClinicAdmin(req)) {
+        if (!req.user.clinicId) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        where.clinicId = req.user.clinicId;
+      } else if (clinicId) {
+        where.clinicId = clinicId;
+      }
       if (status) where.status = status;
 
       if (search) {
@@ -842,7 +872,7 @@ class UserController {
       const { id } = req.params;
 
       const user = await models.User.findOne({
-        where: { id },
+        where: scopedUserWhere(req, id),
         include: [
           { model: models.Doctor, as: 'doctorProfile', include: [{ model: models.Specialty, as: 'specialtyDetails' }] },
           { model: models.Patient, as: 'patientProfile' },
@@ -884,7 +914,14 @@ class UserController {
       delete updateData.status;
       delete updateData.currentPassword;
 
-      const user = await models.User.findOne({ where: { id } });
+      if (isClinicAdmin(req)) {
+        // Clinic admins manage profiles inside their clinic only and must not
+        // rewrite login identifiers: an email change enables takeover via reset.
+        delete updateData.email;
+        delete updateData.username;
+      }
+
+      const user = await models.User.findOne({ where: scopedUserWhere(req, id) });
 
       if (!user) {
         throw new AppError('User not found', 404, 'NOT_FOUND');
@@ -914,7 +951,7 @@ class UserController {
     try {
       const { id } = req.params;
 
-      const user = await models.User.findOne({ where: { id } });
+      const user = await models.User.findOne({ where: scopedUserWhere(req, id) });
 
       if (!user) {
         throw new AppError('User not found', 404, 'NOT_FOUND');
@@ -956,7 +993,7 @@ class UserController {
         throw new AppError('Invalid status', 400, 'VALIDATION_ERROR');
       }
 
-      const user = await models.User.findOne({ where: { id } });
+      const user = await models.User.findOne({ where: scopedUserWhere(req, id) });
 
       if (!user) {
         throw new AppError('User not found', 404, 'NOT_FOUND');
@@ -996,6 +1033,9 @@ class UserController {
    */
   static async updateRole(req, res, next) {
     try {
+      if (!req.user || req.user.role !== 'system_admin') {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+      }
       const { id } = req.params;
       const { role } = req.body;
 
@@ -1045,7 +1085,14 @@ class UserController {
 
       const where = {};
 
-      if (clinicId) where.clinicId = clinicId;
+      if (isClinicAdmin(req)) {
+        if (!req.user.clinicId) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        where.clinicId = req.user.clinicId;
+      } else if (clinicId) {
+        where.clinicId = clinicId;
+      }
 
       // Get counts by role
       const byRole = await models.User.findAll({

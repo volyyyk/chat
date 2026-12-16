@@ -6,6 +6,31 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 
+function isClinicStaff(req) {
+  return Boolean(
+    req.user &&
+    (req.user.role === 'clinic_admin' || req.user.role === 'doctor')
+  );
+}
+
+function canAccessPatient(req, patient) {
+  if (!req.user || !patient) return false;
+  if (req.user.role === 'system_admin') return true;
+  if (req.user.id === patient.userId) return true;
+  if (req.user.doctorId && req.user.doctorId === patient.doctorId) return true;
+  if (isClinicStaff(req) && req.user.clinicId && req.user.clinicId === patient.clinicId) {
+    return true;
+  }
+  return false;
+}
+
+function canEditMedical(req, patient) {
+  if (!req.user || !patient) return false;
+  if (req.user.role === 'system_admin') return true;
+  if (req.user.id === patient.userId) return true;
+  return Boolean(req.user.doctorId && req.user.doctorId === patient.doctorId);
+}
+
 class PatientController {
   /**
    * Get patient by ID
@@ -29,10 +54,7 @@ class PatientController {
       }
 
       // Check access (patient himself, doctor, clinic admin, or system admin)
-      if (req.user.role !== 'system_admin' && 
-          req.user.id !== patient.userId && 
-          req.user.doctorId !== patient.doctorId &&
-          req.user.clinicId !== patient.clinicId) {
+      if (!canAccessPatient(req, patient)) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
@@ -108,15 +130,22 @@ class PatientController {
         where['$user.firstName$'] = { [models.Sequelize.Op.iLike]: `%${search}%` };
       }
 
-      // For non-admin users, only show patients from their clinic or doctor
-      if (req.user.role !== 'system_admin' && req.user.role !== 'clinic_admin') {
+      if (req.user.role === 'patient') {
+        where.userId = req.user.id;
+      } else if (req.user.role === 'doctor') {
+        if (!req.user.doctorId) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
         where.doctorId = req.user.doctorId;
-      }
-
-      // For clinic admins, only show patients from their clinic
-      if (req.user.role === 'clinic_admin') {
+      } else if (req.user.role === 'clinic_admin') {
         const clinic = await models.Clinic.findOne({ where: { adminId: req.user.id } });
-        if (clinic) where.clinicId = clinic.id;
+        const clinicIdScope = clinic ? clinic.id : req.user.clinicId;
+        if (!clinicIdScope) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        where.clinicId = clinicIdScope;
+      } else if (req.user.role !== 'system_admin') {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
       const patients = await models.Patient.findAndCountAll({
@@ -161,10 +190,7 @@ class PatientController {
       }
 
       // Check access (patient himself, doctor, clinic admin, or system admin)
-      if (req.user.role !== 'system_admin' && 
-          req.user.id !== patient.userId && 
-          req.user.doctorId !== patient.doctorId &&
-          req.user.clinicId !== patient.clinicId) {
+      if (!canAccessPatient(req, patient)) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
@@ -215,10 +241,7 @@ class PatientController {
       }
 
       // Check access (patient himself, doctor, clinic admin, or system admin)
-      if (req.user.role !== 'system_admin' && 
-          req.user.id !== patient.userId && 
-          req.user.doctorId !== patient.doctorId &&
-          req.user.clinicId !== patient.clinicId) {
+      if (!canAccessPatient(req, patient)) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
@@ -263,9 +286,7 @@ class PatientController {
       }
 
       // Check access (patient himself or doctor)
-      if (req.user.role !== 'system_admin' && 
-          req.user.id !== patient.userId && 
-          req.user.doctorId !== patient.doctorId) {
+      if (!canEditMedical(req, patient)) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
@@ -298,9 +319,7 @@ class PatientController {
       }
 
       // Check access (patient himself or doctor)
-      if (req.user.role !== 'system_admin' && 
-          req.user.id !== patient.userId && 
-          req.user.doctorId !== patient.doctorId) {
+      if (!canEditMedical(req, patient)) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
@@ -330,10 +349,7 @@ class PatientController {
       }
 
       // Check access (patient himself, doctor, clinic admin, or system admin)
-      if (req.user.role !== 'system_admin' && 
-          req.user.id !== patient.userId && 
-          req.user.doctorId !== patient.doctorId &&
-          req.user.clinicId !== patient.clinicId) {
+      if (!canAccessPatient(req, patient)) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 

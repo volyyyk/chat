@@ -284,6 +284,6 @@ router.get('/clinic/balance', authorize(['admin', 'clinic_admin']), PaymentContr
  *             schema:
  *               type: object
  */
-router.get('/statistics', PaymentController.getStatistics);
+router.get('/statistics', authorize(['system_admin']), PaymentController.getStatistics);
 
 module.exports = router;
