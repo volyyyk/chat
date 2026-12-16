@@ -251,6 +251,9 @@ const LoginPage = () => {
         <p className="auth-switch">
           Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
         </p>
+        <p className="auth-switch">
+          Новое устройство? <Link to="/transfer">Перенести данные с телефона</Link>
+        </p>
         <div className="auth-patient-entry">
           <div>
             <strong>Вы пациент?</strong>

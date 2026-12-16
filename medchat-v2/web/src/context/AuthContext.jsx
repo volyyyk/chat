@@ -91,6 +91,18 @@ export const AuthProvider = ({ children }) => {
     return api.post('/api/auth/register', { ...payload, role: 'doctor' }, { auth: false });
   }, []);
 
+  const refreshSession = useCallback(async () => {
+    const data = await api.post('/api/auth/refresh', {}, { auth: false });
+    const userData = data && data.user;
+    if (userData) setUser(userData);
+    traceEvent({
+      component: 'auth',
+      eventType: 'auth.refresh',
+      result: userData ? 'ok' : 'warning',
+    });
+    return userData || null;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.post('/api/auth/logout', {});
@@ -103,7 +115,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   }, []);
 
-  const value = { user, isLoading, login, registerDoctor, logout, isAuthenticated: !!user };
+  const value = { user, isLoading, login, registerDoctor, refreshSession, logout, isAuthenticated: !!user };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

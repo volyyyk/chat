@@ -49,7 +49,7 @@ DONE ставится только там, где в этом срезе про�
 | 24 | Специальность «Другое» с обязательным пояснением | `web/src/pages/RegisterPage.jsx`, `server/src/routes/auth.js`, `server/migrations/0018-doctor-custom-specialty.js` | DONE | DONE (вход и регистрация проверены на 360/390/768/1024/1280/1440 px, обе темы) | NOT VERIFIED | DONE (400 без пояснения и из пробелов, trim, лимит 100, обычная специальность обнуляет поле) | `server/tests/integration/auth.test.js`, `server/tests/postgres/authAndWebhook.pg.test.js` (колонка `custom_specialty`, кабинет клиники, изоляция клиник) | DONE |
 | 25 | Приглашение пациента по коду клиники / гостевой вход | `web/src/pages/GuestConnectPage.jsx`, `web/src/pages/ClinicInvitesPage.jsx`, `server/src/services/guestAccessService.js`, `controllers/guestController.js`, `routes/clinics.js` | DONE | NOT VERIFIED | NOT VERIFIED | DONE (токен 32 байта hex, один активный QR на область, гость ограничен `GUEST_SCOPE_LIMITED`) | `server/tests/guestAccess.test.js` — 23 pass | PARTIAL — экран клиники собран, браузерная проверка не выполнена |
 | 26 | Удаление аккаунта | `DELETE /api/users/me` (`userController.deleteMe`), sweeper `accountRetentionService.js` | DONE (серверная часть; локальная очистка — после 200-ответа) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `accountRetention.test.js` (8) | DONE (на устройстве NOT VERIFIED) |
-| 27 | Групповые чаты, MLS | `core/src/mls_engine.rs` (OpenMLS 0.9.2), `server/src/routes/mls.js` (relay), `mlsRuntime.js` web/mobile | DONE (регистрация KeyPackage; групповой чат — envelope v3) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `mlsRelay.test.js`, `mlsClient.test.mjs` (web+mobile), pg `mlsRelay.pg.test.js` | DONE (групповой чат поверх MLS — PARTIAL) |
+| 27 | Групповые чаты, MLS | `core/src/mls_engine.rs` (OpenMLS 0.9.2), `server/src/routes/mls.js` (relay), `mlsRuntime.js` web/mobile, `mlsChat.mjs`, `ChatPage.jsx` | DONE (KeyPackage, relay, групповой чат идёт через MLS-клиент) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `mlsRelay.test.js`, `mlsClient.test.mjs` (web+mobile), pg `mlsRelay.pg.test.js` | DONE (код+тесты; прогон на устройстве NOT VERIFIED) |
 | 28 | Аудио/видеозвонки | `web/src/services/callSession.js` (WebRTC 1:1), `callCrypto.js` (frame-level E2EE), `server/src/services/callSignaling.js` | DONE (1:1, E2EE-медиа; SFU нет) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `callSignaling.test.js` | DONE (1:1, SFU — NOT IMPLEMENTED) |
 | 29 | Записи к врачу | `routes/appointments.js`, `mobile/src/screens/AppointmentsScreen.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
 | 30 | Баланс и платежи | `routes/payments.js`, `routes/transactions.js`, `mobile/src/screens/BalanceScreen.js` | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | DONE | server jest | PARTIAL |
@@ -60,26 +60,24 @@ DONE ставится только там, где в этом срезе про�
 | 35 | Сборка iOS | `mobile/app.json`, `ios/` | — | — | BLOCKED | — | — | BLOCKED (нет Xcode на Linux) |
 | 36 | Дизайн-система «Тихая клиника» | `medchat-v2/DESIGN.md`, `web/src/styles.css`, `mobile/src/styles/` | DONE | NOT VERIFIED | NOT VERIFIED | — | браузер 390 / 1280, `npm run build` | DONE (Web) |
 | 37 | Доступность: контраст, focus, размеры целей, Reduce Motion | `web/src/styles.css`, `web/src/components/ThreadMark.jsx` | DONE (браузер) | NOT VERIFIED | NOT VERIFIED | — | `lowContrast 0`, `overlaps 0`, `clippedText 0` | PARTIAL (нет прогона screen reader) |
+| 38 | QR-перенос истории, файлов и состояния | `mobile/src/services/transferService.js` (relay), `directTransfer.js` (Wi-Fi Direct / MultipeerConnectivity), `web/src/services/transferReceive.mjs`, `TransferPage.jsx` | DONE (приём в браузере: QR, checksum, secretbox, импорт ключей; при HTTP WebCrypto fail-closed) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `transferReceive.test.mjs` (7), mobile jest, e2e API init/chunk/finalize/consume | PARTIAL (Bluetooth и relay-fallback для direct не реализованы; импорт ключей в браузере требует HTTPS) |
 
 ## Проверки этого среза
 
-Все команды выполнены 2026-12-16 на `e16d674`, каждая — с реальным кодом возврата.
+Все команды ниже выполнены 2026-12-16 на коде после `f6c957f` (коммит `2023f58` и последующие правки ветки), каждая — с реальным кодом возврата.
 
 | Проверка | Команда | Итог | Код |
 |---|---|---|---|
-| Веб-тесты | `cd medchat-v2/web && npm test` | 132 теста, 132 pass, 0 fail | 0 |
-| Веб-lint | `npm run lint` | 0 ошибок, 16 предупреждений (прежние) | 0 |
-| Веб-сборка | `npm run build` | ✓ built in 281 ms | 0 |
+| Веб-тесты | `cd medchat-v2/web && npm test` | 140 тестов, 140 pass, 0 fail | 0 |
+| Веб-lint | `npm run lint` | 0 ошибок, 17 предупреждений (прежние) | 0 |
+| Веб-сборка | `npm run build` | ✓ built in 272 ms | 0 |
 | Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 8 наборов, 81 тест pass | 0 |
 | Мобильный lint | `npx eslint src/` | 0 ошибок, 105 предупреждений (прежние) | 0 |
-| Контракты | `cd medchat-v2/mobile && npm run test:contracts` | 25 тестов pass, 0 fail | 0 |
-| Сервер | `cd medchat-v2/server && npx jest --runInBand --silent` (DB `medchat_it_test`) | 775 pass, 9 skipped (74 из 75 наборов, 1 skipped) | 0 |
-| Сервер lint | `npm run lint` | 0 ошибок, 74 предупреждения | 0 |
-| PostgreSQL | `DB_PASSWORD=postgres npx jest --config tests/postgres/jest.config.js --runInBand --forceExit` | 6 наборов, 76 тестов pass | 0 |
-| Rust | `cd medchat-v2/core && cargo test --tests` | 30 pass, 0 fail | 0 |
-| npm audit | `npm audit --omit=dev` в `server`, `web`, `mobile` | 0 уязвимостей в каждом | 0 |
-| Интерфейс 390×844 | сборка ветки: `assert_text` → `fill` → `click` → `assert_text` | success, overflow нет, клипа 0, наложений 0, низкого контраста 0 (срез 2026-12-15, в этом срезе не перепроверялось) | 0 |
-| Интерфейс 1280×900 | то же + переключение тёмной темы | success, те же показатели (срез 2026-12-15, в этом срезе не перепроверялось) | 0 |
+| Сервер | `cd medchat-v2/server && DB_NAME=medchat_it_test JWT_SECRET=ci-test-secret-1234 NODE_ENV=test npx jest --runInBand --silent` | 779 pass, 9 skipped (74 из 75 наборов, 1 skipped), открытых handle нет | 0 |
+| Сервер lint | `npx eslint src/` | 0 ошибок, 73 предупреждения (прежние) | 0 |
+| Интерфейс 390×844 | сборка ветки: вход → меню → Чаты → чат → Файлы; `/transfer` | success, overflow нет, клипа 0, наложений 0, низкого контраста 0, JS-ошибок нет | 0 |
+| Интерфейс 1280×900 | то же на десктопной ширине | success, те же показатели | 0 |
+| QR-перенос (API+e2e) | init → chunk → finalize → consume через preview API; страница `/transfer` в браузере | consume 200, QR расшифрован; импорт ключей в HTTP-превью остановлен fail-closed WebCrypto | 0 |
 
 Единственная сетевая ошибка в браузерных прогонах — `GET /api/auth/refresh` → 401 при анонимной загрузке: локальный API без Redis не выдаёт сессию, к вёрстке отношения не имеет.
 
