@@ -375,18 +375,18 @@ const SettingsPage = () => {
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Регион и правовой профиль</h3>
         {regional ? (
-          <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 16px', fontSize: 14 }}>
-            <dt style={{ color: 'var(--text-muted)' }}>Регион аккаунта</dt>
-            <dd style={{ margin: 0 }}>{regional.profileName}</dd>
-            <dt style={{ color: 'var(--text-muted)' }}>Размещение данных</dt>
-            <dd style={{ margin: 0 }}>
+          <dl className="settings-kv">
+            <dt>Регион аккаунта</dt>
+            <dd>{regional.profileName}</dd>
+            <dt>Размещение данных</dt>
+            <dd>
               База: {regional.infrastructure.dataResidency.database}, файлы: {regional.infrastructure.dataResidency.files},
               {' '}журналы: {regional.infrastructure.dataResidency.logs}
             </dd>
-            <dt style={{ color: 'var(--text-muted)' }}>Хранение сообщений</dt>
-            <dd style={{ margin: 0 }}>{regional.notifications.retentionNotice}</dd>
-            <dt style={{ color: 'var(--text-muted)' }}>Пользовательские документы</dt>
-            <dd style={{ margin: 0 }}>{regional.documents.terms}</dd>
+            <dt>Хранение сообщений</dt>
+            <dd>{regional.notifications.retentionNotice}</dd>
+            <dt>Пользовательские документы</dt>
+            <dd>{regional.documents.terms}</dd>
           </dl>
         ) : (
           <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>Загрузка профиля…</p>
