@@ -58,7 +58,7 @@ DONE ставится только там, где в этом срезе про�
 | 33 | Offline / reconnect | `relayAck.js`, `incomingFiles.js`, `localArchive.js` | DONE (очередь ack и повтор) | NOT VERIFIED | NOT VERIFIED | DONE | `v3Relay.test.mjs` | PARTIAL |
 | 34 | Сборка Android | `mobile/app.json`, `eas.json` | — | BLOCKED | — | — | — | BLOCKED (нет эмулятора/устройства) |
 | 35 | Сборка iOS | `mobile/app.json`, `ios/` | — | — | BLOCKED | — | — | BLOCKED (нет Xcode на Linux) |
-| 36 | Дизайн-система «Тихая клиника» | `medchat-v2/DESIGN.md`, `web/src/styles.css`, `mobile/src/styles/` | DONE | NOT VERIFIED | NOT VERIFIED | — | браузер 390 / 1280, `npm run build` | DONE (Web) |
+| 36 | Дизайн-система «Тихая клиника» | `medchat-v2/DESIGN.md`, `web/src/styles.css`, `mobile/src/styles/` | DONE | NOT VERIFIED | NOT VERIFIED | — | браузер 320 / 360 / 390 / 430 / 768 / 1280 / 1440, `npm run build`; превью-строка чата и дисклеймер переносятся без `vw`-ограничений (`65dfa70`) | DONE (Web) |
 | 37 | Доступность: контраст, focus, размеры целей, Reduce Motion | `web/src/styles.css`, `web/src/components/ThreadMark.jsx` | DONE (браузер) | NOT VERIFIED | NOT VERIFIED | — | `lowContrast 0`, `overlaps 0`, `clippedText 0` | PARTIAL (нет прогона screen reader) |
 | 38 | QR-перенос истории, файлов и состояния | `mobile/src/services/transferService.js` (relay), `directTransfer.js` (Wi-Fi Direct / MultipeerConnectivity), `web/src/services/transferReceive.mjs`, `TransferPage.jsx` | DONE (приём в браузере: QR, checksum, secretbox, импорт ключей; при HTTP WebCrypto fail-closed) | DONE (код, устройство NOT VERIFIED) | DONE (код, устройство NOT VERIFIED) | DONE | `transferReceive.test.mjs` (7), mobile jest, e2e API init/chunk/finalize/consume | PARTIAL (Bluetooth и relay-fallback для direct не реализованы; импорт ключей в браузере требует HTTPS) |
 
@@ -68,7 +68,10 @@ DONE ставится только там, где в этом срезе про�
 
 | Проверка | Команда | Итог | Код |
 |---|---|---|---|
-| Веб-тесты | `cd medchat-v2/web && npm test` | 154 теста, 154 pass, 0 fail | 0 |
+| Веб-тесты | `cd medchat-v2/web && npm test` | 156 тестов, 156 pass, 0 fail (2026-12-17, `65dfa70`) | 0 |
+| Точечные web-тесты | `node --test scripts/vite-config.test.mjs` / `scripts/traceSync.test.mjs` | 5/5 pass и 8/8 pass (2026-12-17) | 0 |
+| Сервер: rate limiter | `npx jest tests/rateLimiter.test.js --runInBand --silent` | 64/64 passed (2026-12-17) | 0 |
+| PostgreSQL integration suite | `DB_PASSWORD=postgres npx jest --config tests/postgres/jest.config.js --runInBand --forceExit` | 7 suites, 85 tests passed (2026-12-17) | 0 |
 | Веб-lint | `npm run lint` | 0 ошибок, 19 предупреждений (прежние) | 0 |
 | Веб-сборка | `npm run build` | ✓ built in 299 ms | 0 |
 | Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 10 наборов, 94 теста pass | 0 |
@@ -102,7 +105,7 @@ DONE ставится только там, где в этом срезе про�
 | Маршрут в журнале без query и идентификаторов (`normalizeRoute`), `request_id` уходит на сервер заголовком | PASS | 4 новых теста, `web/src/services/api.js` |
 | Экран «Диагностика и Trace» (`web/src/pages/DiagnosticsPage.jsx`, маршрут `/diagnostics`, карточка в настройках) | PASS (Web) | браузер 390 и 1280, светлая и тёмная тема; фильтр по `trace_id` и подтверждение экспорта проверены вручную |
 | Журнал на мобильном клиенте (`mobile/src/services/trace.js`, `DiagnosticsScreen.js`) | DONE (мобильный Trace реализован в `0e06307`) | 15+ тестов `trace.jest.test.js`; прогон на устройстве NOT VERIFIED |
-| Серверное хранилище Trace: `POST /api/trace/events` (батч до 100, строгий whitelist, идемпотентность по `eventId`, нормализация route), `GET /api/trace/events` (только свои события, фильтры `traceId`/`requestId`/`eventType`, курсорная пагинация), TTL 72 ч + sweeper | DONE (сервер) | миграция `0021-trace-events`; 12 unit-тестов `server/tests/trace.test.js`; 5 Postgres-тестов `server/tests/postgres/trace.pg.test.js`; живой прогон через Preview API (login 200, POST 201, GET 200) |
+| Серверное хранилище Trace: `POST /api/trace/events` (батч до 100, строгий whitelist, идемпотентность по `eventId`, нормализация route), `GET /api/trace/events` (только свои события, фильтры `traceId`/`requestId`/`eventType`, курсорная пагинация), TTL 72 ч + sweeper | DONE (сервер) | миграция `0021-trace-events`; 12 unit-тестов `server/tests/trace.test.js`; 5 Postgres-тестов `server/tests/postgres/trace.pg.test.js`; живой прогон через Preview API (login 200): первый POST события — 201 `accepted:1`, повтор того же `eventId` — 200 `duplicates:1` без дубля строки, поле `message` — 400 `VALIDATION_ERROR`, GET фильтром `traceId` вернул 1 событие, строка подтверждена в PostgreSQL (`trace_events`, 53 строки / 53 уникальных `event_id`) |
 | Клиентская отправка Trace (`web/src/services/traceSync.js`): офлайн-очередь, повтор с backoff и учётом `Retry-After`, идемпотентные `eventId`, экспорт JSON/отчёт с подтверждением | DONE (Web) | `web/scripts/traceSync.test.mjs` (включая регрессию: sync-запрос не пишет собственный `http.request`, событие во время отправки досылается); `mobile/src/services/traceSync.jest.test.js`; экран «Диагностика и Trace» проверен в браузере 320, 390 и 1280: после «Синхронизировать» — «В очереди: 0», предпросмотр экспорта с подтверждением |
 | Bluetooth LE discovery/pairing: JS-протокол (`bluetoothProtocol.js`, `bluetoothService.js`, `webBluetooth.js`), нативные модули Swift/Kotlin | PARTIAL | `web/scripts/bluetooth.test.mjs`, `mobile/src/services/bluetoothService.jest.test.js`; нативные модули не компилировались, на устройствах NOT VERIFIED |
 | Frame-level E2EE групповых звонков (`web/src/services/groupCallCrypto.js`) | PARTIAL | `web/scripts/groupCallCrypto.test.mjs`; сессия/SFU и серверная валидация сигналов не сделаны |
