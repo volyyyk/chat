@@ -159,8 +159,158 @@ function registerCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logge
   });
 }
 
+const GROUP_KINDS = {
+  group_join: new Set(['pub', 'video']),
+  group_leave: new Set([]),
+  group_peer: new Set(['pub', 'video', 'epoch']),
+  group_key: new Set(['epoch', 'to', 'envelope']),
+  group_frame: new Set(['epoch', 'kind', 'frame']),
+};
+const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+const GROUP_ENVELOPE_CHARS = 80;
+const MAX_GROUP_FRAME = 131072;
+const MAX_EPOCH = 4294967295;
+
+function isEpoch(value) {
+  return Number.isInteger(value) && value >= 0 && value <= MAX_EPOCH;
+}
+
+function isBase64OfLength(value, minChars, maxChars) {
+  if (typeof value !== 'string') return false;
+  if (value.length < minChars || value.length > maxChars) return false;
+  if (value.length % 4 !== 0) return false;
+  return BASE64_RE.test(value);
+}
+
+/**
+ * Групповой сигналинг видит только публичные ключи, номера epoch и
+ * непрозрачные base64-обёртки/кадры. Любое лишнее поле (например, открытый
+ * текст сообщения или медиа) отклоняется, ключи и медиа в payload не
+ * принимаются.
+ *
+ * @returns {{ ok: true, value: { chatId, callId, to, kind, payload } } | { ok: false, error: string }}
+ */
+function validateGroupSignal(raw) {
+  if (!isPlainObject(raw)) return { ok: false, error: 'bad_payload' };
+  const { chatId, callId, to, kind, payload } = raw;
+  if (!isShortString(chatId, MAX_ID) || !ROOM_RE.test('chat:' + chatId)) {
+    return { ok: false, error: 'bad_chat' };
+  }
+  if (typeof callId !== 'string' || !CALL_ID_RE.test(callId)) {
+    return { ok: false, error: 'bad_call_id' };
+  }
+  const allowed = GROUP_KINDS[kind];
+  if (!allowed) return { ok: false, error: 'bad_kind' };
+  if (!isPlainObject(payload)) return { ok: false, error: 'bad_payload' };
+  const keys = Object.keys(payload);
+  if (keys.some((key) => !allowed.has(key))) return { ok: false, error: 'bad_payload' };
+
+  const clean = {};
+  let recipient = null;
+  if (kind === 'group_join' || kind === 'group_peer') {
+    if (typeof payload.pub !== 'string' || !PUB_KEY_RE.test(payload.pub)) {
+      return { ok: false, error: 'bad_key' };
+    }
+    if (payload.video !== undefined && typeof payload.video !== 'boolean') {
+      return { ok: false, error: 'bad_payload' };
+    }
+    clean.pub = payload.pub;
+    clean.video = payload.video === true;
+    if (kind === 'group_peer') {
+      if (!isShortString(to, MAX_ID)) return { ok: false, error: 'bad_recipient' };
+      if (payload.epoch !== undefined && !isEpoch(payload.epoch)) {
+        return { ok: false, error: 'bad_epoch' };
+      }
+      if (payload.epoch !== undefined) clean.epoch = payload.epoch;
+      recipient = to;
+    }
+  } else if (kind === 'group_leave') {
+    if (to !== undefined && to !== null && to !== '') return { ok: false, error: 'bad_recipient' };
+  } else if (kind === 'group_key') {
+    if (!isEpoch(payload.epoch)) return { ok: false, error: 'bad_epoch' };
+    if (!isShortString(payload.to, MAX_ID)) return { ok: false, error: 'bad_recipient' };
+    if (!isBase64OfLength(payload.envelope, GROUP_ENVELOPE_CHARS, GROUP_ENVELOPE_CHARS)) {
+      return { ok: false, error: 'bad_key' };
+    }
+    clean.epoch = payload.epoch;
+    clean.to = payload.to;
+    clean.envelope = payload.envelope;
+    recipient = payload.to;
+  } else if (kind === 'group_frame') {
+    if (!isEpoch(payload.epoch)) return { ok: false, error: 'bad_epoch' };
+    if (payload.kind !== 'audio' && payload.kind !== 'video') {
+      return { ok: false, error: 'bad_media_kind' };
+    }
+    if (!isBase64OfLength(payload.frame, 48, MAX_GROUP_FRAME)) {
+      return { ok: false, error: 'bad_frame' };
+    }
+    clean.epoch = payload.epoch;
+    clean.kind = payload.kind;
+    clean.frame = payload.frame;
+  }
+
+  return { ok: true, value: { chatId, callId, to: recipient, kind, payload: clean } };
+}
+
+/**
+ * Подключает групповой `call:group` к аутентифицированному сокету. Сервер
+ * ничего не хранит и не расшифровывает: проверяет членство в чате, формат,
+ * размер и частоту, затем пересылает сообщение в комнату чата.
+ */
+function registerGroupCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logger }) {
+  socket.on('call:group', async (raw, cb) => {
+    const reply = (data) => {
+      if (typeof cb === 'function') cb(data);
+    };
+    if (!socket.user || !socket.user.id) {
+      reply({ error: 'unauthorized' });
+      return;
+    }
+    if (!(await wsRateLimiter.track(socket, 'call'))) {
+      reply({ error: 'rate_limited' });
+      return;
+    }
+    const checked = validateGroupSignal(raw);
+    if (!checked.ok) {
+      reply({ error: checked.error });
+      return;
+    }
+    const { chatId, callId, to, kind, payload } = checked.value;
+    const room = 'chat:' + chatId;
+    if (!socket.rooms.has(room)) {
+      reply({ error: 'forbidden' });
+      return;
+    }
+    try {
+      const chat = await resolveChatAccess(socket.user, chatId);
+      if (!chat || !(await resolveChatAccess(socket.user, chat.id))) {
+        reply({ error: 'forbidden' });
+        return;
+      }
+    } catch (error) {
+      if (logger && typeof logger.warn === 'function') {
+        logger.warn('call:group chat access check failed');
+      }
+      reply({ error: 'server_error' });
+      return;
+    }
+    socket.to(room).emit('call:group', {
+      chatId,
+      callId,
+      kind,
+      payload,
+      from: socket.user.id,
+      to,
+    });
+    reply({ ok: true });
+  });
+}
+
 module.exports = {
   registerCallSignaling,
   validateCallSignal,
+  registerGroupCallSignaling,
+  validateGroupSignal,
   ALLOWED_KEYS,
+  GROUP_KINDS,
 };

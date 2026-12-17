@@ -36,7 +36,7 @@ const deletionCommandService = require('./services/deletionCommandService');
 const mlsRelayService = require('./services/mlsRelayService');
 const traceService = require('./services/traceService');
 const accountRetentionService = require('./services/accountRetentionService');
-const { registerCallSignaling } = require('./services/callSignaling');
+const { registerCallSignaling, registerGroupCallSignaling } = require('./services/callSignaling');
 
 // SECURITY: fail fast when the JWT secret is missing or trivially short.
 // Booting without it used to produce cryptic "invalid signature" 401s on the
@@ -157,6 +157,7 @@ io.on('connection', (socket) => {
   };
 
   registerCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logger });
+  registerGroupCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logger });
 
   // Handle chat joining (membership is verified against the database)
   socket.on('joinChat', async (chatId, cb) => {

@@ -4,7 +4,12 @@ const http = require('http');
 const { Server } = require('socket.io');
 const { io: ioClient } = require('socket.io-client');
 
-const { registerCallSignaling, validateCallSignal } = require('../src/services/callSignaling');
+const {
+  registerCallSignaling,
+  validateCallSignal,
+  registerGroupCallSignaling,
+  validateGroupSignal,
+} = require('../src/services/callSignaling');
 
 const PUB = 'A'.repeat(43) + '=';
 const CALL_ID = 'call_12345678';
@@ -202,5 +207,244 @@ test('two real socket.io clients exchange a call invite through the server handl
   a.close();
   b.close();
   c.close();
+  await new Promise((r) => io.close(r));
+});
+
+const ENVELOPE = 'B'.repeat(80);
+const FRAME = 'C'.repeat(64);
+
+function groupCall(sock, payload) {
+  return new Promise((resolve) => {
+    sock.trigger('call:group', payload, resolve);
+  });
+}
+
+test('validateGroupSignal accepts join, peer, key, frame and leave and strips recipient into top-level to', () => {
+  const join = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_join',
+    payload: { pub: PUB, video: true },
+  });
+  expect(join).toEqual({
+    ok: true,
+    value: {
+      chatId: 'chat-abc',
+      callId: CALL_ID,
+      to: null,
+      kind: 'group_join',
+      payload: { pub: PUB, video: true },
+    },
+  });
+
+  const leave = validateGroupSignal({ chatId: 'chat-abc', callId: CALL_ID, kind: 'group_leave', payload: {} });
+  expect(leave.ok).toBe(true);
+  expect(leave.value.to).toBeNull();
+
+  const peer = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'group_peer',
+    payload: { pub: PUB, epoch: 3 },
+  });
+  expect(peer.ok).toBe(true);
+  expect(peer.value.to).toBe('user-b');
+  expect(peer.value.payload).toEqual({ pub: PUB, video: false, epoch: 3 });
+
+  const key = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'group_key',
+    payload: { epoch: 2, to: 'user-b', envelope: ENVELOPE },
+  });
+  expect(key.ok).toBe(true);
+  expect(key.value.to).toBe('user-b');
+  expect(key.value.payload).toEqual({ epoch: 2, to: 'user-b', envelope: ENVELOPE });
+
+  const frame = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_frame',
+    payload: { epoch: 2, kind: 'audio', frame: FRAME },
+  });
+  expect(frame.ok).toBe(true);
+  expect(frame.value.payload).toEqual({ epoch: 2, kind: 'audio', frame: FRAME });
+});
+
+test('validateGroupSignal rejects plaintext fields, bad epochs, bad keys and oversized frames', () => {
+  const base = { chatId: 'chat-abc', callId: CALL_ID, kind: 'group_frame' };
+  expect(validateGroupSignal({ ...base, payload: { epoch: 1, kind: 'audio', frame: FRAME, text: 'hi' } }).ok).toBe(false);
+  expect(validateGroupSignal({ ...base, payload: { epoch: -1, kind: 'audio', frame: FRAME } }).ok).toBe(false);
+  expect(validateGroupSignal({ ...base, payload: { epoch: 1.5, kind: 'audio', frame: FRAME } }).ok).toBe(false);
+  expect(validateGroupSignal({ ...base, payload: { epoch: 1, kind: 'text', frame: FRAME } }).ok).toBe(false);
+  expect(validateGroupSignal({ ...base, payload: { epoch: 1, kind: 'audio', frame: 'not*base64' } }).ok).toBe(false);
+  expect(validateGroupSignal({ ...base, payload: { epoch: 1, kind: 'audio', frame: 'C'.repeat(32) } }).ok).toBe(false);
+  expect(
+    validateGroupSignal({ ...base, payload: { epoch: 1, kind: 'audio', frame: 'C'.repeat(131076) } }).ok
+  ).toBe(false);
+
+  const keyWithoutTopTo = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_key',
+    payload: { epoch: 1, to: 'user-b', envelope: ENVELOPE },
+  });
+  expect(keyWithoutTopTo.ok).toBe(true);
+  expect(keyWithoutTopTo.value.to).toBe('user-b');
+  const keyMismatchedTopTo = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-c',
+    kind: 'group_key',
+    payload: { epoch: 1, to: 'user-b', envelope: ENVELOPE },
+  });
+  expect(keyMismatchedTopTo.ok).toBe(true);
+  expect(keyMismatchedTopTo.value.to).toBe('user-b');
+  expect(
+    validateGroupSignal({
+      chatId: 'chat-abc',
+      callId: CALL_ID,
+      kind: 'group_key',
+      payload: { epoch: 1, envelope: ENVELOPE },
+    }).ok
+  ).toBe(false);
+  expect(
+    validateGroupSignal({
+      chatId: 'chat-abc',
+      callId: CALL_ID,
+      to: 'user-b',
+      kind: 'group_key',
+      payload: { epoch: 1, to: 'user-b', envelope: 'B'.repeat(79) },
+    }).ok
+  ).toBe(false);
+  expect(
+    validateGroupSignal({
+      chatId: 'chat-abc',
+      callId: CALL_ID,
+      kind: 'group_join',
+      payload: { pub: 'short', video: false },
+    }).ok
+  ).toBe(false);
+  expect(
+    validateGroupSignal({ chatId: 'chat-abc', callId: CALL_ID, kind: 'group_leave', payload: {}, to: 'user-b' }).ok
+  ).toBe(false);
+  expect(validateGroupSignal({ chatId: 'chat-abc', callId: CALL_ID, kind: 'group_nope', payload: {} }).ok).toBe(false);
+  expect(
+    validateGroupSignal({ chatId: 'chat-abc', callId: CALL_ID, kind: 'group_key', payload: { epoch: 1, to: 'user-b', envelope: ENVELOPE, text: 'x' } }).ok
+  ).toBe(false);
+});
+
+test('registerGroupCallSignaling relays to the chat room with sender identity only for members within rate limit', async () => {
+  const sock = makeSocket();
+  sock.rooms.add('chat:chat-abc');
+  registerGroupCallSignaling({
+    socket: sock,
+    resolveChatAccess: resolverOk,
+    wsRateLimiter: limiterOk,
+    logger: { warn() {} },
+  });
+  const res = await groupCall(sock, {
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'group_key',
+    payload: { epoch: 2, to: 'user-b', envelope: ENVELOPE },
+  });
+  expect(res).toEqual({ ok: true });
+  expect(relayCalls).toEqual([
+    {
+      room: 'chat:chat-abc',
+      event: 'call:group',
+      payload: {
+        chatId: 'chat-abc',
+        callId: CALL_ID,
+        kind: 'group_key',
+        payload: { epoch: 2, to: 'user-b', envelope: ENVELOPE },
+        from: 'user-a',
+        to: 'user-b',
+      },
+    },
+  ]);
+
+  relayCalls = [];
+  const outsider = makeSocket();
+  registerGroupCallSignaling({ socket: outsider, resolveChatAccess: resolverOk, wsRateLimiter: limiterOk });
+  expect(
+    await groupCall(outsider, { chatId: 'chat-abc', callId: CALL_ID, kind: 'group_join', payload: { pub: PUB, video: false } })
+  ).toEqual({ error: 'forbidden' });
+
+  const limited = makeSocket();
+  limited.rooms.add('chat:chat-abc');
+  registerGroupCallSignaling({ socket: limited, resolveChatAccess: resolverOk, wsRateLimiter: limiterOff });
+  expect(
+    await groupCall(limited, { chatId: 'chat-abc', callId: CALL_ID, kind: 'group_join', payload: { pub: PUB, video: false } })
+  ).toEqual({ error: 'rate_limited' });
+
+  const anonymous = makeSocket();
+  anonymous.user = null;
+  anonymous.rooms.add('chat:chat-abc');
+  registerGroupCallSignaling({ socket: anonymous, resolveChatAccess: resolverOk, wsRateLimiter: limiterOk });
+  expect(
+    await groupCall(anonymous, { chatId: 'chat-abc', callId: CALL_ID, kind: 'group_join', payload: { pub: PUB, video: false } })
+  ).toEqual({ error: 'unauthorized' });
+  expect(relayCalls).toEqual([]);
+});
+
+test('two real socket.io clients relay a group join and an addressed sender key', async () => {
+  const httpServer = http.createServer();
+  const io = new Server(httpServer);
+  const received = [];
+  io.use((socket, next) => {
+    socket.user = { id: socket.handshake.auth.user };
+    next();
+  });
+  io.on('connection', (socket) => {
+    socket.on('joinChat', async (chatId, cb) => {
+      socket.join('chat:' + chatId);
+      if (typeof cb === 'function') cb({ ok: true });
+    });
+    registerGroupCallSignaling({ socket, resolveChatAccess: resolverOk, wsRateLimiter: limiterOk });
+  });
+  await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${httpServer.address().port}`;
+  const connect = (user) =>
+    new Promise((resolve) => {
+      const s = ioClient(url, { auth: { user }, transports: ['websocket'], reconnection: false });
+      s.on('connect', () => resolve(s));
+    });
+  const a = await connect('user-a');
+  const b = await connect('user-b');
+  await new Promise((r) => a.emit('joinChat', 'chat-abc', r));
+  await new Promise((r) => b.emit('joinChat', 'chat-abc', r));
+  a.on('call:group', (msg) => received.push({ who: 'a', msg }));
+  b.on('call:group', (msg) => received.push({ who: 'b', msg }));
+
+  const joinAck = await new Promise((resolve) =>
+    a.emit('call:group', { chatId: 'chat-abc', callId: CALL_ID, kind: 'group_join', payload: { pub: PUB, video: true } }, resolve)
+  );
+  expect(joinAck).toEqual({ ok: true });
+  const keyAck = await new Promise((resolve) =>
+    a.emit(
+      'call:group',
+      {
+        chatId: 'chat-abc',
+        callId: CALL_ID,
+        to: 'user-b',
+        kind: 'group_key',
+        payload: { epoch: 2, to: 'user-b', envelope: ENVELOPE },
+      },
+      resolve
+    )
+  );
+  expect(keyAck).toEqual({ ok: true });
+  await new Promise((r) => setTimeout(r, 150));
+  expect(received.map((item) => item.who)).toEqual(['b', 'b']);
+  expect(received[0].msg).toMatchObject({ from: 'user-a', kind: 'group_join', to: null });
+  expect(received[1].msg).toMatchObject({ from: 'user-a', to: 'user-b', kind: 'group_key', payload: { epoch: 2 } });
+
+  a.close();
+  b.close();
   await new Promise((r) => io.close(r));
 });
