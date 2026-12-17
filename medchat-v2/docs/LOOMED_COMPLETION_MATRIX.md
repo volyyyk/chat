@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** 2026-12-17 (клиентский Trace: синхронизация не трассирует собственный запрос, события во время отправки досылаются следующим проходом; исправлена компиляция iOS BLE-модуля `loomed-direct`: отключение подписчиков через снятие сервиса и ответ на каждый `CBATTRequest`)
+- **Срез:** 2026-12-17 (клиентский Trace: синхронизация не трассирует собственный запрос, события во время отправки досылаются следующим проходом; исправлена компиляция iOS BLE-модуля `loomed-direct`: отключение подписчиков через снятие сервиса и ответ на каждый `CBATTRequest`; порог раскладки сдвинут на 767/768 px — с 768 px показывается боковая панель 236 px, ниже — мобильная нижняя панель и лист «Ещё»)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
@@ -106,6 +106,7 @@ DONE ставится только там, где в этом срезе про�
 | Клиентская отправка Trace (`web/src/services/traceSync.js`): офлайн-очередь, повтор с backoff, идемпотентные `eventId`, rate limit, экспорт JSON/отчёт с подтверждением | DONE (Web) | `web/scripts/traceSync.test.mjs` (включая регрессию: sync-запрос не пишет собственный `http.request`, событие во время отправки досылается); `mobile/src/services/traceSync.jest.test.js`; экран «Диагностика и Trace» проверен в браузере 320, 390 и 1280: после «Синхронизировать» — «В очереди: 0», предпросмотр экспорта с подтверждением |
 | Bluetooth LE discovery/pairing: JS-протокол (`bluetoothProtocol.js`, `bluetoothService.js`, `webBluetooth.js`), нативные модули Swift/Kotlin | PARTIAL | `web/scripts/bluetooth.test.mjs`, `mobile/src/services/bluetoothService.jest.test.js`; нативные модули не компилировались, на устройствах NOT VERIFIED |
 | Frame-level E2EE групповых звонков (`web/src/services/groupCallCrypto.js`) | PARTIAL | `web/scripts/groupCallCrypto.test.mjs`; сессия/SFU и серверная валидация сигналов не сделаны |
+| Адаптивная оболочка Web: боковая панель с 768 px (порог 767/768 в `web/src/styles.css`), ниже 768 px — нижняя панель и лист «Ещё» | DONE | `web/src/styles.css`; браузерная проверка 320/390/768/1280: вход, «Настройки» по видимой ссылке на 768 и 1280, через «Ещё» на 390; без горизонтального overflow, пересечений и ошибок страницы |
 
 ## Что осталось
 
