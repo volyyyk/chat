@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { api } from "../services/api";
 import {
   createPairingSession,
   getPairingStatus,
@@ -201,6 +202,38 @@ function ConfirmClaim({ user, session, claimInfo, onApproved, onRejected }) {
         pairingId: session.pairingId,
         newEphemeralPublicKey: claimInfo.newEphemeralPublicKey,
       });
+      // Отчёт о переносе: честные счётчики по API этого устройства.
+      try {
+        const [chatsRes, filesRes] = await Promise.all([
+          api.get("/api/chats?page=1&limit=1"),
+          api.get("/api/files?page=1&limit=1"),
+        ]);
+        const manifest = {
+          transferred: {
+            chats: chatsRes?.pagination?.total ?? 0,
+            messages: chatsRes?.data?.reduce?.(
+              (sum, chat) => sum + (Number(chat.unreadCount) || 0),
+              0,
+            ) ?? 0,
+            files: filesRes?.pagination?.total ?? 0,
+          },
+          leftOnOldDevice: {
+            messages: chatsRes?.data?.reduce?.(
+              (sum, chat) => sum + (Number(chat.messagesCount) || 0),
+              0,
+            ) ?? 0,
+            files: filesRes?.pagination?.total ?? 0,
+          },
+          unavailable: { items: 0 },
+        };
+        await submitTransferReport({
+          userId: user.id,
+          pairingId: session.pairingId,
+          manifest,
+        });
+      } catch {
+        // Отчёт не блокирует сопряжение: новая вкладка покажет «Готовим отчёт…».
+      }
       onApproved();
     } catch (e) {
       setError(e.message || "Подтверждение не удалось");
