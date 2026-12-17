@@ -1481,23 +1481,26 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .dash-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border-soft); }
 .dash-list li { border-bottom: 1px solid var(--border-soft); }
 .dash-row {
-  display: flex; align-items: center; gap: 14px; padding: 14px 4px;
+  display: flex; align-items: center; gap: 14px; padding: 14px 4px; min-width: 0;
   color: inherit; text-decoration: none;
   transition: background var(--dur-feedback) var(--ease-out);
 }
 .dash-row:hover { background: var(--surface-soft); }
 .dash-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .dash-row-name { color: var(--text); font-size: 15px; font-weight: 570; }
-.dash-row-preview { color: var(--text-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-row-preview {
+  color: var(--text-muted); font-size: 13px; line-height: 1.4; max-width: 100%;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; white-space: normal;
+}
 .dash-row-side { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
 .dash-row-time { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dash-note {
   margin: 0; padding: 12px 0 0; border-top: 1px solid var(--border-soft);
-  color: var(--text-muted); font-size: 12.5px; line-height: 1.55;
+  color: var(--text-muted); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere;
 }
 @media (max-width: 520px) {
   .dash-stat-value { font-size: 26px; }
-  .dash-row-preview { max-width: 46vw; }
 }
 @media (prefers-reduced-motion: reduce) { .dash-row { transition: none; } }
 
@@ -1782,7 +1785,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .dash-note {
   padding: 12px 14px; border: 1px solid var(--warning-border); border-left: 3px solid var(--warning);
   border-radius: var(--radius-sm); background: var(--warning-bg); color: var(--text-secondary);
-  font-size: 12.5px; line-height: 1.55;
+  font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere;
 }
 
 /* Настройки: карточки одной лентой, без обрезания и наложений */
@@ -1833,7 +1836,6 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .dash-recent { padding: 0 12px; }
   .dash-row { gap: 10px; min-height: 60px; padding: 11px 0; }
   .dash-row .chat-avatar { width: 34px; height: 34px; font-size: 13px; }
-  .dash-row-preview { max-width: 48vw; }
   .dash-row .chat-chevron { color: var(--text-muted); font-size: 18px; }
 
   .list-card { margin: 0 -14px; border-right: 0; border-left: 0; border-radius: 0; }
@@ -1857,6 +1859,5 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .settings-kv dt:first-child { margin-top: 0; }
 }
 @media (max-width: 380px) {
-  .dash-row-preview { max-width: 42vw; }
   .topbar-status-text { display: none; }
 }
