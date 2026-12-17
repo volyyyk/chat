@@ -17,6 +17,7 @@
 
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
+const { assertAllowed } = require('../regional/policyEngine');
 
 const RELAY_TTL_MS = 72 * 60 * 60 * 1000;
 // Legacy per-user boxes have no device key id; '' is the user-level target.
@@ -24,6 +25,12 @@ const USER_LEVEL_DEVICE = '';
 
 function relayExpiry(now = new Date()) {
   return new Date(now.getTime() + RELAY_TTL_MS);
+}
+
+// Regional profile decides the relay TTL; an unknown jurisdiction fails closed.
+function relayExpiryFor(jurisdictionId, now = new Date()) {
+  const decision = assertAllowed(jurisdictionId, 'message_relay');
+  return new Date(now.getTime() + decision.value * 60 * 60 * 1000);
 }
 
 /**
@@ -327,6 +334,7 @@ module.exports = {
   RELAY_TTL_MS,
   USER_LEVEL_DEVICE,
   relayExpiry,
+  relayExpiryFor,
   messageTargets,
   createDeliveriesForMessage,
   createDeliveriesForFile,

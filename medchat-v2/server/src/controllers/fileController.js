@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseFileRetention } = require('../utils/fileRetention');
 const { canAccessChat, getAccessibleChatIds } = require('../utils/chatAccess');
+const { assertAllowed } = require('../regional/policyEngine');
 
 function assertFileEncryptionPolicy(file) {
   if (process.env.E2E_REQUIRED === 'true' && !file.isEncrypted) {
@@ -80,6 +81,7 @@ class FileController {
         throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
       }
       const retention = parseFileRetention(autoDelete, deleteAfterDays);
+      assertAllowed(req.user.jurisdiction, 'file_retention', retention.autoDelete ? retention.deleteAfterDays : null);
       const userId = req.user.id;
 
       if (process.env.E2E_REQUIRED === 'true' && !chatId) {
@@ -452,6 +454,7 @@ class FileController {
         Object.prototype.hasOwnProperty.call(req.body, 'autoDelete') ? autoDelete : file.autoDelete,
         deleteAfterDays ?? file.deleteAfterDays
       );
+      assertAllowed(req.user.jurisdiction, 'file_retention', retention.autoDelete ? retention.deleteAfterDays : null);
 
       await file.update({
         description,

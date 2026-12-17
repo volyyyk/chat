@@ -1,6 +1,7 @@
 'use strict';
 
 const deletionCommandService = require('../services/deletionCommandService');
+const { assertAllowed } = require('../regional/policyEngine');
 
 /**
  * "Delete for both" endpoints. The requester gets the tombstone ids back at
@@ -9,6 +10,7 @@ const deletionCommandService = require('../services/deletionCommandService');
 class DeletionCommandController {
   static async create(req, res, next) {
     try {
+      assertAllowed(req.user.jurisdiction, 'deletion_command_grace');
       const { id } = req.params;
       const signature = String(req.body.signature);
       const commandId = String(req.body.commandId);

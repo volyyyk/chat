@@ -766,7 +766,7 @@ class ChatController {
         clientVersion,
         // Ephemeral relay: the payload may live on the server only until every
         // addressed device acknowledges it, and never longer than 72 hours.
-        expiresAt: relayService.relayExpiry(),
+        expiresAt: relayService.relayExpiryFor(req.user.jurisdiction),
         });
       } catch (err) {
         // Duplicate clientMessageId: another retry already created the row.

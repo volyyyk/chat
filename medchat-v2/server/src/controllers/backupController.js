@@ -19,6 +19,7 @@ const { Op } = require('sequelize');
 const { AppError } = require('../middleware/errorHandler');
 const BackupService = require('../services/backupService');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
+const { assertAllowed } = require('../regional/policyEngine');
 
 
 const isSystemAdmin = (req) => req.user.role === 'system_admin';
@@ -39,6 +40,7 @@ class BackupController {
         format = 'json',
       } = req.body;
 
+      assertAllowed(req.user.jurisdiction, 'backup_retention');
       const userId = req.user.id;
 
       if (!password) {
@@ -263,6 +265,7 @@ class BackupController {
         password,
       } = req.body;
 
+      assertAllowed(req.user.jurisdiction, 'backup_retention');
       const userId = req.user.id;
 
       if (format === 'zip') {
