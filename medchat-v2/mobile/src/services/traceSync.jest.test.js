@@ -179,3 +179,30 @@ function assertNoSecret(event) {
   expect(event.token).toBeUndefined();
   expect(event.requestId).toBeUndefined();
 }
+
+describe('re-flush when events arrive during an upload', () => {
+  test('a late event is sent in a follow-up pass', async () => {
+    const log = { events: [base({ eventId: 'evt_first' })], ensureLoaded: async () => {} };
+    const calls = [];
+    let sync;
+    let reflush = null;
+    sync = new MobileTraceSync({
+      log,
+      storage: makeStorage(),
+      minIntervalMs: 0,
+      tokenProvider: async () => 'token',
+      fetchImpl: async (url, options) => {
+        calls.push(JSON.parse(options.body).events.map((e) => e.eventId));
+        if (calls.length === 1) {
+          log.events.push(base({ eventId: 'evt_late' }));
+          reflush = sync.flush();
+        }
+        return response(201, { success: true });
+      },
+    });
+    const status = await sync.flush({ force: true });
+    await reflush;
+    expect(calls).toEqual([['evt_first'], ['evt_late']]);
+    expect(status.pending).toBe(0);
+  });
+});

@@ -13,7 +13,8 @@ import { ALLOWED_TRACE_KEYS, isDeniedField, memoryStorage, setTraceListener } fr
 
 async function defaultRequest(path, body) {
   const { api } = await import('./api.js');
-  return api.post(path, body);
+  // The sync request itself must not create a new queued http.request event.
+  return api.post(path, body, { trace: false });
 }
 
 export const TRACE_SYNC_STORAGE_KEY = 'loomed.trace.sync.v1';
@@ -210,8 +211,21 @@ export class TraceSync {
   }
 
   async flush({ force = false } = {}) {
-    if (this.flushing) return this.flushing;
-    this.flushing = this.performFlush(force).finally(() => { this.flushing = null; });
+    if (this.flushing) {
+      this.dirty = true;
+      return this.flushing;
+    }
+    this.flushing = (async () => {
+      await Promise.resolve();
+      let status;
+      let pass = 0;
+      do {
+        this.dirty = false;
+        status = await this.performFlush(force || pass > 0);
+        pass += 1;
+      } while (this.dirty && pass < 5);
+      return status;
+    })().finally(() => { this.flushing = null; });
     return this.flushing;
   }
 

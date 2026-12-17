@@ -264,9 +264,22 @@ export class MobileTraceSync {
   }
 
   async flush({ force = false } = {}) {
-    if (this.flushing) return this.flushing;
+    if (this.flushing) {
+      this.dirty = true;
+      return this.flushing;
+    }
     await this.init();
-    this.flushing = this.performFlush(force).finally(() => { this.flushing = null; });
+    this.flushing = (async () => {
+      await Promise.resolve();
+      let status;
+      let pass = 0;
+      do {
+        this.dirty = false;
+        status = await this.performFlush(force || pass > 0);
+        pass += 1;
+      } while (this.dirty && pass < 5);
+      return status;
+    })().finally(() => { this.flushing = null; });
     return this.flushing;
   }
 

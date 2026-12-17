@@ -196,3 +196,45 @@ test('listServer builds filters and cursor; state survives reload', async () => 
   assert.match(captured, /limit=25/);
   assert.match(captured, /cursor=abc/);
 });
+
+test('an event recorded while a batch is in flight is sent in a follow-up pass', async () => {
+  const log = { events: [base({ eventId: 'evt_first' })] };
+  const calls = [];
+  let reflush = null;
+  const sync = new TraceSync({
+    log,
+    storage: memoryStorage(),
+    minIntervalMs: 0,
+    request: async (path, body) => {
+      calls.push(body.events.map((e) => e.eventId));
+      if (calls.length === 1) {
+        log.events.push(base({ eventId: 'evt_late' }));
+        reflush = sync.flush();
+      }
+      return { success: true };
+    },
+  });
+  const status = await sync.flush({ force: true });
+  await reflush;
+  assert.deepEqual(calls, [['evt_first'], ['evt_late']]);
+  assert.equal(status.pending, 0);
+});
+
+test('trace sync request opts out of self-tracing', async () => {
+  const { api } = await import('../src/services/api.js');
+  const { getTraceLog } = await import('../src/services/trace.js');
+  const before = getTraceLog().events.length;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+  try {
+    await api.post('/api/trace/events', { events: [] }, { trace: false });
+    assert.equal(getTraceLog().events.length, before);
+    await api.post('/api/trace/events', { events: [] });
+    assert.equal(getTraceLog().events.length, before + 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

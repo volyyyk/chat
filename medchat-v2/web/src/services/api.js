@@ -2,8 +2,8 @@
  * Browser API client. Access and refresh credentials are HttpOnly cookies;
  * only transient UI state is kept in JavaScript memory.
  */
-import { API_URL } from '../config';
-import { createTraceId, normalizeRoute, traceEvent } from './trace';
+import { API_URL } from '../config.js';
+import { createTraceId, normalizeRoute, traceEvent } from './trace.js';
 
 let accessToken = null;
 
@@ -80,6 +80,7 @@ async function request(path, {
   body,
   formData,
   auth = true,
+  trace = true,
   _retried = false,
 } = {}) {
   const headers = {
@@ -104,16 +105,18 @@ async function request(path, {
       body: formData || (body ? JSON.stringify(body) : undefined),
     });
   } catch (error) {
-    traceEvent({
-      traceId,
-      requestId,
-      component: 'api',
-      eventType: 'http.request',
-      route,
-      result: 'error',
-      errorCode: 'NETWORK',
-      durationMs: Math.round(nowMs() - started),
-    });
+    if (trace) {
+      traceEvent({
+        traceId,
+        requestId,
+        component: 'api',
+        eventType: 'http.request',
+        route,
+        result: 'error',
+        errorCode: 'NETWORK',
+        durationMs: Math.round(nowMs() - started),
+      });
+    }
     throw error;
   }
 
@@ -144,31 +147,35 @@ async function request(path, {
     const serverCode = data && (data.code || data.errorCode);
     const safeCode =
       typeof serverCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(serverCode) ? serverCode : null;
-    traceEvent({
-      traceId,
-      requestId,
-      component: 'api',
-      eventType: 'http.request',
-      route,
-      result: 'error',
-      errorCode: safeCode ? `HTTP_${response.status}_${safeCode}` : `HTTP_${response.status}`,
-      durationMs: Math.round(nowMs() - started),
-    });
+    if (trace) {
+      traceEvent({
+        traceId,
+        requestId,
+        component: 'api',
+        eventType: 'http.request',
+        route,
+        result: 'error',
+        errorCode: safeCode ? `HTTP_${response.status}_${safeCode}` : `HTTP_${response.status}`,
+        durationMs: Math.round(nowMs() - started),
+      });
+    }
     const message = (data && (data.message || data.error)) || ('HTTP ' + response.status);
     const error = new Error(message);
     error.status = response.status;
     if (safeCode) error.code = safeCode;
     throw error;
   }
-  traceEvent({
-    traceId,
-    requestId,
-    component: 'api',
-    eventType: 'http.request',
-    route,
-    result: 'ok',
-    durationMs: Math.round(nowMs() - started),
-  });
+  if (trace) {
+    traceEvent({
+      traceId,
+      requestId,
+      component: 'api',
+      eventType: 'http.request',
+      route,
+      result: 'ok',
+      durationMs: Math.round(nowMs() - started),
+    });
+  }
   sessionExpired = false;
   return data;
 }
