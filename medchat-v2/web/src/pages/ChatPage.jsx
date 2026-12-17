@@ -28,6 +28,8 @@ import { highlightTriggers, TRIGGER_CATEGORIES } from "../services/triggerHighli
 import { fetchMessageStatuses, statusLabel } from "../services/messageStatus";
 import { createTraceId, traceEvent } from "../services/trace";
 import { createCallSession, detectE2eeSupport } from "../services/callSession";
+import { createGroupCallSession } from "../services/groupCallSession";
+import { createGroupCallMedia, isGroupMediaSupported } from "../services/groupCallMedia";
 import ThreadMark from "../components/ThreadMark";
 
 const traceDeletionResults = (results) => {
@@ -366,6 +368,13 @@ const ChatPage = () => {
   const callSessionRef = useRef(null);
   const remoteMediaRef = useRef(null);
   const remoteStreamRef = useRef(null);
+  const [participantCount, setParticipantCount] = useState(0);
+  const [participantNames, setParticipantNames] = useState({});
+  const [groupCall, setGroupCall] = useState(null);
+  const [incomingGroupCall, setIncomingGroupCall] = useState(null);
+  const [groupCallNotice, setGroupCallNotice] = useState("");
+  const [groupCallMuted, setGroupCallMuted] = useState(false);
+  const groupCallRef = useRef(null);
 
   const recordDiagnostic = useCallback((event, details = {}) => {
     const sanitize = (value) => String(value)
@@ -471,12 +480,22 @@ const ChatPage = () => {
         throw new Error("Ваш аккаунт не найден среди участников этого чата.");
       }
       participantIdsRef.current = ids;
+      setParticipantCount(ids.length);
+      const names = {};
+      for (const row of rows) {
+        const rowId = row.userId || (row.user && row.user.id);
+        if (!rowId) continue;
+        const rowUser = row.user || {};
+        names[String(rowId)] = [rowUser.firstName, rowUser.lastName].filter(Boolean).join(" ").trim();
+      }
+      setParticipantNames(names);
       const peer = ids.length === 2 ? ids.find((id) => String(id) !== String(user.id)) : null;
       setCallPeerId(peer ? String(peer) : null);
       setParticipantError("");
       recordDiagnostic("participants_loaded", { count: ids.length, currentUserIncluded: true });
       return ids;
     } catch (error) {
+      setParticipantCount(0);
       recordDiagnostic("participants_fetch_failed", { reason: error.message || "unknown" });
       throw error;
     }
@@ -741,6 +760,12 @@ const ChatPage = () => {
         pub: payload.pub,
       });
     });
+    socket.on("call:group", (msg) => {
+      if (!msg || msg.kind !== "group_join") return;
+      if (String(msg.from) === String(user && user.id)) return;
+      if (groupCallRef.current) return;
+      setIncomingGroupCall({ callId: msg.callId, from: String(msg.from) });
+    });
     socket.on("newMessage", async (message) => {
       // Собеседник мог зарегистрировать ключ после загрузки чата: для olm-v1
       // от неизвестного ключа перечитываем реестр.
@@ -824,6 +849,15 @@ const ChatPage = () => {
       clearRemoteMedia();
       setCall(null);
       setIncomingCall(null);
+      if (groupCallRef.current) {
+        const activeGroupCall = groupCallRef.current;
+        groupCallRef.current = null;
+        try { activeGroupCall.media.stop(); } catch (cleanupError) { /* ignore */ }
+        try { activeGroupCall.session.leave(); } catch (cleanupError) { /* ignore */ }
+        try { activeGroupCall.session.cleanup(); } catch (cleanupError) { /* ignore */ }
+      }
+      setGroupCall(null);
+      setIncomingGroupCall(null);
       socket.emit("leaveChat", chatId);
       socket.disconnect();
     };
@@ -995,6 +1029,7 @@ const ChatPage = () => {
   };
 
   const isMlsChat = !!(chat && (chat.type === "group" || (chat.metadata && chat.metadata.mls)));
+  const isGroupChat = !!(chat && chat.type === "group") || participantCount > 2;
 
   useEffect(() => {
     if (!user || !user.id || !chat || !isMlsChat) {
@@ -1403,6 +1438,121 @@ const ChatPage = () => {
     }
   };
 
+  const groupCallStateLabel = (state) => {
+    switch (state) {
+      case "joining": return "Подключаемся к групповому звонку…";
+      case "joined": return "Групповой звонок защищён сквозным ключом";
+      case "failed": return "Групповой звонок остановлен";
+      case "ended": return "Групповой звонок завершён";
+      default: return "Подготовка группового звонка…";
+    }
+  };
+
+  const groupCallErrorText = (code) => {
+    switch (code) {
+      case "GROUP_MEDIA_PERMISSION_DENIED": return "Нет доступа к микрофону — разрешите запись звука в браузере.";
+      case "GROUP_MEDIA_UNSUPPORTED": return "Браузер не поддерживает защищённый групповой звук.";
+      case "GROUP_MEDIA_CAPTURE_FAILED": return "Не удалось получить доступ к микрофону.";
+      case "GROUP_FRAME_INVALID": return "Кадр звонка не прошёл проверку целостности и отклонён.";
+      case "GROUP_KEY_UNWRAP_FAILED": return "Ключ участника не прошёл проверку — кадр отклонён.";
+      case "GROUP_KEY_CHANGED": return "Ключ участника подменён — групповой звонок остановлен.";
+      default: return "Ошибка группового звонка: " + (code || "неизвестная");
+    }
+  };
+
+  const stopGroupCall = () => {
+    const active = groupCallRef.current;
+    groupCallRef.current = null;
+    if (active) {
+      try { active.media.stop(); } catch (stopError) { /* ignore */ }
+      try { active.session.leave(); } catch (leaveError) { /* ignore */ }
+      try { active.session.cleanup(); } catch (cleanupError) { /* ignore */ }
+    }
+    setGroupCall(null);
+    setGroupCallMuted(false);
+    setIncomingGroupCall(null);
+  };
+
+  const joinGroupCall = async (existingCallId) => {
+    setGroupCallNotice("");
+    const socket = socketRef.current;
+    if (!socket || !user || !user.id) {
+      setGroupCallNotice("Нет соединения с сервером — групповой звонок недоступен.");
+      return;
+    }
+    if (groupCallRef.current) return;
+    if (!isGroupMediaSupported()) {
+      setGroupCallNotice("Браузер не поддерживает захват и воспроизведение защищённого группового звука.");
+      traceEvent({ traceId: createTraceId("gcall"), component: "call", eventType: "call.group.media_unsupported", result: "error", errorCode: "GROUP_MEDIA_UNSUPPORTED" });
+      return;
+    }
+    const randomId = globalThis.crypto && typeof globalThis.crypto.randomUUID === "function"
+      ? globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 20)
+      : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const callId = existingCallId || "gcall_" + randomId;
+    setIncomingGroupCall(null);
+    setGroupCallMuted(false);
+    setGroupCall({ callId, state: "joining", sas: "", epoch: 1, error: "", participants: [] });
+    let media = null;
+    const updateGroupCall = (patch) => {
+      setGroupCall((prev) => (prev && prev.callId === callId ? { ...prev, ...patch } : prev));
+    };
+    const session = createGroupCallSession({
+      socket,
+      chatId,
+      callId,
+      myUserId: String(user.id),
+      onState: (next, detail) => {
+        if (next === "failed") {
+          updateGroupCall({ state: "failed", error: "Не удалось подключиться к групповому звонку: " + (detail || "ошибка") });
+        } else {
+          updateGroupCall({ state: next });
+        }
+      },
+      onParticipants: (list) => {
+        updateGroupCall({ participants: list });
+        if (media) media.notifyParticipants();
+      },
+      onSas: (code, epoch) => {
+        updateGroupCall({ sas: code, epoch });
+        if (media) media.notifyEpoch(epoch);
+      },
+      onFrame: (frame) => {
+        if (media) media.handleFrame(frame);
+      },
+      onError: (code) => {
+        updateGroupCall({ error: groupCallErrorText(code) });
+      },
+    });
+    media = createGroupCallMedia({
+      session,
+      onError: (code) => updateGroupCall({ error: groupCallErrorText(code) }),
+    });
+    groupCallRef.current = { callId, session, media };
+    const joined = await session.join(false);
+    if (!joined || !joined.ok) {
+      if (groupCallRef.current && groupCallRef.current.callId === callId) {
+        groupCallRef.current = null;
+        media.stop();
+        try { session.cleanup(); } catch (cleanupError) { /* ignore */ }
+      }
+      updateGroupCall({ state: "failed", error: "Не удалось войти в групповой звонок." });
+      return;
+    }
+    const started = await media.start();
+    if (!started || !started.ok) {
+      updateGroupCall({ error: groupCallErrorText(started && started.error) });
+    }
+  };
+
+  const toggleGroupCallMute = () => {
+    const active = groupCallRef.current;
+    if (!active) return;
+    const next = !groupCallMuted;
+    active.media.setMuted(next);
+    setGroupCallMuted(next);
+  };
+
   const patientName = chat ? (cleanName((chat.patient && chat.patient.user && chat.patient.user.fullName) || chat.title) || "Пациент") : "Пациент";
   const settings = (chat && chat.settings) || {};
   const convenience = settings.convenienceTime || (chat && chat.convenienceTime);
@@ -1546,6 +1696,16 @@ const ChatPage = () => {
                 </button>
               </>
             )}
+            {isGroupChat && !groupCall && !call && !incomingCall && !incomingGroupCall && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-small call-start-btn"
+                onClick={() => joinGroupCall(null)}
+                title="Групповой аудиозвонок со сквозным шифрованием"
+              >
+                Групповой звонок
+              </button>
+            )}
             {isDoctor && (
               <>
                 <button
@@ -1662,6 +1822,74 @@ const ChatPage = () => {
             <span>{callNotice}</span>
             <button type="button" className="btn btn-ghost btn-small" onClick={() => setCallNotice("")}>Понятно</button>
           </div>
+        )}
+        {groupCallNotice && (
+          <div className="alert alert-error call-notice" role="alert">
+            <span>{groupCallNotice}</span>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setGroupCallNotice("")}>Понятно</button>
+          </div>
+        )}
+        {incomingGroupCall && !groupCall && (
+          <div className="call-incoming" role="dialog" aria-modal="false" aria-label="Входящий групповой звонок">
+            <div className="call-incoming-text">
+              <strong>Идёт групповой звонок</strong>
+              <span>Участник чата начал групповой аудиозвонок. Звук шифруется сквозным ключом на каждом устройстве.</span>
+            </div>
+            <div className="call-controls">
+              <button type="button" className="btn btn-primary btn-small" onClick={() => joinGroupCall(incomingGroupCall.callId)}>Присоединиться</button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={() => setIncomingGroupCall(null)}>Скрыть</button>
+            </div>
+          </div>
+        )}
+        {groupCall && (
+          <section className="call-panel" aria-label="Групповой звонок">
+            <div className="call-info">
+              <div className="call-status" data-state={groupCall.state} role="status" aria-live="polite">
+                {groupCallStateLabel(groupCall.state)}
+              </div>
+              {groupCall.error && <div className="alert alert-error call-error" role="alert">{groupCall.error}</div>}
+              <div className="call-participants" aria-label="Участники звонка">
+                <span className="call-sas-label">В звонке: {groupCall.participants.length}</span>
+                <ul className="call-participant-list">
+                  {groupCall.participants.map((participant) => (
+                    <li key={String(participant.userId)}>
+                      {participant.self
+                        ? "Вы"
+                        : (participantNames[String(participant.userId)] || "Участник " + String(participant.userId).slice(0, 8))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {groupCall.sas && (
+                <div className="call-sas">
+                  <span className="call-sas-label">Код сверки группы — произнесите его вслух, участники должны увидеть тот же код</span>
+                  <output className="call-sas-code" aria-label={"Код сверки группы " + groupCall.sas}>{groupCall.sas}</output>
+                </div>
+              )}
+              <div className="call-controls">
+                {groupCall.state !== "failed" && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-small"
+                      onClick={toggleGroupCallMute}
+                      aria-pressed={groupCallMuted}
+                    >
+                      {groupCallMuted ? "Включить микрофон" : "Выключить микрофон"}
+                    </button>
+                    <button type="button" className="btn btn-primary btn-small call-end-btn" onClick={stopGroupCall}>
+                      Выйти
+                    </button>
+                  </>
+                )}
+                {groupCall.state === "failed" && (
+                  <button type="button" className="btn btn-secondary btn-small" onClick={stopGroupCall}>
+                    Закрыть
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
         )}
         {incomingCall && (
           <div className="call-incoming" role="dialog" aria-modal="false" aria-label="Входящий звонок">

@@ -1687,6 +1687,9 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .call-sas-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 28px; letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--accent-ink); }
 .call-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .call-error { margin: 0; }
+.call-participants { display: flex; flex-direction: column; gap: 4px; }
+.call-participant-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.call-participant-list li { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 12px; }
 .call-end-btn { background: var(--error); border-color: var(--error); color: var(--on-primary); }
 @media (min-width: 720px) {
   .call-panel { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
