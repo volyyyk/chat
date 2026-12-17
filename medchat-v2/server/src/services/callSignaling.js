@@ -9,6 +9,8 @@
  * нагрузки, частота событий.
  */
 
+const { defaultSfu } = require('./groupCallSfu');
+
 const CALL_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const PUB_KEY_RE = /^[A-Za-z0-9+/_-]{40,64}={0,2}$/;
 const ROOM_RE = /^chat:[A-Za-z0-9:_-]{1,80}$/;
@@ -165,6 +167,7 @@ const GROUP_KINDS = {
   group_peer: new Set(['pub', 'video', 'epoch']),
   group_key: new Set(['epoch', 'to', 'envelope']),
   group_frame: new Set(['epoch', 'kind', 'frame']),
+  group_subscribe: new Set(['audio', 'video']),
 };
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const GROUP_ENVELOPE_CHARS = 80;
@@ -260,6 +263,18 @@ function validateGroupSignal(raw) {
     clean.epoch = payload.epoch;
     clean.kind = payload.kind;
     clean.frame = payload.frame;
+  } else if (kind === 'group_subscribe') {
+    if (payload.audio !== undefined && typeof payload.audio !== 'boolean') {
+      return { ok: false, error: 'bad_payload' };
+    }
+    if (payload.video !== undefined && typeof payload.video !== 'boolean') {
+      return { ok: false, error: 'bad_payload' };
+    }
+    if (payload.audio === undefined && payload.video === undefined) {
+      return { ok: false, error: 'bad_payload' };
+    }
+    if (payload.audio !== undefined) clean.audio = payload.audio;
+    if (payload.video !== undefined) clean.video = payload.video;
   }
 
   return { ok: true, value: { chatId, callId, to: recipient, kind, payload: clean } };
@@ -270,7 +285,29 @@ function validateGroupSignal(raw) {
  * ничего не хранит и не расшифровывает: проверяет членство в чате, формат,
  * размер и частоту, затем пересылает сообщение в комнату чата.
  */
-function registerGroupCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logger }) {
+function registerGroupCallSignaling({
+  socket,
+  resolveChatAccess,
+  wsRateLimiter,
+  logger,
+  sfu = defaultSfu,
+  deliver = null,
+}) {
+  const socketId = socket.id || 'local:' + (socket.user ? socket.user.id : 'anon');
+  if (typeof socket.once === 'function') {
+    socket.once('disconnect', () => sfu.removeSocket(socketId));
+  }
+  const emitTo = (target, message) => {
+    if (deliver) {
+      deliver(target, message);
+      return true;
+    }
+    if (socket.nsp && typeof socket.nsp.to === 'function') {
+      socket.nsp.to(target).emit('call:group', message);
+      return true;
+    }
+    return false;
+  };
   socket.on('call:group', async (raw, cb) => {
     const reply = (data) => {
       if (typeof cb === 'function') cb(data);
@@ -307,14 +344,45 @@ function registerGroupCallSignaling({ socket, resolveChatAccess, wsRateLimiter, 
       reply({ error: 'server_error' });
       return;
     }
-    socket.to(room).emit('call:group', {
+    const message = {
       chatId,
       callId,
       kind,
       payload,
       from: socket.user.id,
       to,
-    });
+    };
+    if (kind === 'group_join') {
+      sfu.join({ chatId, callId, socketId, userId: socket.user.id, video: payload.video === true });
+    } else if (kind === 'group_leave') {
+      sfu.leave({ chatId, callId, socketId });
+    } else if (kind === 'group_subscribe') {
+      sfu.setSubscription({
+        chatId,
+        callId,
+        socketId,
+        audio: payload.audio,
+        video: payload.video,
+      });
+    } else if (kind === 'group_frame') {
+      const routed = sfu.routeFrame({
+        chatId,
+        callId,
+        socketId,
+        kind: payload.kind,
+        frame: payload.frame,
+      });
+      let sent = 0;
+      for (const target of routed.targets) {
+        if (emitTo(target, message)) sent += 1;
+      }
+      if (sent === 0 && routed.targets.length > 0) {
+        socket.to(room).emit('call:group', message);
+      }
+      reply({ ok: true, recipients: sent });
+      return;
+    }
+    socket.to(room).emit('call:group', message);
     reply({ ok: true });
   });
 }

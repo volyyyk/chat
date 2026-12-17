@@ -317,6 +317,7 @@ export function createGroupCallSession({
       const queued = queuedSignals.shift();
       handleSignal(queued);
     }
+    await emitGroup('group_subscribe', { audio: true, video });
     publishParticipants();
     emitSas();
     traceEvent({ traceId, component: 'call', eventType: 'call.group.joined', result: 'ok' });
@@ -460,10 +461,23 @@ export function createGroupCallSession({
     }
   }
 
+  async function setSubscription(next = {}) {
+    if (state !== 'joined' || ended) return { ok: false, error: 'not_joined' };
+    const payload = {};
+    if (typeof next.audio === 'boolean') payload.audio = next.audio;
+    if (typeof next.video === 'boolean') payload.video = next.video;
+    if (payload.audio === undefined && payload.video === undefined) {
+      return { ok: false, error: 'bad_payload' };
+    }
+    const result = await emitGroup('group_subscribe', payload);
+    return result && result.error ? { ok: false, error: result.error } : { ok: true };
+  }
+
   return {
     join,
     leave,
     sendFrame,
+    setSubscription,
     handleSignal,
     cleanup,
     getState: () => state,

@@ -129,7 +129,7 @@ const DashboardPage = () => {
             <h3 className="section-title">Последние чаты</h3>
             <p className="dash-section-sub">Пять последних диалогов с новыми сообщениями</p>
           </div>
-          <Link to="/chats" className="dash-link">Все чаты <span aria-hidden="true">→</span></Link>
+          <Link to="/chats" className="dash-link">Все чаты →</Link>
         </div>
         <div className="card dash-recent">
           {loading && (
