@@ -6,9 +6,13 @@ import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { createKeyBackup, restoreKeyBackup } from '../services/keyBackup';
+import { discoverAndPairLoomedDevice, webBluetoothCapabilities } from '../services/webBluetooth';
 import ThemeSwitch from '../components/ThemeSwitch';
 
 const SettingsPage = () => {
+  const [bleBusy, setBleBusy] = useState(false);
+  const [bleStatus, setBleStatus] = useState('');
+  const bleCaps = webBluetoothCapabilities();
   const [profile, setProfile] = useState({ firstName: '', lastName: '', middleName: '', specialty: '', qualification: '' });
   const [workingHours, setWorkingHours] = useState('09:00 - 18:00');
   const [convenienceTime, setConvenienceTime] = useState('10:00 - 18:00 (пн-пт)');
@@ -204,6 +208,27 @@ const SettingsPage = () => {
       setError(err.message);
     } finally {
       setIsWorking(false);
+    }
+  };
+
+  const handleBlePair = async () => {
+    setBleBusy(true);
+    setBleStatus('');
+    try {
+      if (!bleCaps.bleDiscovery) {
+        setBleStatus(`Bluetooth-сопряжение недоступно в этом браузере (${bleCaps.reason}). Используйте QR-сопряжение на странице устройств.`);
+        return;
+      }
+      const result = await discoverAndPairLoomedDevice({
+        confirmSas: async (sas) => window.confirm(`Код подтверждения на другом устройстве: ${sas}. Совпадает?`),
+      });
+      setBleStatus(`Сопряжение с ${result.deviceName || 'устройством'} подтверждено (SAS сверен).`);
+    } catch (e) {
+      setBleStatus(e.code === 'BLE_UNSUPPORTED' || /navigator/i.test(String(e.message))
+        ? 'Bluetooth-сопряжение недоступно в этом браузере. Используйте QR-сопряжение.'
+        : `Сопряжение не удалось: ${e.message || e.code || 'ошибка BLE'}`);
+    } finally {
+      setBleBusy(false);
     }
   };
 
@@ -547,6 +572,22 @@ const SettingsPage = () => {
           </button>
           <button className="btn btn-secondary" onClick={handleRestoreKeyBackup} disabled={keyBusy}>
             Восстановить ключ здесь
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Прямое сопряжение по Bluetooth</h3>
+        <p className="muted">
+          Обмен публичными ключами через BLE: по радио передаётся только
+          рукопожатие и код подтверждения (SAS), сообщения и файлы идут через
+          основной шифрованный канал. Веб-версия поддерживает BLE там, где
+          браузер даёт доступ к Web Bluetooth.
+        </p>
+        {bleStatus && <p className="muted" role="status">{bleStatus}</p>}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn btn-secondary" onClick={handleBlePair} disabled={bleBusy}>
+            {bleBusy ? 'Поиск устройства…' : 'Найти и сопрячь устройство'}
           </button>
         </div>
       </div>
