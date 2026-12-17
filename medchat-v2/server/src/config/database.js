@@ -152,15 +152,17 @@ const sequelize = new Sequelize(config.database, config.username, config.passwor
   },
 });
 
-// Test connection
-sequelize
-  .authenticate()
-  .then(() => {
+// Connection check is triggered by the server entry point so importing models
+// or controllers (including under Jest) never starts DB I/O as a side effect.
+async function verifyConnection() {
+  try {
+    await sequelize.authenticate();
     console.log(`✅ Database connection has been established successfully (${env}).`);
-  })
-  .catch((err) => {
+  } catch (err) {
     // Driver errors repeat the connection string, so log the redacted stack only.
     console.error('❌ Unable to connect to the database:', redactString(err && err.stack ? err.stack : String(err)));
-  });
+  }
+}
 
 module.exports = sequelize;
+module.exports.verifyConnection = verifyConnection;

@@ -36,6 +36,9 @@ describe('private S3-compatible bucket initialization', () => {
       config = require('../src/config/minio');
     });
     await new Promise((resolve) => setImmediate(resolve));
+    expect(mockSend).not.toHaveBeenCalled();
+
+    await config.startBucketInitialization();
 
     expect(mockSend).toHaveBeenCalledTimes(2);
     expect(mockSend.mock.calls[0][0].constructor.name).toBe('HeadBucketCommand');
@@ -135,6 +138,10 @@ describe('private S3-compatible bucket initialization', () => {
       require('../src/config/minio');
     });
     await new Promise((resolve) => setImmediate(resolve));
+    expect(mockSend).not.toHaveBeenCalled();
+
+    const { startBucketInitialization } = require('../src/config/minio');
+    await startBucketInitialization();
 
     expect(mockSend).toHaveBeenCalledTimes(1);
     expect(mockSend.mock.calls[0][0].constructor.name).toBe('HeadBucketCommand');

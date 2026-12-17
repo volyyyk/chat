@@ -29,7 +29,7 @@ const logger = require('./utils/logger');
 const corsConfig = require('./config/corsConfig');
 const authCookie = require('./utils/authCookie');
 const socketAuth = require('./utils/socketAuth');
-const { minioClient, bucketName } = require('./config/minio');
+const { minioClient, bucketName, startBucketInitialization } = require('./config/minio');
 const { checkReadiness } = require('./services/readinessService');
 const relayService = require('./services/relayService');
 const deletionCommandService = require('./services/deletionCommandService');
@@ -357,6 +357,9 @@ app.use(errorHandler.errorHandler);
 
 // Start server
 const PORT = process.env.PORT || 3000;
+
+sequelize.verifyConnection();
+startBucketInitialization();
 
 httpServer.listen(PORT, () => {
   logger.info('Loomed Server v2.0 running on port ' + PORT);

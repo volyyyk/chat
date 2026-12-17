@@ -152,14 +152,20 @@ async function initializeBucket() {
   }
 }
 
-initializeBucket().catch((error) => {
-  console.error('Failed to initialize private MinIO bucket:', error);
-  if (isProductionLike()) process.exit(1);
-});
+// Bucket bootstrap is triggered by the server entry point so importing this
+// module (controllers, tests) never starts network I/O as a side effect.
+function startBucketInitialization() {
+  return initializeBucket().catch((error) => {
+    console.error('Failed to initialize private MinIO bucket:', error);
+    if (isProductionLike()) process.exit(1);
+  });
+}
 
 module.exports = {
   minioClient,
   bucketName,
+  initializeBucket,
+  startBucketInitialization,
   FILE_TYPES: {
     DOCTOR_UPLOAD: 'doctor-upload',
     PATIENT_UPLOAD: 'patient-upload',
