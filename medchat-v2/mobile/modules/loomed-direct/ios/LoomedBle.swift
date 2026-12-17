@@ -135,8 +135,12 @@ final class LoomedBleTransport: NSObject, CBCentralManagerDelegate, CBPeripheral
     }
     connected.removeAll()
     chars.removeAll()
-    for centralPeer in subscribed {
-      peripheralManager?.cancelPeripheralConnection(centralPeer)
+    if !subscribed.isEmpty {
+      // CBPeripheralManager has no explicit disconnect; removing the service ends subscriptions.
+      wantAdvertise = false
+      peripheralManager?.stopAdvertising()
+      peripheralManager?.removeAllServices()
+      peerChar = nil
     }
     subscribed.removeAll()
     pendingResolve = nil
@@ -250,8 +254,8 @@ final class LoomedBleTransport: NSObject, CBCentralManagerDelegate, CBPeripheral
           "data": value.base64EncodedString()
         ])
       }
+      peripheral.respond(to: request, withResult: .success)
     }
-    peripheral.respond(to: requests, withResult: .success)
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {

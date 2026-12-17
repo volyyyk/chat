@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** `d472b12`, 2026-12-17 (клиентский Trace: синхронизация не трассирует собственный запрос, события во время отправки досылаются следующим проходом)
+- **Срез:** 2026-12-17 (клиентский Trace: синхронизация не трассирует собственный запрос, события во время отправки досылаются следующим проходом; исправлена компиляция iOS BLE-модуля `loomed-direct`: отключение подписчиков через снятие сервиса и ответ на каждый `CBATTRequest`)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
