@@ -163,6 +163,8 @@ async function request(path, {
     const error = new Error(message);
     error.status = response.status;
     if (safeCode) error.code = safeCode;
+    const retryAfterMs = retryAfterMsFrom(response);
+    if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs;
     throw error;
   }
   if (trace) {
@@ -178,6 +180,15 @@ async function request(path, {
   }
   sessionExpired = false;
   return data;
+}
+
+function retryAfterMsFrom(response) {
+  const raw = response.headers && response.headers.get && response.headers.get('Retry-After');
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000);
+  const date = Date.parse(raw);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
 }
 
 function filenameFromDisposition(header, fallback) {
@@ -224,6 +235,8 @@ async function fetchBlob(path, { auth = true, _retried = false } = {}) {
     }
     const error = new Error(message);
     error.status = response.status;
+    const retryAfterMs = retryAfterMsFrom(response);
+    if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs;
     throw error;
   }
 

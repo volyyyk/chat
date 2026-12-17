@@ -2,8 +2,9 @@
  * Sync of the local LOOMED Trace journal to POST /api/trace/events.
  *
  * Events are queued locally and uploaded in small batches; eventId makes
- * retries idempotent on the server. A network failure or 429/5xx keeps the
- * queue with exponential backoff, a 400 isolates the rejected event instead
+ * retries idempotent on the server. A network failure or retryable HTTP error
+ * keeps the queue with exponential backoff (a server Retry-After hint is
+ * honoured as a minimum delay), a 400 isolates the rejected event instead
  * of looping forever, and 401/403 (after the API client's refresh) leaves the
  * queue untouched until the next sign-in. Nothing here bypasses the trace
  * sanitizer: every outgoing event is validated again against the server
@@ -321,10 +322,13 @@ export class TraceSync {
 
   failRetry(error) {
     const status = error && error.status;
+    const hintMs = Number(error && error.retryAfterMs);
+    const throttled = Number.isFinite(hintMs) && hintMs > 0;
     this.state.failures += 1;
-    this.state.lastStatus = status === 429 ? 'rate_limited' : 'retry';
+    this.state.lastStatus = throttled ? 'rate_limited' : 'retry';
     this.state.lastError = status ? `HTTP_${status}` : 'NETWORK';
-    this.state.nextAttemptAt = this.now() + this.backoff(this.state.failures);
+    const delay = this.backoff(this.state.failures);
+    this.state.nextAttemptAt = this.now() + (throttled ? Math.max(delay, hintMs) : delay);
     this.persist();
     this.emit();
     return this.status();

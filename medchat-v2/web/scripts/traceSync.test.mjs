@@ -162,11 +162,23 @@ test('401 keeps the queue for re-login; 429 uses backoff', async () => {
   sync.request = async () => {
     const error = new Error('slow down');
     error.status = 429;
+    error.retryAfterMs = 4000;
     throw error;
   };
   time += 10000;
   status = await sync.flush({ force: true });
   assert.equal(status.lastStatus, 'rate_limited');
+  assert.equal(status.pending, 1);
+  assert.ok(status.nextAttemptAt >= time + 4000);
+
+  sync.request = async () => {
+    const error = new Error('server error');
+    error.status = 503;
+    throw error;
+  };
+  time += 60000;
+  status = await sync.flush({ force: true });
+  assert.equal(status.lastStatus, 'retry');
   assert.equal(status.pending, 1);
   assert.ok(status.nextAttemptAt > time);
 });
