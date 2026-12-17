@@ -1078,11 +1078,11 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 @media (max-width: 860px) {
   html, body { overflow-x: hidden; }
   .layout {
-    display: block; height: auto; min-height: 100dvh;
-    padding-bottom: calc(60px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column;
+    height: 100dvh; min-height: 0;
   }
   .topbar {
-    position: sticky; top: 0; z-index: 40;
+    flex: 0 0 auto;
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     min-height: 52px;
     padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
@@ -1104,13 +1104,14 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .sidebar { display: none; }
 
   .content {
-    display: block; flex: none; min-height: 0; overflow: visible;
+    display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
     padding: 16px 14px 24px;
   }
 
   /* Нижняя панель разделов */
   .tabbar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 42;
+    flex: 0 0 auto; position: relative; z-index: 42;
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     min-height: calc(56px + env(safe-area-inset-bottom));
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
@@ -1292,7 +1293,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 
 @media (max-width: 860px) {
   .chat-header { grid-template-columns: 1fr; }
-  .chat-header .chat-actions { width: 100%; overflow-x: auto; padding-bottom: 2px; justify-content: flex-start; flex-wrap: nowrap; }
+  .chat-header .chat-actions { width: 100%; overflow-x: visible; padding-bottom: 2px; justify-content: flex-start; flex-wrap: wrap; }
   .chat-header .chat-actions .btn { flex: 0 0 auto; }
 }
 
