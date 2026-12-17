@@ -7,8 +7,10 @@
  *
  * ХРАНЕНИЕ ПРИВАТНОГО КЛЮЧА:
  * - Генерируется X25519 keypair через tweetnacl (Web Crypto X25519 пока не везде)
- * - Приватный ключ шифруется AES-GCM (Web Crypto SubtleCrypto) ключом-обёрткой
- * - Ключ-обёртка: генерируется при первом визите, хранится как JWK в IndexedDB
+ * - Приватный ключ шифруется AES-GCM (Web Crypto SubtleCrypto) ключом-обёрткой;
+ *   в небезопасном контексте без SubtleCrypto (HTTP-превью) — XSalsa20-Poly1305
+ *   (tweetnacl.secretbox) тем же ключом-обёрткой, plaintext не используется
+ * - Ключ-обёртка: генерируется при первом визите, хранится в IndexedDB (JWK или nacl-ключ)
  * - Зашифрованный приватный ключ + IV + salt хранятся в IndexedDB (object store "e2e_keys")
  * - Это честный компромисс браузера: нет Keychain/Keystore, но ключ не лежит в открытом виде
  *   в localStorage. Атакующий нужен доступ к IndexedDB + извлечённый wrapping key.
@@ -176,21 +178,35 @@ async function dbDelete(key) {
 
 // --- Web Crypto wrapping key ---
 
-async function getOrCreateWrappingKey({ mustExist = false } = {}) {
-  if (!globalThis.crypto || !globalThis.crypto.subtle) {
-    throw new Error("Шифрование недоступно: откройте Loomed по HTTPS (или на localhost) — браузер требует защищённый контекст для Web Crypto");
-  }
+function hasSubtleCrypto() {
+  return !!(globalThis.crypto && globalThis.crypto.subtle);
+}
 
+async function getOrCreateWrappingKey({ mustExist = false } = {}) {
   const stored = await dbGet(WRAPPING_KEY_NAME);
   if (stored) {
+    if (stored.v === 2 && stored.alg === "nacl-secretbox") {
+      const key = base64ToBytes(String(stored.key || ""));
+      if (key.length !== nacl.secretbox.keyLength) {
+        throw new Error("Ключ защиты E2E-хранилища повреждён. Входящие ключи не будут пересозданы; требуется безопасное восстановление.");
+      }
+      return { kind: "nacl", key };
+    }
+    if (!hasSubtleCrypto()) {
+      // An existing AES-GCM wrapper needs Web Crypto; never replace it here.
+      throw new Error("Ключ защиты E2E-хранилища повреждён. Входящие ключи не будут пересозданы; требуется безопасное восстановление.");
+    }
     try {
-      return await crypto.subtle.importKey(
-        "jwk",
-        stored,
-        { name: "AES-GCM", length: 256 },
-        false,
-        ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
-      );
+      return {
+        kind: "aes",
+        key: await crypto.subtle.importKey(
+          "jwk",
+          stored,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
+        ),
+      };
     } catch (error) {
       // Never replace a damaged wrapper: encrypted identity records may still
       // depend on it, and silently rotating it would strand their private keys.
@@ -204,6 +220,15 @@ async function getOrCreateWrappingKey({ mustExist = false } = {}) {
 
   // A new wrapper is allowed only when creating a genuinely new identity or
   // migrating a legacy plaintext record that is still available.
+  if (!hasSubtleCrypto()) {
+    // Insecure context (plain HTTP preview): SubtleCrypto is unavailable, but
+    // tweetnacl.secretbox needs only getRandomValues and keeps the private key
+    // encrypted at rest in IndexedDB.
+    const key = nacl.randomBytes(nacl.secretbox.keyLength);
+    await dbPut(WRAPPING_KEY_NAME, { v: 2, alg: "nacl-secretbox", key: bytesToBase64(key) });
+    return { kind: "nacl", key };
+  }
+
   const key = await crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
     true,
@@ -211,15 +236,20 @@ async function getOrCreateWrappingKey({ mustExist = false } = {}) {
   );
   const jwk = await crypto.subtle.exportKey("jwk", key);
   await dbPut(WRAPPING_KEY_NAME, jwk);
-  return key;
+  return { kind: "aes", key };
 }
 
 async function wrapKey(wrappingKey, rawKey) {
   // rawKey is Uint8Array (32 bytes for X25519 private key)
+  if (wrappingKey.kind === "nacl") {
+    const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
+    const boxed = nacl.secretbox(rawKey, nonce, wrappingKey.key);
+    return { iv: bytesToBase64Url(nonce), data: bytesToBase64Url(boxed) };
+  }
   const iv = crypto.getRandomValues(new Uint8Array(12)); // 96-bit IV for AES-GCM
   const encrypted = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
-    wrappingKey,
+    wrappingKey.key,
     rawKey
   );
   return { iv: bytesToBase64Url(iv), data: bytesToBase64Url(new Uint8Array(encrypted)) };
@@ -228,9 +258,16 @@ async function wrapKey(wrappingKey, rawKey) {
 async function unwrapKey(wrappingKey, wrapped) {
   const iv = base64UrlToBytes(wrapped.iv);
   const data = base64UrlToBytes(wrapped.data);
+  if (wrappingKey.kind === "nacl") {
+    const opened = nacl.secretbox.open(data, iv, wrappingKey.key);
+    if (!opened) {
+      throw new Error("Ключ защиты E2E-хранилища повреждён. Входящие ключи не будут пересозданы; требуется безопасное восстановление.");
+    }
+    return opened;
+  }
   const decrypted = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv },
-    wrappingKey,
+    wrappingKey.key,
     data
   );
   return new Uint8Array(decrypted);
