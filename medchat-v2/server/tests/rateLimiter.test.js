@@ -157,6 +157,11 @@ describe('rate limiter security configuration', () => {
     // Кодирование, снятое на четвёртом и более слое, тоже указывает на '..'.
     expect(skipped('/static/%2525252e%2525252e/api/chats')).toBe(false);
 
+    // Число слоёв не ограничено: глубокое кодирование не открывает skip.
+    let deepEncoded = '..';
+    for (let layer = 0; layer < 12; layer += 1) deepEncoded = encodeURIComponent(deepEncoded);
+    expect(skipped(`/static/${deepEncoded}/api/chats`)).toBe(false);
+
     // Битая escape-последовательность не должна ни бросать, ни освобождать
     // защищённый путь.
     expect(() => skipped('/static/%zz')).not.toThrow();

@@ -349,7 +349,7 @@ function normaliseRequestPath(req) {
 // один слой (прокси, статика, будущий код), поэтому решение об освобождении не
 // должно зависеть от числа слоёв кодирования. Ограничение в MAX_PATH_DECODE_ROUNDS
 // не даёт зациклиться на патологических входах.
-const MAX_PATH_DECODE_ROUNDS = 8;
+const MAX_PATH_DECODE_ROUNDS = 64;
 
 function decodePathRepeatedly(requestPath) {
   let decoded = requestPath;
@@ -365,6 +365,13 @@ function decodePathRepeatedly(requestPath) {
     }
     if (next === decoded) return decoded;
     decoded = next;
+  }
+  if (decoded.includes('%')) {
+    try {
+      if (decodeURIComponent(decoded) !== decoded) return `${decoded}/..`;
+    } catch {
+      // Некорректный escape дальше не раскодируется: путь проверяется как есть.
+    }
   }
   return decoded;
 }

@@ -168,6 +168,8 @@ const GROUP_KINDS = {
 };
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const GROUP_ENVELOPE_CHARS = 80;
+const GROUP_FRAME_MIN_CHARS = 44;
+const GROUP_FRAME_MIN_BYTES = 1 + 4 + 12 + 16;
 const MAX_GROUP_FRAME = 131072;
 const MAX_EPOCH = 4294967295;
 
@@ -180,6 +182,11 @@ function isBase64OfLength(value, minChars, maxChars) {
   if (value.length < minChars || value.length > maxChars) return false;
   if (value.length % 4 !== 0) return false;
   return BASE64_RE.test(value);
+}
+
+function base64ByteLength(value) {
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  return (value.length / 4) * 3 - padding;
 }
 
 /**
@@ -229,7 +236,10 @@ function validateGroupSignal(raw) {
   } else if (kind === 'group_key') {
     if (!isEpoch(payload.epoch)) return { ok: false, error: 'bad_epoch' };
     if (!isShortString(payload.to, MAX_ID)) return { ok: false, error: 'bad_recipient' };
-    if (!isBase64OfLength(payload.envelope, GROUP_ENVELOPE_CHARS, GROUP_ENVELOPE_CHARS)) {
+    if (
+      !isBase64OfLength(payload.envelope, GROUP_ENVELOPE_CHARS, GROUP_ENVELOPE_CHARS) ||
+      base64ByteLength(payload.envelope) !== 60
+    ) {
       return { ok: false, error: 'bad_key' };
     }
     clean.epoch = payload.epoch;
@@ -241,7 +251,10 @@ function validateGroupSignal(raw) {
     if (payload.kind !== 'audio' && payload.kind !== 'video') {
       return { ok: false, error: 'bad_media_kind' };
     }
-    if (!isBase64OfLength(payload.frame, 48, MAX_GROUP_FRAME)) {
+    if (
+      !isBase64OfLength(payload.frame, GROUP_FRAME_MIN_CHARS, MAX_GROUP_FRAME) ||
+      base64ByteLength(payload.frame) < GROUP_FRAME_MIN_BYTES
+    ) {
       return { ok: false, error: 'bad_frame' };
     }
     clean.epoch = payload.epoch;

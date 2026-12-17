@@ -448,3 +448,30 @@ test('two real socket.io clients relay a group join and an addressed sender key'
   b.close();
   await new Promise((r) => io.close(r));
 });
+
+test('validateGroupSignal accepts a minimal empty encrypted group frame', () => {
+  const minimalFrame = Buffer.alloc(1 + 4 + 12 + 16).toString('base64');
+  expect(minimalFrame).toHaveLength(44);
+  const accepted = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'group_frame',
+    payload: { epoch: 1, kind: 'audio', frame: minimalFrame },
+  });
+  expect(accepted.ok).toBe(true);
+  expect(accepted.value).toMatchObject({
+    to: null,
+    kind: 'group_frame',
+    payload: { epoch: 1, kind: 'audio', frame: minimalFrame },
+  });
+
+  const truncated = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'group_frame',
+    payload: { epoch: 1, kind: 'audio', frame: Buffer.alloc(32).toString('base64') },
+  });
+  expect(truncated).toEqual({ ok: false, error: 'bad_frame' });
+});

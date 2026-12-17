@@ -227,9 +227,7 @@ export function createGroupCallSession({
   function tryStoredKey(from, keyEpoch, envelope) {
     if (keyEpoch < epoch) return;
     if (keyEpoch > epoch) {
-      if (!pendingKeys.has(`${from}:${keyEpoch}`)) {
-        pendingKeys.set(`${from}:${keyEpoch}`, { epoch: keyEpoch, envelope });
-      }
+      pendingKeys.set(`${from}:${keyEpoch}`, { epoch: keyEpoch, envelope });
       return;
     }
     if (senderKeys.has(from)) return;
@@ -297,6 +295,9 @@ export function createGroupCallSession({
     senderKeys.clear();
     receivers.clear();
     ciphers.clear();
+    for (const [pendingId, pending] of pendingKeys) {
+      if (pending.epoch < epoch) pendingKeys.delete(pendingId);
+    }
     for (const peerId of participants.keys()) flushPendingKeys(peerId);
   }
 
@@ -373,6 +374,11 @@ export function createGroupCallSession({
       const publicKey = decodePublicKey(payload.pub);
       if (!publicKey) {
         report('GROUP_PEER_KEY_INVALID');
+        return;
+      }
+      const existing = participants.get(from);
+      if (existing && existing.publicKey !== payload.pub) {
+        report('GROUP_KEY_CHANGED');
         return;
       }
       if (kind === 'group_peer' && Number.isInteger(payload.epoch)) {

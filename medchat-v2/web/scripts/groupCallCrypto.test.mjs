@@ -129,3 +129,87 @@ test('group SAS is order independent and bound to call, epoch and keys', () => {
     base
   );
 });
+
+test('sender key AAD cannot be collided through separator characters in IDs', () => {
+  const [alice, bob] = makeMembers(2);
+  const senderKey = generateSenderKey();
+  const envelope = sealSenderKey({
+    callId: CALL_ID,
+    epoch: 1,
+    senderId: 'a:b',
+    recipientId: 'c',
+    senderKey,
+    senderSecretKey: alice.secretKey,
+    recipientPublicKey: bob.publicKey,
+  });
+  assert.throws(
+    () =>
+      openSenderKey({
+        callId: CALL_ID,
+        epoch: 1,
+        senderId: 'a',
+        recipientId: 'b:c',
+        envelope,
+        senderPublicKey: alice.publicKey,
+        recipientSecretKey: bob.secretKey,
+      }),
+    /GROUP_KEY_UNWRAP_FAILED/
+  );
+  assert.deepEqual(
+    openSenderKey({
+      callId: CALL_ID,
+      epoch: 1,
+      senderId: 'a:b',
+      recipientId: 'c',
+      envelope,
+      senderPublicKey: alice.publicKey,
+      recipientSecretKey: bob.secretKey,
+    }),
+    senderKey
+  );
+});
+
+test('replay protection keeps old nonces rejected after a long frame sequence', () => {
+  const key = generateSenderKey();
+  const cipher = createGroupFrameCipher({
+    key,
+    callId: CALL_ID,
+    epoch: 1,
+    senderId: 'user_1',
+    kind: 'video',
+  });
+  const receiver = createGroupFrameReceiver({
+    key,
+    callId: CALL_ID,
+    epoch: 1,
+    senderId: 'user_1',
+    kind: 'video',
+  });
+  const first = cipher.encrypt(new Uint8Array([1]));
+  const second = cipher.encrypt(new Uint8Array([2]));
+  assert.deepEqual(receiver.decrypt(second), new Uint8Array([2]));
+  assert.deepEqual(receiver.decrypt(first), new Uint8Array([1]));
+  assert.throws(() => receiver.decrypt(first), /GROUP_FRAME_REPLAY/);
+  for (let index = 0; index < 8300; index += 1) {
+    receiver.decrypt(cipher.encrypt(new Uint8Array([index & 0xff])));
+  }
+  assert.throws(() => receiver.decrypt(first), /GROUP_FRAME_REPLAY/);
+  assert.throws(() => receiver.decrypt(second), /GROUP_FRAME_REPLAY/);
+});
+
+test('group SAS rejects malformed public keys', () => {
+  const [alice, bob] = makeMembers(2);
+  assert.throws(
+    () => computeGroupSas({ callId: CALL_ID, epoch: 0, publicKeys: [alice.publicKey, 'not-a-key'] }),
+    /GROUP_KEY_INVALID/
+  );
+  assert.throws(
+    () =>
+      computeGroupSas({
+        callId: CALL_ID,
+        epoch: 0,
+        publicKeys: [alice.publicKey, bob.publicKey.slice(0, 43)],
+      }),
+    /GROUP_KEY_INVALID/
+  );
+});

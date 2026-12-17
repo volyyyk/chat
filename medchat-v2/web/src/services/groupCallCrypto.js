@@ -27,7 +27,8 @@ const TAG_BYTES = 16;
 const FRAME_VERSION = 1;
 const FRAME_HEADER_BYTES = 1 + 4 + NONCE_BYTES;
 const MAX_EPOCH = 0xffffffff;
-const MAX_REPLAY_CACHE = 8192;
+const REPLAY_WINDOW = 2048;
+const MAX_NONCE_PREFIXES = 64;
 const MAX_ENVELOPE_CHARS = 512;
 
 function toBase64(bytes) {
@@ -81,6 +82,15 @@ function validateKind(kind) {
   return kind;
 }
 
+function encodeFields(parts) {
+  let text = '';
+  for (const part of parts) {
+    const value = String(part);
+    text += `${encoder.encode(value).length}:${value}`;
+  }
+  return encoder.encode(text);
+}
+
 export function generateGroupKeyPair() {
   const secretKey = x25519.utils.randomPrivateKey();
   const publicKey = x25519.getPublicKey(secretKey);
@@ -98,8 +108,20 @@ export function computeGroupSas({ callId, epoch, publicKeys }) {
   validateId(callId);
   validateEpoch(epoch);
   if (!Array.isArray(publicKeys) || publicKeys.length === 0) throw new Error('GROUP_KEY_INVALID');
-  const sorted = [...publicKeys].map(String).sort();
-  const digest = sha256(encoder.encode([PREFIX + 'sas', callId, epoch, ...sorted].join(':')));
+  const sorted = publicKeys.map((value) => {
+    if (typeof value !== 'string' || value.length !== 44 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+      throw new Error('GROUP_KEY_INVALID');
+    }
+    let bytes;
+    try {
+      bytes = fromBase64(value);
+    } catch (error) {
+      throw new Error('GROUP_KEY_INVALID');
+    }
+    if (bytes.length !== KEY_BYTES) throw new Error('GROUP_KEY_INVALID');
+    return value;
+  }).sort();
+  const digest = sha256(encodeFields([PREFIX + 'sas', callId, epoch, ...sorted]));
   const value = (((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) >>> 0) % 1000000;
   const digits = String(value).padStart(6, '0');
   return digits.slice(0, 3) + ' ' + digits.slice(3);
@@ -126,7 +148,7 @@ function derivePairwiseKey({ callId, mySecretKey, peerPublicKey }) {
 }
 
 function keyWrapAad({ callId, epoch, senderId, recipientId }) {
-  return encoder.encode([PREFIX + 'key', callId, epoch, senderId, recipientId].join(':'));
+  return encodeFields([PREFIX + 'key', callId, epoch, senderId, recipientId]);
 }
 
 export function sealSenderKey({
@@ -206,7 +228,7 @@ export function openSenderKey({
 }
 
 function frameAad({ callId, epoch, senderId, kind }) {
-  return encoder.encode([PREFIX + 'frame', callId, epoch, senderId, kind].join(':'));
+  return encodeFields([PREFIX + 'frame', callId, epoch, senderId, kind]);
 }
 
 function writeUint32BE(target, offset, value) {
@@ -270,7 +292,45 @@ export function createGroupFrameCipher({ key, callId, epoch, senderId, kind }) {
 export function createGroupFrameReceiver({ key, callId, epoch, senderId, kind }) {
   validateCipherParams({ key, callId, epoch, senderId, kind });
   const aad = frameAad({ callId, epoch, senderId, kind });
-  const seen = new Set();
+  const windows = new Map();
+
+  function readCounter(nonce) {
+    const high = readUint32BE(nonce, 4);
+    const low = readUint32BE(nonce, 8);
+    if (high > 0x1fffff) throw new Error('GROUP_FRAME_REPLAY');
+    return high * 0x100000000 + low;
+  }
+
+  function checkReplay(nonce) {
+    const prefixKey = toBase64(nonce.slice(0, 4));
+    const counter = readCounter(nonce);
+    const state = windows.get(prefixKey);
+    if (!state) return { prefixKey, counter };
+    if (counter > state.max) return { prefixKey, counter };
+    if (state.max - counter >= REPLAY_WINDOW) throw new Error('GROUP_FRAME_REPLAY');
+    if (state.seen.has(counter)) throw new Error('GROUP_FRAME_REPLAY');
+    return { prefixKey, counter };
+  }
+
+  function recordReplay(prefixKey, counter) {
+    let state = windows.get(prefixKey);
+    if (!state) {
+      if (windows.size >= MAX_NONCE_PREFIXES) {
+        throw new Error('GROUP_FRAME_INVALID');
+      }
+      windows.set(prefixKey, { max: counter, seen: new Set([counter]) });
+      return;
+    }
+    if (counter > state.max) {
+      state.max = counter;
+      state.seen = new Set([counter]);
+      return;
+    }
+    state.seen.add(counter);
+    for (const seenCounter of state.seen) {
+      if (state.max - seenCounter >= REPLAY_WINDOW) state.seen.delete(seenCounter);
+    }
+  }
 
   return {
     decrypt(frame) {
@@ -281,19 +341,14 @@ export function createGroupFrameReceiver({ key, callId, epoch, senderId, kind })
       const frameEpoch = readUint32BE(frame, 1);
       if (frameEpoch !== epoch) throw new Error('GROUP_FRAME_EPOCH_MISMATCH');
       const nonce = frame.slice(5, 5 + NONCE_BYTES);
-      const nonceKey = toBase64(nonce);
-      if (seen.has(nonceKey)) throw new Error('GROUP_FRAME_REPLAY');
+      const { prefixKey, counter } = checkReplay(nonce);
       let plain;
       try {
         plain = gcm(key, nonce, aad).decrypt(frame.slice(FRAME_HEADER_BYTES));
       } catch (error) {
         throw new Error('GROUP_FRAME_AUTH_FAILED');
       }
-      if (seen.size >= MAX_REPLAY_CACHE) {
-        const oldest = seen.values().next().value;
-        seen.delete(oldest);
-      }
-      seen.add(nonceKey);
+      recordReplay(prefixKey, counter);
       return plain;
     },
   };
