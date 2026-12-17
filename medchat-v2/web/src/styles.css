@@ -1380,6 +1380,9 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   background: var(--surface); color: var(--text);
   transition: border-color var(--dur-feedback) var(--ease-out);
 }
+.chat-input-field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.chat-input-field textarea { width: 100%; }
+.chat-input-label { color: var(--text-muted); font-size: 12px; letter-spacing: .02em; }
 .chat-input textarea::placeholder { color: var(--text-muted); }
 .chat-input textarea:focus-visible { border-color: var(--primary); }
 .chat-send { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }

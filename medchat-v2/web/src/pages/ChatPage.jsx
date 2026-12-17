@@ -1869,14 +1869,18 @@ const ChatPage = () => {
         </div>
 
         <form className="chat-input" onSubmit={handleSend}>
-          <textarea
-            rows={2}
-            placeholder="Напишите сообщение…"
-            aria-label="Сообщение"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleTyping}
-          />
+          <div className="chat-input-field">
+            <label className="chat-input-label" htmlFor="chat-message-input">Напишите сообщение</label>
+            <textarea
+              id="chat-message-input"
+              rows={2}
+              placeholder="Напишите сообщение…"
+              aria-label="Сообщение"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleTyping}
+            />
+          </div>
           <div className="chat-send">
             <span className="chat-hint">{text.trim() ? text.trim().length + " симв." : "Сквозное шифрование"}</span>
             <button className="btn btn-primary chat-send-btn" type="submit" disabled={sending || !text.trim()}>
