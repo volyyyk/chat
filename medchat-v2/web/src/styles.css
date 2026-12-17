@@ -358,7 +358,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 
 /* Small screens */
 @media (max-width: 960px) {
-  .sidebar { flex-basis: 212px; width: 212px; }
+  .sidebar { flex-basis: 236px; width: 236px; }
   .content { padding: 26px 22px; }
   .chat-list { flex-basis: 290px; width: 290px; }
 }
@@ -1075,7 +1075,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 }
 
 /* Телефон и узкий планшет: компактная шапка, нижняя панель разделов и шторка «Ещё» */
-@media (max-width: 860px) {
+@media (max-width: 767px) {
   html, body { overflow-x: hidden; }
   .layout {
     display: flex; flex-direction: column;
@@ -1233,7 +1233,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .auth-patient-entry .btn { width: 100%; }
 }
 
-@media (min-width: 861px) {
+@media (min-width: 768px) {
   .tabbar, .more-sheet, .sheet-scrim { display: none; }
 }
 
@@ -1291,7 +1291,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .chat-input textarea { min-height: 44px; border-radius: var(--radius-sm); }
 .chat-input .btn { min-height: 44px; min-width: 44px; }
 
-@media (max-width: 860px) {
+@media (max-width: 767px) {
   .chat-header { grid-template-columns: 1fr; }
   .chat-header .chat-actions { width: 100%; overflow-x: visible; padding-bottom: 2px; justify-content: flex-start; flex-wrap: wrap; }
   .chat-header .chat-actions .btn { flex: 0 0 auto; }
@@ -1811,7 +1811,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 .diag-event-meta { overflow-wrap: anywhere; }
 .diag-event-result { white-space: nowrap; }
 .diag-export-title { overflow-wrap: anywhere; }
-@media (max-width: 860px) {
+@media (max-width: 767px) {
   .diag-event-detail { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .diag-event-detail dt { margin-top: 6px; }
   .diag-toolbar { margin-bottom: 10px; }
@@ -1819,7 +1819,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
   .diag-sync .diag-actions { margin: 8px 0 12px; }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 767px) {
   .dash { gap: 14px; }
   .dash-hero { align-items: flex-start; gap: 10px; }
   .dash-title { margin: 2px 0 6px; font-size: 26px; }
