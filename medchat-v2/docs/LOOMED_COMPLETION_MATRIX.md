@@ -1,7 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
-- **Срез:** `7c691e9`, 2026-12-16 (обновлены проверки после дизайн-прохода Web, клиентского Trace, Bluetooth LE и frame-level crypto звонков)
+- **Срез:** `d472b12`, 2026-12-17 (клиентский Trace: синхронизация не трассирует собственный запрос, события во время отправки досылаются следующим проходом)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)
 
@@ -103,7 +103,7 @@ DONE ставится только там, где в этом срезе про�
 | Экран «Диагностика и Trace» (`web/src/pages/DiagnosticsPage.jsx`, маршрут `/diagnostics`, карточка в настройках) | PASS (Web) | браузер 390 и 1280, светлая и тёмная тема; фильтр по `trace_id` и подтверждение экспорта проверены вручную |
 | Журнал на мобильном клиенте (`mobile/src/services/trace.js`, `DiagnosticsScreen.js`) | DONE (мобильный Trace реализован в `0e06307`) | 15+ тестов `trace.jest.test.js`; прогон на устройстве NOT VERIFIED |
 | Серверное хранилище Trace: `POST /api/trace/events` (батч до 100, строгий whitelist, идемпотентность по `eventId`, нормализация route), `GET /api/trace/events` (только свои события, фильтры `traceId`/`requestId`/`eventType`, курсорная пагинация), TTL 72 ч + sweeper | DONE (сервер) | миграция `0021-trace-events`; 12 unit-тестов `server/tests/trace.test.js`; 5 Postgres-тестов `server/tests/postgres/trace.pg.test.js`; живой прогон через Preview API (login 200, POST 201, GET 200) |
-| Клиентская отправка Trace (`web/src/services/traceSync.js`): офлайн-очередь, повтор с backoff, идемпотентные `eventId`, rate limit, экспорт JSON/отчёт с подтверждением | DONE (Web) | `web/scripts/traceSync.test.mjs`; экран «Диагностика и Trace» проверен в браузере 390 и 1280 |
+| Клиентская отправка Trace (`web/src/services/traceSync.js`): офлайн-очередь, повтор с backoff, идемпотентные `eventId`, rate limit, экспорт JSON/отчёт с подтверждением | DONE (Web) | `web/scripts/traceSync.test.mjs` (включая регрессию: sync-запрос не пишет собственный `http.request`, событие во время отправки досылается); `mobile/src/services/traceSync.jest.test.js`; экран «Диагностика и Trace» проверен в браузере 320, 390 и 1280: после «Синхронизировать» — «В очереди: 0», предпросмотр экспорта с подтверждением |
 | Bluetooth LE discovery/pairing: JS-протокол (`bluetoothProtocol.js`, `bluetoothService.js`, `webBluetooth.js`), нативные модули Swift/Kotlin | PARTIAL | `web/scripts/bluetooth.test.mjs`, `mobile/src/services/bluetoothService.jest.test.js`; нативные модули не компилировались, на устройствах NOT VERIFIED |
 | Frame-level E2EE групповых звонков (`web/src/services/groupCallCrypto.js`) | PARTIAL | `web/scripts/groupCallCrypto.test.mjs`; сессия/SFU и серверная валидация сигналов не сделаны |
 
