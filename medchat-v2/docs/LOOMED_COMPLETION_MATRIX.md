@@ -68,7 +68,9 @@ DONE ставится только там, где в этом срезе про�
 
 | Проверка | Команда | Итог | Код |
 |---|---|---|---|
-| Веб-тесты | `cd medchat-v2/web && npm test` | 156 тестов, 156 pass, 0 fail (2026-12-17, `65dfa70`) | 0 |
+| Веб-тесты | `cd medchat-v2/web && npm test` | 162 теста, 162 pass, 0 fail (2026-12-17, `022e91c`) | 0 |
+| Групповые звонки (web) | `node --test scripts/groupCallSession.test.mjs scripts/groupCallCrypto.test.mjs` | 9/9 pass: обмен ключами, ротация epoch при выходе, pending-ключи, отправитель, replay, tampering, старые эпохи (2026-12-17) | 0 |
+| Групповые сигналы (server) | `npx jest tests/callSignaling.test.js --runInBand --silent` | 10/10 pass: валидация `group_*` и relay между двумя socket.io-клиентами (2026-12-17) | 0 |
 | Точечные web-тесты | `node --test scripts/vite-config.test.mjs` / `scripts/traceSync.test.mjs` | 5/5 pass и 8/8 pass (2026-12-17) | 0 |
 | Сервер: rate limiter | `npx jest tests/rateLimiter.test.js --runInBand --silent` | 64/64 passed (2026-12-17) | 0 |
 | PostgreSQL integration suite | `DB_PASSWORD=postgres npx jest --config tests/postgres/jest.config.js --runInBand --forceExit` | 7 suites, 85 tests passed (2026-12-17) | 0 |
@@ -76,11 +78,13 @@ DONE ставится только там, где в этом срезе про�
 | Веб-сборка | `npm run build` | ✓ built in 299 ms | 0 |
 | Мобильные тесты | `cd medchat-v2/mobile && npx jest --silent` | 10 наборов, 94 теста pass | 0 |
 | Мобильный lint | `npx eslint src/` | 0 ошибок, 105 предупреждений (прежние) | 0 |
-| Сервер | `cd medchat-v2/server && DB_NAME=medchat JWT_SECRET=ci-test-secret-1234 npx jest --runInBand --silent` | 792 pass, 9 skipped (75 наборов, 1 skipped) | 0 |
-| Сервер lint | `npx eslint src/` | 0 ошибок, 73 предупреждения (прежние) | 0 |
+| Сервер | `cd medchat-v2/server && DB_HOST=127.0.0.1 DB_PASSWORD=postgres DB_NAME=medchat_it_test JWT_SECRET=ci-test-secret-1234 npx jest --runInBand --silent` | 796 passed, 9 skipped (75 наборов passed, 1 skipped) on `022e91c` (2026-12-17) | 0 |
+| Сервер lint | `npm run lint` | 0 ошибок, 74 предупреждения (прежние) | 0 |
 | Интерфейс 390×844 | Preview (порт 3000, сборка ветки, API 5000 — сервер ветки, БД `loomed_preview_2d21939`): вход → «Последние чаты» → Чаты → чат → Настройки → Безопасность → Диагностика и Trace | success, overflow нет, клипа 0, наложений 0, низкого контраста 0, JS-ошибок страницы нет (два 401 `/api/auth/refresh` при анонимной загрузке — ожидаемо) | 0 |
 | Интерфейс 1280×900 | вход → «Последние чаты» → переключение тёмной темы → Диагностика и Trace | success, те же показатели | 0 |
 | QR-перенос (API+e2e) | init → chunk → finalize → consume через preview API; страница `/transfer` в браузере | consume 200, QR расшифрован; импорт ключей в HTTP-превью остановлен fail-closed WebCrypto | 0 |
+| Интерфейс 390/768/1280 (2026-12-17, `022e91c`/`54f4d88`) | живой Preview (не перезапускался): вход `doctor@medchat.test` → «Кабинет врача»; 1280 → «Настройки»; 768 → «Чаты» → «Активные чаты» | success на всех трёх, overflow/clipped/overlaps/lowContrast = 0, pageErrors = [] | 0 |
+| Экран оператора `/doctor-review` (2026-12-17) | вход `admin@medchat.test` на 390 (лист «Ещё» → «Подтверждение врачей») и 1280 | «Оператор клиники» отображается, overflow/ошибок нет; подтверждение/отзыв в UI не нажимались | 0 |
 
 Единственная сетевая ошибка в браузерных прогонах — `GET /api/auth/refresh` → 401 при анонимной загрузке: сессии ещё нет, к вёрстке отношения не имеет. Preview работает на `loomed` (миграции 0017–0021 применены), вход `doctor@medchat.test` / `TESTCLINIC` проверен через API (200).
 
