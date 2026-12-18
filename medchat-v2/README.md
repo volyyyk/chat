@@ -21,6 +21,27 @@
 
 ## Быстрый старт
 
+### Запуск одной кнопкой (рекомендуется)
+
+Всё лежит в GitHub: https://github.com/volyyyk/chat (ветка `main`). Скачайте репозиторий
+(`git clone https://github.com/volyyyk/chat.git` или **Code → Download ZIP**) и откройте
+папку `medchat-v2/launcher`:
+
+- Windows: двойной клик `start-loomed.cmd` (сервер + web + публичный HTTPS-адрес для
+  телефона/других сетей) или `start-loomed-lan.cmd` (только этот ПК и локальная сеть);
+  `stop-loomed.cmd` — остановить;
+- macOS/Linux: `cd medchat-v2/launcher && node launch.js` (меню) или
+  `node launch.js server --tunnel`.
+
+Лаунчер сам поднимает PostgreSQL/Redis/MinIO в Docker, создаёт `server/.env`, ставит
+зависимости, делает seed, запускает сервер (`:5000`) и web (`:3002`) или Expo для
+пациента и печатает логины/пароли. Нужны Node.js 26.14+ и Docker Desktop.
+
+Пошагово для ПК, Android, iPhone и работы через разные сети (LAN, Cloudflare Quick Tunnel,
+свой VPS): [docs/LAUNCH_AND_DEVICES.md](docs/LAUNCH_AND_DEVICES.md).
+
+### Ручной запуск
+
 Из корня `medchat-v2/` установите все зависимости по lock-файлам:
 
 ```bash

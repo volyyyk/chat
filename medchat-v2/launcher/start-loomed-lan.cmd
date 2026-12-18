@@ -6,7 +6,7 @@ cd /d "%~dp0"
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo Node.js не найден. Установите Node.js 20 LTS с https://nodejs.org/ и запустите этот файл снова.
+  echo Node.js не найден. Установите Node.js 26.14+ с https://nodejs.org/ и запустите этот файл снова.
   pause
   exit /b 1
 )

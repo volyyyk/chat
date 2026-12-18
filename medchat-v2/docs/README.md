@@ -11,6 +11,7 @@
 
 ## Запуск и эксплуатация
 
+- [LAUNCH_AND_DEVICES.md](LAUNCH_AND_DEVICES.md) — запуск «одной кнопкой»: где взять launcher в GitHub, как запустить на Windows/macOS/Linux, подключить Android/iPhone/ПК в одной Wi‑Fi и через бесплатный HTTPS-туннель или VPS.
 - [GETTING_STARTED.md](GETTING_STARTED.md) — локальный запуск и тестовые сценарии.
 - [FIRST_TEST_RUN.md](FIRST_TEST_RUN.md) — первый ручной прогон клиентов.
 - [DEPLOY.md](DEPLOY.md) — production-подобный Docker-контур: состав, переменные, порядок запуска, откаты и регуляторные шаги; перед командами сверяйтесь с ним.

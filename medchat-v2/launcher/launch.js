@@ -3,21 +3,24 @@
  * Loomed v2 — Launcher
  * ---------------------------------------------------------------------------
  * Одно-кнопочный запуск нужной стороны проекта:
- *   node launch.js            — интерактивное меню (1/2/3/4)
+ *   node launch.js            — интерактивное меню (1-5)
  *   node launch.js clinic     — администратор клиники (web + сервер)
  *   node launch.js doctor     — врач (web + сервер)
  *   node launch.js patient    — пациент (мобильный клиент Expo + сервер)
  *   node launch.js all        — всё сразу
+ *   node launch.js server     — сервер + web-клиент для другого ПК/телефона в сети
+ *   Флаг --tunnel — публичный HTTPS-адрес Cloudflare Quick Tunnel.
  *
  * Что делает launcher:
  *   1. Поднимает инфраструктуру из medchat-v2/docker (postgres, redis, minio)
  *      через `docker compose up -d` (только эти три сервиса, НЕ контейнер server).
- *   2. Проверяет, что сервер уже не запущен (health-check на :3000).
+ *   2. Если нет server/.env — создаёт его из .env.example со случайным JWT_SECRET.
+ *   3. Проверяет, что сервер уже не запущен (health-check на :5000).
  *      Если не запущен — ставит зависимости сервера (при отсутствии),
- *      прогоняет сид тестовых данных (идемпотентно) и запускает сервер.
- *   3. Для clinic/doctor — запускает web-клиент на http://localhost:3002
+ *      прогоняет сид тестовых данных (идемпотентно) и запускает сервер на :5000.
+ *   4. Для clinic/doctor — запускает web-клиент на http://localhost:3002
  *      и открывает браузер; для patient — запускает expo start (QR в терминале).
- *   4. Печатает логины/пароли тестовых аккаунтов выбранной роли.
+ *   5. Печатает логины/пароли тестовых аккаунтов выбранной роли.
  *
  * Папка launcher полностью автономна: не меняет код server/web/mobile,
  * все свои временные файлы (логи, PID-файл) держит внутри launcher/.run/.
@@ -34,6 +37,8 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
+const os = require('os');
 const readline = require('readline');
 
 const LAUNCHER_DIR = __dirname;
@@ -332,7 +337,31 @@ async function ensureInfrastructure() {
   }
 }
 
+function lanAddress() {
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const net of list || []) {
+      if (net.family === 'IPv4' && !net.internal) return net.address;
+    }
+  }
+  return 'localhost';
+}
+
+function ensureServerEnv() {
+  const envFile = path.join(SERVER_DIR, '.env');
+  const exampleFile = path.join(SERVER_DIR, '.env.example');
+  if (fs.existsSync(envFile) || !fs.existsSync(exampleFile)) return null;
+  const secret = crypto.randomBytes(32).toString('hex');
+  const text = fs.readFileSync(exampleFile, 'utf8')
+    .replace(/^JWT_SECRET=.*$/m, 'JWT_SECRET=' + secret)
+    .replace(/^FRONTEND_URL=.*$/m, 'FRONTEND_URL=' + WEB_URL);
+  fs.writeFileSync(envFile, text);
+  ok('Создан server/.env из .env.example (случайный JWT_SECRET).');
+  return { JWT_SECRET: secret };
+}
+
 async function ensureServer() {
+  const envDefaults = ensureServerEnv() || {};
   step('Проверяю сервер на ' + SERVER_URL + ' ...');
   const running = await httpGet(SERVER_URL + '/health', 1500);
   if (running.ok) {
@@ -353,7 +382,14 @@ async function ensureServer() {
   }
 
   step('Прогоняю сид тестовых данных (идемпотентно)...');
-  const seed = spawnLogged('seed', 'npm', ['run', 'seed:test'], { cwd: SERVER_DIR, env: { ...process.env, NODE_ENV: 'development' } });
+  const serverEnv = {
+    ...process.env,
+    ...envDefaults,
+    NODE_ENV: 'development',
+    PORT: new URL(SERVER_URL).port,
+    FRONTEND_URL: process.env.FRONTEND_URL || WEB_URL,
+  };
+  const seed = spawnLogged('seed', 'npm', ['run', 'seed:test'], { cwd: SERVER_DIR, env: serverEnv });
   const seedCode = await new Promise((resolve) => seed.on('exit', resolve));
   if (seedCode === 0) {
     ok('Тестовые данные на месте.');
@@ -361,8 +397,8 @@ async function ensureServer() {
     warn('seed:test вернул ' + seedCode + ' (возможно, уже созданы). Лог: ' + path.join(LOG_DIR, 'seed.log'));
   }
 
-  step('Запускаю сервер на :3000 ...');
-  const server = spawnLogged('server', 'npm', ['start'], { cwd: SERVER_DIR, env: { ...process.env, NODE_ENV: 'development' } });
+  step('Запускаю сервер на :' + new URL(SERVER_URL).port + ' ...');
+  const server = spawnLogged('server', 'npm', ['start'], { cwd: SERVER_DIR, env: serverEnv });
   recordPid('server', server);
   server.on('exit', (code) => warn('Сервер завершился с кодом ' + code + ' (лог: ' + path.join(LOG_DIR, 'server.log') + ')'));
 
@@ -397,6 +433,7 @@ async function startWebClient() {
       ...process.env,
       PORT: String(WEB_PORT),
       BROWSER: 'none', // браузер откроет launcher, когда сервер готов
+      VITE_DEV_API_URL: SERVER_URL,
       VITE_API_URL: SERVER_URL,
       VITE_WS_URL: SERVER_URL,
       // Vite пускает только перечисленные Host: localhost + домены туннеля.
@@ -427,10 +464,13 @@ async function startMobileClient() {
     }
     ok('Зависимости мобильного клиента установлены.');
   }
+  const mobileLanApi = 'http://' + lanAddress() + ':' + new URL(SERVER_URL).port;
   const mobile = spawnLogged('mobile', 'npx', ['expo', 'start'], {
     cwd: MOBILE_DIR,
     env: {
       ...process.env,
+      EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL || mobileLanApi,
+      EXPO_PUBLIC_WS_URL: process.env.EXPO_PUBLIC_WS_URL || mobileLanApi,
       REACT_NATIVE_PACKAGER_HOSTNAME: process.env.REACT_NATIVE_PACKAGER_HOSTNAME || '', // пусто = авто-LAN IP
     },
   });

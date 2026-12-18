@@ -65,8 +65,11 @@
   (Redis с fallback), fail-fast на слабый JWT_SECRET, privateKey не покидает
   сервер, цены только серверные (клиентские суммы игнорируются), серверная
   валидация E2E-конвертов (лимиты размеров, пустой content, бокс отправителя).
-- **Запуск «по кнопке»**: `launcher` поднимает docker-инфраструктуру, сид, сервер,
-  web-клинику и Expo-пациента одной командой (`node launch.js`).
+- **Запуск «по кнопке»**: `medchat-v2/launcher` поднимает docker-инфраструктуру, создаёт
+  `server/.env`, сид, сервер (:5000), web-клинику (:3002) и Expo-пациента одной командой
+  (`node launch.js`) или кликом (`start-loomed.cmd` / `start-loomed-lan.cmd` на Windows).
+  Инструкция для ПК, Android, iPhone и разных сетей (LAN, бесплатный HTTPS-туннель, VPS):
+  [`medchat-v2/docs/LAUNCH_AND_DEVICES.md`](medchat-v2/docs/LAUNCH_AND_DEVICES.md).
 - **CI с e2e на каждый пуш**: unit + integration + security без БД, плюс
   e2e-smoke по основным ролям против Postgres+Redis; диагностические логи
   загружаются как краткоживущие GitHub Actions Artifacts (не коммитятся в main).

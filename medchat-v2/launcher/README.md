@@ -4,6 +4,16 @@
 Она не нужна приложению: ни один файл `server/`, `web/`, `mobile/` не ссылается на неё.
 Папку можно удалить в любой момент — как это сделать безопасно, см. ниже.
 
+## Где взять и как запустить
+
+Launcher — это папка `medchat-v2/launcher/` в GitHub-репозитории
+[`volyyyk/chat`](https://github.com/volyyyk/chat) (ветка `main`). Отдельно скачивать
+нечего: клонируйте репозиторий (`git clone https://github.com/volyyyk/chat.git`) или
+скачайте ZIP (**Code → Download ZIP**), затем откройте `medchat-v2/launcher`.
+
+Пошаговая инструкция для Windows/macOS/Linux, Android, iPhone и разных сетей —
+[`../docs/LAUNCH_AND_DEVICES.md`](../docs/LAUNCH_AND_DEVICES.md).
+
 ## Что умеет
 
 Запускает выбранную сторону проекта одной командой или одной «кнопкой» в меню:
@@ -24,7 +34,7 @@
 
 Двойной клик по файлу в `launcher/`:
 
-- `start-loomed.cmd` — поднимает сервер, веб-клиент и публичный HTTPS-адрес (печатает его в окне). Нужны Node.js 20+ и запущенный Docker Desktop;
+- `start-loomed.cmd` — поднимает сервер, веб-клиент и публичный HTTPS-адрес (печатает его в окне). Нужны Node.js 26.14+ и запущенный Docker Desktop;
 - `start-loomed-lan.cmd` — то же без публичного адреса (только этот компьютер и локальная сеть);
 - `stop-loomed.cmd` — останавливает сервер, web и туннель.
 
