@@ -38,12 +38,16 @@ test('doctor registration uses the doctor endpoint contract and sends specialty 
 test('web registration uses the supported endpoint and server category values', () => {
   const auth = read('../web/src/context/AuthContext.jsx');
   const page = read('../web/src/pages/RegisterPage.jsx');
+  const specialty = read('../web/src/utils/doctorSpecialty.js');
   const route = read('../server/src/routes/auth.js');
   const validator = read('../server/src/validators/auth.js');
   assert.match(auth, /api\.post\('\/api\/auth\/register'/);
   assert.match(auth, /role:\s*'doctor'/);
   assert.match(auth, /delete payload\.confirmPassword/);
-  assert.match(page, /category:\s*SPECIALTIES\[0\]\.value/);
+  assert.match(page, /buildDoctorRegistration\(/);
+  assert.match(page, /SPECIALTIES\.map\(\(item\) => \(/);
+  assert.match(page, /<option key=\{item\.value\} value=\{item\.value\}>/);
+  assert.match(specialty, /category:\s*SPECIALTIES|category,\s*\n/);
   assert.match(route, /category:\s*category \|\| null/);
   assert.match(validator, /'cardiologist'/);
 });
