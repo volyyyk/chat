@@ -10,6 +10,7 @@ const { validate } = require('../middleware/validation');
 const { authenticate, authorize, isDoctor } = require('../middleware/auth');
 const {
   uploadFileSchema,
+  initChunkedFileSchema,
   listFileSchema,
   updateFileSchema,
   fileMetadataSchema,
@@ -75,6 +76,18 @@ router.use(authenticate());
  *               $ref: '#/components/schemas/File'
  */
 router.post('/upload', uploadSingle, validate(uploadFileSchema), FileController.upload);
+
+// Resumable MCF2 chunked upload: one chunk of ciphertext per request
+const CHUNK_BODY_LIMIT = 1024 * 1024 + 16;
+router.post('/chunked', validate(initChunkedFileSchema), FileController.initChunkedUpload);
+router.put(
+  '/:id/chunks/:index',
+  express.raw({ type: 'application/octet-stream', limit: CHUNK_BODY_LIMIT }),
+  FileController.uploadChunk
+);
+router.post('/:id/chunks/complete', FileController.completeChunkedUpload);
+router.get('/:id/chunks', FileController.listChunks);
+router.get('/:id/chunks/:index', FileController.downloadChunk);
 
 /**
  * @swagger

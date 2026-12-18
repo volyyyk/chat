@@ -8,6 +8,7 @@ const {
   GetObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
 } = require('@aws-sdk/client-s3');
 const dotenv = require('dotenv');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
@@ -139,6 +140,23 @@ const minioClient = {
   async statObject(bucket, key) {
     const result = await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
     return { ...result, size: result.ContentLength };
+  },
+
+  async listObjects(bucket, prefix) {
+    const objects = [];
+    let continuationToken;
+    do {
+      const result = await s3Client.send(new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+      }));
+      for (const item of result.Contents || []) {
+        if (item.Key) objects.push({ Key: item.Key, Size: item.Size });
+      }
+      continuationToken = result.IsTruncated ? result.NextContinuationToken : undefined;
+    } while (continuationToken);
+    return objects;
   },
 };
 

@@ -10,6 +10,7 @@
 const FileController = require('../src/controllers/fileController');
 const DeletionCommandController = require('../src/controllers/deletionCommandController');
 const BackupController = require('../src/controllers/backupController');
+const ChatController = require('../src/controllers/chatController');
 const relayService = require('../src/services/relayService');
 const { assertAllowed } = require('../src/regional/policyEngine');
 
@@ -91,5 +92,41 @@ describe('regional policy enforcement', () => {
     expect(error).toBeDefined();
     expect(error.status).toBe(403);
     expect(error.code).toBe('POLICY_DENIED');
+  });
+
+  test('chat creation rejects an unknown jurisdiction and out-of-range file retention', async () => {
+    const unknown = await invoke(ChatController.create, {
+      user: { id: 'u1', role: 'doctor', jurisdiction: 'zz' },
+      body: { doctorId: 'd1', patientId: 'p1', fileRetentionDays: 3 },
+    });
+    expect(unknown.error).toBeDefined();
+    expect(unknown.error.status).toBe(403);
+    expect(unknown.error.code).toBe('POLICY_DENIED');
+
+    const outOfRange = await invoke(ChatController.create, {
+      user: { id: 'u1', role: 'doctor', jurisdiction: 'ru' },
+      body: { doctorId: 'd1', patientId: 'p1', fileRetentionDays: 45 },
+    });
+    expect(outOfRange.error).toBeDefined();
+    expect(outOfRange.error.status).toBe(403);
+    expect(outOfRange.error.code).toBe('POLICY_DENIED');
+  });
+
+  test('MLS group creation rejects an unknown jurisdiction and out-of-range file retention', async () => {
+    const unknown = await invoke(ChatController.createGroup, {
+      user: { id: 'u1', role: 'doctor', jurisdiction: 'zz' },
+      body: { participantUserIds: ['u2'] },
+    });
+    expect(unknown.error).toBeDefined();
+    expect(unknown.error.status).toBe(403);
+    expect(unknown.error.code).toBe('POLICY_DENIED');
+
+    const outOfRange = await invoke(ChatController.createGroup, {
+      user: { id: 'u1', role: 'doctor', jurisdiction: 'ru' },
+      body: { participantUserIds: ['u2'], fileRetentionDays: 45 },
+    });
+    expect(outOfRange.error).toBeDefined();
+    expect(outOfRange.error.status).toBe(403);
+    expect(outOfRange.error.code).toBe('POLICY_DENIED');
   });
 });

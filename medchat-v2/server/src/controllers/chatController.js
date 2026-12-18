@@ -11,6 +11,7 @@ const PaymentService = require('../services/paymentService');
 const relayService = require('../services/relayService');
 const messageStatusService = require('../services/messageStatusService');
 const guestAccess = require('../services/guestAccessService');
+const { assertAllowed } = require('../regional/policyEngine');
 const { canAccessChat } = require('../utils/chatAccess');
 const { buildFrontendUrl } = require('../utils/frontendUrl');
 const { validateE2EEnvelope, isE2ERequired, isUserContentType } = require('../utils/e2eEnvelope');
@@ -94,6 +95,8 @@ class ChatController {
   static async create(req, res, next) {
     try {
       const { doctorId, patientId, clinicId, type, priority, title, settings, fileRetentionDays, createdBy } = req.body;
+      const requestedRetention = fileRetentionDays || 3;
+      const retentionDecision = assertAllowed(req.user.jurisdiction, 'file_retention', requestedRetention);
 
       // Validate participants
       const doctor = await models.Doctor.findByPk(doctorId, {
@@ -134,7 +137,7 @@ class ChatController {
         priority: priority || 'normal',
         title: title || `${doctor.user?.fullName || 'Doctor'} - ${patient.user?.fullName || 'Patient'}`,
         settings: settings || {},
-        fileRetentionDays: fileRetentionDays || 3,
+        fileRetentionDays: retentionDecision.value ?? requestedRetention,
         createdBy: createdBy || (req.user.role === 'doctor' ? 'doctor' : 'patient'),
         encryptionKey: keyPair.publicKey, // Store public key for reference
         isEncrypted: true,
@@ -172,6 +175,8 @@ class ChatController {
       if (req.user.role === 'guest' || req.user.isGuest) {
         throw new AppError('Guests cannot create MLS group chats', 403, 'GUEST_FORBIDDEN');
       }
+      const requestedRetention = req.body.fileRetentionDays || 3;
+      const retentionDecision = assertAllowed(req.user.jurisdiction, 'file_retention', requestedRetention);
       const rawIds = Array.isArray(req.body.participantUserIds) ? req.body.participantUserIds : [];
       const others = Array.from(
         new Set(rawIds.map((id) => String(id)).filter((id) => id && id !== String(req.user.id)))
@@ -249,7 +254,7 @@ class ChatController {
             priority: req.body.priority || 'normal',
             status: 'active',
             settings: {},
-            fileRetentionDays: req.body.fileRetentionDays || 3,
+            fileRetentionDays: retentionDecision.value ?? requestedRetention,
             createdBy,
             isEncrypted: true,
             metadata: { mls: true, mlsGroupId },

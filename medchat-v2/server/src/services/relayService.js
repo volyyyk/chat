@@ -18,6 +18,7 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { assertAllowed } = require('../regional/policyEngine');
+const chunkedFileService = require('./chunkedFileService');
 
 const RELAY_TTL_MS = 72 * 60 * 60 * 1000;
 // Legacy per-user boxes have no device key id; '' is the user-level target.
@@ -127,11 +128,15 @@ async function purgeFile(fileId, transaction) {
   const file = await models.File.findByPk(fileId, { transaction });
   if (!file) return false;
   const storagePath = file.storagePath;
+  const chunked = chunkedFileService.isChunkedFile(file);
   await file.destroy({ transaction, force: true });
   if (storagePath) {
     try {
       const { minioClient, bucketName } = require('../config/minio');
       await minioClient.removeObject(bucketName, storagePath);
+      if (chunked) {
+        await chunkedFileService.removeChunkObjects(minioClient, bucketName, storagePath);
+      }
     } catch {
       // Object storage is best-effort here: the database row (the relay's only
       // reference to the payload) is already gone.

@@ -45,9 +45,9 @@
 | Веб: долговременное хранилище полученных файлов | Реализовано | `web/src/services/fileVault.js` (IndexedDB `loomed-file-vault`), `incomingFiles.js` | `web/scripts/v3Relay.test.mjs`: запись раньше ack, отказ записи → нет ack, повторное открытие без сети |
 | Скачивание и расшифровка файла в вебе | Реализовано | `web/src/pages/ChatPage.jsx` (`handleDownloadFile`), `web/src/services/api.js` (`api.bytes`) | `npm run build`, проверка интерфейса |
 | Файл без долговременной записи не подтверждается | Реализовано | `incomingFiles.ensureDeliveredFile` (сначала `persistIncomingFile`, потом `ackFileSaved`) | `web/scripts/v3Relay.test.mjs` (порядок `['persist','ack']`), `mobile/.../v3SendReceive.jest.test.js` |
-| Почанковое шифрование MCF2 для больших файлов | **Только примитив** | `web/src/services/fileCrypto.mjs`, `core/src/file_crypto.rs` | `web/scripts/fileCrypto.test.mjs` |
+| Почанковое шифрование MCF2 для больших файлов | **Серверный API и веб-транспорт** (докачка и retry реализованы; экран чата к MCF2 не подключён) | `web/src/services/fileCrypto.mjs`, `web/src/services/chunkedFile.mjs`, `web/src/services/mcf2Transport.js`, `server/src/services/chunkedFileService.js`, `server/src/controllers/fileController.js` (chunked endpoints), очистка чанков в `fileCleanupService.js` / `relayService.purgeFile` | `web/scripts/fileCrypto.test.mjs`, `web/scripts/mcf2Transfer.test.mjs` (6), `server/tests/chunkedFiles.test.js` (14) |
 
-MCF2 — честная оговорка: примитив реализован и сверен с Rust-ядром, но ни один клиент им пока не отправляет и не принимает файлы; рабочий путь — один secretbox на файл. Для больших файлов нужен отдельный этап (чанки в релее, докачка, ограничение памяти).
+MCF2 — честная оговорка: сервер принимает и отдаёт только шифртекст чанков (манифест без ключей расшифровки, до `complete` файл в статусе `uploading` и не виден получателям), веб-транспорт докачивает с середины и повторяет временные сбои. Но экран отправки файла в веб-чате ещё не подключён к MCF2 (веб-клиент по-прежнему не отправляет вложения), мобильный клиент использует прежний путь с одним secretbox; это следующий этап.
 
 ## 4. Удаление «у обоих» (§4)
 

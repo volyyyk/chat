@@ -6,6 +6,7 @@
 const models = require('../models');
 const { minioClient, bucketName } = require('../config/minio');
 const { Op } = require('sequelize');
+const chunkedFileService = require('./chunkedFileService');
 
 class FileCleanupService {
   /**
@@ -48,6 +49,9 @@ class FileCleanupService {
         try {
           // Delete from MinIO
           await minioClient.removeObject(bucketName, file.storagePath);
+          if (chunkedFileService.isChunkedFile(file)) {
+            await chunkedFileService.removeChunkObjects(minioClient, bucketName, file.storagePath);
+          }
 
           // Soft delete from database
           await file.update({
@@ -115,6 +119,9 @@ class FileCleanupService {
         try {
           // Delete from MinIO
           await minioClient.removeObject(bucketName, file.storagePath);
+          if (chunkedFileService.isChunkedFile(file)) {
+            await chunkedFileService.removeChunkObjects(minioClient, bucketName, file.storagePath);
+          }
 
           // Soft delete from database
           await file.update({
@@ -175,6 +182,9 @@ class FileCleanupService {
         try {
           // Delete from MinIO
           await minioClient.removeObject(bucketName, file.storagePath);
+          if (chunkedFileService.isChunkedFile(file)) {
+            await chunkedFileService.removeChunkObjects(minioClient, bucketName, file.storagePath);
+          }
 
           // Hard delete from database (temp files don't need to be preserved)
           await file.destroy();
@@ -324,6 +334,9 @@ class FileCleanupService {
 
       // Delete from MinIO
       await minioClient.removeObject(bucketName, file.storagePath);
+      if (chunkedFileService.isChunkedFile(file)) {
+        await chunkedFileService.removeChunkObjects(minioClient, bucketName, file.storagePath);
+      }
 
       // Hard delete from database after the object has been removed.
       await file.destroy();

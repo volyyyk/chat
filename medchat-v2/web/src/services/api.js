@@ -205,6 +205,53 @@ function filenameFromDisposition(header, fallback) {
   return plain ? plain[1].trim() : fallback;
 }
 
+async function putBytes(path, bytes, { auth = true, _retried = false } = {}) {
+  const headers = {
+    'X-Requested-With': 'MedChat-Web',
+    'Content-Type': 'application/octet-stream',
+  };
+  if (auth && accessToken) headers.Authorization = 'Bearer ' + accessToken;
+
+  const response = await fetch(API_URL + path, {
+    method: 'PUT',
+    headers,
+    credentials: 'include',
+    body: bytes,
+  });
+
+  if (response.status === 401 && auth) {
+    if (!_retried) {
+      const refreshResult = await tryRefresh();
+      if (refreshResult === true) return putBytes(path, bytes, { auth, _retried: true });
+      if (refreshResult === false) expireSession();
+    } else {
+      expireSession();
+    }
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (e) {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const serverCode = data && (data.code || data.errorCode);
+    const safeCode = typeof serverCode === 'string' ? serverCode : null;
+    const message = (data && (data.message || data.error)) || ('HTTP ' + response.status);
+    const error = new Error(message);
+    error.status = response.status;
+    if (safeCode) error.code = safeCode;
+    const retryAfterMs = retryAfterMsFrom(response);
+    if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs;
+    throw error;
+  }
+
+  sessionExpired = false;
+  return { status: response.status, data };
+}
+
 async function fetchBlob(path, { auth = true, _retried = false } = {}) {
   const headers = { 'X-Requested-With': 'MedChat-Web' };
   if (auth && accessToken) headers.Authorization = 'Bearer ' + accessToken;
@@ -294,4 +341,6 @@ export const api = {
   downloadFile: (path, fallbackName) => downloadFile(path, fallbackName),
   // Сырые байты без сохранения: нужны, чтобы расшифровать файл на устройстве.
   bytes: (path, opts) => fetchBlob(path, opts),
+  // Сырые байты чанка MCF2 (application/octet-stream) без JSON-обёртки.
+  putBytes: (path, bytes, opts) => putBytes(path, bytes, opts),
 };

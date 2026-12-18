@@ -20,6 +20,36 @@ const uploadFileSchema = Joi.object({
   deleteAfterDays: Joi.number().min(1).max(30).default(3),
 });
 
+// Resumable MCF2 chunked upload: metadata first, ciphertext chunks separately
+const chunkedManifestSchema = Joi.object({
+  v: Joi.number().valid(2).required(),
+  chunkSize: Joi.number().integer().min(1).max(1024 * 1024).required(),
+  totalChunks: Joi.number().integer().min(1).max(100000).required(),
+  plainSize: Joi.number().integer().min(1).max(Number.MAX_SAFE_INTEGER).required(),
+  wrappedKeys: Joi.array().items(Joi.object({
+    keyId: Joi.string().min(1).max(200).required(),
+    alg: Joi.string().max(64).optional(),
+    wrappedKey: Joi.string().optional(),
+  }).unknown(true)).min(1).required(),
+}).unknown(true);
+
+const initChunkedFileSchema = Joi.object({
+  chatId: Joi.string().uuid().optional().allow(null),
+  messageId: Joi.string().uuid().optional().allow(null),
+  originalFilename: Joi.string().min(1).max(255).required(),
+  mimeType: Joi.string().max(100).required(),
+  manifest: chunkedManifestSchema.required(),
+  category: Joi.string().valid(
+    'medical_record', 'analysis', 'prescription', 'referral', 'certificate',
+    'photo', 'video', 'audio', 'document', 'other'
+  ).optional(),
+  description: Joi.string().max(1000).optional().allow(null, ''),
+  tags: Joi.array().items(Joi.string().max(50)).optional().default([]),
+  visibility: Joi.string().valid('private', 'doctor_only', 'patient_only', 'shared', 'public').default('shared'),
+  autoDelete: Joi.boolean().default(false),
+  deleteAfterDays: Joi.number().min(1).max(30).default(3),
+});
+
 // List files schema
 const listFileSchema = Joi.object({
   chatId: Joi.string().uuid().optional(),
@@ -60,6 +90,7 @@ const fileMetadataSchema = Joi.object({
 
 module.exports = {
   uploadFileSchema,
+  initChunkedFileSchema,
   listFileSchema,
   updateFileSchema,
   fileMetadataSchema,

@@ -12,6 +12,8 @@ const path = require('path');
 const { parseFileRetention } = require('../utils/fileRetention');
 const { canAccessChat, getAccessibleChatIds } = require('../utils/chatAccess');
 const { assertAllowed } = require('../regional/policyEngine');
+const crypto = require('crypto');
+const chunked = require('../services/chunkedFileService');
 
 function assertFileEncryptionPolicy(file) {
   if (process.env.E2E_REQUIRED === 'true' && !file.isEncrypted) {
@@ -65,6 +67,34 @@ async function canAccessFile(user, file) {
   return file.visibility === 'shared';
 }
 
+function canUploadToFile(user, file) {
+  if (!user || !file) return false;
+  return user.role === 'system_admin' || isFileOwner(user, file);
+}
+
+function loadChunkedManifest(file) {
+  if (!chunked.isChunkedFile(file)) {
+    throw new AppError('File is not a chunked MCF2 upload.', 400, 'NOT_CHUNKED_FILE');
+  }
+  return file.metadata.chunked;
+}
+
+function parseChunkIndexParam(raw) {
+  if (!/^\d+$/.test(String(raw || ''))) {
+    throw new AppError('Invalid chunk index.', 400, 'VALIDATION_ERROR');
+  }
+  const index = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(index) || index < 0) {
+    throw new AppError('Invalid chunk index.', 400, 'VALIDATION_ERROR');
+  }
+  return index;
+}
+
+async function listChunkObjects(file) {
+  if (typeof minioClient.listObjects !== 'function') return [];
+  return minioClient.listObjects(file.storageBucket || bucketName, chunked.chunkPrefix(file.storagePath));
+}
+
 class FileController {
   /**
    * Upload file
@@ -110,14 +140,7 @@ class FileController {
       }
 
       // Validate file type
-      const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
-        'video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo',
-        'audio/mpeg', 'audio/wav', 'audio/ogg',
-        'audio/m4a', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/webm',
-        'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'text/plain', 'application/json', 'application/xml', 'application/octet-stream',
-        'application/zip', 'application/x-rar-compressed', 'application/x-7z-compressed', 'application/gzip'];
+      const allowedTypes = chunked.ALLOWED_MIME_TYPES;
 
       if (!allowedTypes.includes(file.mimetype)) {
         throw new AppError('File type not allowed', 400, 'VALIDATION_ERROR');
@@ -354,6 +377,290 @@ class FileController {
   }
 
   /**
+   * Start a resumable MCF2 chunked upload (metadata only, no bytes).
+   * The client sends the ciphertext chunks separately; the relay stores
+   * only opaque chunks and the structural manifest.
+   */
+  static async initChunkedUpload(req, res, next) {
+    try {
+      const {
+        chatId, messageId, category, description, tags, visibility,
+        autoDelete, deleteAfterDays, originalFilename, mimeType, manifest,
+      } = req.body;
+
+      if (process.env.E2E_REQUIRED === 'true' && visibility === 'public') {
+        throw new AppError('Public file visibility is disabled for E2E-protected medical files.', 400, 'PUBLIC_FILE_VISIBILITY_DISABLED');
+      }
+      const retention = parseFileRetention(autoDelete, deleteAfterDays);
+      assertAllowed(req.user.jurisdiction, 'file_retention', retention.autoDelete ? retention.deleteAfterDays : null);
+
+      if (process.env.E2E_REQUIRED === 'true' && !chatId) {
+        throw new AppError('E2E-protected files must be attached to a secure chat so the file key can be delivered to recipients.', 400, 'E2E_CHAT_REQUIRED');
+      }
+      if (chatId) {
+        const chat = await models.Chat.findByPk(chatId);
+        if (!chat || !(await canAccessChat(req.user, chat))) {
+          throw new AppError('You are not a participant in this chat.', 403, 'AUTHORIZATION_ERROR');
+        }
+      }
+
+      if (typeof originalFilename !== 'string' || !originalFilename.trim() || originalFilename.length > 255) {
+        throw new AppError('Invalid original filename.', 400, 'VALIDATION_ERROR');
+      }
+      if (typeof mimeType !== 'string' || !chunked.ALLOWED_MIME_TYPES.includes(mimeType)) {
+        throw new AppError('File type not allowed', 400, 'VALIDATION_ERROR');
+      }
+
+      let normalized;
+      try {
+        normalized = chunked.normalizeChunkManifest(manifest);
+      } catch (error) {
+        throw new AppError(error.message, 400, 'COMPLETE_MANIFEST_INVALID');
+      }
+
+      const userId = req.user.id;
+      const cipherSize = chunked.totalCipherSize(normalized);
+      const ext = path.extname(originalFilename).replace('.', '').toLowerCase().slice(0, 20);
+      const filename = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}_${userId}.mcf2`;
+      const storagePath = `${userId}/${filename}`;
+      const ownerType = req.user.role === 'doctor' ? 'doctor' : 'patient';
+      const ownerId = req.user.doctorId || req.user.patientId || req.user.id;
+
+      let fileRecord;
+      try {
+        fileRecord = await models.File.create({
+          filename,
+          originalFilename,
+          storagePath,
+          storageBucket: bucketName,
+          fileType: chunked.deriveFileType(mimeType),
+          mimeType: 'application/octet-stream',
+          extension: ext || 'mcf2',
+          size: cipherSize,
+          width: null,
+          height: null,
+          duration: null,
+          ownerType,
+          ownerId,
+          uploaderId: userId,
+          chatId: chatId || null,
+          messageId: messageId || null,
+          visibility: visibility || 'shared',
+          category: category || 'document',
+          isEncrypted: true,
+          autoDelete: retention.autoDelete,
+          deleteAfterDays: retention.deleteAfterDays,
+          deleteAt: retention.deleteAt,
+          description: description || null,
+          tags: tags || [],
+          checksum: null,
+          virusScanStatus: 'pending',
+          status: 'uploading',
+          metadata: {
+            chunked: normalized,
+            originalMimeType: mimeType,
+          },
+        });
+      } catch (error) {
+        next(error);
+        return;
+      }
+
+      res.status(201).json({
+        id: fileRecord.id,
+        status: fileRecord.status,
+        manifest: normalized,
+        cipherSize,
+        uploadedChunks: [],
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Store one encrypted chunk. PUT /api/files/:id/chunks/:index
+   * Body is raw application/octet-stream ciphertext of the exact expected length.
+   */
+  static async uploadChunk(req, res, next) {
+    try {
+      const { id, index: rawIndex } = req.params;
+      const file = await models.File.findByPk(id);
+      if (!file) {
+        throw new AppError('File not found', 404, 'NOT_FOUND');
+      }
+      if (!canUploadToFile(req.user, file)) {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+      }
+      const manifest = loadChunkedManifest(file);
+      if (file.status !== 'uploading') {
+        throw new AppError('Upload is already complete or closed.', 409, 'UPLOAD_CLOSED');
+      }
+      const index = parseChunkIndexParam(rawIndex);
+      let expectedLen;
+      try {
+        expectedLen = chunked.expectedChunkLen(manifest, index);
+      } catch (error) {
+        throw new AppError(error.message, 400, 'VALIDATION_ERROR');
+      }
+      const body = req.body;
+      if (!Buffer.isBuffer(body)) {
+        throw new AppError('Chunk body must be application/octet-stream.', 400, 'VALIDATION_ERROR');
+      }
+      if (body.length !== expectedLen) {
+        throw new AppError('Chunk length does not match the manifest.', 400, 'CHUNK_LENGTH_MISMATCH');
+      }
+
+      await minioClient.putObject({
+        Bucket: file.storageBucket || bucketName,
+        Key: chunked.chunkObjectKey(file.storagePath, index),
+        Body: body,
+        ContentType: 'application/octet-stream',
+        ContentLength: body.length,
+      });
+
+      res.json({ id: file.id, index, length: body.length });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * List chunks already stored for a file (resumable upload/download).
+   * GET /api/files/:id/chunks
+   */
+  static async listChunks(req, res, next) {
+    try {
+      const { id } = req.params;
+      const file = await models.File.findByPk(id);
+      if (!file) {
+        throw new AppError('File not found', 404, 'NOT_FOUND');
+      }
+      const manifest = loadChunkedManifest(file);
+      const owner = canUploadToFile(req.user, file);
+      if (!owner) {
+        if (file.status !== 'active') {
+          throw new AppError('File not found', 404, 'NOT_FOUND');
+        }
+        const allowed = await canAccessFile(req.user, file);
+        if (!allowed) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        assertFileEncryptionPolicy(file);
+        if (file.deleteAt && new Date() > new Date(file.deleteAt)) {
+          throw new AppError('File has been deleted', 410, 'GONE');
+        }
+      }
+      const objects = await listChunkObjects(file);
+      const present = chunked.listPresentChunkIndexes(objects, file.storagePath);
+      const plan = chunked.downloadPlan(manifest.totalChunks, present);
+      res.json({
+        id: file.id,
+        status: file.status,
+        manifest,
+        chunks: present,
+        missing: plan.missing,
+        complete: plan.complete,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Stream one encrypted chunk. GET /api/files/:id/chunks/:index
+   */
+  static async downloadChunk(req, res, next) {
+    try {
+      const { id, index: rawIndex } = req.params;
+      const file = await models.File.findByPk(id);
+      if (!file) {
+        throw new AppError('File not found', 404, 'NOT_FOUND');
+      }
+      const manifest = loadChunkedManifest(file);
+      if (file.status !== 'active') {
+        throw new AppError('File is not available yet.', 409, 'UPLOAD_INCOMPLETE');
+      }
+      const allowed = await canAccessFile(req.user, file);
+      if (!allowed) {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+      }
+      assertFileEncryptionPolicy(file);
+      if (file.deleteAt && new Date() > new Date(file.deleteAt)) {
+        throw new AppError('File has been deleted', 410, 'GONE');
+      }
+      const index = parseChunkIndexParam(rawIndex);
+      let expectedLen;
+      try {
+        expectedLen = chunked.expectedChunkLen(manifest, index);
+      } catch (error) {
+        throw new AppError(error.message, 400, 'VALIDATION_ERROR');
+      }
+
+      const chunkStream = await new Promise((resolve, reject) => {
+        minioClient.getObject({
+          Bucket: file.storageBucket || bucketName,
+          Key: chunked.chunkObjectKey(file.storagePath, index),
+        }, (err, dataStream) => {
+          if (err) reject(err);
+          else resolve(dataStream);
+        });
+      });
+
+      res.set({
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': expectedLen,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Loomed-Chunk-Index': String(index),
+      });
+      chunkStream.pipe(res);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Finalize a chunked upload once every chunk is stored.
+   * POST /api/files/:id/chunks/complete
+   */
+  static async completeChunkedUpload(req, res, next) {
+    try {
+      const { id } = req.params;
+      const file = await models.File.findByPk(id);
+      if (!file) {
+        throw new AppError('File not found', 404, 'NOT_FOUND');
+      }
+      if (!canUploadToFile(req.user, file)) {
+        throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+      }
+      const manifest = loadChunkedManifest(file);
+      if (file.status === 'active') {
+        res.json({ id: file.id, complete: true, chunks: manifest.totalChunks });
+        return;
+      }
+      if (file.status !== 'uploading') {
+        throw new AppError('Upload is closed.', 409, 'UPLOAD_CLOSED');
+      }
+      const objects = await listChunkObjects(file);
+      const present = chunked.listPresentChunkIndexes(objects, file.storagePath);
+      const plan = chunked.downloadPlan(manifest.totalChunks, present);
+      if (!plan.complete) {
+        res.status(409).json({
+          id: file.id,
+          complete: false,
+          missing: plan.missing,
+        });
+        return;
+      }
+      await file.update({ status: 'active' });
+      res.json({ id: file.id, complete: true, chunks: manifest.totalChunks });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * List files
    * @param {Object} req - Request object
    * @param {Object} res - Response object
@@ -503,6 +810,10 @@ class FileController {
           else resolve();
         });
       });
+
+      if (chunked.isChunkedFile(file)) {
+        await chunked.removeChunkObjects(minioClient, file.storageBucket || bucketName, file.storagePath);
+      }
 
       // Delete from database
       await file.destroy();
@@ -948,6 +1259,9 @@ class FileController {
               else resolve();
             });
           });
+          if (chunked.isChunkedFile(file)) {
+            await chunked.removeChunkObjects(minioClient, bucketName, file.storagePath);
+          }
 
           // Delete from database
           await file.destroy();
