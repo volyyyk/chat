@@ -23,6 +23,8 @@ const ICONS = {
   logout: 'M15 6.5V4.5H4.5v15H15v-2M12 12h9m0 0-3.2-3.2M21 12l-3.2 3.2',
   close: 'M6 6l12 12M18 6 6 18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  calendar: 'M4.5 6.5h15v14h-15v-14Zm3 -3v4m9 -4v4m-12 3h15M9.5 13.5h2m3 0h2m-7 4h2m3 0h2',
+  wallet: 'M4 7.5h16v12H4v-12Zm0 0 12-4v4M16.5 13.5h.01',
 };
 
 const Icon = ({ name, size = 18 }) => (
@@ -172,6 +174,7 @@ const Layout = ({ children }) => {
                 {navLink('/', 'home', 'Главная', true)}
                 {navLink('/chats', 'chat', 'Чаты')}
                 {navLink('/files', 'file', 'Файлы')}
+                {navLink('/appointments', 'calendar', 'Записи')}
               </div>
               {isClinicAdmin && (
                 <div className="nav-group">
@@ -183,6 +186,7 @@ const Layout = ({ children }) => {
               <div className="nav-group">
                 <p className="nav-group-label">Система</p>
                 {navLink('/diagnostics', 'pulse', 'Диагностика и Trace')}
+                {navLink('/balance', 'wallet', 'Баланс и платежи')}
                 {navLink('/settings', 'settings', 'Настройки')}
               </div>
             </>
@@ -285,6 +289,8 @@ const Layout = ({ children }) => {
             <div className="more-sheet-list">
               {sheetLink('/settings', 'settings', 'Настройки')}
               {!user?.isGuest && sheetLink('/diagnostics', 'pulse', 'Диагностика и Trace')}
+              {!user?.isGuest && sheetLink('/appointments', 'calendar', 'Записи')}
+              {!user?.isGuest && sheetLink('/balance', 'wallet', 'Баланс и платежи')}
               {isClinicAdmin && sheetLink('/doctor-review', 'shield', 'Подтверждение врачей')}
               {isClinicAdmin && sheetLink('/clinic-invites', 'users', 'Приглашения пациентам')}
             </div>

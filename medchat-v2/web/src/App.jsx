@@ -24,6 +24,8 @@ const ClinicInvitesPage = lazy(() => import('./pages/ClinicInvitesPage'));
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage'));
 const DevicePairingPage = lazy(() => import('./pages/DevicePairingPage'));
 const TransferPage = lazy(() => import('./pages/TransferPage'));
+const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage'));
+const BalancePage = lazy(() => import('./pages/BalancePage'));
 
 function Protected({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -33,7 +35,7 @@ function Protected({ children }) {
 }
 
 function AppRoutes() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
   useEffect(() => {
     const sync = startTraceSync();
     if (isAuthenticated) sync.flush().catch(() => {});
@@ -52,6 +54,8 @@ function AppRoutes() {
         <Route path="/clinic-invites" element={<Protected><ClinicInvitesPage /></Protected>} />
         <Route path="/diagnostics" element={<Protected><DiagnosticsPage /></Protected>} />
         <Route path="/settings/pairing" element={<Protected><DevicePairingPage /></Protected>} />
+        <Route path="/appointments" element={<Protected><AppointmentsPage /></Protected>} />
+        <Route path="/balance" element={<Protected><BalancePage role={user?.role} /></Protected>} />
         <Route path="/connect" element={<GuestConnectPage />} />
         <Route path="/transfer" element={<TransferPage />} />
         <Route path="/vk-callback" element={<VkCallbackPage />} />
