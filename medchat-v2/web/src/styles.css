@@ -1781,6 +1781,7 @@ mark.trigger-question { background: var(--trigger-question-bg); color: var(--tri
 }
 .dash-hero-text { max-width: 64ch; min-width: 0; }
 .dash-hero-action { flex: 0 0 auto; min-height: 44px; }
+.dash-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dash-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .dash-stat { padding: 16px 20px; gap: 2px; }
 .dash-stat-label { order: 1; font-size: 12px; letter-spacing: .02em; }

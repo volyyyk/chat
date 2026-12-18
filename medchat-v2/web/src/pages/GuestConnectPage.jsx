@@ -11,6 +11,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { INVITE_ERRORS, buildInvitePath, parseInviteInput } from '../services/inviteLink';
 import { ensureRegisteredKey } from '../services/e2eCrypto';
+import { markSessionHint } from '../services/sessionHint';
 import ThemeSwitch from '../components/ThemeSwitch';
 import ThreadMark from '../components/ThreadMark';
 
@@ -98,6 +99,7 @@ const GuestConnectPage = () => {
         console.warn('Guest E2E key registration pending:', keyError.message);
       }
       // Reload so AuthContext restores the new HttpOnly session cookie.
+      markSessionHint();
       window.location.href = '/chats/' + data.chat.id;
     } catch (err) {
       setError(err.message);

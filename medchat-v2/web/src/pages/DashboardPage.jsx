@@ -93,9 +93,12 @@ const DashboardPage = () => {
               : 'Врач отвечает в удобное время, а история разговора остаётся на вашем устройстве.'}
           </p>
         </div>
-        {isDoctor && (
-          <Link to="/chats" className="btn btn-primary dash-hero-action">К чатам</Link>
-        )}
+        <div className="dash-hero-actions">
+          {isDoctor && (
+            <Link to="/chats" className="btn btn-primary dash-hero-action">К чатам</Link>
+          )}
+          <Link to="/settings" className="btn btn-secondary dash-hero-action">Настройки</Link>
+        </div>
       </header>
       {error && (
         <div className="alert alert-error dash-error" role="alert">

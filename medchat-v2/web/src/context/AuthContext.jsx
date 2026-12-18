@@ -4,6 +4,7 @@
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api, setToken, setRefreshToken } from '../services/api';
+import { clearSessionHint, hasSessionHint, markSessionHint } from '../services/sessionHint';
 import { traceEvent } from '../services/trace';
 
 const AuthContext = createContext(null);
@@ -15,6 +16,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     let active = true;
     const handleSessionExpired = () => {
+      clearSessionHint();
       if (active) setUser(null);
     };
     window.addEventListener('medchat:session-expired', handleSessionExpired);
@@ -26,9 +28,17 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('userData');
 
     (async () => {
+      // A fresh browser has never completed a cookie login, so the refresh
+      // probe would only answer 401 and log a console error. Skip it until
+      // this browser has a session hint.
+      if (!hasSessionHint()) {
+        if (active) setIsLoading(false);
+        return;
+      }
       const started = Date.now();
       try {
         const data = await api.post('/api/auth/refresh', {}, { auth: false });
+        if (data && data.user) markSessionHint();
         if (active && data && data.user) setUser(data.user);
         traceEvent({
           component: 'auth',
@@ -37,6 +47,7 @@ export const AuthProvider = ({ children }) => {
           durationMs: Date.now() - started,
         });
       } catch (error) {
+        if (error && error.status === 401) clearSessionHint();
         traceEvent({
           component: 'auth',
           eventType: 'auth.refresh',
@@ -63,6 +74,7 @@ export const AuthProvider = ({ children }) => {
       const userData = data.user || (data.data && data.data.user);
       setToken(null);
       setRefreshToken(null);
+      markSessionHint();
       setUser(userData);
       traceEvent({
         component: 'auth',
@@ -94,7 +106,10 @@ export const AuthProvider = ({ children }) => {
   const refreshSession = useCallback(async () => {
     const data = await api.post('/api/auth/refresh', {}, { auth: false });
     const userData = data && data.user;
-    if (userData) setUser(userData);
+    if (userData) {
+      markSessionHint();
+      setUser(userData);
+    }
     traceEvent({
       component: 'auth',
       eventType: 'auth.refresh',
@@ -111,6 +126,7 @@ export const AuthProvider = ({ children }) => {
     }
     setToken(null);
     setRefreshToken(null);
+    clearSessionHint();
     localStorage.removeItem('userData');
     setUser(null);
   }, []);

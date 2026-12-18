@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../config';
+import { markSessionHint } from '../services/sessionHint';
 import LoaderBall from '../components/LoaderBall';
 import ThreadMark from '../components/ThreadMark';
 import ThemeSwitch from '../components/ThemeSwitch';
@@ -89,6 +90,7 @@ const LoginPage = () => {
       return;
     }
     // The API has already set HttpOnly access/refresh cookies.
+    markSessionHint();
     window.location.href = '/';
   };
 

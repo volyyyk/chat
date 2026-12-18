@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { API_URL } from '../config';
+import { markSessionHint } from '../services/sessionHint';
 
 const VkCallbackPage = () => {
   const [searchParams] = useSearchParams();
@@ -31,6 +32,7 @@ const VkCallbackPage = () => {
         if (!res.ok) throw new Error(data.error || 'Вход через VK ID не удался');
         if (!data.user) throw new Error('VK ID did not return a Loomed session');
         // The API has already set the HttpOnly session cookies.
+        markSessionHint();
         window.location.href = '/';
       })
       .catch((err) => setError(err.message));
