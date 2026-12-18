@@ -4,8 +4,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Keeps messages partitioned by chat id in the standalone ServerMock source.
- * Keep behavior in sync with server-mock-android.
+ * Keeps mock messages partitioned by chat id.
+ *
+ * The mock server intentionally has no database, but it must preserve the same
+ * chat-isolation invariant as the real backend: writes for one chat can never
+ * appear in another chat's history.
  */
 internal class ChatScopedMessageStore<T> {
     private val byChat = ConcurrentHashMap<String, CopyOnWriteArrayList<T>>()

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -114,11 +115,13 @@ private fun ServerScreen() {
     ) {
         Text("Loomed: тестовый сервер", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Лёгкая эмуляция MedChat API для проверки клиентов с телефона. " +
-                "Любой пароль принимается: email с «doctor» даёт роль врача, остальные — пациента. " +
-                "Один активный аккаунт на процесс. Демо-ключ собеседника — тестовая fixture: " +
-                "сервер сохраняет E2E-конверты, но не выполняет реальную криптографию и не проверяет второй клиент. " +
-                "QR-приглашения и платежи не эмулируются.",
+            "Лёгкая эмуляция Loomed API для проверки клиентов с телефона. " +
+                "Регистрация и вход для нескольких аккаунтов, сессии с refresh-токеном, " +
+                "чаты с E2E-конвертами, QR-приглашения врача, записи к врачу, " +
+                "тестовое пополнение баланса (+1000 ₽) и оплата сообщений. " +
+                "Демо-вход: patient@test.local и doctor@test.local с любым паролем. " +
+                "Состояние сохраняется между перезапусками. Реальная криптография и " +
+                "WebSocket-события не эмулируются.",
             style = MaterialTheme.typography.bodySmall
         )
 
@@ -141,7 +144,10 @@ private fun ServerScreen() {
                     scope.launch(Dispatchers.IO) {
                         try {
                             val p = port.toIntOrNull() ?: 8080
-                            val s = MockServer(p) { line ->
+                            val persistence = FileMockStatePersistence(
+                                File(context.applicationContext.filesDir, "mock-state.json")
+                            )
+                            val s = MockServer(p, persistence) { line ->
                                 val timestamp = java.text.SimpleDateFormat(
                                     "yyyy-MM-dd HH:mm:ss.SSS",
                                     java.util.Locale.US).format(java.util.Date())
@@ -175,6 +181,14 @@ private fun ServerScreen() {
                 },
                 enabled = server != null
             ) { Text("Остановить") }
+            if (server != null) {
+                OutlinedButton(
+                    onClick = {
+                        server?.resetState()
+                        Toast.makeText(context, "Данные эмулятора сброшены", Toast.LENGTH_SHORT).show()
+                    }
+                ) { Text("Сбросить данные") }
+            }
         }
 
         if (server != null) {

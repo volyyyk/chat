@@ -1,6 +1,6 @@
 {
   "name": "medchat-v2",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Loomed v2.0 - Doctor-Patient Communication Platform with Micropayments",
   "private": true,
   "scripts": {

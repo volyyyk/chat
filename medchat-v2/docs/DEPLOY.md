@@ -55,7 +55,7 @@
     # Без любого из трёх release-сборка падает с MOBILE_PUBLIC_URL_NOT_CONFIGURED;
     # адреса medchat.ru больше не подставляются по умолчанию.
 
-Для тестового релиза используйте адрес вашего staging-сервера или временный HTTPS URL туннеля. В изолированном staging с синтетическими пользователями можно отдельно задать EXPO_PUBLIC_TEST_BALANCE_ENABLED=true, только если на сервере также установлено APP_ENV=staging и TEST_BALANCE_ENABLED=true. Для production оставьте оба флага выключенными. app.json и package.json синхронизированы на версию 2.0.1; Android versionCode и iOS buildNumber нужно увеличивать для каждого следующего store build.
+Для тестового релиза используйте адрес вашего staging-сервера или временный HTTPS URL туннеля. В изолированном staging с синтетическими пользователями можно отдельно задать EXPO_PUBLIC_TEST_BALANCE_ENABLED=true, только если на сервере также установлено APP_ENV=staging и TEST_BALANCE_ENABLED=true. Для production оставьте оба флага выключенными. app.json и package.json синхронизированы на версию 2.1.0; Android versionCode и iOS buildNumber нужно увеличивать для каждого следующего store build.
 
 ## 3. Запуск
 

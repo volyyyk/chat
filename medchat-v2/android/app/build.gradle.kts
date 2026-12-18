@@ -21,8 +21,8 @@ android {
         applicationId = "medchat.android"
         minSdk = 24
         targetSdk = 37
-        versionCode = 201
-        versionName = "2.0.1"
+        versionCode = 202
+        versionName = "2.1.0"
     }
 
     buildTypes {

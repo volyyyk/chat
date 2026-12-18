@@ -110,7 +110,7 @@ const config = {
 
   // App settings
   APP_NAME: 'Loomed',
-  APP_VERSION: '2.0.1',
+  APP_VERSION: '2.1.0',
 
   // Support mailbox is configured per build; no unverified domain is hardcoded.
   SUPPORT_EMAIL: process.env.EXPO_PUBLIC_SUPPORT_EMAIL || '',
