@@ -37,12 +37,14 @@ import {
   allParticipantsHaveKeys,
   base64ToBytes,
   bytesToBase64,
-  encryptFilePayload,
   buildFileMessageContent,
   parseFileMessageContent,
+  wrapFileKeyForDevices,
   getLocalKeyPair,
   ensureV3Identity,
 } from '../services/e2eCryptoService';
+import { FileKey } from '../../modules/medcore-crypto/src/fileCrypto.mjs';
+import { uploadMcf2File } from '../services/mcf2Transport';
 import { ensureMlsRegistered } from '../services/mlsRuntime';
 import { apiRequest } from '../services/apiRequest';
 import { database } from '../services/database';
@@ -144,7 +146,8 @@ const mapMessageWithE2E = async (msg, myUser) => {
     const fileMsg = parseFileMessageContent(plain);
     if (fileMsg) {
       mapped.content = fileMsg.text || 'Файл';
-      mapped.fileKey = fileMsg.fileKey; // for on-demand payload decryption
+      mapped.fileKey = fileMsg.fileKey; // legacy single-secretbox file key
+      mapped.mcf2Key = fileMsg.mcf2Key || null; // MCF2 chunked upload key material
       // Original MIME type from the encrypted box (the wire file is
       // always application/octet-stream): voice bubbles keep working.
       mapped.fileMimeType = fileMsg.mimeType || null;
@@ -956,59 +959,72 @@ export const useChat = (chatId) => {
   }, [chatId, apiFetch]);
 
   // ---- Send a file / voice message (upload then message) ----
-  // E2E: when every participant has a key, the payload is encrypted
-  // on-device with a random secretbox key; only ciphertext is uploaded
-  // (wire = nonce || ciphertext), and the key rides inside the message
-  // envelope via buildFileMessageContent. If any participant has no key,
-  // nothing is uploaded or sent (fail-closed).
+  // E2E: the payload is split into MCF2 chunks encrypted on-device with a
+  // fresh FileKey; only ciphertext chunks are uploaded, and the FileKey rides
+  // inside the message envelope via buildFileMessageContent while the manifest
+  // carries it wrapped for each participant device. If any participant has
+  // no key, nothing is uploaded or sent (fail-closed).
   const sendFile = useCallback(async (file, uploadOptions = {}) => {
     if (!chatId || !file) return null;
 
     setIsSending(true);
-    let wireUri = null;
     try {
       const token = await getToken();
       const myUser = myUserRef.current || (await getUser());
       const myId = myUser && myUser.id;
 
-      let uploadArg = file;
-      let contentOverride = null;
-
       if (!myId || !file.uri) throw new Error(E2E_KEY_ERROR);
       const keys = await getE2ERecipientKeys(myId);
       if (!keys) throw new Error(E2E_KEY_ERROR);
 
+      const devices = keys
+        .filter((key) => key && key.publicKey && (!key.algorithm || key.algorithm === 'x25519-box'))
+        .map((key) => ({
+          userId: String(key.userId),
+          keyId: key.keyId,
+          publicKey: key.publicKey,
+          signingPublicKey: key.signingPublicKey || null,
+          pqPublicKey: key.pqPublicKey || null,
+        }));
+      if (!devices.length) {
+        throw new Error('Нет активных x25519-ключей устройств для упаковки ключа файла.');
+      }
+
       // Read the payload fully in memory (fine for voice notes and
-      // documents), encrypt, then stage the ciphertext as a temp file
-      // for the multipart upload (FormData needs a file URI).
+      // documents) and encrypt it in MCF2 chunks; only ciphertext is sent.
       const payloadB64 = await FileSystem.readAsStringAsync(file.uri, {
         encoding: FileSystem.EncodingType.Base64,
       });
-      const enc = encryptFilePayload(base64ToBytes(payloadB64));
-      if (!enc || !enc.wire || !enc.fileKey) throw new Error(E2E_KEY_ERROR);
-      wireUri = `${FileSystem.cacheDirectory}e2e-${Date.now()}.bin`;
-      await FileSystem.writeAsStringAsync(wireUri, bytesToBase64(enc.wire), {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      uploadArg = {
-        uri: wireUri,
-        name: 'payload.bin',
-        type: 'application/octet-stream',
-      };
-      contentOverride = buildFileMessageContent(file.name || 'Файл', enc.fileKey, file.type || '');
-
-      const upload = await chatService.uploadFile(token, chatId, uploadArg, uploadOptions);
-
-      if (!upload || upload.success === false) {
-        throw new Error((upload && upload.message) || 'Ошибка загрузки файла');
+      const bytes = base64ToBytes(payloadB64);
+      if (!bytes.length) throw new Error('Пустой файл нельзя отправить');
+      const fileKey = FileKey.generate();
+      const wrappedKeys = wrapFileKeyForDevices(fileKey.export(), devices);
+      if (!wrappedKeys.length) {
+        throw new Error('Нет активных x25519-ключей устройств для упаковки ключа файла.');
       }
 
-      const record = upload.id ? upload : (upload.data || upload.file);
+      const isAudio = String(file.type || '').indexOf('audio') === 0;
+      const record = await uploadMcf2File({
+        token,
+        bytes,
+        key: fileKey,
+        wrappedKeys,
+        originalFilename: file.name || 'Файл',
+        mimeType: file.type || 'application/octet-stream',
+        chatId,
+        category: isAudio ? 'audio' : 'document',
+        deleteAfterDays: Math.min(30, Math.max(1, Number(uploadOptions.deleteAfterDays) || 3)),
+        onProgress: uploadOptions.onProgress,
+      });
       if (!record || !record.id) {
         throw new Error('Ошибка загрузки файла');
       }
 
-      const isAudio = String(file.type || '').indexOf('audio') === 0;
+      const contentOverride = buildFileMessageContent(file.name || 'Файл', fileKey.export(), file.type || '');
+      if (!contentOverride) {
+        try { await apiFetch(`/api/files/${record.id}`, { method: 'DELETE' }); } catch (cleanupError) { /* best-effort */ }
+        throw new Error('Не удалось сформировать файловое сообщение.');
+      }
 
       // The message content (for E2E: the JSON with the file name + key) is
       // encrypted by sendMessage into the envelope; the optimistic bubble
@@ -1047,9 +1063,6 @@ export const useChat = (chatId) => {
       setError(err.message);
       return null;
     } finally {
-      if (wireUri) {
-        FileSystem.deleteAsync(wireUri, { idempotent: true }).catch(() => {});
-      }
       setIsSending(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

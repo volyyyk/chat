@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import './src/utils/secureRandomPolyfill';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Alert, PermissionsAndroid, Platform } from 'react-native';

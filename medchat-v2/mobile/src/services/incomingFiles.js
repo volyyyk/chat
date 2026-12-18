@@ -13,6 +13,7 @@
 
 import * as FileSystem from 'expo-file-system/legacy';
 import { fetchAndDecryptFile, bytesToBase64, getLocalKeyPair } from './e2eCryptoService';
+import { downloadMcf2File } from './mcf2Transport';
 import { ackFileSaved } from './relayAck';
 import {
   durableFileInfo,
@@ -89,8 +90,15 @@ export async function ensureDeliveredFile({ item, file, token, userId, request }
   const headers = downloadHeaders(token);
   let stored = null;
 
-  if (item && item.fileKey) {
-    const payload = await fetchAndDecryptFile(remoteUrl, item.fileKey, headers);
+  if (item && (item.fileKey || item.mcf2Key)) {
+    let payload = null;
+    if (item.mcf2Key) {
+      if (!target.id) return null;
+      const downloaded = await downloadMcf2File({ token, fileId: target.id, key: item.mcf2Key });
+      payload = downloaded && downloaded.bytes;
+    } else {
+      payload = await fetchAndDecryptFile(remoteUrl, item.fileKey, headers);
+    }
     if (!payload) return null;
     if (target.id) {
       stored = await persistIncomingFile({ fileId: target.id, bytes: payload, extension });
@@ -153,7 +161,7 @@ async function ackOnce({ item, file, userId, request }) {
   ackedFiles.add(file.id);
   try {
     const pair = userId ? await getLocalKeyPair(userId).catch(() => null) : null;
-    const deviceKeyId = item && item.fileKey && pair && pair.keyId ? String(pair.keyId) : '';
+    const deviceKeyId = item && (item.fileKey || item.mcf2Key) && pair && pair.keyId ? String(pair.keyId) : '';
     await ackFileSaved({ request, fileId: file.id, deviceKeyId });
   } catch (error) {
     // Ack упал — копия на сервере остаётся и будет подтверждена при следующем

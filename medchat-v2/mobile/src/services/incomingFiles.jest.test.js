@@ -27,9 +27,14 @@ jest.mock('./relayAck', () => ({
   ackFileSaved: jest.fn(),
 }));
 
+jest.mock('./mcf2Transport', () => ({
+  downloadMcf2File: jest.fn(),
+}));
+
 const FileSystem = require('expo-file-system/legacy');
 const { fetchAndDecryptFile, getLocalKeyPair } = require('./e2eCryptoService');
 const { ackFileSaved } = require('./relayAck');
+const { downloadMcf2File } = require('./mcf2Transport');
 const incoming = require('./incomingFiles');
 const vault = require('./fileVault');
 
@@ -204,4 +209,26 @@ test('existingDurableUri reports a saved copy without touching the network', asy
 
 test('existingDurableUri returns null when nothing is on disk yet', async () => {
   await expect(incoming.existingDurableUri({ item: E2E_ITEM, file: E2E_ITEM.file })).resolves.toBeNull();
+});
+
+test('MCF2-вложение скачивается через chunk API и подтверждается после записи', async () => {
+  const mcf2Key = new Uint8Array(48).fill(1);
+  const mcf2Item = { ...E2E_ITEM, fileKey: null, mcf2Key };
+  downloadMcf2File.mockResolvedValue({ bytes: Uint8Array.from([4, 5, 6]), manifest: null });
+  const request = jest.fn();
+
+  const uri = await incoming.ensureDeliveredFile({ item: mcf2Item, token: 'jwt', userId: 'user-1', request });
+
+  expect(uri).toBe('file:///documents/e2e-files/file-1.pdf');
+  expect(downloadMcf2File).toHaveBeenCalledWith({ token: 'jwt', fileId: 'file-1', key: mcf2Key });
+  expect(fetchAndDecryptFile).not.toHaveBeenCalled();
+  expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+    'file:///documents/e2e-files/file-1.pdf',
+    Buffer.from([4, 5, 6]).toString('base64'),
+    { encoding: 'base64' }
+  );
+  expect(ackFileSaved).toHaveBeenCalledWith({ request, fileId: 'file-1', deviceKeyId: 'device-a' });
+  expect(FileSystem.writeAsStringAsync.mock.invocationCallOrder[0]).toBeLessThan(
+    ackFileSaved.mock.invocationCallOrder[0]
+  );
 });

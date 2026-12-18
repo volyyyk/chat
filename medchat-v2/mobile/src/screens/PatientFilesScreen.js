@@ -16,6 +16,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useChat } from '../hooks/useChat';
 import { existingDurableUri, saveFetchedFile } from '../services/incomingFiles';
 import { fetchAndDecryptFile } from '../services/e2eCryptoService';
+import { downloadMcf2File } from '../services/mcf2Transport';
 import { apiRequest } from '../services/apiRequest';
 import { fileService } from '../services/fileService';
 import { colors } from '../styles/colors';
@@ -69,7 +70,9 @@ const PatientFilesScreen = ({ navigation, route }) => {
   }, [loadFiles]);
 
   const getDisplayName = (file) => {
-    const linkedMessage = messages.find((message) => message.file && message.file.id === file.id && message.fileKey);
+    const linkedMessage = messages.find(
+      (message) => message.file && message.file.id === file.id && (message.fileKey || message.mcf2Key)
+    );
     return linkedMessage?.content || file.originalFilename || file.originalName || file.name || 'Файл';
   };
 
@@ -147,8 +150,10 @@ const PatientFilesScreen = ({ navigation, route }) => {
 
   const handleDownload = async (file) => {
     try {
-      const linkedMessage = messages.find((message) => message.file && message.file.id === file.id && message.fileKey);
-      if (!linkedMessage || !linkedMessage.fileKey) {
+      const linkedMessage = messages.find(
+        (message) => message.file && message.file.id === file.id && (message.fileKey || message.mcf2Key)
+      );
+      if (!linkedMessage || (!linkedMessage.fileKey && !linkedMessage.mcf2Key)) {
         throw new Error('Не найден ключ E2E. Убедитесь, что сообщение с файлом загружено и доступно на этом устройстве.');
       }
       const target = linkedMessage.file || file;
@@ -163,7 +168,13 @@ const PatientFilesScreen = ({ navigation, route }) => {
 
       const remoteUrl = target.url || target.uri || fileService.getDownloadUrl(file.id);
       // Шифротекст скачивается с Bearer-заголовком: токен в URL не попадает.
-      const payload = await fetchAndDecryptFile(remoteUrl, linkedMessage.fileKey, { Authorization: 'Bearer ' + token });
+      let payload;
+      if (linkedMessage.mcf2Key) {
+        const downloaded = await downloadMcf2File({ token, fileId: target.id || file.id, key: linkedMessage.mcf2Key });
+        payload = downloaded && downloaded.bytes;
+      } else {
+        payload = await fetchAndDecryptFile(remoteUrl, linkedMessage.fileKey, { Authorization: 'Bearer ' + token });
+      }
       if (!payload) throw new Error('Файл не удалось расшифровать: данные повреждены или ключ недоступен.');
 
       const localUri = await saveFetchedFile({

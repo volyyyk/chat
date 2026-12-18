@@ -27,6 +27,10 @@ import { API_BASE_URL } from '../config/config';
 import { planEncryption, createOlmCrypto, createOlmProvider, olmFlag } from './olmCrypto';
 import { logDiagnostic } from './diagnosticsLogger';
 import {
+  wrapFileKeyForDevices,
+  unwrapFileKeyFromDevice,
+} from '../../modules/medcore-crypto/src/mcf2Message.mjs';
+import {
   ChatReplayGuard,
   buildDeviceBundle,
   createDeviceIdentity,
@@ -715,9 +719,14 @@ function buildFileMessageContent(name, fileKey, mimeType) {
   return JSON.stringify(payload);
 }
 
+// MCF2 FileKey material: 32-byte secretbox key || 16-byte per-file nonce prefix.
+const MCF2_FILE_KEY_LENGTH = 48;
+
 /**
- * Parse a decrypted box payload. Returns { text, fileKey, mimeType } when
- * it is an E2E file message (mc: 2), otherwise null (ordinary text).
+ * Parse a decrypted box payload. Returns { text, fileKey, mcf2Key, mimeType }
+ * when it is an E2E file message (mc: 2), otherwise null (ordinary text).
+ * A 32-byte key is the legacy single-secretbox file; a 48-byte key is an
+ * MCF2 chunked upload (see modules/medcore-crypto/src/chunkedFile.mjs).
  */
 function parseFileMessageContent(plain) {
   if (typeof plain !== 'string' || plain.indexOf('{') !== 0) return null;
@@ -729,17 +738,21 @@ function parseFileMessageContent(plain) {
   }
   if (!parsed || parsed.mc !== 2 || typeof parsed.t !== 'string') return null;
   let fileKey = null;
+  let mcf2Key = null;
   if (typeof parsed.k === 'string') {
     try {
       const k = base64ToBytes(parsed.k);
       if (k.length === nacl.secretbox.keyLength) fileKey = k;
+      else if (k.length === MCF2_FILE_KEY_LENGTH) mcf2Key = k;
     } catch (e) {
       fileKey = null;
+      mcf2Key = null;
     }
   }
   return {
     text: parsed.t,
     fileKey,
+    mcf2Key,
     mimeType: typeof parsed.m === 'string' ? parsed.m : null,
   };
 }
@@ -1194,6 +1207,8 @@ export {
   encryptFilePayload,
   buildFileMessageContent,
   parseFileMessageContent,
+  wrapFileKeyForDevices,
+  unwrapFileKeyFromDevice,
   decryptFilePayload,
   fetchAndDecryptFile,
   getEnvelope,
