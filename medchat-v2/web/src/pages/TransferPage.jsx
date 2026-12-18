@@ -83,7 +83,7 @@ export default function TransferPage() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h2 className="auth-title">Перенос с телефона</h2>
+        <h1 className="auth-title">Перенос с телефона</h1>
         <p className="auth-lead">
           Создайте перенос на старом устройстве и отсканируйте QR-код или вставьте его содержимое.
           Ключ шифрования передаётся только внутри QR-кода.
