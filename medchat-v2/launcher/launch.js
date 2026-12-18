@@ -32,6 +32,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const https = require('https');
 const { spawn } = require('child_process');
 const readline = require('readline');
 
@@ -47,6 +48,11 @@ const LOG_DIR = path.join(RUN_DIR, 'logs');
 
 const SERVER_URL = 'http://localhost:5000';
 const WEB_PORT = 3002;
+const WEB_URL = 'http://localhost:' + WEB_PORT;
+// Бесплатный публичный HTTPS-туннель Cloudflare Quick Tunnel (без аккаунта).
+// Адрес вида https://<случайное>.trycloudflare.com меняется при каждом запуске.
+const TUNNEL_FLAG = process.argv.includes('--tunnel');
+const TUNNEL_HOST_WILDCARD = '.trycloudflare.com';
 
 const IS_WIN = process.platform === 'win32';
 
@@ -106,6 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function ensureRunDirs() {
   fs.mkdirSync(RUN_DIR, { recursive: true });
   fs.mkdirSync(LOG_DIR, { recursive: true });
+  fs.mkdirSync(path.join(RUN_DIR, 'bin'), { recursive: true });
 }
 
 function loadPids() {
@@ -180,6 +187,116 @@ function openBrowser(urlToOpen) {
     : spawn('xdg-open', [urlToOpen], { detached: true, stdio: 'ignore' });
   p.on('error', () => warn('Не удалось открыть браузер автоматически — откройте ' + urlToOpen + ' вручную.'));
   p.unref();
+}
+
+// ---------------------------------------------------------------------------
+// Бесплатный публичный HTTPS-туннель (Cloudflare Quick Tunnel)
+// ---------------------------------------------------------------------------
+
+function cloudflaredAsset() {
+  const arch = process.arch === 'arm64' ? 'arm64' : 'amd64';
+  if (IS_WIN) return { name: 'cloudflared-windows-' + arch + '.exe', tgz: false };
+  if (process.platform === 'darwin') return { name: 'cloudflared-darwin-' + arch + '.tgz', tgz: true };
+  return { name: 'cloudflared-linux-' + arch, tgz: false };
+}
+
+function downloadToFile(url, dest, redirects) {
+  return new Promise((resolve, reject) => {
+    const left = redirects === undefined ? 5 : redirects;
+    const req = https.get(url, { headers: { 'User-Agent': 'loomed-launcher' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && left > 0) {
+        res.resume();
+        const next = new URL(res.headers.location, url).toString();
+        downloadToFile(next, dest, left - 1).then(resolve, reject);
+        return;
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error('HTTP ' + res.statusCode));
+        return;
+      }
+      const file = fs.createWriteStream(dest);
+      res.pipe(file);
+      file.on('finish', () => file.close(() => resolve(dest)));
+      file.on('error', reject);
+    });
+    req.on('error', reject);
+    req.setTimeout(60000, () => req.destroy(new Error('timeout')));
+  });
+}
+
+async function ensureCloudflared() {
+  if (await commandExists('cloudflared', ['--version'])) return 'cloudflared';
+  const binDir = path.join(RUN_DIR, 'bin');
+  const exe = path.join(binDir, IS_WIN ? 'cloudflared.exe' : 'cloudflared');
+  if (fs.existsSync(exe)) return exe;
+  const asset = cloudflaredAsset();
+  const url = 'https://github.com/cloudflare/cloudflared/releases/latest/download/' + asset.name;
+  step('Скачиваю cloudflared (' + asset.name + ') для бесплатного HTTPS-туннеля…');
+  if (asset.tgz) {
+    const archive = exe + '.tgz';
+    await downloadToFile(url, archive);
+    await new Promise((resolve, reject) => {
+      const tar = spawn('tar', ['-xzf', archive, '-C', binDir], { stdio: 'ignore' });
+      tar.on('error', reject);
+      tar.on('exit', (code) => (code === 0 ? resolve() : reject(new Error('tar exit ' + code))));
+    });
+    try { fs.unlinkSync(archive); } catch (e) { /* ignore */ }
+  } else {
+    await downloadToFile(url, exe);
+  }
+  if (!IS_WIN) fs.chmodSync(exe, 0o755);
+  ok('cloudflared готов: ' + exe);
+  return exe;
+}
+
+async function startTunnel(targetUrl) {
+  const logFile = path.join(LOG_DIR, 'tunnel.log');
+  let bin;
+  try {
+    bin = await ensureCloudflared();
+  } catch (err) {
+    warn('Не удалось получить cloudflared (' + err.message + '). Поставьте его вручную: ' +
+      'https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/');
+    return null;
+  }
+  step('Поднимаю публичный HTTPS-туннель к ' + targetUrl + '…');
+  const child = spawn(bin, ['tunnel', '--url', targetUrl, '--no-autoupdate'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  recordPid('tunnel', child);
+  const out = fs.openSync(logFile, 'a');
+  const tunnelUrl = await new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), 90000);
+    const inspect = (chunk) => {
+      const text = chunk.toString('utf8');
+      try { fs.writeSync(out, text); } catch (e) { /* ignore */ }
+      const match = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+      if (match) finish(match[0]);
+    };
+    child.stdout.on('data', inspect);
+    child.stderr.on('data', inspect);
+    child.on('error', () => finish(null));
+    child.on('exit', () => finish(null));
+  });
+  try { fs.closeSync(out); } catch (e) { /* ignore */ }
+  if (!tunnelUrl) {
+    warn('Туннель не выдал адрес за 90 секунд. Лог: ' + logFile);
+    return null;
+  }
+  log('');
+  log(c.green('════════════════════════════════════════════════════════════'));
+  log(c.green('  Публичный адрес Loomed: ') + c.bold(tunnelUrl));
+  log('  Это бесплатный временный туннель trycloudflare.com: адрес меняется');
+  log('  при каждом перезапуске и живёт, пока открыто это окно.');
+  log(c.green('════════════════════════════════════════════════════════════'));
+  log('');
+  return tunnelUrl;
 }
 
 function ask(question) {
@@ -282,6 +399,8 @@ async function startWebClient() {
       BROWSER: 'none', // браузер откроет launcher, когда сервер готов
       VITE_API_URL: SERVER_URL,
       VITE_WS_URL: SERVER_URL,
+      // Vite пускает только перечисленные Host: localhost + домены туннеля.
+      VITE_ALLOWED_HOSTS: process.env.VITE_ALLOWED_HOSTS || 'localhost,127.0.0.1,.local,' + TUNNEL_HOST_WILDCARD,
     },
   });
   recordPid('web', web);
@@ -322,8 +441,14 @@ async function startMobileClient() {
   log('  В Expo Go нажми "w", чтобы открыть веб-версию на компьютере.');
 }
 
-function printCredentials(roles) {
+function printCredentials(roles, tunnelUrl) {
   log('');
+  if (tunnelUrl) {
+    log(c.bold('════════════════ ПУБЛИЧНЫЙ АДРЕС ═════════════════'));
+    log('  Открыть с телефона или другого компьютера: ' + c.green(tunnelUrl));
+    log('  Адрес временный (trycloudflare.com): меняется при каждом перезапуске.');
+    log('');
+  }
   log(c.bold('════════════════ ТЕСТОВЫЕ АККАУНТЫ ════════════════'));
   for (const role of roles) {
     const acc = ACCOUNTS[role];
@@ -350,19 +475,21 @@ async function main() {
   log(c.bold('╚══════════════════════════════════════════════════╝'));
   log('');
 
-  let role = (process.argv[2] || '').toLowerCase();
-  const valid = ['clinic', 'doctor', 'patient', 'all'];
+  let role = (process.argv.slice(2).find((a) => !a.startsWith('--')) || '').toLowerCase();
+  const valid = ['clinic', 'doctor', 'patient', 'all', 'server'];
   if (!valid.includes(role)) {
     log('Какую сторону запускаем?');
     log('  1. Клиника  (администратор, web-клиент)');
     log('  2. Врач     (web-клиент)');
     log('  3. Пациент  (мобильный клиент Expo)');
     log('  4. Всё сразу');
+    log('  5. Сервер для Windows/LAN (сервер + web-клиент)');
+    log('  Флаг --tunnel поднимает бесплатный публичный HTTPS-адрес trycloudflare.com.');
     log('');
-    const answer = await ask('Выбери (1-4) и нажми Enter: ');
-    role = { '1': 'clinic', '2': 'doctor', '3': 'patient', '4': 'all' }[answer] || '';
+    const answer = await ask('Выбери (1-5) и нажми Enter: ');
+    role = { '1': 'clinic', '2': 'doctor', '3': 'patient', '4': 'all', '5': 'server' }[answer] || '';
     if (!valid.includes(role)) {
-      fail('Не понял выбор. Запусти ещё раз или укажи роль: node launch.js clinic|doctor|patient|all');
+      fail('Не понял выбор. Запусти ещё раз или укажи роль: node launch.js clinic|doctor|patient|all|server');
       process.exit(1);
     }
   }
@@ -373,15 +500,21 @@ async function main() {
   await ensureInfrastructure();
   await ensureServer();
 
-  const roles = role === 'all' ? ['clinic', 'doctor', 'patient'] : [role];
+  const roles = role === 'all' ? ['clinic', 'doctor', 'patient']
+    : role === 'server' ? ['clinic', 'doctor'] : [role];
+  let tunnelUrl = null;
   if (roles.includes('clinic') || roles.includes('doctor')) {
     await startWebClient();
+    if (TUNNEL_FLAG) {
+      tunnelUrl = await startTunnel(WEB_URL);
+      if (tunnelUrl) openBrowser(tunnelUrl);
+    }
   }
   if (roles.includes('patient')) {
     await startMobileClient();
   }
 
-  printCredentials(roles);
+  printCredentials(roles, tunnelUrl);
 
   log('Launcher свою работу сделал — процессы работают в фоне, логи в ' + path.join('.run', 'logs') + '.');
   log('Нажми Ctrl+C, чтобы остановить запущенное (или запусти node stop.js).');

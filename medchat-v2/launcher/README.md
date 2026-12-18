@@ -14,6 +14,19 @@
 | Врач | `node launch.js doctor` | docker-инфраструктура + сервер + web-клиент (`http://localhost:3002`) | `doctor@medchat.test` / `Test1234!` |
 | Пациент | `node launch.js patient` | docker-инфраструктура + сервер + Expo (QR в терминале) | `patient1@medchat.test` / `Test1234!` |
 | Всё сразу | `node launch.js all` | всё перечисленное | все аккаунты |
+| Сервер (Windows/LAN) | `node launch.js server` | docker-инфраструктура + сервер + web-клиент | `admin@medchat.test` / `doctor@medchat.test` |
+
+Флаг `--tunnel` добавляет бесплатный публичный HTTPS-адрес (Cloudflare Quick Tunnel,
+`https://…trycloudflare.com`, без аккаунта и домена): `node launch.js server --tunnel`.
+Адрес живёт, пока открыто окно launcher'а, и меняется при каждом перезапуске.
+
+### Windows «по клику»
+
+Двойной клик по файлу в `launcher/`:
+
+- `start-loomed.cmd` — поднимает сервер, веб-клиент и публичный HTTPS-адрес (печатает его в окне). Нужны Node.js 20+ и запущенный Docker Desktop;
+- `start-loomed-lan.cmd` — то же без публичного адреса (только этот компьютер и локальная сеть);
+- `stop-loomed.cmd` — останавливает сервер, web и туннель.
 
 Без аргумента — интерактивное меню:
 
