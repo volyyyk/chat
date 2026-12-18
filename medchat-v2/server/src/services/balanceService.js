@@ -135,16 +135,21 @@ class BalanceService {
         { transaction: t }
       );
 
+      const extraMetadata = options.metadata && typeof options.metadata === 'object'
+        ? options.metadata
+        : {};
       const transaction = await models.Transaction.create(
         {
           userId,
           type: 'deposit',
           amount,
           currency,
-          paymentMethod: 'test_balance',
+          paymentMethod: options.paymentMethod || 'test_balance',
           status: 'completed',
+          providerTransactionId: options.providerTransactionId || null,
           description,
           metadata: {
+            ...extraMetadata,
             balanceBefore,
             balanceAfter: newAmount,
           },

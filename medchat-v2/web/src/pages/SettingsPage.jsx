@@ -46,6 +46,9 @@ const SettingsPage = () => {
   const [guestBusy, setGuestBusy] = useState(false);
 
   const [regional, setRegional] = useState(null);
+  const [topupBusy, setTopupBusy] = useState(false);
+  const [topupResult, setTopupResult] = useState(null);
+  const [topupError, setTopupError] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -350,6 +353,24 @@ const SettingsPage = () => {
     }
   };
 
+  const handleTestTopUp = async () => {
+    setTopupBusy(true);
+    setTopupError('');
+    setTopupResult(null);
+    try {
+      const res = await api.post('/api/payments/test-topup');
+      const data = (res && res.data) || {};
+      setTopupResult({
+        payment: data.payment || null,
+        balance: data.balance || null,
+      });
+    } catch (err) {
+      setTopupError(err.message || 'Не удалось провести тестовый платёж');
+    } finally {
+      setTopupBusy(false);
+    }
+  };
+
   return (
     <div className="settings-page">
       <div className="page-head">
@@ -377,6 +398,43 @@ const SettingsPage = () => {
             {guestBusy ? 'Создаём...' : 'Создать аккаунт'}
           </button>
         </form>
+      )}
+
+      {!isGuest && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ marginTop: 0 }}>Тестовый баланс</h3>
+          <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>
+            Кнопка имитирует оплату на сервере: создаётся платёж с чеком и начисляется
+            1000 ₽ на баланс. Деньги вымышленные — реальная оплата не проводится.
+            При тратах на платные сообщения доход распределяется врачу и клинике.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleTestTopUp}
+            disabled={topupBusy}
+          >
+            {topupBusy ? 'Проводим платёж…' : '+1000 ₽'}
+          </button>
+          {topupError ? (
+            <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>{topupError}</div>
+          ) : null}
+          {topupResult ? (
+            <div className="alert alert-success" role="status" style={{ marginTop: 12 }}>
+              <div>
+                Платёж проведён (имитация): +{topupResult.payment ? topupResult.payment.amount : 1000} ₽
+                {topupResult.payment && topupResult.payment.receipt
+                  ? `, чек №${topupResult.payment.receipt.number}`
+                  : ''}
+              </div>
+              {topupResult.balance ? (
+                <div>
+                  Баланс: {Number(topupResult.balance.available).toLocaleString('ru-RU')} ₽
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       )}
 
       <div className="card" style={{ marginBottom: 16 }}>

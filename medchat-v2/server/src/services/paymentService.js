@@ -170,14 +170,42 @@ class PaymentService {
     if (chat) {
       try {
         if (chat.doctor && chat.doctor.userId && doctorAmount > 0) {
-          await BalanceService.deposit(chat.doctor.userId, doctorAmount, currency, 'Доход врача за платное сообщение');
+          await BalanceService.deposit(
+            chat.doctor.userId,
+            doctorAmount,
+            currency,
+            'Доход врача за платное сообщение',
+            {
+              metadata: {
+                category: 'doctor_earning',
+                sourceTransactionId: result.transaction ? result.transaction.id : null,
+                chatId: chat.id,
+                doctorShare: doctorAmount,
+                clinicShare: clinicAmount,
+              },
+            }
+          );
         }
       } catch (e) {
         console.error('Failed to credit doctor share:', e.message);
       }
       try {
         if (chat.clinic && chat.clinic.adminId && clinicAmount > 0) {
-          await BalanceService.deposit(chat.clinic.adminId, clinicAmount, currency, 'Доход клиники за платное сообщение');
+          await BalanceService.deposit(
+            chat.clinic.adminId,
+            clinicAmount,
+            currency,
+            'Доход клиники за платное сообщение',
+            {
+              metadata: {
+                category: 'clinic_earning',
+                sourceTransactionId: result.transaction ? result.transaction.id : null,
+                chatId: chat.id,
+                doctorShare: doctorAmount,
+                clinicShare: clinicAmount,
+              },
+            }
+          );
         }
       } catch (e) {
         console.error('Failed to credit clinic share:', e.message);

@@ -190,13 +190,19 @@ describe('PaymentService', () => {
         'doctor-user',
         40,
         'RUB',
-        expect.stringContaining('врача')
+        expect.stringContaining('врача'),
+        expect.objectContaining({
+          metadata: expect.objectContaining({ category: 'doctor_earning' }),
+        })
       );
       expect(BalanceService.deposit).toHaveBeenCalledWith(
         'admin-user',
         10,
         'RUB',
-        expect.stringContaining('клиники')
+        expect.stringContaining('клиники'),
+        expect.objectContaining({
+          metadata: expect.objectContaining({ category: 'clinic_earning' }),
+        })
       );
     });
   });

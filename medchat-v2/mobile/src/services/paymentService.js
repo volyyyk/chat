@@ -85,6 +85,31 @@ class PaymentService {
   }
 
   /**
+   * Simulated payment: +1000 RUB top-up (test balance only)
+   */
+  static async testTopUp(token) {
+    try {
+      const response = await fetch(API_BASE_URL + '/api/payments/test-topup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token,
+        },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Не удалось провести тестовый платёж');
+      return {
+        success: true,
+        payment: data.data ? data.data.payment : null,
+        transaction: data.data ? data.data.transaction : null,
+        balance: data.data ? data.data.balance : null,
+      };
+    } catch (err) {
+      return { success: false, message: err.message };
+    }
+  }
+
+  /**
    * Get doctor balance
    */
   static async getDoctorBalance(token) {

@@ -9,6 +9,7 @@ const { AppError } = require('../middleware/errorHandler');
 const PaymentService = require('../services/paymentService');
 const BalanceService = require('../services/balanceService');
 const { assertCanCreditTestBalance } = require('../utils/moneyAccess');
+const crypto = require('crypto');
 
 class PaymentController {
   /**
@@ -335,6 +336,68 @@ class PaymentController {
   /**
    * Get payment statistics
    */
+  /**
+   * Simulated payment: +1000 ₽ top-up for the test balance.
+   * Gateway id, receipt, transaction and balance move are imitated on the
+   * server; no real money is involved. Available only where test balance is on.
+   */
+  static async testTopUp(req, res, next) {
+    try {
+      BalanceService.assertTestBalanceEnabled();
+      const amount = 1000;
+      const currency = 'RUB';
+      const providerTransactionId = 'test_' + crypto.randomUUID();
+      const receiptNumber = 'TEST-' + Date.now().toString(36).toUpperCase();
+      const receipt = {
+        title: 'Кассовый чек (имитация)',
+        number: receiptNumber,
+        issuedAt: new Date().toISOString(),
+        line: 'Пополнение баланса LOOMED',
+        amount,
+        currency,
+        status: 'paid',
+        simulated: true,
+      };
+
+      const deposited = await BalanceService.deposit(
+        req.user.id,
+        amount,
+        currency,
+        'Тестовое пополнение +1000 ₽ (имитация оплаты)',
+        {
+          paymentMethod: 'test_balance',
+          providerTransactionId,
+          metadata: {
+            category: 'test_topup',
+            simulated: true,
+            provider: 'test_gateway',
+            receipt,
+          },
+        }
+      );
+
+      res.status(201).json({
+        success: true,
+        simulated: true,
+        data: {
+          payment: {
+            provider: 'test_gateway',
+            providerTransactionId,
+            amount,
+            currency,
+            status: 'completed',
+            simulated: true,
+            receipt,
+          },
+          transaction: deposited.transaction,
+          balance: deposited.balance,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async getStatistics(req, res, next) {
     try {
       const {

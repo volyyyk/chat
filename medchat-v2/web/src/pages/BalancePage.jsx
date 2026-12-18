@@ -26,6 +26,12 @@ const TYPE_LABEL = {
   correction: 'Корректировка',
 };
 
+const CATEGORY_LABEL = {
+  test_topup: 'Пополнение (имитация оплаты)',
+  doctor_earning: 'Доход врача за сообщение',
+  clinic_earning: 'Доход клиники за сообщение',
+};
+
 const STATUS_LABEL = {
   pending: 'В обработке',
   completed: 'Проведена',
@@ -132,7 +138,7 @@ const BalancePage = ({ role }) => {
               <div className="card" key={t.id}>
 
                 <div className="card-row">
-                  <span>{TYPE_LABEL[t.type] || t.type || 'Операция'}</span>
+                  <span>{(t.metadata && CATEGORY_LABEL[t.metadata.category]) || TYPE_LABEL[t.type] || t.type || 'Операция'}</span>
                   <span>{money(t.amount, t.currency)}</span>
                 </div>
                 <div className="card-row">

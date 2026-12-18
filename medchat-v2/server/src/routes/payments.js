@@ -57,6 +57,22 @@ router.get('/pricing', PaymentController.getPricing);
 
 /**
  * @swagger
+ * /api/payments/test-topup:
+ *   post:
+ *     summary: Simulated +1000 RUB top-up (test balance only)
+ *     tags: [Payments]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       201:
+ *         description: Simulated payment and balance credit
+ *       503:
+ *         description: Test balance disabled for this environment
+ */
+router.post('/test-topup', PaymentController.testTopUp);
+
+/**
+ * @swagger
  * /api/payments:
  *   post:
  *     summary: Create payment

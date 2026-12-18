@@ -15,9 +15,11 @@ import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles, cardStyles } from '../styles/commonStyles';
 import config from '../config/config';
+import { paymentService } from '../services/paymentService';
 
 const SettingsScreen = ({ navigation }) => {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
+  const [topupBusy, setTopupBusy] = useState(false);
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { settings, configureSettings, getSettings } = useNotifications();
   const [notificationSettings, setNotificationSettings] = useState({
@@ -359,6 +361,43 @@ const SettingsScreen = ({ navigation }) => {
 
         {renderDoctorSettings()}
         {renderPatientSettings()}
+
+        {/* Test balance section */}
+        {user?.role !== 'guest' && renderSection('Тестовый баланс', (
+          <>
+            <Text style={[textStyles.caption, styles.settingSubtitle, { marginBottom: spacing[2] }]}>
+              Имитация оплаты на сервере: создаётся платёж с чеком и начисляется 1000 ₽.
+              Деньги вымышленные — реальная оплата не проводится.
+            </Text>
+            <TouchableOpacity
+              style={[buttonStyles.buttonPrimary, { opacity: topupBusy ? 0.6 : 1 }]}
+              disabled={topupBusy}
+              onPress={async () => {
+                setTopupBusy(true);
+                const res = await paymentService.testTopUp(token);
+                setTopupBusy(false);
+                if (res.success) {
+                  const receiptNo = res.payment && res.payment.receipt ? res.payment.receipt.number : '';
+                  const available = res.balance && res.balance.available != null
+                    ? `${Number(res.balance.available).toLocaleString('ru-RU')} ₽`
+                    : '';
+                  Alert.alert(
+                    'Платёж проведён (имитация)',
+                    `Зачислено +${res.payment ? res.payment.amount : 1000} ₽` +
+                      (receiptNo ? `, чек №${receiptNo}` : '') +
+                      (available ? `\nБаланс: ${available}` : '')
+                  );
+                } else {
+                  Alert.alert('Ошибка', res.message || 'Не удалось провести тестовый платёж');
+                }
+              }}
+            >
+              <Text style={buttonStyles.buttonPrimaryText}>
+                {topupBusy ? 'Проводим платёж...' : '+1000 ₽'}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ))}
 
         {/* Legal section */}
         {renderSection('Правовая информация', (
