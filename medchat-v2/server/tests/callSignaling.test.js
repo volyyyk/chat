@@ -106,6 +106,38 @@ test('validateCallSignal rejects unknown kinds, extra fields and oversized SDP',
   ).toBe(false);
 });
 
+test('validateCallSignal принимает флаг e2ee и отклоняет небулево значение', () => {
+  const sdp = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n';
+  const withFlag = validateCallSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'accept',
+    payload: { sdp, pub: PUB, e2ee: false },
+  });
+  expect(withFlag.ok).toBe(true);
+  expect(withFlag.value.payload).toEqual({ sdp, pub: PUB, e2ee: false });
+
+  const omitted = validateCallSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'accept',
+    payload: { sdp, pub: PUB },
+  });
+  expect(omitted.ok).toBe(true);
+  expect(omitted.value.payload).toEqual({ sdp, pub: PUB });
+
+  const bad = validateCallSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'invite',
+    payload: { sdp, pub: PUB, video: false, e2ee: 'yes' },
+  });
+  expect(bad.ok).toBe(false);
+});
+
 test('registerCallSignaling relays to the chat room only for members', async () => {
   const sock = makeSocket();
   sock.rooms.add('chat:chat-abc');

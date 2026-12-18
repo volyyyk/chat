@@ -208,6 +208,8 @@
     <label for="server-url">Адрес сервера</label>
     <input id="server-url" type="text" placeholder="http://localhost:5000" autocomplete="off" />
     <button id="btn-check">Проверить и продолжить</button>
+    <button id="btn-open-web" type="button" class="ghost">Открыть полный веб-клиент</button>
+    <p class="muted">Откроется в отдельном окне: постквантовое шифрование, файлы, фото и видео, звонки, перенос устройств, QR-приглашения и баланс.</p>
     <p id="connect-status" class="status"></p>
   </div>
 </div>
@@ -753,6 +755,23 @@ async function connectNext() {
     console.error("[connect]", v, "->", e.message);
     BallLoader.fail();
     setStatus("connect-status", "Сервер недоступен: " + e.message, true);
+  }
+}
+
+async function openWebClient() {
+  var v = trimValue($("server-url").value).replace(/\/+$/, "");
+  if (!v) { setStatus("connect-status", "Введите адрес сервера", true); return; }
+  if (!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke)) {
+    setStatus("connect-status", "Доступно только в настольном приложении Loomed", true);
+    return;
+  }
+  try {
+    setStatus("connect-status", "Открываем веб-клиент...");
+    await window.__TAURI__.core.invoke("open_web_client", { serverUrl: v });
+    setStatus("connect-status", "Веб-клиент открыт в отдельном окне");
+  } catch (e) {
+    console.error("[open-web]", e);
+    setStatus("connect-status", "Не удалось открыть веб-клиент: " + (e && e.message ? e.message : String(e)), true);
   }
 }
 
@@ -1527,6 +1546,7 @@ async function init() {
   $("email").value = state.email;
 
   $("btn-check").addEventListener("click", connectNext);
+  $("btn-open-web").addEventListener("click", openWebClient);
   $("server-url").addEventListener("keydown", function (e) { if (e.key === "Enter") connectNext(); });
   $("btn-login").addEventListener("click", doLogin);
   $("password").addEventListener("keydown", function (e) { if (e.key === "Enter") doLogin(); });

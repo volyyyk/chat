@@ -113,6 +113,9 @@ export function createCallSession(options) {
   let sas = '';
   let ended = false;
   let e2eeReady = false;
+  // Собеседник без Encoded Transform (мобильный клиент): медиа идёт под
+  // DTLS-SRTP и ключом SAS, но без покадрового шифрования на уровне кадров.
+  let transportOnly = false;
   const senders = [];
   const transformedSenders = new WeakSet();
   const transformedReceivers = new WeakSet();
@@ -214,11 +217,11 @@ export function createCallSession(options) {
       if (ended || !pc) return;
       const connection = pc.connectionState;
       if (connection === 'connected') {
-        if (!e2eeReady) {
+        if (!e2eeReady && !transportOnly) {
           fail('CALL_E2EE_NOT_ACTIVE', 'Медиа не зашифровано сквозным ключом');
           return;
         }
-        emitState('connected');
+        emitState('connected', transportOnly ? 'transport' : 'e2ee');
         traceEvent({ traceId, component: 'call', eventType: 'call.connected', result: 'ok' });
       } else if (connection === 'failed') {
         fail('CALL_CONNECTION_FAILED', 'Соединение звонка не установлено');
@@ -229,7 +232,7 @@ export function createCallSession(options) {
   }
 
   async function setupMediaAndPeerConnection() {
-    if (!detectE2eeSupport(scope)) {
+    if (!transportOnly && !detectE2eeSupport(scope)) {
       const error = new Error('Браузер не поддерживает сквозное шифрование медиа (Encoded Transform)');
       error.code = 'CALL_E2EE_UNSUPPORTED';
       throw error;
@@ -261,6 +264,7 @@ export function createCallSession(options) {
         sdp: pc.localDescription.sdp,
         pub: keyPair.publicKey,
         video: Boolean(video),
+        e2ee: true,
       });
     } catch (error) {
       fail(error.code || 'CALL_START_FAILED', error.message);
@@ -270,16 +274,18 @@ export function createCallSession(options) {
   async function acceptInvite(invitePayload) {
     traceEvent({ traceId, component: 'call', eventType: 'call.accepted', result: 'ok' });
     try {
+      transportOnly = invitePayload.e2ee === false;
       applyPeerKey(invitePayload.pub);
       await setupMediaAndPeerConnection();
       await pc.setRemoteDescription({ type: 'offer', sdp: invitePayload.sdp });
-      attachTransforms();
+      if (!transportOnly) attachTransforms();
       await flushIce();
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await emitSignal('accept', {
         sdp: pc.localDescription.sdp,
         pub: keyPair.publicKey,
+        e2ee: !transportOnly,
       });
     } catch (error) {
       fail(error.code || 'CALL_ACCEPT_FAILED', error.message);
@@ -288,9 +294,10 @@ export function createCallSession(options) {
 
   async function handleAccept(payload) {
     try {
+      if (payload.e2ee === false) transportOnly = true;
       applyPeerKey(payload.pub);
       await pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
-      attachTransforms();
+      if (!transportOnly) attachTransforms();
       await flushIce();
       emitState('negotiating');
     } catch (error) {
@@ -391,6 +398,9 @@ export function createCallSession(options) {
     },
     get e2eeActive() {
       return e2eeReady;
+    },
+    get transportOnly() {
+      return transportOnly;
     },
   };
 }

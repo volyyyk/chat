@@ -766,6 +766,7 @@ const ChatPage = () => {
         video: Boolean(payload.video),
         sdp: payload.sdp,
         pub: payload.pub,
+        e2ee: payload.e2ee !== false,
       });
     });
     socket.on("call:group", (msg) => {
@@ -1481,7 +1482,9 @@ const ChatPage = () => {
           ? "Медиа не защищено сквозным ключом — звонок остановлен."
           : "Не удалось установить защищённое соединение.";
       }
-      setCall((prev) => (prev && prev.callId === targetCallId ? { ...prev, state: next, error: message || prev.error } : prev));
+      setCall((prev) => (prev && prev.callId === targetCallId
+        ? { ...prev, state: next, error: message || prev.error, ...(next === "connected" ? { transportOnly: detail === "transport" } : {}) }
+        : prev));
     },
     onRemoteStream: (stream) => {
       remoteStreamRef.current = stream;
@@ -1561,7 +1564,7 @@ const ChatPage = () => {
     });
     callSessionRef.current = session;
     try {
-      await session.acceptInvite({ sdp: invite.sdp, pub: invite.pub, video });
+      await session.acceptInvite({ sdp: invite.sdp, pub: invite.pub, video, e2ee: invite.e2ee });
     } catch (err) {
       setCall((prev) => (prev ? { ...prev, state: "failed", error: (err && err.message) || "Не удалось принять звонок." } : prev));
     }
@@ -1605,11 +1608,13 @@ const ChatPage = () => {
     setCallVideoOn(next);
   };
 
-  const callStateLabel = (state) => {
+  const callStateLabel = (state, transportOnly = false) => {
     switch (state) {
       case "calling": return "Вызываем собеседника…";
       case "negotiating": return "Соединяем защищённый канал…";
-      case "connected": return "Соединение защищено сквозным ключом";
+      case "connected": return transportOnly
+        ? "Защищено DTLS-SRTP — сверьте код с собеседником голосом"
+        : "Соединение защищено сквозным ключом";
       case "reconnecting": return "Связь прервалась, восстанавливаем…";
       case "failed": return "Звонок остановлен";
       default: return "Подготовка звонка…";
@@ -2104,7 +2109,7 @@ const ChatPage = () => {
             </div>
             <div className="call-info">
               <div className="call-status" data-state={call.state} role="status" aria-live="polite">
-                {callStateLabel(call.state)}
+                {callStateLabel(call.state, Boolean(call.transportOnly))}
               </div>
               {call.error && <div className="alert alert-error call-error" role="alert">{call.error}</div>}
               {call.sas && (

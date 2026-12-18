@@ -27,6 +27,7 @@ import { apiRequest } from '../services/apiRequest';
 import { ensureDeliveredFile } from '../services/incomingFiles';
 import { highlightTriggers } from '../services/triggerHighlight';
 import { statusLabel } from '../services/messageStatus';
+import { chatService } from '../services/chatService';
 
 // Honest marker for Double Ratchet payloads (этап 7 ROADMAP_NATIVE):
 // desktop- и iOS-клиенты при включённом тумблере кладут ratchet-wire внутрь
@@ -44,9 +45,15 @@ const isRatchetPayload = (text) => {
   }
 };
 
+const createCallId = () => {
+  const bytes = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(bytes);
+  return 'call_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+};
+
 const ChatScreen = ({ navigation, route }) => {
   const { chatId } = route.params || {};
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const {
     messages,
     isLoading,
@@ -56,6 +63,7 @@ const ChatScreen = ({ navigation, route }) => {
     convenientTime,
     doctorInfo,
     patientInfo,
+    isGroupChat,
     files,
     isTyping,
     messagesEndRef,
@@ -83,6 +91,15 @@ const ChatScreen = ({ navigation, route }) => {
   const [showFiles, setShowFiles] = useState(false);
   // E2E safety number of the chat (null while loading or non-E2E chat).
   const [chatSafetyNumber, setChatSafetyNumber] = useState(null);
+  const [incomingCall, setIncomingCall] = useState(null);
+  const callSocketRef = useRef(null);
+
+  const peerUser = user?.role === 'patient' ? doctorInfo : patientInfo;
+  const peerId = peerUser?.userId || null;
+  const peerName = user?.role === 'patient'
+    ? (doctorInfo?.fullName || 'Врач')
+    : (patientInfo?.fullName || 'Пациент');
+  const canCall = !isGroupChat && Boolean(peerId);
 
   // Voice message state
   const [isRecording, setIsRecording] = useState(false);
@@ -115,6 +132,84 @@ const ChatScreen = ({ navigation, route }) => {
       markMessagesAsRead();
     }
   }, [chatId, loadChatInfo, loadFiles, markMessagesAsRead]);
+
+  // Входящие 1:1 звонки приходят по сокету чата (сигналинг call:signal).
+  useEffect(() => {
+    if (!chatId || !token) return undefined;
+    let cancelled = false;
+    const onSignal = (msg) => {
+      if (!msg || msg.kind !== 'invite') return;
+      if (String(msg.chatId) !== String(chatId)) return;
+      if (String(msg.from) === String(user?.id)) return;
+      if (cancelled) return;
+      setIncomingCall((prev) => {
+        if (prev) {
+          // Уже есть входящий/активный звонок — вежливо отклоняем новый.
+          callSocketRef.current?.emit('call:signal', {
+            chatId, callId: msg.callId, to: msg.from, kind: 'decline', payload: {},
+          }, () => {});
+          return prev;
+        }
+        return {
+          chatId,
+          callId: msg.callId,
+          from: msg.from,
+          video: Boolean(msg.payload && msg.payload.video),
+          sdp: msg.payload && msg.payload.sdp,
+          pub: msg.payload && msg.payload.pub,
+          e2ee: msg.payload && msg.payload.e2ee,
+        };
+      });
+    };
+    chatService.on('call:signal', onSignal);
+    chatService.connectWebSocket(token).then((socket) => {
+      if (!cancelled) callSocketRef.current = socket;
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      chatService.off('call:signal', onSignal);
+    };
+  }, [chatId, token, user?.id]);
+
+  const startCall = useCallback((withVideo) => {
+    if (!canCall || !peerId) return;
+    setIncomingCall(null);
+    navigation.navigate('Call', {
+      mode: 'outgoing',
+      chatId,
+      callId: createCallId(),
+      peerId,
+      peerName,
+      video: Boolean(withVideo),
+    });
+  }, [canCall, peerId, peerName, chatId, navigation]);
+
+  const acceptIncomingCall = useCallback(() => {
+    if (!incomingCall) return;
+    const invite = incomingCall;
+    setIncomingCall(null);
+    navigation.navigate('Call', {
+      mode: 'incoming',
+      chatId,
+      callId: invite.callId,
+      peerId: invite.from,
+      peerName,
+      video: invite.video,
+      invite: { sdp: invite.sdp, pub: invite.pub, video: invite.video, e2ee: invite.e2ee },
+    });
+  }, [incomingCall, chatId, peerName, navigation]);
+
+  const declineIncomingCall = useCallback(() => {
+    if (!incomingCall) return;
+    callSocketRef.current?.emit('call:signal', {
+      chatId,
+      callId: incomingCall.callId,
+      to: incomingCall.from,
+      kind: 'decline',
+      payload: {},
+    }, () => {});
+    setIncomingCall(null);
+  }, [incomingCall, chatId]);
 
   // E2E safety number (fingerprint of the chat's active key set, этап 7
   // ROADMAP_NATIVE): best-effort - an aid for out-of-band verification,
@@ -620,6 +715,24 @@ const ChatScreen = ({ navigation, route }) => {
         </View>
 
         <View style={chatStyles.chatHeaderActions}>
+          {canCall && (
+            <>
+              <TouchableOpacity
+                style={styles.headerAction}
+                onPress={() => startCall(false)}
+                accessibilityLabel="Аудиозвонок"
+              >
+                <MaterialIcons name="call" size={24} color={colors.primary[600]} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.headerAction}
+                onPress={() => startCall(true)}
+                accessibilityLabel="Видеозвонок"
+              >
+                <MaterialIcons name="videocam" size={24} color={colors.primary[600]} />
+              </TouchableOpacity>
+            </>
+          )}
           {chatSafetyNumber && (
             <TouchableOpacity
               style={styles.headerAction}
@@ -643,7 +756,7 @@ const ChatScreen = ({ navigation, route }) => {
         </View>
       </TouchableOpacity>
     );
-  }, [doctorInfo, patientInfo, user, convenientTime, navigation, chatSafetyNumber]);
+  }, [doctorInfo, patientInfo, user, convenientTime, navigation, chatSafetyNumber, canCall, startCall]);
 
   // Render input bar
   const renderInputBar = useCallback(() => {
@@ -1001,6 +1114,31 @@ const ChatScreen = ({ navigation, route }) => {
   return (
     <SafeAreaView style={styles.container}>
       {renderHeader()}
+
+      {incomingCall ? (
+        <View style={styles.incomingCallBanner}>
+          <View style={styles.incomingCallInfo}>
+            <Text style={styles.incomingCallTitle}>
+              Входящий {incomingCall.video ? 'видеозвонок' : 'аудиозвонок'}
+            </Text>
+            <Text style={styles.incomingCallSubtitle} numberOfLines={1}>{peerName}</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.incomingCallButton, styles.incomingDecline]}
+            onPress={declineIncomingCall}
+            accessibilityLabel="Отклонить звонок"
+          >
+            <MaterialIcons name="call-end" size={22} color={colors.text.primaryInverse} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.incomingCallButton, styles.incomingAccept]}
+            onPress={acceptIncomingCall}
+            accessibilityLabel="Принять звонок"
+          >
+            <MaterialIcons name="call" size={22} color={colors.text.primaryInverse} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {isLoading && messages.length === 0 ? (
         <View style={chatStyles.loadingContainer}>
@@ -1370,6 +1508,49 @@ const styles = StyleSheet.create({
   
   clearError: {
     marginLeft: spacing[2],
+  },
+
+  incomingCallBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+    marginHorizontal: spacing[3],
+    marginBottom: spacing[2],
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[2],
+    borderRadius: spacing[3],
+    backgroundColor: colors.primary[700],
+  },
+
+  incomingCallInfo: {
+    flex: 1,
+  },
+
+  incomingCallTitle: {
+    color: colors.text.primaryInverse,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  incomingCallSubtitle: {
+    color: colors.secondary[200],
+    fontSize: 12,
+  },
+
+  incomingCallButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  incomingDecline: {
+    backgroundColor: colors.error[600],
+  },
+
+  incomingAccept: {
+    backgroundColor: colors.primary[500],
   },
 });
 

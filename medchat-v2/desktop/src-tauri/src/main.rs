@@ -28,6 +28,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use medchat_core::{generate_keypair, open_sealed, seal_for_recipients, SealedMessage};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 // olm-v1: логика без tauri/keyring (и её юнит-тесты) — в olm_proto.rs.
 mod olm_proto;
@@ -877,9 +878,45 @@ fn olm_open(
     )
 }
 
+/// Проверка адреса веб-клиента Loomed: только http/https с хостом.
+fn normalize_web_client_url(server_url: &str) -> Result<tauri::Url, String> {
+    let trimmed = server_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Укажите адрес сервера".into());
+    }
+    let parsed = tauri::Url::parse(trimmed).map_err(|_| "Некорректный адрес сервера".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Адрес должен начинаться с http:// или https://".into());
+    }
+    if parsed.host_str().is_none() {
+        return Err("В адресе сервера нет хоста".into());
+    }
+    Ok(parsed)
+}
+
+/// Открывает полный веб-клиент Loomed (тот же сервер, что и desktop-обвязка)
+/// в отдельном окне приложения: WebView загружает страницу с сервера, поэтому
+/// cookie-сессия остаётся same-origin. Это даёт десктопу паритет функций:
+/// постквантовое шифрование, MCF2 файлы/фото/видео, звонки, перенос
+/// устройств, QR-приглашения, баланс и тестовое пополнение.
+#[tauri::command]
+fn open_web_client(app: tauri::AppHandle, server_url: String) -> Result<(), String> {
+    let url = normalize_web_client_url(&server_url)?;
+    if let Some(existing) = app.get_webview_window("loomed-web") {
+        existing.close().map_err(|e| e.to_string())?;
+    }
+    WebviewWindowBuilder::new(&app, "loomed-web", WebviewUrl::External(url))
+        .title("Loomed — веб-клиент")
+        .inner_size(1280.0, 860.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            open_web_client,
             core_probe,
             ratchet_probe,
             ratchet_save,
@@ -918,5 +955,17 @@ mod ratchet_persistence_tests {
         let mut round_tripped = decode_ratchet_state(&current).expect("postcard decoding");
         let message = round_tripped.encrypt(b"persistence-migration").expect("ratchet encrypt");
         assert!(!message.to_wire().is_empty());
+    }
+
+    #[test]
+    fn web_client_url_validation() {
+        assert!(normalize_web_client_url("http://localhost:3000/").is_ok());
+        assert_eq!(
+            normalize_web_client_url("https://loomed.example.ru").unwrap().as_str(),
+            "https://loomed.example.ru/"
+        );
+        assert!(normalize_web_client_url("").is_err());
+        assert!(normalize_web_client_url("file:///etc/passwd").is_err());
+        assert!(normalize_web_client_url("javascript:alert(1)").is_err());
     }
 }

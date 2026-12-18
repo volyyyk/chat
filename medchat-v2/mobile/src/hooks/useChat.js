@@ -224,6 +224,7 @@ export const useChat = (chatId) => {
   const [convenientTime, setConvenientTime] = useState(config.DEFAULT_CONVENIENT_TIME);
   const [doctorInfo, setDoctorInfo] = useState(null);
   const [patientInfo, setPatientInfo] = useState(null);
+  const [isGroupChat, setIsGroupChat] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [files, setFiles] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
@@ -915,6 +916,7 @@ export const useChat = (chatId) => {
 
       setDoctorInfo({
         id: doctor.id,
+        userId: doctorUser.id || null,
         firstName: doctorUser.firstName || '',
         lastName: doctorUser.lastName || '',
         fullName: fullName(doctorUser),
@@ -926,12 +928,14 @@ export const useChat = (chatId) => {
 
       setPatientInfo({
         id: patient.id,
+        userId: patientUser.id || null,
         login: patient.patientNumber || fullName(patientUser),
         fullName: fullName(patientUser),
       });
 
       setConvenientTime(doctor.convenientResponseTime || config.DEFAULT_CONVENIENT_TIME);
       const mls = chat.type === 'group' || !!(chat.metadata && chat.metadata.mls);
+      setIsGroupChat(mls);
       const info = mls
         ? { id: chat.id, chatId: chat.chatId || chat.id, mlsGroupId: chat.metadata && chat.metadata.mlsGroupId }
         : null;
@@ -1384,6 +1388,7 @@ export const useChat = (chatId) => {
     convenientTime,
     doctorInfo,
     patientInfo,
+    isGroupChat,
     unreadCount,
     files,
     isTyping,

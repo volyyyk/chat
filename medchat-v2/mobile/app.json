@@ -27,7 +27,10 @@
         "android.permission.ACCESS_LOCAL_NETWORK",
         "android.permission.BLUETOOTH_SCAN",
         "android.permission.BLUETOOTH_CONNECT",
-        "android.permission.BLUETOOTH_ADVERTISE"
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA"
       ],
       "versionCode": 1
     },
@@ -35,6 +38,8 @@
       "bundleIdentifier": "medchat.rn",
       "infoPlist": {
         "NSBluetoothAlwaysUsageDescription": "Loomed использует Bluetooth LE, чтобы найти расположенное рядом устройство и подтвердить сопряжение по коду.",
+        "NSMicrophoneUsageDescription": "Loomed использует микрофон для голосовых сообщений и аудио/видеозвонков.",
+        "NSCameraUsageDescription": "Loomed использует камеру для сканирования QR-приглашений и видеозвонков.",
         "NSLocalNetworkUsageDescription": "Loomed использует локальную сеть, чтобы без сервера перенести ваши чаты и файлы на новое устройство.",
         "NSBonjourServices": [
           "_loomed-xfer._tcp",
@@ -46,14 +51,14 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Loomed uses the microphone to record voice messages.",
+          "microphonePermission": "Loomed uses the microphone for voice messages and audio/video calls.",
           "enableBackgroundRecording": false
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Loomed uses the camera to scan doctor invitations and QR codes."
+          "cameraPermission": "Loomed uses the camera to scan doctor invitations and QR codes, and for video calls."
         }
       ],
       "expo-notifications",

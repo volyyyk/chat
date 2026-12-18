@@ -19,8 +19,8 @@ const MAX_CANDIDATE = 1024;
 const MAX_ID = 64;
 
 const ALLOWED_KEYS = {
-  invite: new Set(['sdp', 'pub', 'video']),
-  accept: new Set(['sdp', 'pub']),
+  invite: new Set(['sdp', 'pub', 'video', 'e2ee']),
+  accept: new Set(['sdp', 'pub', 'e2ee']),
   decline: new Set([]),
   hangup: new Set([]),
   ice: new Set(['candidate']),
@@ -95,6 +95,12 @@ function validateCallSignal(raw) {
     }
     clean.sdp = payload.sdp;
     clean.pub = payload.pub;
+    if (payload.e2ee !== undefined) {
+      if (typeof payload.e2ee !== 'boolean') {
+        return { ok: false, error: 'bad_payload' };
+      }
+      clean.e2ee = payload.e2ee;
+    }
     if (kind === 'invite') {
       if (payload.video !== undefined && typeof payload.video !== 'boolean') {
         return { ok: false, error: 'bad_payload' };
