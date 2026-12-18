@@ -209,7 +209,8 @@ export async function uploadTransferChunks(token, transferToken, encrypted, mani
         break;
       }
       lastError = up.data && up.data.message ? up.data.message : 'Не удалось загрузить данные переноса';
-      if (up.status === 400 || up.status === 409 || up.status === 413) break;
+      const retryable = up.status === 0 || up.status === 408 || up.status === 429 || up.status >= 500;
+      if (!retryable) break;
     }
     if (!uploaded) throw new Error(lastError || 'Не удалось загрузить данные переноса');
   }

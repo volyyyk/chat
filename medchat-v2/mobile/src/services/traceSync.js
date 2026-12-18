@@ -304,7 +304,10 @@ export class MobileTraceSync {
         this.state.lastStatus = 'ok';
         this.state.lastError = null;
       } catch (error) {
-        if (error && error.status === 400) rejected.push(event.eventId);
+        const status = error && error.status;
+        const permanent =
+          status >= 400 && status < 500 && status !== 401 && status !== 403 && status !== 408 && status !== 429;
+        if (permanent) rejected.push(event.eventId);
         else return this.failRetry(error);
       }
     }

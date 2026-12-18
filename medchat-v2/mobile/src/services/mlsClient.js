@@ -40,21 +40,24 @@ function bytesToBase64(bytes) {
 function base64ToBytes(str) {
   if (typeof str !== 'string') throw new Error('mls: invalid base64');
   const clean = str.replace(/\s+/g, '');
-  if (clean.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(clean)) throw new Error('mls: invalid base64');
-  const pad = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
-  const out = new Uint8Array((clean.length / 4) * 3 - pad);
-  let p = 0;
-  for (let i = 0; i < clean.length; i += 4) {
-    const n =
-      (B64.indexOf(clean[i]) << 18) |
-      (B64.indexOf(clean[i + 1]) << 12) |
-      ((clean[i + 2] === '=' ? 0 : B64.indexOf(clean[i + 2])) << 6) |
-      (clean[i + 3] === '=' ? 0 : B64.indexOf(clean[i + 3]));
-    if (p < out.length) out[p++] = (n >> 16) & 255;
-    if (p < out.length) out[p++] = (n >> 8) & 255;
-    if (p < out.length) out[p++] = n & 255;
+  const body = clean.replace(/=+$/, '');
+  if (clean.length - body.length > 2) throw new Error('mls: invalid base64');
+  const out = [];
+  let acc = 0;
+  let bits = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    const code = B64.indexOf(body[i]);
+    if (code < 0) throw new Error('mls: invalid base64');
+    acc = (acc << 6) | code;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+      acc &= (1 << bits) - 1;
+    }
   }
-  return out;
+  if (bits >= 6 || acc !== 0) throw new Error('mls: invalid base64');
+  return new Uint8Array(out);
 }
 
 function utf8Encode(text) {

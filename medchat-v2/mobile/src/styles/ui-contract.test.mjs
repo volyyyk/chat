@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8');
+const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (file) => readFileSync(resolve(MOBILE_ROOT, file), 'utf8');
 const commonStyles = read('src/styles/commonStyles.js');
 
 test('shared button variants have consistent minimum height', () => {
@@ -99,7 +101,7 @@ test('web action controls meet minimum sizes and allow wrapped labels', () => {
 });
 
 const readdir = (dir) =>
-  readdirSync(resolve(process.cwd(), dir), { recursive: true }).map((file) => dir + '/' + file);
+  readdirSync(resolve(MOBILE_ROOT, dir), { recursive: true }).map((file) => dir + '/' + file);
 
 // Reads one `const name = { ... }` block out of the palette and returns its literal hex tokens.
 const paletteGroup = (source, name) => {

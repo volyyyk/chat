@@ -29,18 +29,24 @@ export function bytesToBase64(bytes) {
 export function base64ToBytes(value) {
   if (typeof value !== 'string') throw new Error('base64 value must be a string');
   const clean = value.replace(/\s+/g, '');
-  if (clean.length % 4 !== 0) throw new Error('invalid base64 length');
+  const body = clean.replace(/=+$/, '');
+  if (clean.length - body.length > 2) throw new Error('invalid base64 padding');
   const out = [];
-  for (let i = 0; i < clean.length; i += 4) {
-    const c0 = B64.indexOf(clean[i]);
-    const c1 = B64.indexOf(clean[i + 1]);
-    const c2 = clean[i + 2] === '=' ? 0 : B64.indexOf(clean[i + 2]);
-    const c3 = clean[i + 3] === '=' ? 0 : B64.indexOf(clean[i + 3]);
-    if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0) throw new Error('invalid base64 character');
-    out.push((c0 << 2) | (c1 >> 4));
-    if (clean[i + 2] !== '=') out.push(((c1 & 15) << 4) | (c2 >> 2));
-    if (clean[i + 3] !== '=') out.push(((c2 & 3) << 6) | c3);
+  let acc = 0;
+  let bits = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    const code = B64.indexOf(body[i]);
+    if (code < 0) throw new Error('invalid base64 character');
+    acc = (acc << 6) | code;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+      acc &= (1 << bits) - 1;
+    }
   }
+  if (bits >= 6) throw new Error('invalid base64 length');
+  if (acc !== 0) throw new Error('invalid base64 padding');
   return new Uint8Array(out);
 }
 
