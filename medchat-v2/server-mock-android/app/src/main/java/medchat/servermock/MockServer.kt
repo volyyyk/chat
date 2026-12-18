@@ -527,6 +527,25 @@ class MockServer(
         cookies.forEach { r.addHeader("Set-Cookie", it) }
     }
 
+    /** Служебные команды самого мок-сервера: /__mock/<команда>. */
+    private val mockControlCommands: Map<String, Pair<Method, () -> JSONObject>> = mapOf(
+        "reset" to (Method.POST to {
+            resetState()
+            JSONObject().put("success", true).put("message", "mock state reset")
+        })
+    )
+
+    private fun handleMockControl(method: Method, uri: String): Response? {
+        val parts = uri.trim('/').split('/').filter { it.isNotEmpty() }
+        if (parts.size != 2 || parts[0] != "__mock") return null
+        val command = mockControlCommands[parts[1]]
+            ?: return errorResponse(404, "UNKNOWN_COMMAND", "Неизвестная команда мок-сервера: " + parts[1])
+        if (method != command.first) {
+            return errorResponse(405, "METHOD_NOT_ALLOWED", "Команда " + parts[1] + " поддерживает только " + command.first.name)
+        }
+        return json(Response.Status.OK, command.second())
+    }
+
     private fun route(method: Method, uri: String, session: IHTTPSession): Response {
         if (method == Method.GET && uri == "/") return htmlIndex()
         if (method == Method.GET && uri == "/health") {
@@ -542,12 +561,7 @@ class MockServer(
                 .put("chats", chats.size)
             return json(Response.Status.OK, health)
         }
-        if (uri == "/__mock/reset" && method == Method.POST) {
-            resetState()
-            return json(Response.Status.OK, JSONObject()
-                .put("success", true)
-                .put("message", "mock state reset"))
-        }
+        handleMockControl(method, uri)?.let { return it }
 
         // Fast-fail для websocket-клиентов: иначе engine.io-handshake висит до таймаута.
         if (uri.startsWith("/socket.io")) {
