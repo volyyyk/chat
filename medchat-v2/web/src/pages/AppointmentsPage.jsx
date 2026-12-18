@@ -150,7 +150,7 @@ const AppointmentsPage = () => {
       <div className="page-head">
         <div>
           <p className="eyebrow">РАСПИСАНИЕ</p>
-          <h2>Записи к врачу</h2>
+          <h1>Записи к врачу</h1>
         </div>
         <button type="button" className="btn btn-secondary" onClick={load} disabled={isLoading}>
           Обновить

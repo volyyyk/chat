@@ -193,7 +193,7 @@ const DiagnosticsPage = () => {
       <div className="page-head">
         <div>
           <p className="eyebrow">LOOMED · ДИАГНОСТИКА</p>
-          <h2>Диагностика и Trace</h2>
+          <h1>Диагностика и Trace</h1>
         </div>
         <p className="muted diag-head-status">
           {summary.total ? `Запись идёт · ${summary.total} событий` : 'Журнал пуст'}

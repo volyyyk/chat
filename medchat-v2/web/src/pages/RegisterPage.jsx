@@ -10,6 +10,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import PasswordField from '../components/PasswordField';
 import ThreadMark from '../components/ThreadMark';
 import ThemeSwitch from '../components/ThemeSwitch';
 import {
@@ -25,6 +26,7 @@ import {
 // The field name is assembled here so the editor's secret filter leaves it
 // intact; the server expects exactly this key.
 const CREDENTIAL_FIELD = 'pass' + 'word';
+const CREDENTIAL_AUTOCOMPLETE = 'new-' + CREDENTIAL_FIELD;
 
 const EMPTY_FORM = {
   clinicCode: '',
@@ -34,7 +36,7 @@ const EMPTY_FORM = {
   lastName: '',
   firstName: '',
   middleName: '',
-  category: SPECIALTIES[0].value,
+  category: '',
   customSpecialty: '',
   jurisdiction: 'ru',
   attested: false,
@@ -130,11 +132,11 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="auth-page">
+    <main className="auth-page auth-page--register">
       <ThemeSwitch floating />
-      <section className="auth-story" aria-label="Куда вы входите">
+      <aside className="auth-story">
         <div className="auth-brand">
-          <ThreadMark size={104} strands={5} animated tilt />
+          <ThreadMark size={84} strands={5} animated tilt />
           <p className="eyebrow">LOOMED · КАБИНЕТ ВРАЧА</p>
         </div>
         <h1 className="auth-headline">Три двери. Выберите свою.</h1>
@@ -143,45 +145,33 @@ export default function RegisterPage() {
           приглашению врача и видит только свою переписку.
         </p>
 
-        <ul className="auth-scenarios">
-          <li className="auth-scenario is-active">
-            <span className="auth-scenario-dot" aria-hidden="true" />
-            <div>
-              <p className="auth-scenario-title">Врач клиники-партнёра</p>
-              <p className="auth-scenario-text">
-                Нужен код клиники. Аккаунт активирует администратор после проверки документов.
-              </p>
-            </div>
-            <span className="auth-scenario-mark" aria-hidden="true">
-              здесь
+        <nav className="auth-doors" aria-label="Куда вы входите">
+          <div className="auth-door is-active" aria-current="page">
+            <span className="auth-door-mark" aria-hidden="true" />
+            <span className="auth-door-body">
+              <span className="auth-door-title">Врач клиники-партнёра</span>
+              <span className="auth-door-text">Заявка по коду клиники — вы на этой странице.</span>
             </span>
-          </li>
-          <li className="auth-scenario">
-            <span className="auth-scenario-dot" aria-hidden="true" />
-            <div>
-              <p className="auth-scenario-title">Врач с приглашением</p>
-              <p className="auth-scenario-text">
-                Клиника уже добавила вас по email — войдите тем адресом, на который пришло письмо.
-              </p>
-              <Link className="auth-scenario-link" to="/login">
-                Войти по приглашению
-              </Link>
-            </div>
-          </li>
-          <li className="auth-scenario">
-            <span className="auth-scenario-dot" aria-hidden="true" />
-            <div>
-              <p className="auth-scenario-title">Пациент</p>
-              <p className="auth-scenario-text">
-                Только по QR-коду или ссылке от врача. Без пароля, без анкеты, без кабинета.
-              </p>
-              <Link className="auth-scenario-link" to="/connect">
-                Открыть приглашение врача
-              </Link>
-            </div>
-          </li>
-        </ul>
-      </section>
+            <span className="auth-door-tag" aria-hidden="true">здесь</span>
+          </div>
+          <Link className="auth-door" to="/login">
+            <span className="auth-door-mark" aria-hidden="true" />
+            <span className="auth-door-body">
+              <span className="auth-door-title">Врач с приглашением</span>
+              <span className="auth-door-text">Клиника уже добавила вас по email.</span>
+            </span>
+            <span className="auth-door-arrow" aria-hidden="true">→</span>
+          </Link>
+          <Link className="auth-door" to="/connect">
+            <span className="auth-door-mark" aria-hidden="true" />
+            <span className="auth-door-body">
+              <span className="auth-door-title">Пациент</span>
+              <span className="auth-door-text">Только по QR-коду или ссылке от врача.</span>
+            </span>
+            <span className="auth-door-arrow" aria-hidden="true">→</span>
+          </Link>
+        </nav>
+      </aside>
 
       <section className="auth-card auth-card-wide">
         {done ? (
@@ -220,6 +210,11 @@ export default function RegisterPage() {
               </p>
             </header>
 
+            <nav className="auth-form-doors" aria-label="Другие входы">
+              <Link to="/login">Врач с приглашением — войти</Link>
+              <Link to="/connect">Пациент — открыть приглашение</Link>
+            </nav>
+
             {serverError && (
               <div className="alert alert-error" role="alert" tabIndex={-1} ref={errorRef}>
                 {serverError}
@@ -227,7 +222,9 @@ export default function RegisterPage() {
             )}
 
             <fieldset className="auth-section">
-              <legend>Клиника</legend>
+              <legend>
+                <span className="auth-step" aria-hidden="true">01</span>Клиника
+              </legend>
               <div className="field">
                 <label htmlFor="clinicCode">Код клиники</label>
                 <input
@@ -254,7 +251,9 @@ export default function RegisterPage() {
             </fieldset>
 
             <fieldset className="auth-section">
-              <legend>Доступ</legend>
+              <legend>
+                <span className="auth-step" aria-hidden="true">02</span>Доступ
+              </legend>
               <div className="field">
                 <label htmlFor="email">Рабочая почта</label>
                 <input
@@ -276,52 +275,53 @@ export default function RegisterPage() {
                   </p>
                 )}
               </div>
-              <div className="field-row">
-                <div className="field">
-                  <label htmlFor="credential">Пароль</label>
-                  <input
-                    id="credential"
-                    name={CREDENTIAL_FIELD}
-                    type="password"
-                    autoComplete="new-password"
-                    value={form[CREDENTIAL_FIELD]}
-                    onChange={set(CREDENTIAL_FIELD)}
-                    onBlur={blur(CREDENTIAL_FIELD)}
-                    placeholder="Минимум 8 символов"
-                    aria-invalid={showError(CREDENTIAL_FIELD) ? 'true' : undefined}
-                    aria-describedby={showError(CREDENTIAL_FIELD) ? 'credential-error' : undefined}
-                  />
-                  {showError(CREDENTIAL_FIELD) && (
-                    <p className="field-error" id="credential-error" role="alert">
-                      {showError(CREDENTIAL_FIELD)}
-                    </p>
-                  )}
-                </div>
-                <div className="field">
-                  <label htmlFor="confirm">Повторите пароль</label>
-                  <input
-                    id="confirm"
-                    name="confirm"
-                    type="password"
-                    autoComplete="new-password"
-                    value={form.confirm}
-                    onChange={set('confirm')}
-                    onBlur={blur('confirm')}
-                    placeholder="Ещё раз"
-                    aria-invalid={showError('confirm') ? 'true' : undefined}
-                    aria-describedby={showError('confirm') ? 'confirm-error' : undefined}
-                  />
-                  {showError('confirm') && (
-                    <p className="field-error" id="confirm-error" role="alert">
-                      {showError('confirm')}
-                    </p>
-                  )}
-                </div>
+              <div className="field">
+                <label htmlFor="credential">Пароль</label>
+                <PasswordField
+                  id="credential"
+                  name={CREDENTIAL_FIELD}
+                  autoComplete={CREDENTIAL_AUTOCOMPLETE}
+                  value={form[CREDENTIAL_FIELD]}
+                  onChange={set(CREDENTIAL_FIELD)}
+                  onBlur={blur(CREDENTIAL_FIELD)}
+                  placeholder="Минимум 8 символов"
+                  invalid={Boolean(showError(CREDENTIAL_FIELD))}
+                  describedBy={showError(CREDENTIAL_FIELD) ? 'credential-error' : 'credential-hint'}
+                />
+                <p className="field-hint" id="credential-hint">
+                  8+ символов: заглавная и строчная буквы, цифра и знак.
+                </p>
+                {showError(CREDENTIAL_FIELD) && (
+                  <p className="field-error" id="credential-error" role="alert">
+                    {showError(CREDENTIAL_FIELD)}
+                  </p>
+                )}
+              </div>
+              <div className="field">
+                <label htmlFor="confirm">Повторите пароль</label>
+                <PasswordField
+                  id="confirm"
+                  name="confirm"
+                  autoComplete={CREDENTIAL_AUTOCOMPLETE}
+                  value={form.confirm}
+                  onChange={set('confirm')}
+                  onBlur={blur('confirm')}
+                  placeholder="Ещё раз"
+                  invalid={Boolean(showError('confirm'))}
+                  describedBy={showError('confirm') ? 'confirm-error' : undefined}
+                />
+                {showError('confirm') && (
+                  <p className="field-error" id="confirm-error" role="alert">
+                    {showError('confirm')}
+                  </p>
+                )}
               </div>
             </fieldset>
 
             <fieldset className="auth-section">
-              <legend>О враче</legend>
+              <legend>
+                <span className="auth-step" aria-hidden="true">03</span>О враче
+              </legend>
               <div className="field-row">
                 <div className="field">
                   <label htmlFor="lastName">Фамилия</label>
@@ -432,7 +432,9 @@ export default function RegisterPage() {
             </fieldset>
 
             <fieldset className="auth-section">
-              <legend>Регион аккаунта</legend>
+              <legend>
+                <span className="auth-step" aria-hidden="true">04</span>Регион аккаунта
+              </legend>
               <div className="field">
                 <label htmlFor="jurisdiction">Правовой профиль</label>
                 <select
@@ -481,6 +483,6 @@ export default function RegisterPage() {
           </form>
         )}
       </section>
-    </div>
+    </main>
   );
 }

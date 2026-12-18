@@ -71,7 +71,7 @@ const FilesPage = () => {
       <div className="page-head">
         <div>
           <p className="eyebrow">ВЛОЖЕНИЯ</p>
-          <h2>Файлы {chatId ? 'пациента' : ''}</h2>
+          <h1>Файлы {chatId ? 'пациента' : ''}</h1>
           <p className="muted page-head-note">
             {items.length ? items.length + ' вложений' : 'Пока пусто'} · хранятся 3 дня, затем удаляются с релея
           </p>

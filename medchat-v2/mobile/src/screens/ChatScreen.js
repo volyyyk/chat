@@ -1105,12 +1105,6 @@ const ChatScreen = ({ navigation, route }) => {
                       {formatFileSize(item.size)} • {formatMessageTime(item.createdAt)}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.fileItemAction}
-                    onPress={() => Alert.alert('Действие', 'Функция будет доступна скоро')}
-                  >
-                    <MaterialIcons name="more-vert" size={20} color={colors.text.tertiary} />
-                  </TouchableOpacity>
                 </View>
               )}
               keyExtractor={(item) => item.id}
@@ -1587,10 +1581,6 @@ const styles = StyleSheet.create({
   
   fileItemSize: {
     color: colors.text.tertiary,
-  },
-  
-  fileItemAction: {
-    padding: spacing[1],
   },
   
   emptyFiles: {

@@ -134,7 +134,7 @@ const ClinicInvitesPage = () => {
         <div className="page-head">
           <div>
             <p className="eyebrow">ПРИГЛАШЕНИЯ ПАЦИЕНТАМ</p>
-            <h2>Доступ к переписке</h2>
+            <h1>Доступ к переписке</h1>
           </div>
         </div>
         <div className="alert alert-error" role="alert">
@@ -149,7 +149,7 @@ const ClinicInvitesPage = () => {
       <div className="page-head">
         <div>
           <p className="eyebrow">ПРИГЛАШЕНИЯ ПАЦИЕНТАМ</p>
-          <h2>Доступ к переписке</h2>
+          <h1>Доступ к переписке</h1>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           {clinic && clinic.name ? clinic.name : 'Клиника не определена'}

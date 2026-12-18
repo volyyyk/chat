@@ -131,19 +131,6 @@ const generateSessionId = () => {
 };
 
 /**
- * Generate encryption key pair
- * @returns {Promise<Object>} - { publicKey, privateKey }
- */
-const generateKeyPair = async () => {
-  // This is a placeholder - actual implementation uses tweetnacl
-  // For now, return mock keys
-  return {
-    publicKey: generateRandomString(64),
-    privateKey: generateRandomString(64),
-  };
-};
-
-/**
  * Hash password
  * @param {string} password - Password to hash
  * @returns {Promise<string>} - Hashed password
@@ -445,7 +432,6 @@ export {
   generateMessageId,
   generateFileId,
   generateSessionId,
-  generateKeyPair,
   hashPassword,
   verifyPassword,
   generateBackupFilename,

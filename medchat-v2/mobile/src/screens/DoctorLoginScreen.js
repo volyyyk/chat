@@ -179,6 +179,9 @@ const DoctorLoginScreen = ({ navigation }) => {
                 <TouchableOpacity
                   style={styles.passwordToggle}
                   onPress={togglePasswordVisibility}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                  accessibilityState={{ selected: showPassword }}
                 >
                   <MaterialIcons
                     name={showPassword ? 'visibility' : 'visibility-off'}

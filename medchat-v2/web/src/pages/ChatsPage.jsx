@@ -257,7 +257,7 @@ const ChatsPage = () => {
       <div className="list-head">
         <div className="list-head-text">
           <p className="eyebrow">ПЕРЕПИСКА</p>
-          <h2>{isDoctor ? 'Чаты с пациентами' : 'Переписка с врачом'}</h2>
+          <h1>{isDoctor ? 'Чаты с пациентами' : 'Переписка с врачом'}</h1>
           <p className="list-sub">Сервер не хранит содержимое переписки</p>
         </div>
         <div className="list-tools">

@@ -99,7 +99,7 @@ const BalancePage = ({ role }) => {
       <div className="page-head">
         <div>
           <p className="eyebrow">{isDoctor ? 'РАСЧЁТЫ' : 'ЛИЧНЫЙ СЧЁТ'}</p>
-          <h2>Баланс и платежи</h2>
+          <h1>Баланс и платежи</h1>
         </div>
         <button type="button" className="btn btn-secondary" onClick={load} disabled={isLoading}>
           Обновить

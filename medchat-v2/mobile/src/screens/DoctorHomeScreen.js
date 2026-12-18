@@ -57,11 +57,26 @@ const DoctorHomeScreen = ({ navigation }) => {
       const count = await getUnreadCount();
       setUnreadCount(count);
 
-      // Load stats (mock data for now)
+      // Upcoming appointments stored on the device; a read failure must not
+      // hide the chats that already loaded.
+      let appointmentCount = 0;
+      try {
+        const appointments = await database.getAllAppointments();
+        const now = Date.now();
+        appointmentCount = appointments.filter((item) => {
+          const status = String(item.status || '').toLowerCase();
+          if (status === 'cancelled' || status === 'completed') return false;
+          const start = Date.parse(item.startTime);
+          return Number.isNaN(start) ? true : start >= now;
+        }).length;
+      } catch (appointmentError) {
+        appointmentCount = 0;
+      }
+
       setStats({
         totalPatients: chatList.length,
         newMessages: count,
-        appointments: 3, // Mock
+        appointments: appointmentCount,
       });
     } catch (err) {
       setError(err.message);

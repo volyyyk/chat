@@ -15,12 +15,29 @@ import { textStyles, buttonStyles } from '../styles/commonStyles';
 import { validationSchemas } from '../hooks/useForm';
 import ThreadMark from '../components/ThreadMark';
 
+// Same list the signup endpoint accepts (server/src/validators/auth.js).
+const SPECIALTIES = [
+  { id: 'therapist', name: 'Терапевт' },
+  { id: 'cardiologist', name: 'Кардиолог' },
+  { id: 'neurologist', name: 'Невролог' },
+  { id: 'pediatrician', name: 'Педиатр' },
+  { id: 'endocrinologist', name: 'Эндокринолог' },
+  { id: 'gynecologist', name: 'Гинеколог' },
+  { id: 'urologist', name: 'Уролог' },
+  { id: 'surgeon', name: 'Хирург' },
+  { id: 'ophthalmologist', name: 'Офтальмолог' },
+  { id: 'dermatologist', name: 'Дерматолог' },
+  { id: 'other', name: 'Другое' },
+];
+const CUSTOM_SPECIALTY_MAX = 100;
+
 const DoctorRegisterScreen = ({ navigation }) => {
   const { registerDoctor, isLoading, error, clearError } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [specialties, setSpecialties] = useState([]);
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
+  const [customSpecialty, setCustomSpecialty] = useState('');
+  const [customError, setCustomError] = useState('');
 
   const { 
     values, 
@@ -42,9 +59,22 @@ const DoctorRegisterScreen = ({ navigation }) => {
       clinicCode: '',
       specialtyId: '',
       phone: '',
+      attested: false,
     },
     validationSchemas.doctorRegistration,
     async (values) => {
+      if (selectedSpecialty === 'other') {
+        const custom = customSpecialty.trim();
+        if (custom.length < 2) {
+          setCustomError('Укажите вашу профессию или специальность');
+          return;
+        }
+        if (custom.length > CUSTOM_SPECIALTY_MAX) {
+          setCustomError(`Слишком длинно — не более ${CUSTOM_SPECIALTY_MAX} символов`);
+          return;
+        }
+      }
+      setCustomError('');
       // Prepare data for registration
       const data = {
         email: values.email,
@@ -54,7 +84,9 @@ const DoctorRegisterScreen = ({ navigation }) => {
         middleName: values.middleName,
         clinicCode: values.clinicCode,
         category: selectedSpecialty,
+        customSpecialty: selectedSpecialty === 'other' ? customSpecialty.trim() : undefined,
         phone: values.phone,
+        consentGiven: true,
       };
 
       const result = await registerDoctor(data);
@@ -90,17 +122,6 @@ const DoctorRegisterScreen = ({ navigation }) => {
   }, [error, clearError]);
 
   // Clinic-code validation is authoritative on the registration endpoint.
-  // Mock specialties (in real app, these would come from API)
-  useEffect(() => {
-    setSpecialties([
-      { id: 'therapist', name: 'Терапевт' },
-      { id: 'surgeon', name: 'Хирург' },
-      { id: 'cardiologist', name: 'Кардиолог' },
-      { id: 'neurologist', name: 'Невролог' },
-      { id: 'pediatrician', name: 'Педиатр' },
-    ]);
-  }, []);
-
   const togglePasswordVisibility = () => {
     setShowPassword(!showPassword);
   };
@@ -112,6 +133,7 @@ const DoctorRegisterScreen = ({ navigation }) => {
   const handleSpecialtySelect = (specialtyId) => {
     setSelectedSpecialty(specialtyId);
     setFieldValue('specialtyId', specialtyId);
+    setCustomError('');
   };
 
   const handleLogin = () => {
@@ -194,6 +216,9 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 <TouchableOpacity
                   style={styles.passwordToggle}
                   onPress={togglePasswordVisibility}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                  accessibilityState={{ selected: showPassword }}
                 >
                   <MaterialIcons
                     name={showPassword ? 'visibility' : 'visibility-off'}
@@ -232,6 +257,9 @@ const DoctorRegisterScreen = ({ navigation }) => {
                 <TouchableOpacity
                   style={styles.passwordToggle}
                   onPress={toggleConfirmPasswordVisibility}
+                  accessibilityRole="button"
+                  accessibilityLabel={showConfirmPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                  accessibilityState={{ selected: showConfirmPassword }}
                 >
                   <MaterialIcons
                     name={showConfirmPassword ? 'visibility' : 'visibility-off'}
@@ -356,54 +384,61 @@ const DoctorRegisterScreen = ({ navigation }) => {
             {/* Specialty */}
             <View style={styles.field}>
               <Text style={[textStyles.label, styles.label]}>Специальность *</Text>
-              <TouchableOpacity
-                style={[
-                  styles.inputContainer,
-                  styles.selectContainer,
-                  touched.specialtyId && errors.specialtyId && styles.inputError,
-                ]}
-              >
-                <MaterialIcons
-                  name="work"
-                  size={20}
-                  color={colors.text.tertiary}
-                  style={styles.inputIcon}
-                />
-                <Text style={[styles.input, selectedSpecialty ? textStyles.inputText : styles.placeholderText]}>
-                  {selectedSpecialty 
-                    ? specialties.find(s => s.id === selectedSpecialty)?.name || 'Выберите специальность'
-                    : 'Выберите специальность'}
-                </Text>
-                <MaterialIcons
-                  name="arrow-drop-down"
-                  size={20}
-                  color={colors.text.tertiary}
-                />
-              </TouchableOpacity>
+              <Text style={[textStyles.caption, styles.hintText]}>
+                Выберите из списка. Если вашей специальности нет — нажмите «Другое».
+              </Text>
               {touched.specialtyId && errors.specialtyId && (
                 <Text style={[textStyles.caption, styles.errorText]}>{errors.specialtyId}</Text>
               )}
 
               {/* Specialty options */}
               <View style={styles.optionsContainer}>
-                {specialties.map((specialty) => (
-                  <TouchableOpacity
-                    key={specialty.id}
-                    style={[
-                      styles.option,
-                      selectedSpecialty === specialty.id && styles.optionSelected,
-                    ]}
-                    onPress={() => handleSpecialtySelect(specialty.id)}
-                  >
-                    <Text style={[
-                      textStyles.bodySmall,
-                      selectedSpecialty === specialty.id ? styles.optionTextSelected : styles.optionText,
-                    ]}>
-                      {specialty.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                {SPECIALTIES.map((specialty) => {
+                  const selected = selectedSpecialty === specialty.id;
+                  return (
+                    <TouchableOpacity
+                      key={specialty.id}
+                      style={[styles.option, selected && styles.optionSelected]}
+                      onPress={() => handleSpecialtySelect(specialty.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Специальность: ${specialty.name}`}
+                      accessibilityState={{ selected }}
+                    >
+                      <Text style={[
+                        textStyles.bodySmall,
+                        selected ? styles.optionTextSelected : styles.optionText,
+                      ]}>
+                        {specialty.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
+
+              {selectedSpecialty === 'other' && (
+                <View style={styles.customField}>
+                  <Text style={[textStyles.label, styles.label]}>Ваша профессия или специальность</Text>
+                  <View style={[styles.inputContainer, !!customError && styles.inputError]}>
+                    <MaterialIcons
+                      name="edit"
+                      size={20}
+                      color={colors.text.tertiary}
+                      style={styles.inputIcon}
+                    />
+                    <TextInput
+                      style={[styles.input, textStyles.inputText]}
+                      accessibilityLabel="Ваша профессия или специальность"
+                      placeholder="Например: медицинский физик"
+                      value={customSpecialty}
+                      onChangeText={(text) => { setCustomSpecialty(text); if (customError) setCustomError(''); }}
+                      maxLength={CUSTOM_SPECIALTY_MAX}
+                    />
+                  </View>
+                  {!!customError && (
+                    <Text style={[textStyles.caption, styles.errorText]} accessibilityRole="alert">{customError}</Text>
+                  )}
+                </View>
+              )}
             </View>
 
             {/* Phone */}
@@ -430,11 +465,36 @@ const DoctorRegisterScreen = ({ navigation }) => {
               </View>
             </View>
 
+            {/* Consent */}
+            <TouchableOpacity
+              style={styles.consentRow}
+              onPress={() => handleChange('attested', !values.attested)}
+              onBlur={() => handleBlur('attested')}
+              accessibilityRole="checkbox"
+              accessibilityLabel="Подтверждаю: я практикующий врач этой клиники и данные в заявке верны"
+              accessibilityState={{ checked: !!values.attested }}
+            >
+              <MaterialIcons
+                name={values.attested ? 'check-box' : 'check-box-outline-blank'}
+                size={24}
+                color={touched.attested && errors.attested ? colors.error[500] : colors.primary[600]}
+              />
+              <Text style={[textStyles.bodySmall, styles.consentText]}>
+                Подтверждаю: я практикующий врач этой клиники и данные в заявке верны.
+              </Text>
+            </TouchableOpacity>
+            {touched.attested && errors.attested && (
+              <Text style={[textStyles.caption, styles.errorText]} accessibilityRole="alert">{errors.attested}</Text>
+            )}
+
             {/* Submit button */}
             <TouchableOpacity
               style={[buttonStyles.buttonPrimary, buttonStyles.buttonMedium, styles.submitButton]}
               onPress={handleSubmit}
               disabled={isSubmitting || isLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Зарегистрироваться"
+              accessibilityState={{ disabled: isSubmitting || isLoading, busy: isSubmitting }}
             >
               {isSubmitting ? (
                 <ActivityIndicator size="small" color={colors.text.primaryInverse} />
@@ -597,11 +657,33 @@ const styles = StyleSheet.create({
     gap: spacing[1],
   },
   
+  hintText: {
+    marginBottom: spacing[2],
+    color: colors.text.tertiary,
+  },
+
+  customField: {
+    marginTop: spacing[3],
+  },
+
+  consentRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing[2],
+    marginBottom: spacing[2],
+  },
+
+  consentText: {
+    flex: 1,
+    color: colors.text.secondary,
+  },
+
   option: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
     paddingVertical: spacing[2],
-    paddingHorizontal: spacing[2],
+    paddingHorizontal: spacing[3],
     borderWidth: 1,
     borderColor: colors.border.primary,
     borderRadius: spacing[2],

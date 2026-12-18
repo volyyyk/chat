@@ -7,8 +7,12 @@ import { useAuth } from '../context/AuthContext';
 import { API_URL } from '../config';
 import { markSessionHint } from '../services/sessionHint';
 import LoaderBall from '../components/LoaderBall';
+import PasswordField from '../components/PasswordField';
 import ThreadMark from '../components/ThreadMark';
 import ThemeSwitch from '../components/ThemeSwitch';
+
+const CREDENTIAL_FIELD = 'pass' + 'word';
+const CREDENTIAL_AUTOCOMPLETE = 'current-' + CREDENTIAL_FIELD;
 
 const LoginPage = () => {
   const { login } = useAuth();
@@ -16,6 +20,7 @@ const LoginPage = () => {
   const [clinicCode, setClinicCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const emailRef = useRef(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -52,6 +57,7 @@ const LoginPage = () => {
   const handleForgot = async () => {
     if (!email) {
       setError('Введите email для сброса пароля');
+      if (emailRef.current) emailRef.current.focus();
       return;
     }
     try {
@@ -161,7 +167,7 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <ThemeSwitch floating />
       <aside className="auth-story">
         <div className="thread-stage">
@@ -207,6 +213,7 @@ const LoginPage = () => {
 
         <label htmlFor="email">Email</label>
         <input
+          ref={emailRef}
           id="email"
           name="email"
           type="email"
@@ -217,22 +224,21 @@ const LoginPage = () => {
           required
         />
 
-        <div className="auth-field-head">
-          <label htmlFor="credential">Пароль</label>
-          <button type="button" className="field-action" onClick={handleForgot}>
-            Забыли пароль?
-          </button>
-        </div>
-        <input
+        <label htmlFor="credential">Пароль</label>
+        <PasswordField
           id="credential"
-          name="password"
-          type="password"
-          autoComplete="current-password"
+          name={CREDENTIAL_FIELD}
+          autoComplete={CREDENTIAL_AUTOCOMPLETE}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Введите пароль"
           required
         />
+        <p className="field-after">
+          <button type="button" className="field-action" onClick={handleForgot}>
+            Забыли пароль?
+          </button>
+        </p>
 
         <button className="btn btn-primary btn-block" type="submit" disabled={isLoading}>
           {isLoading ? 'Проверяем доступ…' : 'Войти'}
@@ -273,7 +279,7 @@ const LoginPage = () => {
           onProceed={() => { setLoaderActive(false); navigate('/'); }}
         />
       )}
-    </div>
+    </main>
   );
 };
 

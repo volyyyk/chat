@@ -108,6 +108,15 @@ const PatientLoginScreen = ({ navigation }) => {
               </TouchableOpacity>
             </View>
 
+            <TouchableOpacity
+              onPress={() => navigation.navigate('ForgotPassword')}
+              style={styles.forgotButton}
+              accessibilityRole="button"
+              accessibilityLabel="Забыли пароль?"
+            >
+              <Text style={styles.forgotText}>Забыли пароль?</Text>
+            </TouchableOpacity>
+
             {!!error && <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View>}
 
             <TouchableOpacity
@@ -121,15 +130,6 @@ const PatientLoginScreen = ({ navigation }) => {
               {isLoading
                 ? <ActivityIndicator color={colors.text.primaryInverse} />
                 : <Text style={styles.submitText}>Войти</Text>}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => navigation.navigate('ForgotPassword')}
-              style={styles.forgotButton}
-              accessibilityRole="button"
-              accessibilityLabel="Забыли пароль?"
-            >
-              <Text style={styles.forgotText}>Забыли пароль?</Text>
             </TouchableOpacity>
           </View>
 
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   submitButton: { minHeight: 52, marginTop: 12, borderRadius: 13, backgroundColor: colors.primary[600], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   submitText: { color: colors.text.primaryInverse, fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   disabled: { opacity: 0.55 },
-  forgotButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 9 },
+  forgotButton: { minHeight: 44, alignSelf: 'flex-end', justifyContent: 'center', paddingHorizontal: 4 },
   forgotText: { color: colors.primary[600], fontSize: 13, fontWeight: '600' },
   helper: { marginTop: 20, color: colors.text.tertiary, fontSize: 12, lineHeight: 19, textAlign: 'center', paddingHorizontal: 4 },
 });

@@ -86,7 +86,7 @@ const DashboardPage = () => {
       <header className="dash-hero">
         <div className="dash-hero-text">
           <p className="eyebrow">ПЕРЕПИСКА О ЗДОРОВЬЕ</p>
-          <h2 className="dash-title">{isDoctor ? 'Кабинет врача' : 'Ваша переписка'}</h2>
+          <h1 className="dash-title">{isDoctor ? 'Кабинет врача' : 'Ваша переписка'}</h1>
           <p className="dash-lede">
             {isDoctor
               ? 'Пациент видит только имя, тему и вложение. Переписка хранится на устройствах, а не в открытом виде на сервере.'

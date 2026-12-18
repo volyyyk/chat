@@ -18,23 +18,26 @@ import { textStyles, buttonStyles } from '../styles/commonStyles';
 const ForgotPasswordScreen = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
   const send = async () => {
-    if (!email.trim()) {
-      Alert.alert('Восстановление пароля', 'Введите email');
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError('Введите email');
       return;
     }
-    if (!validateEmail(email.trim())) {
-      Alert.alert('Восстановление пароля', 'Введите корректный email, например name@example.ru');
+    if (!validateEmail(trimmed)) {
+      setError('Введите корректный email, например name@example.ru');
       return;
     }
+    setError('');
     setSending(true);
     try {
-      await apiRequest(null, 'POST', '/api/auth/forgot-password', { email: email.trim() });
+      await apiRequest(null, 'POST', '/api/auth/forgot-password', { email: trimmed });
       Alert.alert('Готово', 'Если такой email зарегистрирован, мы отправили на него письмо со ссылкой.',
         [{ text: 'OK', onPress: () => navigation.goBack() }]);
     } catch (e) {
-      Alert.alert('Ошибка', e.message);
+      setError(e.message || 'Не удалось отправить письмо. Попробуйте ещё раз.');
     } finally {
       setSending(false);
     }
@@ -51,14 +54,27 @@ const ForgotPasswordScreen = ({ navigation }) => {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={textStyles.bodySmall}>Укажите email, с которым вы регистрировались.</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, !!error && styles.inputError]}
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(text) => { setEmail(text); if (error) setError(''); }}
           autoCapitalize="none"
+          autoCorrect={false}
           keyboardType="email-address"
-          placeholder="email"
+          textContentType="emailAddress"
+          autoComplete="email"
+          accessibilityLabel="Email"
+          placeholder="name@example.ru"
+          editable={!sending}
         />
-        <TouchableOpacity style={[buttonStyles.buttonPrimary, styles.button]} onPress={send} disabled={sending}>
+        {!!error && <Text style={styles.errorText} accessibilityRole="alert">{error}</Text>}
+        <TouchableOpacity
+          style={[buttonStyles.buttonPrimary, styles.button]}
+          onPress={send}
+          disabled={sending}
+          accessibilityRole="button"
+          accessibilityLabel="Отправить письмо"
+          accessibilityState={{ disabled: sending, busy: sending }}
+        >
           {sending ? <ActivityIndicator color={colors.text.primaryInverse} /> : <Text style={styles.buttonText}>Отправить</Text>}
         </TouchableOpacity>
         </ScrollView>
@@ -73,8 +89,10 @@ const styles = StyleSheet.create({
   content: { padding: spacing[4] },
   input: {
     borderWidth: 1, borderColor: colors.border.primary, borderRadius: spacing[2],
-    padding: spacing[3], marginVertical: spacing[3], color: colors.text.primary,
+    padding: spacing[3], marginTop: spacing[3], marginBottom: spacing[2], minHeight: 52, color: colors.text.primary,
   },
+  inputError: { borderColor: colors.error[500] },
+  errorText: { color: colors.error[700], fontSize: 13, lineHeight: 18, marginBottom: spacing[2] },
   button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing[4], paddingVertical: spacing[3] },
   buttonText: { color: colors.text.primaryInverse, fontWeight: '600', lineHeight: 22, textAlign: 'center', flexShrink: 1 },
 });

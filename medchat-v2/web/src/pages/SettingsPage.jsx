@@ -376,7 +376,7 @@ const SettingsPage = () => {
       <div className="page-head">
         <div>
           <p className="eyebrow">УЧЁТНАЯ ЗАПИСЬ</p>
-          <h2>Настройки</h2>
+          <h1>Настройки</h1>
         </div>
         <p className="muted">Ключи и копии остаются у вас</p>
       </div>
@@ -566,10 +566,10 @@ const SettingsPage = () => {
           Копия шифруется вашим паролем (XChaCha20-Poly1305). Без пароля
           восстановление невозможно; пароль не хранится на сервере в открытом виде.
         </p>
-        <label className="muted">Пароль для новой копии</label>
-        <input className="search-input" type="password" value={backupPassword} onChange={(e) => setBackupPassword(e.target.value)} placeholder="Минимум 8 символов" />
-        <label className="muted">Подтвердите пароль</label>
-        <input className="search-input" type="password" value={backupConfirm} onChange={(e) => setBackupConfirm(e.target.value)} />
+        <label className="muted" htmlFor="backup-new-passphrase">Пароль для новой копии</label>
+        <input className="search-input" id="backup-new-passphrase" type="password" value={backupPassword} onChange={(e) => setBackupPassword(e.target.value)} placeholder="Минимум 8 символов" />
+        <label className="muted" htmlFor="backup-confirm-passphrase">Подтвердите пароль</label>
+        <input className="search-input" id="backup-confirm-passphrase" type="password" value={backupConfirm} onChange={(e) => setBackupConfirm(e.target.value)} />
         <div className="row" style={{ marginTop: 12 }}>
           <button className="btn btn-primary" onClick={handleCreateBackup} disabled={isWorking}>Создать облачную копию</button>
           <button className="btn btn-secondary" onClick={handleExport} disabled={isWorking}>Экспорт локально</button>
@@ -579,14 +579,14 @@ const SettingsPage = () => {
           </label>
         </div>
 
-        <h3 className="section-title">Пароль существующей копии</h3>
-        <input className="search-input" type="password" value={restorePassword} onChange={(e) => setRestorePassword(e.target.value)} placeholder="Пароль от копии" />
+        <label className="muted" htmlFor="restore-backup-passphrase">Пароль существующей копии</label>
+        <input className="search-input" type="password" id="restore-backup-passphrase" value={restorePassword} onChange={(e) => setRestorePassword(e.target.value)} placeholder="Пароль от копии" />
 
         <h3 className="section-title">Мои копии</h3>
         <div className="table-wrap">
         <table className="table">
           <thead>
-            <tr><th>Дата</th><th>Тип</th><th>Статус</th><th></th></tr>
+            <tr><th scope="col">Дата</th><th scope="col">Тип</th><th scope="col">Статус</th><th scope="col">Действия</th></tr>
           </thead>
           <tbody>
             {backups.map((b) => (
@@ -616,10 +616,11 @@ const SettingsPage = () => {
         </p>
         {keyError && <div className="alert alert-error">{keyError}</div>}
         {keyNotice && <div className="alert alert-success">{keyNotice}</div>}
-        <label className="muted">Парольная фраза (минимум 8 символов)</label>
+        <label className="muted" htmlFor="key-backup-phrase">Парольная фраза (минимум 8 символов)</label>
         <input
           className="search-input"
           type="password"
+          id="key-backup-phrase"
           value={keyPhrase}
           onChange={(e) => setKeyPhrase(e.target.value)}
           placeholder="Одна и та же фраза для копии и восстановления"

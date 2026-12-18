@@ -180,11 +180,11 @@ const DoctorReviewPage = () => {
         <div className="page-head">
           <div>
             <p className="eyebrow">ПОДТВЕРЖДЕНИЕ ВРАЧЕЙ</p>
-            <h2>Оператор клиники</h2>
+            <h1>Оператор клиники</h1>
           </div>
         </div>
         <div className="alert alert-error" role="alert">
-          Раздел доступен администратору клиники. Ваш роль — {me.role || 'неизвестна'}.
+          Раздел доступен администратору клиники. Ваша роль — {me.role || 'неизвестна'}.
         </div>
       </div>
     );
@@ -195,7 +195,7 @@ const DoctorReviewPage = () => {
       <div className="page-head">
         <div>
           <p className="eyebrow">ПОДТВЕРЖДЕНИЕ ВРАЧЕЙ</p>
-          <h2>Оператор клиники</h2>
+          <h1>Оператор клиники</h1>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           {clinic && clinic.name ? clinic.name : 'Клиника не определена'}

@@ -435,6 +435,10 @@ export const validationSchemas = {
     phone: {
       type: 'phone',
     },
+    attested: {
+      required: true,
+      requiredMessage: 'Подтвердите, что вы практикующий врач этой клиники',
+    },
   },
 
   // Patient setup form
