@@ -26,6 +26,10 @@ const DevicePairingPage = lazy(() => import('./pages/DevicePairingPage'));
 const TransferPage = lazy(() => import('./pages/TransferPage'));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage'));
 const BalancePage = lazy(() => import('./pages/BalancePage'));
+const AiToolsPage = lazy(() => import('./pages/AiToolsPage'));
+const VitalsPage = lazy(() => import('./pages/VitalsPage'));
+const WaitingRoomPage = lazy(() => import('./pages/WaitingRoomPage'));
+const InsurancePage = lazy(() => import('./pages/InsurancePage'));
 
 function Protected({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -56,6 +60,10 @@ function AppRoutes() {
         <Route path="/settings/pairing" element={<Protected><DevicePairingPage /></Protected>} />
         <Route path="/appointments" element={<Protected><AppointmentsPage /></Protected>} />
         <Route path="/balance" element={<Protected><BalancePage role={user?.role} /></Protected>} />
+        <Route path="/ai-tools" element={<Protected><AiToolsPage /></Protected>} />
+        <Route path="/vitals" element={<Protected><VitalsPage /></Protected>} />
+        <Route path="/waiting-room" element={<Protected><WaitingRoomPage /></Protected>} />
+        <Route path="/insurance" element={<Protected><InsurancePage /></Protected>} />
         <Route path="/connect" element={<GuestConnectPage />} />
         <Route path="/transfer" element={<TransferPage />} />
         <Route path="/vk-callback" element={<VkCallbackPage />} />

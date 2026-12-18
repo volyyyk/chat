@@ -224,6 +224,13 @@ const SettingsScreen = ({ navigation }) => {
             {renderSettingItem('phone-android', 'Сопряжение устройств', 'Перенести ключ и чаты на новое устройство по QR', () => navigation.navigate('DevicePairing'))}
           </>
         ))}
+
+        {renderSection('Клинические инструменты', (
+          <>
+            {renderSettingItem('people-outline', 'Приёмная', 'Очередь пациентов и вызов на приём', () => navigation.navigate('WaitingRoom'))}
+            {renderSettingItem('auto-awesome', 'ИИ-инструменты', 'Выжимка переписки, расшифровка голоса, черновик рецепта', () => navigation.navigate('AiTools'))}
+          </>
+        ))}
       </>
     );
   }, [user, convenientTime, navigation, handleBalancePress, handleBackupPress]);
@@ -239,6 +246,14 @@ const SettingsScreen = ({ navigation }) => {
             {renderSettingItem('qr-code-scanner', 'Отсканировать QR', 'Добавить новый чат', () => navigation.navigate('PatientSetup'))}
             {renderSettingItem('chat', 'Все чаты', 'Список всех чатов', () => navigation.navigate('Chats'))}
             {renderSettingItem('phone-android', 'Сопряжение устройств', 'Перенести ключ и чаты на новое устройство по QR', () => navigation.navigate('DevicePairing'))}
+          </>
+        ))}
+
+        {renderSection('Здоровье', (
+          <>
+            {renderSettingItem('people-outline', 'Приёмная', 'Встать в очередь к врачу онлайн', () => navigation.navigate('WaitingRoom'))}
+            {renderSettingItem('monitor-heart', 'Показатели здоровья', 'Давление, пульс, сахар, вес', () => navigation.navigate('Vitals'))}
+            {renderSettingItem('auto-awesome', 'ИИ-инструменты', 'Выжимка переписки и расшифровка голосовых', () => navigation.navigate('AiTools'))}
           </>
         ))}
       </>

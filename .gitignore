@@ -2,6 +2,9 @@
 # test backups produced by smoke tests
 medchat-v2/server/backups/*.enc
 
+# local ONNX weights for the tiny summarization model (fetched with npm run ai:download-model)
+medchat-v2/server/models/
+
 # local-only helper scripts and bridge key
 scripts/.bridge-key
 scripts/host/

@@ -50,6 +50,9 @@ import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import NotificationsSettingsScreen from '../screens/NotificationsSettingsScreen';
 import DiagnosticsScreen from '../screens/DiagnosticsScreen';
 import DevicePairingScreen from '../screens/DevicePairingScreen';
+import AiToolsScreen from '../screens/AiToolsScreen';
+import VitalsScreen from '../screens/VitalsScreen';
+import WaitingRoomScreen from '../screens/WaitingRoomScreen';
 
 // Create navigators
 const Stack = createNativeStackNavigator();
@@ -195,6 +198,9 @@ function PatientStackNavigator() {
       <Stack.Screen name="Feedback" component={FeedbackScreen} />
       <Stack.Screen name="DevicePairing" component={DevicePairingScreen} options={{ title: 'Сопряжение устройств' }} />
       <Stack.Screen name="Diagnostics" component={DiagnosticsScreen} />
+      <Stack.Screen name="AiTools" component={AiToolsScreen} options={{ title: 'ИИ-инструменты' }} />
+      <Stack.Screen name="Vitals" component={VitalsScreen} options={{ title: 'Показатели здоровья' }} />
+      <Stack.Screen name="WaitingRoom" component={WaitingRoomScreen} options={{ title: 'Приёмная' }} />
     </Stack.Navigator>
   );
 }
@@ -236,6 +242,9 @@ function DoctorStackNavigator() {
       <Stack.Screen name="Transactions" component={TransactionsScreen} />
       <Stack.Screen name="Patients" component={PatientsScreen} />
       <Stack.Screen name="EditConvenientTime" component={EditConvenientTimeScreen} />
+      <Stack.Screen name="AiTools" component={AiToolsScreen} options={{ title: 'ИИ-инструменты' }} />
+      <Stack.Screen name="Vitals" component={VitalsScreen} options={{ title: 'Показатели здоровья' }} />
+      <Stack.Screen name="WaitingRoom" component={WaitingRoomScreen} options={{ title: 'Приёмная' }} />
     </Stack.Navigator>
   );
 }

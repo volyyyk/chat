@@ -75,6 +75,14 @@ const reviewRoutes = require('./routes/reviews');
 const appointmentRoutes = require('./routes/appointments');
 const eprescriptionRoutes = require('./routes/eprescriptions');
 const reminderRoutes = require('./routes/reminders');
+const aiRoutes = require('./routes/ai');
+const vitalRoutes = require('./routes/vitals');
+const waitingRoomRoutes = require('./routes/waitingRoom');
+const insuranceRoutes = require('./routes/insurance');
+const fhirRoutes = require('./routes/fhir');
+const paymentGatewayRoutes = require('./routes/paymentGateway');
+const partnerRoutes = require('./routes/partner');
+const partnerKeysRoutes = require('./routes/partnerKeys');
 const webhookRoutes = require('./routes/webhooks');
 // E2E encryption: public key registry (private keys never leave devices)
 const keyRoutes = require('./routes/keys');
@@ -87,6 +95,9 @@ const { rateLimiter, mountAuthRateLimiter, mountGuestRateLimiter, storeFailureHa
 const authMiddleware = require('./middleware/auth');
 const guestScope = require('./middleware/guestScope');
 const requestLogger = require('./middleware/requestLogger');
+const metrics = require('./utils/metrics');
+const { isProductionLike } = require('./utils/runtimeEnvironment');
+const crypto = require('crypto');
 const { parseTrustProxy } = require('./utils/trustProxy');
 
 // Initialize Express app
@@ -249,6 +260,9 @@ app.use(rateLimiter, storeFailureHandler);
 // Request logging
 app.use(requestLogger);
 
+// Prometheus request metrics (counters + latency summary rendered at /metrics)
+app.use(metrics.metricsMiddleware);
+
 // Body parsing
 // Keep ordinary API payloads small to limit memory-exhaustion attacks. File uploads
 // use the dedicated multipart route and are not parsed by these body parsers.
@@ -310,6 +324,27 @@ app.get('/ready', async (req, res) => {
   });
 });
 
+// Prometheus scrape endpoint. Open outside production; in production it
+// requires `Authorization: Bearer <METRICS_TOKEN>` (and is hidden with 404
+// when no token is configured, so it is never world-readable).
+app.get('/metrics', (req, res) => {
+  const token = process.env.METRICS_TOKEN;
+  if (isProductionLike() || token) {
+    if (!token) return res.status(404).end();
+    const header = req.headers.authorization || '';
+    const match = /^Bearer\s+(.+)$/i.exec(header);
+    const provided = match ? match[1].trim() : '';
+    const a = Buffer.from(provided, 'utf8');
+    const b = Buffer.from(token, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+  }
+  res.set('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.set('Cache-Control', 'no-store');
+  res.send(metrics.renderMetrics());
+});
+
 // API Routes
 // NOTE: authMiddleware.authenticate is a FACTORY: it must be CALLed - otherwise
 // Express mounts the factory itself as middleware. The factory returns the
@@ -325,6 +360,7 @@ app.use('/api/patients', authMiddleware.authenticate(), guestScope.requireFullAc
 app.use('/api/chats', authMiddleware.authenticate(), chatRoutes);
 app.use('/api/messages', authMiddleware.authenticate(), messageRoutes);
 app.use('/api/files', authMiddleware.authenticate(), fileRoutes);
+app.use('/api/payments/gateway', authMiddleware.authenticate(), guestScope.requireFullAccount(), paymentGatewayRoutes);
 app.use('/api/payments', authMiddleware.authenticate(), guestScope.requireFullAccount(), paymentRoutes);
 app.use('/api/transactions', authMiddleware.authenticate(), guestScope.requireFullAccount(), transactionRoutes);
 app.use('/api/backups', authMiddleware.authenticate(), guestScope.requireFullAccount(), backupRoutes);
@@ -333,6 +369,13 @@ app.use('/api/reviews', authMiddleware.authenticate(), guestScope.requireFullAcc
 app.use('/api/appointments', authMiddleware.authenticate(), guestScope.requireFullAccount(), appointmentRoutes);
 app.use('/api/eprescriptions', authMiddleware.authenticate(), guestScope.requireFullAccount(), eprescriptionRoutes);
 app.use('/api/reminders', authMiddleware.authenticate(), guestScope.requireFullAccount(), reminderRoutes);
+app.use('/api/ai', authMiddleware.authenticate(), guestScope.requireFullAccount(), aiRoutes);
+app.use('/api/vitals', authMiddleware.authenticate(), guestScope.requireFullAccount(), vitalRoutes);
+app.use('/api/waiting-room', authMiddleware.authenticate(), guestScope.requireFullAccount(), waitingRoomRoutes);
+app.use('/api/insurance-claims', authMiddleware.authenticate(), guestScope.requireFullAccount(), insuranceRoutes);
+app.use('/api/fhir', authMiddleware.authenticate(), guestScope.requireFullAccount(), fhirRoutes);
+app.use('/api/partner/keys', authMiddleware.authenticate(), guestScope.requireFullAccount(), partnerKeysRoutes);
+app.use('/api/partner', partnerRoutes);
 app.use('/api/keys', authMiddleware.authenticate(), guestScope.guestKeyScope(), keyRoutes);
 app.use('/api/notifications', authMiddleware.authenticate(), require('./routes/notifications'));
 // QR device pairing (spec §5.3): must be mounted BEFORE /api/devices —

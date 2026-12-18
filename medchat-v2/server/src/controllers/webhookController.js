@@ -5,13 +5,15 @@
 
 const crypto = require('crypto');
 const logger = require('../utils/logger');
+const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { isProductionLike } = require('../utils/runtimeEnvironment');
+const paymentGateway = require('../services/paymentGateway');
 
 const SIGNATURE_HEADERS = ['x-signature', 'x-yookassa-signature'];
 
 // Providers whose payment webhooks this endpoint accepts.
-const PAYMENT_PROVIDERS = new Set(['yoomoney', 'yookassa', 'tinkoff']);
+const PAYMENT_PROVIDERS = new Set(['yoomoney', 'yookassa', 'tinkoff', 'stripe', 'sbp']);
 
 const isPlainObject = (value) =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -142,10 +144,12 @@ class WebhookController {
       }
 
       const event = provider === 'tinkoff' ? payload.Event : payload.event;
-      const handler =
-        provider === 'tinkoff'
-          ? WebhookController.handleTinkoffWebhook
-          : WebhookController.handleYooMoneyWebhook;
+      const handlers = {
+        tinkoff: WebhookController.handleTinkoffWebhook,
+        stripe: WebhookController.handleStripeWebhook,
+        sbp: WebhookController.handleSbpWebhook,
+      };
+      const handler = handlers[provider] || WebhookController.handleYooMoneyWebhook;
 
       const outcome = await handler.call(WebhookController, payload);
 
@@ -179,20 +183,120 @@ class WebhookController {
    */
   static async handleYooMoneyWebhook(payload) {
     const event = payload.event;
+    const paymentId = payload.object && payload.object.id;
+
+    switch (event) {
+      case 'payment.succeeded': {
+        const outcome = await WebhookController.applyPaymentOutcome({
+          provider: 'yookassa',
+          providerTransactionId: paymentId,
+          status: 'completed',
+        });
+        if (!outcome.applied) {
+          logger.warn('YooKassa payment has no matching local transaction', { event });
+        }
+        return outcome;
+      }
+      case 'payment.canceled':
+      case 'payment.cancelled': {
+        const outcome = await WebhookController.applyPaymentOutcome({
+          provider: 'yookassa',
+          providerTransactionId: paymentId,
+          status: 'failed',
+        });
+        if (!outcome.applied) {
+          logger.warn('YooKassa cancellation has no matching local transaction', { event });
+        }
+        return outcome;
+      }
+      case 'payment.waiting_for_capture':
+      case 'refund.succeeded': {
+        logger.warn('YooKassa event cannot be applied yet', { event, paymentId });
+        return { applied: false };
+      }
+      default:
+        return { applied: true, ignored: true };
+    }
+  }
+
+  static async applyPaymentOutcome({ provider, providerTransactionId, status }) {
+    if (!providerTransactionId || !models || !models.Transaction) {
+      return { applied: false };
+    }
+    const transaction = await models.Transaction.findOne({
+      where: { providerTransactionId: String(providerTransactionId) },
+    });
+    if (!transaction) return { applied: false };
+    if (transaction.status === status) return { applied: true, ignored: true };
+    if (transaction.status !== 'pending') {
+      return { applied: true, ignored: true };
+    }
+    await transaction.update({ status, provider });
+    return { applied: true };
+  }
+
+  static async handleStripeWebhook(payload) {
+    const event = payload.event;
+    const sessionId = payload.data && payload.data.object && payload.data.object.id;
+
+    switch (event) {
+      case 'checkout.session.completed': {
+        const outcome = await WebhookController.applyPaymentOutcome({
+          provider: 'stripe',
+          providerTransactionId: sessionId,
+          status: 'completed',
+        });
+        if (!outcome.applied) {
+          logger.warn('Stripe session has no matching local transaction', { event });
+        }
+        return outcome;
+      }
+      case 'checkout.session.expired':
+      case 'checkout.session.async_payment_failed': {
+        const outcome = await WebhookController.applyPaymentOutcome({
+          provider: 'stripe',
+          providerTransactionId: sessionId,
+          status: 'failed',
+        });
+        if (!outcome.applied) {
+          logger.warn('Stripe failure event has no matching local transaction', { event });
+        }
+        return outcome;
+      }
+      default:
+        return { applied: true, ignored: true };
+    }
+  }
+
+  static async handleSbpWebhook(payload) {
+    const event = payload.event;
+    const qrId = payload.qrId || payload.paymentId || payload.id ||
+      (payload.object && payload.object.id);
 
     switch (event) {
       case 'payment.succeeded':
-      case 'payment.waiting_for_capture':
-      case 'payment.cancelled':
-      case 'refund.succeeded': {
-        // Applying the event needs the provider transaction to be matched with a
-        // local transaction; that integration does not exist yet, so report that
-        // the event was not applied instead of pretending it was.
-        logger.warn('YooMoney event cannot be applied: no transaction integration', {
-          event,
-          paymentId: payload.object && payload.object.id,
+      case 'qr.paid': {
+        const outcome = await WebhookController.applyPaymentOutcome({
+          provider: 'sbp',
+          providerTransactionId: qrId,
+          status: 'completed',
         });
-        return { applied: false };
+        if (!outcome.applied) {
+          logger.warn('SBP payment has no matching local transaction', { event });
+        }
+        return outcome;
+      }
+      case 'payment.failed':
+      case 'qr.expired': {
+        const outcome = await WebhookController.applyPaymentOutcome({
+          provider: 'sbp',
+          providerTransactionId: qrId,
+          status: 'failed',
+        });
+        if (!outcome.applied) {
+          logger.warn('SBP failure event has no matching local transaction', { event });
+        }
+        return outcome;
       }
       default:
         return { applied: true, ignored: true };
@@ -300,6 +404,22 @@ class WebhookController {
 
       if (provider === 'tinkoff') {
         return timingSafeHexEqual(payload.Token, tinkoffToken(payload, secret));
+      }
+
+      if (provider === 'stripe') {
+        return paymentGateway.verifyStripeSignature({
+          rawBody,
+          header: headers['stripe-signature'],
+          secret,
+        });
+      }
+
+      if (provider === 'sbp') {
+        return paymentGateway.verifySbpSignature({
+          rawBody,
+          signature: headers['x-sbp-signature'],
+          secret,
+        });
       }
 
       const received = SIGNATURE_HEADERS.map((name) => headers[name]).find(

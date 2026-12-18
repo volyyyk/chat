@@ -21,6 +21,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { io } from "socket.io-client";
 import { WS_URL } from "../config";
 import { api, getToken } from "../services/api";
+import { aiClient, buildSummaryPayload } from "../services/aiClient";
 import { archiveMessages, archivedMessages, mergeArchived, deleteFromArchive } from "../services/localArchive";
 import { saveThenAck, deviceKeyForEnvelope } from "../services/relayAck";
 import { syncPendingDeletions, requestDeleteEverywhere } from "../services/deletionCommands";
@@ -351,6 +352,11 @@ const ChatPage = () => {
   const [messageStatuses, setMessageStatuses] = useState({});
   const [chat, setChat] = useState(null);
   const [text, setText] = useState("");
+  const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
+  const [aiSummaryText, setAiSummaryText] = useState("");
+  const [aiSummaryConsent, setAiSummaryConsent] = useState(false);
+  const [aiSummaryBusy, setAiSummaryBusy] = useState(false);
+  const [aiSummaryError, setAiSummaryError] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [pendingFile, setPendingFile] = useState(null);
@@ -1857,6 +1863,40 @@ const ChatPage = () => {
     return "Вложение";
   };
 
+  const handleAiSummary = async () => {
+    setAiSummaryError("");
+    if (!aiSummaryConsent) {
+      setAiSummaryError("Подтвердите согласие на передачу текста переписки для выжимки");
+      return;
+    }
+    const myRole = isDoctor ? "doctor" : "patient";
+    const otherRole = isDoctor ? "patient" : "doctor";
+    const payload = buildSummaryPayload({
+      messages: messages.map((m) => {
+        const key = senderKeyOf(m);
+        const sender = key === myRole || (key !== otherRole && String(m.senderId || "") === String(user && user.id)) ? myRole : otherRole;
+        return { sender, text: m.displayText || m.content || "" };
+      }),
+      chatId,
+      locale: "ru",
+      consent: true,
+    });
+    if (payload.messages.length === 0) {
+      setAiSummaryError("В чате пока нет текстовых сообщений");
+      return;
+    }
+    setAiSummaryBusy(true);
+    setAiSummaryText("");
+    try {
+      const res = await aiClient.chatSummary(payload);
+      setAiSummaryText((res && res.data && res.data.summary) || "");
+    } catch (err) {
+      setAiSummaryError(err.message || "Не удалось сформировать выжимку");
+    } finally {
+      setAiSummaryBusy(false);
+    }
+  };
+
   return (
     <div className="chat-layout">
       <div className="chat-window">
@@ -1931,6 +1971,15 @@ const ChatPage = () => {
                 </button>
               </>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              onClick={() => setAiSummaryOpen((open) => !open)}
+              aria-expanded={aiSummaryOpen}
+              title="Структурированная выжимка переписки (ИИ, с вашего согласия)"
+            >
+              ИИ-выжимка
+            </button>
             <Link to={"/files?chatId=" + chatId} className="btn btn-secondary btn-small">Файлы пациента</Link>
             <button className="btn btn-ghost btn-small" onClick={copyDiagnostics}>Скопировать диагностику</button>
           </div>
@@ -2171,6 +2220,45 @@ const ChatPage = () => {
                 )}
               </div>
             </div>
+          </section>
+        )}
+        {aiSummaryOpen && (
+          <section className="card" style={{ margin: "12px" }} aria-label="ИИ-выжимка переписки">
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <strong>ИИ-выжимка переписки</strong>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setAiSummaryOpen(false)}>
+                Закрыть
+              </button>
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: "6px 0" }}>
+              Текст переписки уйдёт на сервер для локальной модели суммаризации. Сервер
+              хранит только хеши, не сохраняет текст в трассах и формирует выжимку по
+              разделам: жалобы, хронология, препараты, вопросы и следующие шаги.
+            </p>
+            <label className="row" style={{ gap: 8, marginBottom: 8 }}>
+              <input
+                type="checkbox"
+                checked={aiSummaryConsent}
+                onChange={(e) => setAiSummaryConsent(e.target.checked)}
+              />
+              <span>Согласен передать текст переписки для формирования выжимки</span>
+            </label>
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              onClick={handleAiSummary}
+              disabled={aiSummaryBusy}
+            >
+              {aiSummaryBusy ? "Формируем выжимку…" : "Сформировать выжимку"}
+            </button>
+            {aiSummaryError && (
+              <div className="alert alert-error" role="alert" style={{ marginTop: 8 }}>{aiSummaryError}</div>
+            )}
+            {aiSummaryText && (
+              <div className="card" style={{ marginTop: 8 }}>
+                <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{aiSummaryText}</p>
+              </div>
+            )}
           </section>
         )}
         <div className="chat-messages" ref={containerRef}>
