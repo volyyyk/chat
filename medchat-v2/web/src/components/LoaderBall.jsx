@@ -26,6 +26,11 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
   const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState('loading');
   const [replayKey, setReplayKey] = useState(0);
+  const [reduceMotion] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  ));
 
   useEffect(() => { completeRef.current = complete; }, [complete]);
   useEffect(() => { failedRef.current = failed; }, [failed]);
@@ -33,7 +38,40 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
   useEffect(() => { errorRef.current = onError; }, [onError]);
 
   useEffect(() => {
+    if (!reduceMotion) return undefined;
+    let cancelled = false;
+    let errorTimer = 0;
+    setPhase('loading');
+    setPct(0);
+    const started = performance.now();
+    const timer = setInterval(() => {
+      if (cancelled) return;
+      if (failedRef.current) {
+        clearInterval(timer);
+        setPhase('error');
+        errorTimer = setTimeout(() => { if (!cancelled && errorRef.current) errorRef.current(); }, 600);
+        return;
+      }
+      if (completeRef.current) {
+        setPct(100);
+        clearInterval(timer);
+        setPhase('done');
+        return;
+      }
+      const next = Math.min(90, Math.round(((performance.now() - started) / 1500) * 90));
+      setPct(next);
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      clearTimeout(errorTimer);
+    };
+  }, [reduceMotion, runId, replayKey]);
+
+  useEffect(() => {
+    if (reduceMotion) return undefined;
     const canvas = canvasRef.current;
+    if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
     let raf = 0;
     let W = 0; let H = 0;
@@ -52,6 +90,18 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
     let blink = 0; let blinkTimer = 2400;
     let shownPhase = 'loading';
     let last = 0;
+
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const token = (name) => rootStyle.getPropertyValue(name).trim();
+    const palette = {
+      ink: token('--text'),
+      primary: token('--primary'),
+      error: token('--error'),
+      shine: token('--loader-shine'),
+      shineSoft: token('--loader-shine-soft'),
+      ball: [token('--loader-1'), token('--loader-2'), token('--loader-3')],
+      ballError: [token('--loader-error-1'), token('--loader-error-2'), token('--loader-error-3')],
+    };
 
     function resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -271,13 +321,15 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       for (let i = 0; i < 2; i++) {
         const pp = pegPos(i);
         ctx.beginPath(); ctx.arc(pp.x, pp.y, pegR, 0, Math.PI * 2);
-        ctx.fillStyle = '#1B211F'; ctx.fill();
+        ctx.fillStyle = palette.ink; ctx.fill();
         ctx.beginPath(); ctx.arc(pp.x - pegR * 0.3, pp.y - pegR * 0.3, pegR * 0.28, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fill();
+        ctx.fillStyle = palette.shineSoft; ctx.fill();
       }
       for (const d of drops) {
         ctx.beginPath(); ctx.arc(d.x, d.y, d.rr * Math.max(0.2, d.life), 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(47,107,90,' + (0.85 * d.life).toFixed(3) + ')'; ctx.fill();
+        ctx.globalAlpha = 0.85 * d.life;
+        ctx.fillStyle = palette.primary; ctx.fill();
+        ctx.globalAlpha = 1;
       }
       if (phaseLocal === 'burst' || phaseLocal === 'done') return;
       const c = center();
@@ -294,15 +346,17 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       ctx.closePath();
       const isErr = phaseLocal === 'error';
       const grad = ctx.createRadialGradient(c.x - r * 0.35, c.y - r * 0.45, r * 0.2, c.x, c.y, r * 1.4);
-      if (isErr) { grad.addColorStop(0, '#FBEFEC'); grad.addColorStop(0.55, '#E0A297'); grad.addColorStop(1, '#9B2C1F'); }
-      else { grad.addColorStop(0, '#E9F0EA'); grad.addColorStop(0.55, '#8AC3AE'); grad.addColorStop(1, '#2F6B5A'); }
+      const stops = isErr ? palette.ballError : palette.ball;
+      grad.addColorStop(0, stops[0]); grad.addColorStop(0.55, stops[1]); grad.addColorStop(1, stops[2]);
       ctx.fillStyle = grad; ctx.fill();
-      ctx.strokeStyle = isErr ? 'rgba(155,44,31,.45)' : 'rgba(47,107,90,.35)';
+      ctx.globalAlpha = isErr ? 0.45 : 0.35;
+      ctx.strokeStyle = isErr ? palette.error : palette.primary;
       ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.globalAlpha = 1;
       ctx.save(); ctx.clip();
       ctx.beginPath();
       ctx.ellipse(c.x - r * 0.34, c.y - r * 0.42, r * 0.34, r * 0.2, -0.6, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fill();
+      ctx.fillStyle = palette.shine; ctx.fill();
       ctx.restore();
       // глазки жмурятся у точечек и моргают
       const ex = r * 0.34; const ey = c.y - r * 0.08;
@@ -311,7 +365,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       blink -= 16;
       if (blink < -blinkTimer) { blink = 130; blinkTimer = 2400 + Math.random() * 2600; }
       const open = blink > 0 ? 0.12 : 1;
-      ctx.fillStyle = '#1B211F';
+      ctx.fillStyle = palette.ink;
       for (let s = -1; s <= 1; s += 2) {
         ctx.beginPath();
         ctx.ellipse(c.x + s * ex, ey, 3.4, 4.6 * open * squeeze, 0, 0, Math.PI * 2);
@@ -319,7 +373,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       }
       ctx.beginPath();
       ctx.arc(c.x, c.y + r * 0.22, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.strokeStyle = '#1B211F'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.strokeStyle = palette.ink; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
       ctx.stroke();
       if (isErr) {
         // злость: сердитые брови и недовольный рот
@@ -359,33 +413,32 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('resize', resize);
     };
-  }, [runId, replayKey]);
-
-  const overlayStyle = { position: 'fixed', inset: 0, zIndex: 60, background: '#F7F4EF' };
-  const canvasStyle = { position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', cursor: 'grab' };
-  const statusStyle = { position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', color: '#636A62', fontSize: 15 };
-  const doneWrapStyle = { position: 'absolute', left: 0, right: 0, bottom: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 };
-  const doneRowStyle = { display: 'flex', alignItems: 'center', gap: 10, fontSize: 24, fontWeight: 600, color: '#1B211F', fontFamily: 'var(--font-display)' };
-  const replayStyle = { padding: '10px 14px', minHeight: 44, fontSize: 15, borderRadius: 4, background: 'transparent', border: '1px solid #DFD8CB', color: '#1B211F', cursor: 'pointer' };
-  const nextStyle = { padding: '12px 40px', fontSize: 16 };
+  }, [runId, replayKey, reduceMotion]);
 
   return (
-    <div style={overlayStyle}>
-      <canvas ref={canvasRef} style={canvasStyle} />
+    <div className="loader-overlay">
+      {reduceMotion ? (
+        <div className="loader-static-view" aria-hidden="true">
+          <div className={'loader-static-ball' + (phase === 'error' ? ' loader-static-ball-error' : '')} />
+        </div>
+      ) : (
+        <canvas ref={canvasRef} className="loader-canvas" />
+      )}
       {phase === 'loading' && (
-        <div style={statusStyle}>Подключение… <b>{pct}%</b></div>
+        <div className="loader-status">Подключение… <b>{pct}%</b></div>
       )}
       {phase === 'error' && (
-        <div style={{ ...statusStyle, color: '#9B2C1F', fontWeight: 700 }}>Ошибка</div>
+        <div className="loader-status loader-status-error">Ошибка</div>
       )}
       {(phase === 'plop' || phase === 'burst' || phase === 'done') && (
-        <div style={doneWrapStyle}>
-          <div style={doneRowStyle}>
+        <div className="loader-done">
+          <div className="loader-done-row">
             <span>Загрузка завершена ✓</span>
             {phase === 'done' && (
               <button
-                style={replayStyle}
+                className="loader-replay"
                 title="Проиграть заново"
+                aria-label="Проиграть загрузку заново"
                 onClick={() => { setPct(0); setPhase('loading'); setReplayKey((k) => k + 1); }}
               >
                 🔃
@@ -393,7 +446,7 @@ export default function LoaderBall({ runId, complete, failed, onError, onProceed
             )}
           </div>
           {phase === 'done' && (
-            <button style={nextStyle} onClick={() => proceedRef.current && proceedRef.current()}>
+            <button className="btn btn-primary loader-next" onClick={() => proceedRef.current && proceedRef.current()}>
               Перейти дальше
             </button>
           )}

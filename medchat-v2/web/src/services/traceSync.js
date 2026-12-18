@@ -11,6 +11,7 @@
  * whitelist and token-like values are dropped, not sent.
  */
 import { ALLOWED_TRACE_KEYS, isDeniedField, memoryStorage, setTraceListener } from './trace.js';
+import { hasSessionHint } from './sessionHint.js';
 
 async function defaultRequest(path, body) {
   const { api } = await import('./api.js');
@@ -403,16 +404,22 @@ export function startTraceSync({ log, storage, online, now, minIntervalMs, reque
   if (minIntervalMs) sync.minIntervalMs = minIntervalMs;
   if (request) sync.request = request;
   sync.state = sync.loadState();
-  setTraceListener(() => { sync.flush().catch(() => {}); });
+  // Without a completed sign-in the upload would only answer 401 and trigger
+  // a useless refresh probe, so auto-flush waits until the browser has a session hint.
+  const autoFlush = () => {
+    if (!hasSessionHint()) return;
+    sync.flush().catch(() => {});
+  };
+  setTraceListener(autoFlush);
   if (typeof window !== 'undefined' && !sync._eventsBound) {
     sync._eventsBound = true;
-    window.addEventListener('online', () => { sync.flush().catch(() => {}); });
+    window.addEventListener('online', autoFlush);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') sync.flush().catch(() => {});
+        if (document.visibilityState === 'visible') autoFlush();
       });
     }
-    window.setInterval(() => { sync.flush().catch(() => {}); }, 60000);
+    window.setInterval(autoFlush, 60000);
   }
   return sync;
 }

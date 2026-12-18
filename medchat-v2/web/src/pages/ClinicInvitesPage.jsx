@@ -235,7 +235,7 @@ const ClinicInvitesPage = () => {
                 alt={'QR-приглашение для врача ' + ((issued.doctor && issued.doctor.fullName) || '')}
                 width={180}
                 height={180}
-                style={{ borderRadius: 4, background: '#FFFCF7', padding: 8, border: '1px solid var(--border)' }}
+                className="invite-qr"
               />
               <div style={{ flex: '1 1 260px', minWidth: 0 }}>
                 <p className="eyebrow" style={{ marginBottom: 6 }}>ПРИГЛАШЕНИЕ ГОТОВО</p>

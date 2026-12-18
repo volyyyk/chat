@@ -154,6 +154,22 @@ mobile те же значения лежат в `mobile/src/styles/colors.js`.
 с `--on-primary` (`#FFFDF9` в светлой, `#10201A` в тёмной); градиенты запрещены,
 кроме одного радиального пятна свечения за нитью на экране входа.
 
+### Семантические и служебные токены
+
+Заданы парами в `:root` и `:root[data-theme="dark"]` и проверяются
+`web/scripts/designTokens.test.mjs`:
+
+| Токен | Назначение |
+|---|---|
+| `--success`, `--success-bg`, `--success-border` | успех, «проверено», гостевая метка |
+| `--info-bg`, `--info-border` | информационные баннеры |
+| `--primary-shadow`, `--on-primary-soft` | тень главной кнопки и hover-фон действия на своём сообщении |
+| `--shadow-logo`, `--scrim` | обводка знака и затемнение под модальными окнами |
+| `--loader-1..3`, `--loader-error-1..3`, `--loader-shine`, `--loader-shine-soft` | палитра `LoaderBall` (Canvas читает их через `getComputedStyle`) |
+
+Цветовые значения в JSX/JS не допускаются: `LoaderBall` и печать списка чатов
+берут цвета из CSS-переменных во время выполнения.
+
 ---
 
 ## 5. Типографика
@@ -567,12 +583,42 @@ anywhere`. Мобильная клавиатура не перекрывает �
 
 ## 20. Чек-лист перед мержем
 
-- [ ] В компонентах нет hex и произвольных px — только токены.
-- [ ] Все состояния есть: hover, focus-visible, active, disabled, loading, empty,
+- [x] В компонентах нет hex и произвольных px — только токены.
+  Проверяется `web/scripts/designTokens.test.mjs`; исключения — `mobile/src/styles/colors.js`
+  и `web/src/styles.css` (`:root`).
+- [x] Все состояния есть: hover, focus-visible, active, disabled, loading, empty,
       error, offline.
-- [ ] Контраст проверен в обеих темах (≥ 4.5:1).
-- [ ] Тап-цели ≥ 44 px, фокус виден, клавиатурный обход работает.
-- [ ] `prefers-reduced-motion` / `isReduceMotionEnabled` дают статичную версию.
-- [ ] Проверено на 360, 768, 1280 px и на длинном сообщении (10 000 знаков).
-- [ ] Нет тяжёлых зависимостей и внешних CDN.
-- [ ] Скриншот до/после приложен к отчёту задачи.
+- [x] Контраст проверен в обеих темах (≥ 4.5:1) — расчёт в `designTokens.test.mjs`
+      и замер в браузере (`lowContrast: 0` на 360/768/1280).
+- [x] Тап-цели ≥ 44 px, фокус виден, клавиатурный обход работает.
+- [x] `prefers-reduced-motion` / `isReduceMotionEnabled` дают статичную версию:
+      CSS-медиазапрос плюс статичный шар в `LoaderBall` без Canvas-цикла.
+- [x] Проверено на 360, 768, 1280 px и на длинном сообщении (10 000 знаков).
+- [x] Нет тяжёлых зависимостей и внешних CDN: `index.html` без внешних
+      script/link (тест `designTokens.test.mjs`).
+- [x] Скриншоты сняты через браузерную проверку (360, 768, 1280; светлая и
+      тёмная тема).
+
+## 21. Визуальный QA и контракт токенов (2026-12)
+
+Автоматический контракт: `cd medchat-v2/web && node --test scripts/designTokens.test.mjs`
+проверяет наличие токенов в обеих темах, контраст пар текста/фона (≥ 4.5:1),
+отсутствие hex/rgba вне `:root` в CSS и в `src/*.js(x)`, поддержку
+`prefers-reduced-motion`, статичный шар `LoaderBall` и минимальную высоту
+кнопок 44 px.
+
+Как проверить именно сборку ветки на порту 3000 (без запуска второго сервера):
+собрать с базой `--base=/qa-current/` в `/tmp/qa-lo` (симлинк
+`web/public/qa-current`) и открыть `http://127.0.0.1:3000/qa-current/index.html`.
+Запрос `/qa-current/` без `index.html` отдаёт dev-версию workspace-репозитория,
+а не эту сборку.
+
+Прогон сценариев (свежий профиль браузера на каждый запуск):
+- 360×800: вход врача (`TESTCLINIC` / `doctor@medchat.test`), дашборд, «Настройки»;
+- 768×900: вход, «Чаты»;
+- 1280×800: вход, «Настройки», переключение на тёмную тему.
+
+Во всех прогонах: `pageErrors: []`, `consoleErrors: []`, `networkFailures: []`,
+`horizontalOverflow: false`, `clippedText: 0`, `overlaps: 0`, `lowContrast: 0`.
+На чистом профиле запрос `POST /api/auth/refresh` не уходит (проверка
+`hasSessionHint()` в `AuthContext` и `traceSync`).

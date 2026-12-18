@@ -155,13 +155,15 @@ const ChatsPage = () => {
     const doc = w.document;
     doc.title = 'QR-приглашение';
     doc.documentElement.lang = 'ru';
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const token = (name) => rootStyle.getPropertyValue(name).trim();
     const style = doc.createElement('style');
     style.textContent = [
-      'body{font-family:Georgia,serif;text-align:center;padding:32px;color:#1B211F;background:#F7F4EF}',
+      `body{font-family:${token('--font-display')};text-align:center;padding:32px;color:${token('--text')};background:${token('--bg')}}`,
       'main{max-width:520px;margin:0 auto}',
       'img{display:block;width: min(360px, 100%);height:auto;margin:24px auto}',
-      '.url{overflow-wrap:anywhere;font-size:12px;color:#636A62}',
-      '.expiry{font-size:12px;color:#636A62}',
+      `.url{overflow-wrap:anywhere;font-size:12px;color:${token('--text-muted')}}`,
+      `.expiry{font-size:12px;color:${token('--text-muted')}}`,
       '@media print{body{padding:12mm}}'
     ].join('');
     doc.head.appendChild(style);
