@@ -99,6 +99,7 @@ function normalizeChunkManifest(manifest) {
       .map((entry) => {
         const copy = { keyId: String(entry.keyId).slice(0, 200) };
         if (typeof entry.alg === 'string') copy.alg = entry.alg.slice(0, 64);
+        if (typeof entry.epk === 'string') copy.epk = entry.epk.slice(0, 128);
         if (typeof entry.wrappedKey === 'string') copy.wrappedKey = entry.wrappedKey;
         return copy;
       }),

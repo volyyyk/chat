@@ -29,6 +29,7 @@ const TECHNICAL_ALLOWLIST = [
   'MedChatDesktop',
   'medchat_olm_wasm',       // compiled crypto module file name
   'medchat/envelope/v3',    // envelope format id, shared with other devices
+  'medchat/file/v2',        // file crypto AAD prefix, shared with core/src/file_crypto.rs
   'medchat/pq-hybrid/v1',   // hybrid PQ format id
   'medchat/aad/v3',         // associated-data format id
   'medchat-e2e',            // local storage keys: renaming loses users' keys

@@ -513,34 +513,13 @@ function getEnvelope(message) {
   return e2e && e2e.boxes ? e2e : null;
 }
 
-// Файловое E2E-сообщение: payload бокса — JSON { mc: 2, t: имя, k: ключ }.
-// `fileKey` — байты симметричного ключа из конверта: без него скачать файл
-// нельзя, поэтому возвращаем сам ключ, а не только признак его наличия.
-function parseFileMessageContent(plain) {
-  if (typeof plain !== "string" || plain.indexOf("{") !== 0) return null;
-  let parsed;
-  try {
-    parsed = JSON.parse(plain);
-  } catch (e) {
-    return null;
-  }
-  if (!parsed || parsed.mc !== 2 || typeof parsed.t !== "string") return null;
-  let fileKey = null;
-  if (typeof parsed.k === "string") {
-    try {
-      const k = base64ToBytes(parsed.k);
-      if (k.length === nacl.secretbox.keyLength) fileKey = k;
-    } catch (e) {
-      fileKey = null;
-    }
-  }
-  return {
-    text: parsed.t,
-    fileKey,
-    mimeType: typeof parsed.m === "string" ? parsed.m : null,
-    hasFileKey: fileKey !== null,
-  };
-}
+// Файловое E2E-сообщение: payload и упаковка ключа MCF2 — в mcf2Message.mjs.
+import {
+  parseFileMessageContent,
+  buildFileMessageContent,
+  wrapFileKeyForDevices,
+  unwrapFileKeyFromDevice,
+} from "./mcf2Message.mjs";
 
 // Скачанные байты файла — nonce (24) || ciphertext XSalsa20-Poly1305.
 function decryptFilePayload(wireBytes, fileKey) {
@@ -639,6 +618,9 @@ export {
   decryptEnvelope,
   getEnvelope,
   parseFileMessageContent,
+  buildFileMessageContent,
+  wrapFileKeyForDevices,
+  unwrapFileKeyFromDevice,
   decryptFilePayload,
   isRatchetPayload,
   removeLocalKeyPair,

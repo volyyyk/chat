@@ -6,6 +6,13 @@ import {
   downloadChunkedFile,
 } from '../src/services/chunkedFile.mjs';
 import { FileKey, FileCryptoError, DEFAULT_CHUNK_SIZE } from '../src/services/fileCrypto.mjs';
+import nacl from 'tweetnacl';
+import {
+  buildFileMessageContent,
+  parseFileMessageContent,
+  wrapFileKeyForDevices,
+  unwrapFileKeyFromDevice,
+} from '../src/services/mcf2Message.mjs';
 
 const FILE_ID = '11111111-2222-4333-8444-555555555555';
 const WRAPPED = [{ keyId: 'envelope-key-1', alg: 'x25519-box', wrappedKey: 'opaque' }];
@@ -185,4 +192,39 @@ test('upload refuses bytes that do not match the manifest size', async () => {
     }),
     (error) => error instanceof FileCryptoError && error.code === 'ChunkMismatch'
   );
+});
+
+test('file message carries the 48-byte MCF2 key and manifest wraps it per device', () => {
+  const key = FileKey.generate();
+  const material = key.export();
+  assert.equal(material.length, 48);
+
+  const content = buildFileMessageContent('анализ.pdf', material, 'application/pdf');
+  const parsed = parseFileMessageContent(content);
+  assert.equal(parsed.text, 'анализ.pdf');
+  assert.equal(parsed.mimeType, 'application/pdf');
+  assert.deepEqual(parsed.mcf2Key, material);
+  assert.equal(parsed.fileKey, null);
+  assert.equal(parsed.hasFileKey, true);
+
+  const device = nacl.box.keyPair();
+  const entries = wrapFileKeyForDevices(material, [
+    { keyId: 'dev-1', publicKey: Buffer.from(device.publicKey).toString('base64') },
+    { keyId: 'dev-2', publicKey: 'not-a-valid-key' },
+  ]);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].keyId, 'dev-1');
+  assert.equal(entries[0].alg, 'x25519-box');
+  assert.ok(entries[0].epk);
+  assert.deepEqual(unwrapFileKeyFromDevice(entries[0], device.secretKey), material);
+  assert.equal(unwrapFileKeyFromDevice(entries[0], nacl.box.keyPair().secretKey), null);
+});
+
+test('legacy 32-byte file message still parses as secretbox key', () => {
+  const legacyKey = nacl.randomBytes(32);
+  const content = JSON.stringify({ mc: 2, t: 'photo.jpg', k: Buffer.from(legacyKey).toString('base64'), m: 'image/jpeg' });
+  const parsed = parseFileMessageContent(content);
+  assert.deepEqual(parsed.fileKey, legacyKey);
+  assert.equal(parsed.mcf2Key, null);
+  assert.equal(parsed.hasFileKey, true);
 });

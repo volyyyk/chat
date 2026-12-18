@@ -184,6 +184,28 @@ describe('MCF2 chunked upload API', () => {
     expect(created.metadata.chunked.plaintext).toBeUndefined();
   });
 
+  test('init preserves epk of x25519-box wrapped keys in the stored manifest', async () => {
+    models.File.create.mockImplementation(async (values) => ({ id: 'file-1', status: values.status, ...values }));
+    const res = await request(app)
+      .post('/api/files/chunked')
+      .send({
+        chatId: 'chat-1',
+        originalFilename: 'record.pdf',
+        mimeType: 'application/pdf',
+        manifest: {
+          ...makeManifest(1000, 1000),
+          wrappedKeys: [{ keyId: 'device-1', alg: 'x25519-box', epk: 'ZXBr', wrappedKey: 'd3JhcA==' }],
+        },
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.manifest.wrappedKeys[0]).toEqual({
+      keyId: 'device-1',
+      alg: 'x25519-box',
+      epk: 'ZXBr',
+      wrappedKey: 'd3JhcA==',
+    });
+  });
+
   test('init rejects a non-canonical manifest and a non-participant chat', async () => {
     const bad = await request(app)
       .post('/api/files/chunked')

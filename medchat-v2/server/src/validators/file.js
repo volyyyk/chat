@@ -29,6 +29,7 @@ const chunkedManifestSchema = Joi.object({
   wrappedKeys: Joi.array().items(Joi.object({
     keyId: Joi.string().min(1).max(200).required(),
     alg: Joi.string().max(64).optional(),
+    epk: Joi.string().max(128).optional(),
     wrappedKey: Joi.string().optional(),
   }).unknown(true)).min(1).required(),
 }).unknown(true);

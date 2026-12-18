@@ -562,13 +562,14 @@ test('e2e file payload: ключ из текста сообщения расши
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../src/services/e2eCrypto.js', import.meta.url), 'utf8');
 
-  const charsLine = source.slice(source.indexOf('const B64_CHARS'), source.indexOf('\n', source.indexOf('const B64_CHARS')) + 1);
-  assert.ok(charsLine.includes('B64_CHARS'), 'base64 alphabet must be extractable');
+  // parseFileMessageContent живёт в mcf2Message.mjs (общий модуль веб-чата);
+  // decryptFilePayload остался в e2eCrypto.js и sandbox-ится с nacl как раньше.
+  const { parseFileMessageContent } = await import('../src/services/mcf2Message.mjs');
   const build = new Function(
     'nacl',
-    `${charsLine}\n${sliceFunction(source, 'base64ToBytes')}\n${sliceFunction(source, 'parseFileMessageContent')}\n${sliceFunction(source, 'decryptFilePayload')}\nreturn { parseFileMessageContent, decryptFilePayload };`
+    `${sliceFunction(source, 'decryptFilePayload')}\nreturn { decryptFilePayload };`
   );
-  const { parseFileMessageContent, decryptFilePayload } = build(nacl);
+  const { decryptFilePayload } = build(nacl);
 
   const fileKey = nacl.randomBytes(nacl.secretbox.keyLength);
   const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);

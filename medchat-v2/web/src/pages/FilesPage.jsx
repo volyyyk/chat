@@ -2,7 +2,7 @@
  * Files: list, sort by time/name, search, upload (3-day retention warning)
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import ThreadMark from '../components/ThreadMark';
 
@@ -17,6 +17,7 @@ const fileTitle = (file) => file.originalFilename || file.originalName || file.n
 
 const FilesPage = () => {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const chatId = searchParams.get('chatId');
   const [files, setFiles] = useState([]);
   const [sortBy, setSortBy] = useState('time');
@@ -84,8 +85,8 @@ const FilesPage = () => {
           <path d="M12 3.5 5 6v6c0 4 3 7 7 8.5 4-1.5 7-4.5 7-8.5V6l-7-2.5Z" />
         </svg>
         <span>
-          Веб-клиент не отправляет и не расшифровывает медицинские вложения: файл не должен попадать на сервер открытым.
-          Открывайте и отправляйте файлы в мобильном защищённом чате.
+          Вложения шифруются на устройстве по чанкам (MCF2) и расшифровываются в браузере: сервер получает только шифртекст.
+          Отправка файла — кнопкой «Файл» в чате.
         </span>
       </p>
 
@@ -101,8 +102,8 @@ const FilesPage = () => {
         <button className="btn btn-secondary" onClick={() => setSortBy(sortBy === 'time' ? 'name' : 'time')}>
           Сортировка: {sortBy === 'time' ? 'по времени' : 'по названию'}
         </button>
-        <button className="btn btn-secondary" type="button" disabled title="E2E-загрузка файлов в веб-клиенте ещё не реализована">
-          Загрузка недоступна в веб-клиенте
+        <button className="btn btn-secondary" type="button" onClick={() => navigate(chatId ? '/chats/' + chatId : '/chats')}>
+          Прикрепить файл в чате
         </button>
       </div>
 

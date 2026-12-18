@@ -73,8 +73,13 @@ import {
   getEnvelope,
   getLocalKeyPair,
   parseFileMessageContent,
+  buildFileMessageContent,
+  wrapFileKeyForDevices,
+  unwrapFileKeyFromDevice,
 } from "../services/e2eCrypto";
 import { ensureDeliveredFile } from "../services/incomingFiles";
+import { FileKey } from "../services/fileCrypto.mjs";
+import { uploadMcf2File, downloadMcf2File } from "../services/mcf2Transport";
 import {
   buildDeviceBundle,
   openDeviceEnvelope,
@@ -347,6 +352,9 @@ const ChatPage = () => {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [pendingFile, setPendingFile] = useState(null);
+  const [fileUploadProgress, setFileUploadProgress] = useState(null);
+  const fileInputRef = useRef(null);
   const [chatKeys, setChatKeys] = useState([]);
   const [chatE2e, setChatE2e] = useState(false);
   const [ratchetOn, setRatchetOnState] = useState(() => ratchetEnabled(chatId));
@@ -920,15 +928,34 @@ const ChatPage = () => {
         return url;
       }
     };
+    const chunked = !!(target.metadata && target.metadata.chunked);
+    let chunkedKey = m.fileAttachment ? m.fileAttachment.mcf2Key : null;
+    if (chunked && !chunkedKey) {
+      const ctx = v3Ref.current;
+      if (ctx && ctx.keyId && ctx.identity && ctx.identity.x25519SecretKey) {
+        try {
+          const chunks = await api.get(`/api/files/${encodeURIComponent(target.id)}/chunks`);
+          const wrapped = (chunks && chunks.manifest && chunks.manifest.wrappedKeys) || [];
+          const own = wrapped.find((entry) => entry && entry.keyId === ctx.keyId && entry.alg === "x25519-box");
+          if (own) chunkedKey = unwrapFileKeyFromDevice(own, ctx.identity.x25519SecretKey);
+        } catch (unwrapError) {
+          chunkedKey = null;
+        }
+      }
+    }
+    if (chunked && !chunkedKey) {
+      setError("Файл не расшифровался на этом устройстве");
+      return;
+    }
     setDownloadingFileId(m.id);
     setError("");
     try {
       const result = await ensureDeliveredFile({
         item: {
           id: m.id,
-          content: m.fileAttachment ? m.fileAttachment.text : m.displayText,
-          fileKey: m.fileAttachment ? m.fileAttachment.fileKey : null,
-          fileMimeType: m.fileAttachment ? m.fileAttachment.mimeType : null,
+          content: m.fileAttachment ? m.fileAttachment.text : (target.originalFilename || target.filename || m.displayText),
+          fileKey: !chunked && m.fileAttachment ? m.fileAttachment.fileKey : null,
+          fileMimeType: m.fileAttachment ? m.fileAttachment.mimeType : (target.mimeType || null),
         },
         file: { ...target, url: apiPath(target.url || target.uri || "") },
         deviceKeyId: v3Ref.current && v3Ref.current.keyId,
@@ -938,6 +965,10 @@ const ChatPage = () => {
           return decryptFilePayload(new Uint8Array(await blob.arrayBuffer()), fileKey);
         },
         fetchBytes: async (url) => {
+          if (chunked) {
+            const { bytes } = await downloadMcf2File({ fileId: target.id, key: chunkedKey });
+            return bytes;
+          }
           const { blob } = await api.bytes(url, { auth: true });
           return new Uint8Array(await blob.arrayBuffer());
         },
@@ -1093,10 +1124,157 @@ const ChatPage = () => {
     };
   }, [chatId, user, chat, isMlsChat]);
 
+  const handleFilePick = (event) => {
+    const picked = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!picked) return;
+    if (!picked.size) {
+      setError("Пустой файл нельзя отправить");
+      return;
+    }
+    setError("");
+    setPendingFile(picked);
+  };
+
+  // Вложение шифруется по чанкам MCF2 в браузере; сервер получает только
+  // шифртекст и манифест с ключом, упакованным под устройства участников.
+  const sendPendingFile = async (file) => {
+    if (!user || !user.id || !chat) throw new Error("Нужно войти в аккаунт и открыть чат");
+    if (isMlsChat) throw new Error("Отправка файлов в MLS-чатах пока недоступна");
+    const freshParticipants = await refreshParticipants();
+    const freshKeys = await refreshKeys();
+    if (!freshKeys) throw new Error("Не удалось загрузить реестр ключей. Проверьте соединение и повторите отправку.");
+    const plan = planEncryption(chat, user.id, freshKeys, freshParticipants);
+    if (!plan.latest[String(user.id)]) {
+      throw new Error("Ключ шифрования этого устройства не зарегистрирован. Проверьте соединение и повторите загрузку чата.");
+    }
+    const missingParticipants = plan.participants.filter(
+      (participantId) => !plan.latest[String(participantId)] || !plan.latest[String(participantId)].publicKey
+    );
+    if (missingParticipants.length) {
+      throw new Error("У " + missingParticipants.length + " участника(ов) нет активного ключа шифрования.");
+    }
+    const devices = [];
+    for (const uid of plan.participants) {
+      const active = (freshKeys || []).filter(
+        (key) =>
+          String(key.userId) === String(uid) &&
+          (key.algorithm || "x25519-box") === "x25519-box" &&
+          key.publicKey
+      );
+      const chosen = active.length ? active : [plan.latest[uid]];
+      for (const key of chosen) {
+        devices.push({
+          userId: String(uid),
+          keyId: key.keyId,
+          publicKey: key.publicKey,
+          signingPublicKey: key.signingPublicKey || null,
+          pqPublicKey: key.pqPublicKey || null,
+        });
+      }
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!bytes.length) throw new Error("Пустой файл нельзя отправить");
+    const key = FileKey.generate();
+    const wrappedKeys = wrapFileKeyForDevices(key.export(), devices);
+    if (!wrappedKeys.length) {
+      throw new Error("Нет активных x25519-ключей устройств для упаковки ключа файла.");
+    }
+    const uploaded = await uploadMcf2File({
+      bytes,
+      key,
+      wrappedKeys,
+      originalFilename: file.name || "Файл",
+      mimeType: file.type || "application/octet-stream",
+      chatId,
+      category: "document",
+      deleteAfterDays: Math.min(30, Math.max(1, Number(chat.fileRetentionDays) || 3)),
+      onProgress: (index, total) =>
+        setFileUploadProgress(total ? Math.min(100, Math.round(((index + 1) / total) * 100)) : null),
+    });
+    const outgoingText = buildFileMessageContent(file.name || "Файл", key.export(), file.type || "");
+    if (!outgoingText) {
+      try { await api.delete("/api/files/" + uploaded.id); } catch (cleanupError) { /* best-effort */ }
+      throw new Error("Не удалось сформировать файловое сообщение.");
+    }
+    let envelope = null;
+    let usedV3 = false;
+    const v3Ready = devices.length > 0 && devices.every((d) => d.signingPublicKey);
+    if (v3Ready) {
+      const ctx = v3Ref.current || (await loadV3Context());
+      if (ctx && ctx.identity) {
+        envelope = buildDeviceBundle({
+          chatId,
+          sender: {
+            userId: String(user.id),
+            keyId: plan.latest[String(user.id)].keyId,
+            signingSecretKey: ctx.identity.signingSecretKey,
+          },
+          devices,
+          plaintext: outgoingText,
+          seq: nextV3Seq(chatId),
+        });
+        usedV3 = true;
+      }
+    }
+    if (!envelope) {
+      envelope = encryptForRecipients(
+        outgoingText,
+        devices.map((d) => ({ userId: d.userId, keyId: d.keyId, publicKey: d.publicKey }))
+      );
+    }
+    if (!envelope) {
+      try { await api.delete("/api/files/" + uploaded.id); } catch (cleanupError) { /* best-effort */ }
+      throw new Error("Не удалось сформировать E2E-конверт. Файл не отправлен.");
+    }
+    let message;
+    try {
+      const data = await api.post("/api/chats/" + chatId + "/messages", {
+        content: "",
+        type: "file",
+        envelope,
+        attachments: [uploaded.id],
+      });
+      const raw = data.data || data;
+      message = await decorateMessage(raw, user.id, keysRef.current, chatId, v3Ref.current);
+    } catch (postError) {
+      try { await api.delete("/api/files/" + uploaded.id); } catch (cleanupError) { /* best-effort */ }
+      throw postError;
+    }
+    const displayName = file.name || "Файл";
+    message.fileAttachment = {
+      name: displayName,
+      text: displayName,
+      mimeType: file.type || null,
+      mcf2Key: key.export(),
+      fileKey: null,
+    };
+    message.displayText = displayName + " (файл внутри E2E)";
+    if (usedV3) message.e2eV3 = true;
+    scrollBottomRef.current = true;
+    setMessages((prev) => (prev.some((x) => x.id === message.id) ? prev : [...prev, message]));
+    recordDiagnostic("file_send_success");
+  };
+
   const handleSend = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() && !pendingFile) return;
     setSending(true);
+    if (pendingFile) {
+      try {
+        await sendPendingFile(pendingFile);
+        setPendingFile(null);
+        setText("");
+        setError("");
+      } catch (fileError) {
+        recordDiagnostic("file_send_failed", { reason: fileError.message || "unknown" });
+        setError(fileError.message || "Не удалось отправить файл");
+      } finally {
+        setSending(false);
+        setFileUploadProgress(null);
+      }
+      return;
+    }
     if (isMlsChat) {
       try {
         if (!user || !user.id) throw new Error("Нужно войти в аккаунт");
@@ -1647,8 +1825,10 @@ const ChatPage = () => {
     m.createdAt ? new Date(m.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
   const attachmentNameOf = (m) => {
     const file = m.fileAttachment;
-    if (file && typeof file === "object") return file.name || file.originalName || "Вложение";
-    if (m.files && m.files.length) return m.files[0].name || m.files[0].originalName || "Вложение";
+    if (file && typeof file === "object") return file.name || file.originalName || file.text || "Вложение";
+    if (m.files && m.files.length) {
+      return m.files[0].name || m.files[0].originalFilename || m.files[0].originalName || m.files[0].filename || "Вложение";
+    }
     return "Вложение";
   };
 
@@ -2097,6 +2277,22 @@ const ChatPage = () => {
         </div>
 
         <form className="chat-input" onSubmit={handleSend}>
+          {pendingFile && (
+            <div className="chat-file-chip" role="status">
+              <span className="chat-file-chip-name">
+                {pendingFile.name} · {Math.max(1, Math.round(pendingFile.size / 1024))} КБ
+              </span>
+              {fileUploadProgress !== null && <span className="chat-file-chip-progress">{fileUploadProgress}%</span>}
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                onClick={() => setPendingFile(null)}
+                disabled={sending}
+              >
+                Убрать
+              </button>
+            </div>
+          )}
           <div className="chat-input-field">
             <label className="chat-input-label" htmlFor="chat-message-input">Напишите сообщение</label>
             <textarea
@@ -2109,9 +2305,36 @@ const ChatPage = () => {
               onKeyDown={handleTyping}
             />
           </div>
+          <div className="chat-attach">
+            <input
+              ref={fileInputRef}
+              className="chat-file-input"
+              type="file"
+              onChange={handleFilePick}
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary chat-attach-btn"
+              onClick={() => fileInputRef.current && fileInputRef.current.click()}
+              disabled={sending || isMlsChat}
+              title={isMlsChat ? "Файлы в MLS-чатах пока недоступны" : "Прикрепить зашифрованный файл"}
+            >
+              Файл
+            </button>
+          </div>
           <div className="chat-send">
-            <span className="chat-hint">{text.trim() ? text.trim().length + " симв." : "Сквозное шифрование"}</span>
-            <button className="btn btn-primary chat-send-btn" type="submit" disabled={sending || !text.trim()}>
+            <span className="chat-hint">
+              {pendingFile
+                ? (fileUploadProgress !== null ? "Шифруем и отправляем…" : "Файл шифруется на устройстве")
+                : (text.trim() ? text.trim().length + " симв." : "Сквозное шифрование")}
+            </span>
+            <button
+              className="btn btn-primary chat-send-btn"
+              type="submit"
+              disabled={sending || (!text.trim() && !pendingFile)}
+            >
               {sending ? "Отправляем…" : "Отправить"}
             </button>
           </div>
