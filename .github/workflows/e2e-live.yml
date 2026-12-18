@@ -163,5 +163,5 @@ jobs:
         if: always()
         run: |
           if [ -f "$RUNNER_TEMP/server.pid" ]; then
-            kill "$(cat "$RUNNER_TEMP/server.pid")" 2>/dev/null || true
+            kill "$(cat "$RUNNER_TEMP/server.pid")"
           fi

@@ -192,11 +192,11 @@ impl MlsDevice {
         let mut seen = VecDeque::new();
         for h in blob.seen {
             let b = unb64(&h)?;
-            if b.len() == 32 {
-                let mut arr = [0u8; 32];
-                arr.copy_from_slice(&b);
-                seen.push_back(arr);
-            }
+            let arr: [u8; 32] = b
+                .as_slice()
+                .try_into()
+                .map_err(|_| "BAD_STATE: seen hash must be 32 bytes".to_string())?;
+            seen.push_back(arr);
         }
         Ok(Self {
             identity,

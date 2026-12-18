@@ -381,23 +381,29 @@ async function main() {
   // ------------------------------------------------------------------
   console.log('\n[8] Приёмы (Appointments)');
 
-  // Random slot (7..~370 days ahead, whole hours) so repeated runs on one DB
-  // do not hit the doctor's conflict check from a previous run.
-  const futureStart = new Date(
-    Date.now() + (7 * 24 + Math.floor(Math.random() * 360 * 24)) * 60 * 60 * 1000
-  ).toISOString();
-  const createAppt = await request('POST', '/api/appointments', {
-    token: patient1.accessToken,
-    body: {
-      doctorId: doctor.user.doctorProfile.id,
-      startTime: futureStart,
-      duration: 30,
-      type: 'online',
-      reason: 'Смоук-тест: консультация',
-      reminderMinutes: 0,
-    },
-  });
-  const appt = createAppt.json && (createAppt.json.data || createAppt.json);
+  // First free whole-hour slot at least 7 days ahead: repeated runs on one DB
+  // leave earlier smoke appointments behind, so walk forward while the
+  // server reports CONFLICT instead of guessing a time.
+  const hourMs = 60 * 60 * 1000;
+  const baseStart = Math.ceil((Date.now() + 7 * 24 * hourMs) / hourMs) * hourMs;
+  let createAppt = null;
+  let appt = null;
+  for (let attempt = 0; attempt < 72; attempt += 1) {
+    createAppt = await request('POST', '/api/appointments', {
+      token: patient1.accessToken,
+      body: {
+        doctorId: doctor.user.doctorProfile.id,
+        startTime: new Date(baseStart + attempt * hourMs).toISOString(),
+        duration: 30,
+        type: 'online',
+        reason: 'Смоук-тест: консультация',
+        reminderMinutes: 0,
+      },
+    });
+    appt = createAppt.json && (createAppt.json.data || createAppt.json);
+    if (createAppt.status === 201 && appt && appt.id) break;
+    if (!createAppt.json || createAppt.json.code !== 'CONFLICT') break;
+  }
   log(createAppt.status === 201 && appt && appt.id, 'пациент 1 записался на приём', createAppt.status);
 
   const myAppts = await request('GET', '/api/appointments/my?limit=50', { token: patient1.accessToken });

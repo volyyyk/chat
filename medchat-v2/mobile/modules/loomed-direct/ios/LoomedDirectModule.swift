@@ -72,12 +72,13 @@ public class LoomedDirectModule: Module {
 
   private static func uint64Bytes(_ value: UInt64) -> Data {
     var bigEndian = value.bigEndian
-    return Data(bytes: &bigEndian, count: 8)
+    return Data(bytes: &bigEndian, count: MemoryLayout<UInt64>.size)
   }
 
-  private static func readUInt64(_ data: Data) -> UInt64 {
+  private static func parseOffset(_ data: Data) -> UInt64? {
+    guard data.count == MemoryLayout<UInt64>.size else { return nil }
     var value: UInt64 = 0
-    for byte in data.prefix(8) {
+    for byte in data {
       value = (value << 8) | UInt64(byte)
     }
     return value
@@ -408,18 +409,17 @@ public class LoomedDirectModule: Module {
   func handleReceivedData(_ data: Data, from peerID: MCPeerID) {
     let name = peerID.displayName
     lock.lock()
-    if outgoing[name] == nil, incoming[name] == nil, data.count == 8 {
-      pendingOffsets[name] = LoomedDirectModule.readUInt64(data)
+    if outgoing[name] == nil, incoming[name] == nil, let pending = LoomedDirectModule.parseOffset(data) {
+      pendingOffsets[name] = pending
       lock.unlock()
       return
     }
     if let out = outgoing[name], !out.started {
-      guard data.count == 8 else {
+      guard let offset = LoomedDirectModule.parseOffset(data) else {
         lock.unlock()
         return
       }
       out.started = true
-      let offset = LoomedDirectModule.readUInt64(data)
       if offset > out.total {
         let promise = out.promise
         outgoing.removeValue(forKey: name)
@@ -433,11 +433,10 @@ public class LoomedDirectModule: Module {
     }
     if let inc = incoming[name] {
       if inc.total == nil {
-        guard data.count == 8 else {
+        guard let total = LoomedDirectModule.parseOffset(data) else {
           lock.unlock()
           return
         }
-        let total = LoomedDirectModule.readUInt64(data)
         guard total == inc.expected else {
           let promise = inc.promise
           incoming.removeValue(forKey: name)
