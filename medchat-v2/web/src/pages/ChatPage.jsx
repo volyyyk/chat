@@ -30,6 +30,7 @@ import { createTraceId, traceEvent } from "../services/trace";
 import { createCallSession, detectE2eeSupport } from "../services/callSession";
 import { createGroupCallSession } from "../services/groupCallSession";
 import { createGroupCallMedia, isGroupMediaSupported } from "../services/groupCallMedia";
+import { createGroupCallMesh } from "../services/groupCallMesh";
 import ThreadMark from "../components/ThreadMark";
 
 const traceDeletionResults = (results) => {
@@ -861,6 +862,7 @@ const ChatPage = () => {
       if (groupCallRef.current) {
         const activeGroupCall = groupCallRef.current;
         groupCallRef.current = null;
+        try { activeGroupCall.mesh.stop(); } catch (cleanupError) { /* ignore */ }
         try { activeGroupCall.media.stop(); } catch (cleanupError) { /* ignore */ }
         try { activeGroupCall.session.leave(); } catch (cleanupError) { /* ignore */ }
         try { activeGroupCall.session.cleanup(); } catch (cleanupError) { /* ignore */ }
@@ -1639,6 +1641,8 @@ const ChatPage = () => {
       case "GROUP_FRAME_INVALID": return "Кадр звонка не прошёл проверку целостности и отклонён.";
       case "GROUP_KEY_UNWRAP_FAILED": return "Ключ участника не прошёл проверку — кадр отклонён.";
       case "GROUP_KEY_CHANGED": return "Ключ участника подменён — групповой звонок остановлен.";
+      case "GROUP_MESH_UNSUPPORTED": return "Браузер не поддерживает прямое соединение с мобильными участниками.";
+      case "GROUP_MESH_CONNECTION_FAILED": return "Прямое соединение с одним из мобильных участников прервалось.";
       default: return "Ошибка группового звонка: " + (code || "неизвестная");
     }
   };
@@ -1647,6 +1651,7 @@ const ChatPage = () => {
     const active = groupCallRef.current;
     groupCallRef.current = null;
     if (active) {
+      try { active.mesh.stop(); } catch (meshError) { /* ignore */ }
       try { active.media.stop(); } catch (stopError) { /* ignore */ }
       try { active.session.leave(); } catch (leaveError) { /* ignore */ }
       try { active.session.cleanup(); } catch (cleanupError) { /* ignore */ }
@@ -1677,6 +1682,7 @@ const ChatPage = () => {
     setGroupCallMuted(false);
     setGroupCall({ callId, state: "joining", sas: "", epoch: 1, error: "", participants: [] });
     let media = null;
+    let mesh = null;
     const updateGroupCall = (patch) => {
       setGroupCall((prev) => (prev && prev.callId === callId ? { ...prev, ...patch } : prev));
     };
@@ -1695,6 +1701,7 @@ const ChatPage = () => {
       onParticipants: (list) => {
         updateGroupCall({ participants: list });
         if (media) media.notifyParticipants();
+        if (mesh) mesh.setParticipants(list);
       },
       onSas: (code, epoch) => {
         updateGroupCall({ sas: code, epoch });
@@ -1703,25 +1710,38 @@ const ChatPage = () => {
       onFrame: (frame) => {
         if (media) media.handleFrame(frame);
       },
+      onRtc: (signal) => {
+        if (mesh) mesh.handleRtc(signal);
+      },
       onError: (code) => {
         updateGroupCall({ error: groupCallErrorText(code) });
       },
     });
-    media = createGroupCallMedia({
+    mesh = createGroupCallMesh({
       session,
+      myUserId: String(user.id),
       onError: (code) => updateGroupCall({ error: groupCallErrorText(code) }),
     });
-    groupCallRef.current = { callId, session, media };
+    media = createGroupCallMedia({
+      session,
+      onLocalStream: (stream) => {
+        if (mesh) mesh.setLocalStream(stream);
+      },
+      onError: (code) => updateGroupCall({ error: groupCallErrorText(code) }),
+    });
+    groupCallRef.current = { callId, session, media, mesh };
     const joined = await session.join(false);
     if (!joined || !joined.ok) {
       if (groupCallRef.current && groupCallRef.current.callId === callId) {
         groupCallRef.current = null;
+        mesh.stop();
         media.stop();
         try { session.cleanup(); } catch (cleanupError) { /* ignore */ }
       }
       updateGroupCall({ state: "failed", error: "Не удалось войти в групповой звонок." });
       return;
     }
+    mesh.setParticipants(session.getParticipants());
     const started = await media.start();
     if (!started || !started.ok) {
       updateGroupCall({ error: groupCallErrorText(started && started.error) });

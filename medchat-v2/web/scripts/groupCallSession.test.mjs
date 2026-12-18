@@ -310,6 +310,45 @@ test('group call session: corrupted sender key is reported and does not poison t
   await Promise.all([a.session.leave(), b.session.leave()]);
 });
 
+test('group call session: веб объявляет mesh-фолбэк и считает mesh-участника в SAS без sender-ключа', async () => {
+  const hub = createHub();
+  const a = makeSession(hub, 'user-a');
+  assert.deepEqual(await a.session.join(false), { ok: true });
+  const joinEmit = hub.relayed.find((m) => m.kind === 'group_join' && m.from === 'user-a');
+  assert.equal(joinEmit.payload.transport, 'frame');
+  assert.equal(joinEmit.payload.mesh, true);
+  const sasBefore = a.sas[a.sas.length - 1].value;
+
+  const mobileKey = Buffer.alloc(32, 7).toString('base64');
+  const mobileSocket = hub.makeSocket('user-m');
+  mobileSocket.emit('call:group', {
+    chatId: CHAT,
+    callId: CALL,
+    kind: 'group_join',
+    payload: { pub: mobileKey, video: false, transport: 'mesh', mesh: false },
+  });
+  await tick();
+  let list = a.participants[a.participants.length - 1];
+  const mobile = list.find((entry) => entry.userId === 'user-m');
+  assert.ok(mobile);
+  assert.equal(mobile.transport, 'mesh');
+  assert.equal(mobile.meshCapable, false);
+  assert.notEqual(a.sas[a.sas.length - 1].value, sasBefore);
+  assert.equal(
+    hub.relayed.filter((m) => m.kind === 'group_key' && m.to === 'user-m').length,
+    0
+  );
+
+  const rtc = await a.session.sendRtc('user-m', 'offer', { sdp: { type: 'offer', sdp: 'v=0' } });
+  assert.deepEqual(rtc, { ok: true });
+  const sent = hub.relayed.find((m) => m.kind === 'group_rtc');
+  assert.ok(sent);
+  assert.equal(sent.to, 'user-m');
+  assert.deepEqual(JSON.parse(sent.payload.data), { sdp: { type: 'offer', sdp: 'v=0' } });
+
+  await a.session.leave();
+});
+
 test('group call session: server rejection fails the join cleanly', async () => {
   const errors = [];
   const states = [];

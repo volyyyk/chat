@@ -25,6 +25,11 @@ const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const ACK_TIMEOUT_MS = 15000;
 const MAX_PARTICIPANTS = 16;
 const MAX_EPOCH = 0xffffffff;
+const TRANSPORT_FRAME = 'frame';
+const TRANSPORT_MESH = 'mesh';
+const SAS_EPOCH = 1;
+const RTC_TYPES = new Set(['offer', 'answer', 'ice']);
+const MAX_RTC_DATA = 131072;
 
 function toBase64(bytes) {
   let binary = '';
@@ -59,6 +64,7 @@ export function createGroupCallSession({
   onState,
   onParticipants,
   onFrame,
+  onRtc,
   onSas,
   onError,
 }) {
@@ -103,11 +109,22 @@ export function createGroupCallSession({
   }
 
   function snapshotParticipants() {
-    const list = [{ userId: selfId, publicKey: keyPair.publicKey, video, self: true }];
+    const list = [{ userId: selfId, publicKey: keyPair.publicKey, video, self: true, transport: TRANSPORT_FRAME, meshCapable: true }];
     for (const [userId, peer] of participants.entries()) {
-      list.push({ userId, publicKey: peer.publicKey, video: peer.video, self: false });
+      list.push({
+        userId,
+        publicKey: peer.publicKey,
+        video: peer.video,
+        self: false,
+        transport: peer.transport,
+        meshCapable: peer.meshCapable,
+      });
     }
     return list;
+  }
+
+  function isMeshEntry(entry) {
+    return entry.transport === TRANSPORT_MESH || entry.meshCapable === true;
   }
 
   function publishParticipants() {
@@ -137,8 +154,10 @@ export function createGroupCallSession({
     try {
       const sas = computeGroupSas({
         callId,
-        epoch,
-        publicKeys: snapshotParticipants().map((entry) => entry.publicKey),
+        epoch: SAS_EPOCH,
+        publicKeys: snapshotParticipants()
+          .filter(isMeshEntry)
+          .map((entry) => entry.publicKey),
       });
       onSas(sas, epoch);
     } catch (error) {
@@ -174,7 +193,7 @@ export function createGroupCallSession({
 
   async function deliverSenderKey(recipientId) {
     const peer = participants.get(recipientId);
-    if (!peer || ended) return;
+    if (!peer || peer.transport === 'mesh' || ended) return;
     const keyForEpoch = ensureSenderKey();
     const targetEpoch = epoch;
     let envelope;
@@ -197,29 +216,50 @@ export function createGroupCallSession({
   }
 
   async function sendPeerInfo(recipientId) {
-    const result = await emitGroup('group_peer', { pub: keyPair.publicKey, video, epoch }, recipientId);
+    const result = await emitGroup(
+      'group_peer',
+      { pub: keyPair.publicKey, video, epoch, transport: TRANSPORT_FRAME, mesh: true },
+      recipientId
+    );
     if (result && result.error) report('GROUP_PEER_SEND_FAILED');
   }
 
-  function addParticipant(userId, publicKey, isVideo) {
+  function addParticipant(userId, publicKey, isVideo, transport, meshCapable) {
     if (userId === selfId) return false;
+    const normalizedTransport = transport === TRANSPORT_MESH ? TRANSPORT_MESH : TRANSPORT_FRAME;
+    const normalizedMesh = meshCapable === true;
     const existing = participants.get(userId);
     if (existing) {
       if (existing.publicKey !== publicKey) {
         report('GROUP_KEY_CHANGED');
         return false;
       }
+      let changed = false;
       if (existing.video !== Boolean(isVideo)) {
         existing.video = Boolean(isVideo);
-        publishParticipants();
+        changed = true;
       }
+      if (existing.transport !== normalizedTransport) {
+        existing.transport = normalizedTransport;
+        changed = true;
+      }
+      if (existing.meshCapable !== normalizedMesh) {
+        existing.meshCapable = normalizedMesh;
+        changed = true;
+      }
+      if (changed) publishParticipants();
       return false;
     }
     if (participants.size + 2 > MAX_PARTICIPANTS) {
       report('GROUP_FULL');
       return false;
     }
-    participants.set(userId, { publicKey, video: Boolean(isVideo) });
+    participants.set(userId, {
+      publicKey,
+      video: Boolean(isVideo),
+      transport: normalizedTransport,
+      meshCapable: normalizedMesh,
+    });
     publishParticipants();
     return true;
   }
@@ -305,7 +345,12 @@ export function createGroupCallSession({
     if (state !== 'idle') return { ok: false, error: 'already_joined' };
     video = Boolean(withVideo);
     setState('joining');
-    const result = await emitGroup('group_join', { pub: keyPair.publicKey, video });
+    const result = await emitGroup('group_join', {
+      pub: keyPair.publicKey,
+      video,
+      transport: TRANSPORT_FRAME,
+      mesh: true,
+    });
     if (result && result.error) {
       setState('failed', result.error);
       report('GROUP_JOIN_FAILED');
@@ -385,12 +430,19 @@ export function createGroupCallSession({
       if (kind === 'group_peer' && Number.isInteger(payload.epoch)) {
         adoptEpoch(payload.epoch);
       }
-      const isNew = addParticipant(from, payload.pub, payload.video === true);
+      const isNew = addParticipant(
+        from,
+        payload.pub,
+        payload.video === true,
+        payload.transport,
+        payload.mesh === true
+      );
       flushPendingKeys(from);
       if (isNew) {
         if (kind === 'group_join') sendPeerInfo(from);
         deliverSenderKey(from);
       }
+      emitSas();
       return;
     }
 
@@ -439,6 +491,22 @@ export function createGroupCallSession({
       return;
     }
 
+    if (kind === 'group_rtc') {
+      if (state !== 'joined') return;
+      if (String(payload.to) !== selfId) return;
+      if (!RTC_TYPES.has(payload.type)) return;
+      if (typeof payload.data !== 'string' || payload.data.length > MAX_RTC_DATA) return;
+      let data;
+      try {
+        data = JSON.parse(payload.data);
+      } catch (error) {
+        return;
+      }
+      if (!data || typeof data !== 'object') return;
+      if (onRtc) onRtc({ from, type: payload.type, data });
+      return;
+    }
+
     if (kind === 'group_leave') {
       if (!participants.has(from)) return;
       participants.delete(from);
@@ -461,6 +529,26 @@ export function createGroupCallSession({
     }
   }
 
+  async function sendRtc(to, type, data) {
+    if (state !== 'joined' || ended) return { ok: false, error: 'not_joined' };
+    if (!to || !RTC_TYPES.has(type) || !data || typeof data !== 'object') {
+      return { ok: false, error: 'bad_payload' };
+    }
+    let serialized;
+    try {
+      serialized = JSON.stringify(data);
+    } catch (error) {
+      return { ok: false, error: 'bad_payload' };
+    }
+    if (serialized.length > MAX_RTC_DATA) return { ok: false, error: 'bad_payload' };
+    const result = await emitGroup('group_rtc', { to: String(to), type, data: serialized }, String(to));
+    if (result && result.error) {
+      report('GROUP_RTC_SEND_FAILED');
+      return { ok: false, error: result.error };
+    }
+    return { ok: true };
+  }
+
   async function setSubscription(next = {}) {
     if (state !== 'joined' || ended) return { ok: false, error: 'not_joined' };
     const payload = {};
@@ -477,6 +565,7 @@ export function createGroupCallSession({
     join,
     leave,
     sendFrame,
+    sendRtc,
     setSubscription,
     handleSignal,
     cleanup,

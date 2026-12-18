@@ -51,6 +51,12 @@ const createCallId = () => {
   return 'call_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
+const createGroupCallId = () => {
+  const bytes = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(bytes);
+  return 'gcall_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+};
+
 const ChatScreen = ({ navigation, route }) => {
   const { chatId } = route.params || {};
   const { user, token } = useAuth();
@@ -92,7 +98,9 @@ const ChatScreen = ({ navigation, route }) => {
   // E2E safety number of the chat (null while loading or non-E2E chat).
   const [chatSafetyNumber, setChatSafetyNumber] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
+  const [incomingGroupCall, setIncomingGroupCall] = useState(null);
   const callSocketRef = useRef(null);
+  const groupCallActiveRef = useRef(false);
 
   const peerUser = user?.role === 'patient' ? doctorInfo : patientInfo;
   const peerId = peerUser?.userId || null;
@@ -161,15 +169,43 @@ const ChatScreen = ({ navigation, route }) => {
         };
       });
     };
+    // Групповые звонки: любой участник группы объявляет себя через group_join — показываем плашку.
+    const onGroupSignal = (msg) => {
+      if (!msg || msg.kind !== 'group_join') return;
+      if (String(msg.chatId) !== String(chatId)) return;
+      if (String(msg.from) === String(user?.id)) return;
+      if (cancelled || groupCallActiveRef.current) return;
+      const remoteCallId = String(msg.callId || '');
+      if (!remoteCallId) return;
+      setIncomingGroupCall((prev) => {
+        if (prev) return prev;
+        return {
+          chatId,
+          callId: remoteCallId,
+          from: String(msg.from),
+          video: Boolean(msg.payload && msg.payload.video),
+        };
+      });
+    };
     chatService.on('call:signal', onSignal);
+    chatService.on('call:group', onGroupSignal);
     chatService.connectWebSocket(token).then((socket) => {
       if (!cancelled) callSocketRef.current = socket;
     }).catch(() => {});
     return () => {
       cancelled = true;
       chatService.off('call:signal', onSignal);
+      chatService.off('call:group', onGroupSignal);
     };
   }, [chatId, token, user?.id]);
+
+  useEffect(() => {
+    if (!navigation || typeof navigation.addListener !== 'function') return undefined;
+    return navigation.addListener('focus', () => {
+      groupCallActiveRef.current = false;
+      setIncomingGroupCall(null);
+    });
+  }, [navigation]);
 
   const startCall = useCallback((withVideo) => {
     if (!canCall || !peerId) return;
@@ -210,6 +246,33 @@ const ChatScreen = ({ navigation, route }) => {
     }, () => {});
     setIncomingCall(null);
   }, [incomingCall, chatId]);
+
+  const groupCallTitle = patientInfo?.login || doctorInfo?.fullName || 'Групповой чат';
+
+  const startGroupCall = useCallback(() => {
+    if (!isGroupChat) return;
+    setIncomingGroupCall(null);
+    groupCallActiveRef.current = true;
+    navigation.navigate('GroupCall', {
+      chatId,
+      callId: createGroupCallId(),
+      name: groupCallTitle,
+      video: false,
+    });
+  }, [isGroupChat, chatId, groupCallTitle, navigation]);
+
+  const joinIncomingGroupCall = useCallback(() => {
+    if (!incomingGroupCall) return;
+    const target = incomingGroupCall;
+    setIncomingGroupCall(null);
+    groupCallActiveRef.current = true;
+    navigation.navigate('GroupCall', {
+      chatId,
+      callId: target.callId,
+      name: groupCallTitle,
+      video: false,
+    });
+  }, [incomingGroupCall, chatId, groupCallTitle, navigation]);
 
   // E2E safety number (fingerprint of the chat's active key set, этап 7
   // ROADMAP_NATIVE): best-effort - an aid for out-of-band verification,
@@ -733,6 +796,15 @@ const ChatScreen = ({ navigation, route }) => {
               </TouchableOpacity>
             </>
           )}
+          {isGroupChat && (
+            <TouchableOpacity
+              style={styles.headerAction}
+              onPress={startGroupCall}
+              accessibilityLabel="Групповой звонок"
+            >
+              <MaterialIcons name="groups" size={24} color={colors.primary[600]} />
+            </TouchableOpacity>
+          )}
           {chatSafetyNumber && (
             <TouchableOpacity
               style={styles.headerAction}
@@ -1134,6 +1206,31 @@ const ChatScreen = ({ navigation, route }) => {
             style={[styles.incomingCallButton, styles.incomingAccept]}
             onPress={acceptIncomingCall}
             accessibilityLabel="Принять звонок"
+          >
+            <MaterialIcons name="call" size={22} color={colors.text.primaryInverse} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {incomingGroupCall ? (
+        <View style={styles.incomingCallBanner}>
+          <View style={styles.incomingCallInfo}>
+            <Text style={styles.incomingCallTitle}>Групповой звонок</Text>
+            <Text style={styles.incomingCallSubtitle} numberOfLines={1}>
+              Участник {String(incomingGroupCall.from).slice(-4)} начал звонок
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.incomingCallButton, styles.incomingDecline]}
+            onPress={() => setIncomingGroupCall(null)}
+            accessibilityLabel="Скрыть приглашение в групповой звонок"
+          >
+            <MaterialIcons name="close" size={22} color={colors.text.primaryInverse} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.incomingCallButton, styles.incomingAccept]}
+            onPress={joinIncomingGroupCall}
+            accessibilityLabel="Присоединиться к групповому звонку"
           >
             <MaterialIcons name="call" size={22} color={colors.text.primaryInverse} />
           </TouchableOpacity>

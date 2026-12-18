@@ -507,3 +507,118 @@ test('validateGroupSignal accepts a minimal empty encrypted group frame', () => 
   });
   expect(truncated).toEqual({ ok: false, error: 'bad_frame' });
 });
+
+test('validateGroupSignal принимает mesh-транспорт и group_rtc (SDP/ICE) и отклоняет лишнее', () => {
+  const join = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_join',
+    payload: { pub: PUB, video: false, transport: 'mesh' },
+  });
+  expect(join.ok).toBe(true);
+  expect(join.value.payload).toEqual({ pub: PUB, video: false, transport: 'mesh' });
+
+  const peer = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    to: 'user-b',
+    kind: 'group_peer',
+    payload: { pub: PUB, epoch: 1, transport: 'mesh' },
+  });
+  expect(peer.ok).toBe(true);
+  expect(peer.value.to).toBe('user-b');
+  expect(peer.value.payload).toEqual({ pub: PUB, video: false, epoch: 1, transport: 'mesh' });
+
+  const badTransport = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_join',
+    payload: { pub: PUB, video: false, transport: 'quic' },
+  });
+  expect(badTransport).toEqual({ ok: false, error: 'bad_payload' });
+
+  const offer = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_rtc',
+    payload: { to: 'user-b', type: 'offer', data: JSON.stringify({ sdp: 'v=0' }) },
+  });
+  expect(offer.ok).toBe(true);
+  expect(offer.value.to).toBe('user-b');
+  expect(offer.value.payload).toEqual({ to: 'user-b', type: 'offer', data: JSON.stringify({ sdp: 'v=0' }) });
+
+  const ice = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_rtc',
+    payload: { to: 'user-b', type: 'ice', data: '{"candidate":"..."}' },
+  });
+  expect(ice.ok).toBe(true);
+  expect(ice.value.payload).toEqual({ to: 'user-b', type: 'ice', data: '{"candidate":"..."}' });
+
+  expect(
+    validateGroupSignal({ chatId: 'chat-abc', callId: CALL_ID, kind: 'group_rtc', payload: { to: 'user-b', type: 'bye', data: '{}' } })
+  ).toEqual({ ok: false, error: 'bad_payload' });
+  expect(
+    validateGroupSignal({ chatId: 'chat-abc', callId: CALL_ID, kind: 'group_rtc', payload: { type: 'offer', data: '{}' } })
+  ).toEqual({ ok: false, error: 'bad_recipient' });
+  expect(
+    validateGroupSignal({
+      chatId: 'chat-abc',
+      callId: CALL_ID,
+      kind: 'group_rtc',
+      payload: { to: 'user-b', type: 'offer', data: '{}', text: 'hi' },
+    })
+  ).toEqual({ ok: false, error: 'bad_payload' });
+
+  const webJoin = validateGroupSignal({
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_join',
+    payload: { pub: PUB, video: false, transport: 'frame', mesh: true },
+  });
+  expect(webJoin.ok).toBe(true);
+  expect(webJoin.value.payload).toEqual({ pub: PUB, video: false, transport: 'frame', mesh: true });
+
+  expect(
+    validateGroupSignal({
+      chatId: 'chat-abc',
+      callId: CALL_ID,
+      kind: 'group_peer',
+      payload: { pub: PUB, epoch: 1, transport: 'frame', mesh: 'yes' },
+    })
+  ).toEqual({ ok: false, error: 'bad_payload' });
+});
+
+test('registerGroupCallSignaling релеит group_rtc в комнату чата с адресатом', async () => {
+  const sock = makeSocket();
+  sock.rooms.add('chat:chat-abc');
+  registerGroupCallSignaling({
+    socket: sock,
+    resolveChatAccess: resolverOk,
+    wsRateLimiter: limiterOk,
+    logger: { warn() {} },
+  });
+  const data = JSON.stringify({ candidate: { candidate: 'candidate:1 1 udp 1 127.0.0.1 1 typ host' } });
+  const res = await groupCall(sock, {
+    chatId: 'chat-abc',
+    callId: CALL_ID,
+    kind: 'group_rtc',
+    payload: { to: 'user-b', type: 'ice', data },
+  });
+  expect(res).toEqual({ ok: true });
+  expect(relayCalls).toEqual([
+    {
+      room: 'chat:chat-abc',
+      event: 'call:group',
+      payload: {
+        chatId: 'chat-abc',
+        callId: CALL_ID,
+        kind: 'group_rtc',
+        payload: { to: 'user-b', type: 'ice', data },
+        from: 'user-a',
+        to: 'user-b',
+      },
+    },
+  ]);
+});

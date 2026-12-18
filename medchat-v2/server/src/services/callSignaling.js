@@ -168,13 +168,16 @@ function registerCallSignaling({ socket, resolveChatAccess, wsRateLimiter, logge
 }
 
 const GROUP_KINDS = {
-  group_join: new Set(['pub', 'video']),
+  group_join: new Set(['pub', 'video', 'transport', 'mesh']),
   group_leave: new Set([]),
-  group_peer: new Set(['pub', 'video', 'epoch']),
+  group_peer: new Set(['pub', 'video', 'epoch', 'transport', 'mesh']),
   group_key: new Set(['epoch', 'to', 'envelope']),
   group_frame: new Set(['epoch', 'kind', 'frame']),
   group_subscribe: new Set(['audio', 'video']),
+  group_rtc: new Set(['to', 'type', 'data']),
 };
+const GROUP_TRANSPORTS = new Set(['frame', 'mesh']);
+const GROUP_RTC_TYPES = new Set(['offer', 'answer', 'ice']);
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const GROUP_ENVELOPE_CHARS = 80;
 const GROUP_FRAME_MIN_CHARS = 44;
@@ -230,6 +233,16 @@ function validateGroupSignal(raw) {
     if (payload.video !== undefined && typeof payload.video !== 'boolean') {
       return { ok: false, error: 'bad_payload' };
     }
+    if (payload.transport !== undefined) {
+      if (!GROUP_TRANSPORTS.has(payload.transport)) {
+        return { ok: false, error: 'bad_payload' };
+      }
+      clean.transport = payload.transport;
+    }
+    if (payload.mesh !== undefined) {
+      if (typeof payload.mesh !== 'boolean') return { ok: false, error: 'bad_payload' };
+      clean.mesh = payload.mesh;
+    }
     clean.pub = payload.pub;
     clean.video = payload.video === true;
     if (kind === 'group_peer') {
@@ -269,6 +282,18 @@ function validateGroupSignal(raw) {
     clean.epoch = payload.epoch;
     clean.kind = payload.kind;
     clean.frame = payload.frame;
+  } else if (kind === 'group_rtc') {
+    // Mesh-режим группового звонка: SDP/ICE одного участника другому через
+    // сервер как непрозрачная строка. Сервер не разбирает содержимое.
+    if (!isShortString(payload.to, MAX_ID)) return { ok: false, error: 'bad_recipient' };
+    if (!GROUP_RTC_TYPES.has(payload.type)) return { ok: false, error: 'bad_payload' };
+    if (typeof payload.data !== 'string' || payload.data.length < 2 || payload.data.length > MAX_GROUP_FRAME) {
+      return { ok: false, error: 'bad_payload' };
+    }
+    clean.to = payload.to;
+    clean.type = payload.type;
+    clean.data = payload.data;
+    recipient = payload.to;
   } else if (kind === 'group_subscribe') {
     if (payload.audio !== undefined && typeof payload.audio !== 'boolean') {
       return { ok: false, error: 'bad_payload' };

@@ -21,6 +21,7 @@ import QRCodeScreen from '../screens/QRCodeScreen';
 import ChatListScreen from '../screens/ChatListScreen';
 import ChatScreen from '../screens/ChatScreen';
 import CallScreen from '../screens/CallScreen';
+import GroupCallScreen from '../screens/GroupCallScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import DoctorLoginScreen from '../screens/DoctorLoginScreen';
 import PatientLoginScreen from '../screens/PatientLoginScreen';
@@ -175,6 +176,7 @@ function PatientStackNavigator() {
       <Stack.Screen name="PatientMain" component={PatientTabNavigator} />
       <Stack.Screen name="Chat" component={ChatScreen} />
       <Stack.Screen name="Call" component={CallScreen} options={{ animation: 'fade', presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="GroupCall" component={GroupCallScreen} options={{ animation: 'fade', presentation: 'fullScreenModal' }} />
       <Stack.Screen name="Chats" component={ChatListScreen} />
       <Stack.Screen name="AddChat" component={AddChatScreen} />
       <Stack.Screen name="DoctorInfo" component={DoctorInfoScreen} />
@@ -211,6 +213,7 @@ function DoctorStackNavigator() {
       <Stack.Screen name="DoctorMain" component={DoctorTabNavigator} />
       <Stack.Screen name="Chat" component={ChatScreen} />
       <Stack.Screen name="Call" component={CallScreen} options={{ animation: 'fade', presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="GroupCall" component={GroupCallScreen} options={{ animation: 'fade', presentation: 'fullScreenModal' }} />
       <Stack.Screen name="Chats" component={ChatListScreen} />
       <Stack.Screen name="PatientFiles" component={PatientFilesScreen} />
       <Stack.Screen name="DoctorInfo" component={DoctorInfoScreen} />
