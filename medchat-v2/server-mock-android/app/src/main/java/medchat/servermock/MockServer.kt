@@ -497,6 +497,10 @@ class MockServer(
         synchronized(lock) {
             cachedBody = null
             responseCookies = ArrayList()
+            if (method != Method.GET && method != Method.HEAD && method != Method.OPTIONS) {
+                // NanoHTTPD держит keep-alive: непрочитанное тело запроса ломает следующий запрос.
+                body(session)
+            }
             response = try {
                 route(method, uri, session)
             } catch (e: Exception) {
@@ -532,7 +536,7 @@ class MockServer(
                 .put("service", "loomed-mock-server")
                 .put("mock", true)
                 .put("success", true)
-                .put("version", "2.0.0")
+                .put("version", "2.1.0")
                 .put("uptimeSec", (System.currentTimeMillis() - startedAtMs) / 1000)
                 .put("accounts", accounts.size)
                 .put("chats", chats.size)
@@ -856,7 +860,12 @@ class MockServer(
             authHeader != null && authHeader.isNotEmpty() -> authHeader
             else -> cookieValue?.split(TOKEN_SEPARATOR)?.firstOrNull()
         }
-        if (!access.isNullOrEmpty()) sessions.remove(access)
+        val loggedOut = if (!access.isNullOrEmpty()) sessions.remove(access) else null
+        val loggedOutUser = loggedOut?.optString("userId").orEmpty()
+        if (loggedOutUser.isNotEmpty()) {
+            refreshSessions.entries.filter { it.value.optString("userId") == loggedOutUser }
+                .map { it.key }.forEach { refreshSessions.remove(it) }
+        }
         val refreshFromCookie = cookieValue?.split(TOKEN_SEPARATOR)?.getOrNull(1)
             ?: cookies(session)["medchat_refresh"]
         if (!refreshFromCookie.isNullOrEmpty()) refreshSessions.remove(refreshFromCookie)
@@ -1390,7 +1399,7 @@ class MockServer(
         }
         val now = System.currentTimeMillis()
         val m = msg(chatId, senderId, "", now, isFree)
-        m.put("metadata", JSONObject().put("e2e", envelope).put("envelope", envelope))
+        m.put("metadata", JSONObject().put("e2e", envelope))
         m.put("isEncrypted", true)
         m.put("price", price)
         m.put("currency", "RUB")
@@ -2376,7 +2385,18 @@ class MockServer(
         errorResponse(404, "NOT_FOUND", "Endpoint not found: " + method.name + " " + uri)
 
     private fun statusOf(code: Int): Response.IStatus =
-        Response.Status.lookup(code) ?: Response.Status.INTERNAL_ERROR
+        Response.Status.lookup(code) ?: object : Response.IStatus {
+            override fun getDescription(): String = "$code " + reasonPhrase(code)
+            override fun getRequestStatus(): Int = code
+        }
+
+    private fun reasonPhrase(code: Int): String = when (code) {
+        402 -> "Payment Required"
+        409 -> "Conflict"
+        422 -> "Unprocessable Entity"
+        429 -> "Too Many Requests"
+        else -> "Status"
+    }
 
     private fun iso(ms: Long): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
