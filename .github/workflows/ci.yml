@@ -1952,6 +1952,7 @@ jobs:
               ../android/app/src/main/java/medchat/android/CryptoService.kt \
               ../android/app/src/main/java/medchat/android/RatchetService.kt \
               ../android/app/src/main/java/medchat/android/OlmService.kt \
+              ../android/app/src/main/java/medchat/android/OlmChat.kt \
               -cp "/tmp/jna.jar:$ANDROID_JAR" -d skeleton-classes
           echo "[ci-android] typecheck: ok"
 

@@ -57,7 +57,7 @@ export function chooseAlg(keysList, participantUserIds) {
   if (!Array.isArray(keysList) || keysList.length === 0) return 'x25519-box';
   const byUser = new Map();
   for (const k of keysList) {
-    if (!k || !k.userId || k.isActive === false) continue;
+    if (!k || !k.userId) continue;
     const id = String(k.userId);
     const list = byUser.get(id) || [];
     list.push(k);
@@ -67,14 +67,16 @@ export function chooseAlg(keysList, participantUserIds) {
   // только если у каждого участника есть активный olm-ключ и все его
   // остальные активные ключи принадлежат устройству этого olm-ключа: иначе
   // сообщение не доедет до остальных устройств (Android/iOS/десктоп olm не
-  // читают), и получатель увидит пустое сообщение.
+  // читают), и получатель увидит пустое сообщение. Участник с одними
+  // неактивными ключами остаётся в byUser и блокирует выбор olm-v1.
   const olmOnlyDevice = (list) => {
     if (!list) return false;
-    const olmKeys = list.filter((k) => k.algorithm === ALG);
+    const active = list.filter((k) => k.isActive !== false);
+    const olmKeys = active.filter((k) => k.algorithm === ALG);
     if (olmKeys.length === 0) return false;
     const device = olmKeys[olmKeys.length - 1].deviceName;
-    if (!device) return list.every((k) => k.algorithm === ALG);
-    return list.every((k) => k.algorithm === ALG || k.deviceName === device);
+    if (!device) return active.every((k) => k.algorithm === ALG);
+    return active.every((k) => k.algorithm === ALG || k.deviceName === device);
   };
   if (Array.isArray(participantUserIds)) {
     for (const id of participantUserIds) if (!olmOnlyDevice(byUser.get(String(id)))) return 'x25519-box';
