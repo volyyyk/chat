@@ -2,7 +2,7 @@
  * MedChat Web App
  */
 import React, { Suspense, lazy, useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import Layout from './components/Layout';
@@ -33,8 +33,12 @@ const InsurancePage = lazy(() => import('./pages/InsurancePage'));
 
 function Protected({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
   if (isLoading) return <div className="page-loading">Загрузка...</div>;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) {
+    const next = location.pathname + location.search;
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
   return <Layout>{children}</Layout>;
 }
 
@@ -58,6 +62,7 @@ function AppRoutes() {
         <Route path="/clinic-invites" element={<Protected><ClinicInvitesPage /></Protected>} />
         <Route path="/diagnostics" element={<Protected><DiagnosticsPage /></Protected>} />
         <Route path="/settings/pairing" element={<Protected><DevicePairingPage /></Protected>} />
+        <Route path="/settings/pair/:pairingId" element={<Protected><DevicePairingPage /></Protected>} />
         <Route path="/appointments" element={<Protected><AppointmentsPage /></Protected>} />
         <Route path="/balance" element={<Protected><BalancePage role={user?.role} /></Protected>} />
         <Route path="/ai-tools" element={<Protected><AiToolsPage /></Protected>} />

@@ -113,6 +113,21 @@ class ChatController {
         throw new AppError('Patient not found', 404, 'NOT_FOUND');
       }
 
+      // Создавать чат может только сам участник (или администратор клиники/
+      // системы): иначе пациент создаёт переписку от имени чужого врача.
+      const isAdmin = req.user.role === 'system_admin' || req.user.role === 'clinic_admin';
+      if (!isAdmin) {
+        if (req.user.role === 'patient' && req.user.patientId !== patientId) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        if (req.user.role === 'doctor' && req.user.doctorId !== doctorId) {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+        if (req.user.role !== 'patient' && req.user.role !== 'doctor') {
+          throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+        }
+      }
+
       // Check if chat already exists between this doctor and patient
       const existingChat = await models.Chat.findOne({
         where: { doctorId, patientId },
@@ -295,6 +310,10 @@ class ChatController {
       const allowed = await canAccessChat(req.user, chat);
       if (!allowed) {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
+      }
+
+      if (chat.status === 'deleted') {
+        throw new AppError('Chat not found', 404, 'NOT_FOUND');
       }
 
       res.json(chat);
@@ -491,6 +510,10 @@ class ChatController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
+      if (chat.status === 'deleted') {
+        throw new AppError('Chat not found', 404, 'NOT_FOUND');
+      }
+
       const where = { chatId: id };
       if (type) where.type = type;
       // Битый курсор игнорируется, а не роняет запрос 500.
@@ -638,6 +661,29 @@ class ChatController {
           if (!signatureDecision.ok) {
             throw new AppError(signatureDecision.message, 400, signatureDecision.code);
           }
+        } else if (!isDeviceBundle) {
+          // v1-конверт без from не называет устройство-отправителя. Подписанный
+          // v3 возможен, только когда КАЖДОЕ активное устройство чата умеет
+          // подписывать; тогда неподписанный v1 — даунгрейд (no silent
+          // downgrade) и отклоняется. Если хоть одно устройство без ключа
+          // подписи (старый клиент), v1 — честный fallback, как и в веб-клиенте.
+          const chatDevices = (
+            await activeDeviceKeysOf([doctorUserId, patientUserId].filter(Boolean).map(String))
+          ).filter(
+            (device) => (device.algorithm || 'x25519-box') === 'x25519-box' && device.publicKey
+          );
+          const v3Possible =
+            chatDevices.length > 0 && chatDevices.every((device) => Boolean(device.signingPublicKey));
+          if (v3Possible) {
+            const signatureDecision = evaluateEnvelopeSignature(
+              envelope,
+              { signingPublicKey: chatDevices[0].signingPublicKey },
+              { signaturesRequired: areEnvelopeSignaturesRequired() }
+            );
+            if (!signatureDecision.ok) {
+              throw new AppError(signatureDecision.message, 400, signatureDecision.code);
+            }
+          }
         }
         if (isDeviceBundle) {
           const bundleDecision = await verifyDeviceEnvelopeBundle(envelope, {
@@ -660,7 +706,7 @@ class ChatController {
           throw new AppError(
             'E2E envelope must include a box for the sender (own devices/history)',
             400,
-            'VALIDATION_ERROR'
+            'E2E_ENVELOPE_INCOMPLETE'
           );
         }
       }

@@ -62,7 +62,7 @@ function buildApp(limiter) {
   const app = express();
   const handler = jest.fn((req, res) => res.json({ ok: true }));
   app.use(limiter);
-  app.get('/api/chats', handler);
+  app.get('/api/messages', handler);
   app.post('/api/auth/login', handler);
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
@@ -97,7 +97,7 @@ describe('rate limiter store failures', () => {
   test('fails closed when the global limiter store errors', async () => {
     mockStoreBehaviour = 'throw';
     const { app, handler } = buildApp(rateLimiter);
-    const response = await supertest(app).get('/api/chats');
+    const response = await supertest(app).get('/api/messages');
 
     expect(response.status).toBe(500);
     expect(response.body.error.code).toBe('RATE_LIMIT_STORE_ERROR');
@@ -113,7 +113,7 @@ function buildAppWithStoreFailureHandler(limiter) {
   const handler = jest.fn((req, res) => res.json({ ok: true }));
 
   app.use(limiter, storeFailureHandler);
-  app.get('/api/chats', handler);
+  app.get('/api/messages', handler);
   app.post('/api/auth/login', handler);
   // Финальный обработчик нужен, чтобы поймать утечку ошибки мимо 503.
   app.use((err, req, res, next) => {
@@ -132,7 +132,7 @@ describe('store failure on the index.js mounting order', () => {
   test('answers 503 with Retry-After and the generic body from the global limiter', async () => {
     mockStoreBehaviour = 'store-failure';
     const { app, handler } = buildAppWithStoreFailureHandler(rateLimiter);
-    const response = await supertest(app).get('/api/chats');
+    const response = await supertest(app).get('/api/messages');
 
     expect(response.status).toBe(503);
     expect(response.headers['retry-after']).toBe('5');

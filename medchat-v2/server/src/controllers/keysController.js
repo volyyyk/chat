@@ -17,6 +17,7 @@ const { Op } = require('sequelize');
 const { AppError } = require('../middleware/errorHandler');
 const { canAccessChat } = require('../utils/chatAccess');
 const { keyFingerprint, signingFingerprint } = require('../utils/keyFingerprint');
+const { isValidPublicKey } = require('../utils/publicKey');
 
 // X25519 public key (32) ‖ ML-KEM-768 encapsulation key (1184), the same wire
 // form `core/src/pq.rs` produces for hybrid envelopes.
@@ -58,9 +59,8 @@ class KeyController {
         pqPublicKey,
       } = req.body;
 
-      // Sanity: the value must decode to a 32-byte X25519 public key
-      const raw = Buffer.from(publicKey || '', 'base64');
-      if (raw.length !== 32) {
+      // Sanity: the value must decode to a valid X25519 public key
+      if (!isValidPublicKey('x25519', publicKey)) {
         throw new AppError(
           'publicKey must be a base64-encoded 32-byte X25519 key',
           400,
@@ -70,10 +70,8 @@ class KeyController {
       // Optional Ed25519 signing key: proof material for protocol v2 envelopes.
       // Registered only when the client generated one on device; never created
       // or derived by the server.
-      let signingRaw = null;
       if (signingPublicKey !== undefined && signingPublicKey !== null) {
-        signingRaw = Buffer.from(String(signingPublicKey), 'base64');
-        if (signingRaw.length !== 32) {
+        if (!isValidPublicKey('ed25519', String(signingPublicKey))) {
           throw new AppError(
             'signingPublicKey must be a base64-encoded 32-byte Ed25519 public key',
             400,
@@ -351,7 +349,7 @@ class KeyController {
   static async uploadOlmKeys(req, res, next) {
     try {
       const { keyId, identityKey, oneTimeKeys, deviceName } = req.body;
-      const check = (k) => Buffer.from(k, 'base64').length === 32;
+      const check = (k) => isValidPublicKey('x25519', k);
       if (!check(identityKey) || !oneTimeKeys.every(check)) {
         throw new AppError('Keys must be base64-encoded 32-byte Curve25519 keys', 400, 'VALIDATION_ERROR');
       }

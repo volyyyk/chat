@@ -521,11 +521,101 @@ class ApiService private constructor(val baseUrl: String) {
     }
 
     fun registerKey(keyId: String, publicKey: String) {
+        registerX25519Key(keyId, publicKey)
+        OlmChat.ensurePublished(this)
+    }
+
+    private fun registerX25519Key(keyId: String, publicKey: String) {
         request("/api/keys", "POST", JSONObject()
             .put("keyId", keyId)
             .put("publicKey", publicKey)
             .put("algorithm", "x25519-box")
             .put("deviceName", "android"))
+    }
+
+    // --- Olm (olm-v1): реестр ключей, публикация устройства, claim OTK ---
+
+    // Отправка готового конверта olm-v1 (собирает OlmChat).
+    fun sendEnvelope(chatId: String, envelope: JSONObject) {
+        val body = JSONObject()
+            .put("content", "")
+            .put("type", "text")
+            .put("clientType", "android")
+            .put("envelope", envelope)
+        ApiLog.record("POST message target chatId=…" + chatId.takeLast(6))
+        request("/api/chats/" + chatId + "/messages", "POST", body)
+    }
+
+    // Все активные ключи чата (любой алгоритм) — для выбора olm-v1.
+    fun allChatKeys(chatId: String): List<ChatKey> {
+        val rows = request("/api/chats/" + chatId + "/keys")
+            .optJSONArray("data") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            if (!row.optBoolean("isActive", true)) return@mapNotNull null
+            val userId = anyId(row.opt("userId")) ?: return@mapNotNull null
+            val keyId = row.optString("keyId")
+            val publicKey = row.optString("publicKey")
+            if (keyId.isEmpty() || publicKey.isEmpty()) return@mapNotNull null
+            ChatKey(
+                userId = userId,
+                keyId = keyId,
+                publicKey = publicKey,
+                algorithm = row.optString("algorithm").ifEmpty { "x25519-box" },
+                deviceName = row.optString("deviceName"))
+        }
+    }
+
+    fun olmChatKeys(chatId: String): List<OlmKey> {
+        val rows = request("/api/chats/" + chatId + "/keys")
+            .optJSONArray("data") ?: JSONArray()
+        val usable = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            val userId = anyId(row.opt("userId")) ?: return@mapNotNull null
+            val keyId = row.optString("keyId")
+            val publicKey = row.optString("publicKey")
+            if (keyId.isEmpty() || publicKey.isEmpty() ||
+                row.optString("algorithm") != "olm-v1") {
+                null
+            } else {
+                OlmKey(userId = userId, keyId = keyId, publicKey = publicKey)
+            }
+        }
+        ApiLog.record("E2E olm keys loaded chat=" + chatId.takeLast(6) +
+            " usable=" + usable.size + " total=" + rows.length())
+        return usable
+    }
+
+    fun registerOlmKey(keyId: String, identityKey: String, oneTimeKeys: List<String>) {
+        val otks = JSONArray()
+        for (otk in oneTimeKeys) otks.put(otk)
+        request("/api/keys/olm", "POST", JSONObject()
+            .put("keyId", keyId)
+            .put("identityKey", identityKey)
+            .put("oneTimeKeys", otks)
+            .put("deviceName", "android"))
+    }
+
+    fun olmOtkCount(keyId: String): Int {
+        val data = request("/api/keys/olm/" + keyId + "/otk-count")
+            .optJSONObject("data") ?: JSONObject()
+        return data.optInt("availableOneTimeKeys", 0)
+    }
+
+    // Атомарно забирает один нерасходованный OTK участника чата.
+    // Ответ { data: { identityKey, oneTimeKey } }; NO_ONE_TIME_KEYS — ApiError 409.
+    fun olmClaim(chatId: String, peerUserId: String, peerKeyId: String, claimId: String): OlmClaim {
+        val data = request("/api/chats/" + chatId + "/olm-claim", "POST", JSONObject()
+            .put("userId", peerUserId)
+            .put("keyId", peerKeyId)
+            .put("claimId", claimId))
+            .optJSONObject("data") ?: JSONObject()
+        val identityKey = data.optString("identityKey")
+        val oneTimeKey = data.optString("oneTimeKey")
+        if (identityKey.isEmpty() || oneTimeKey.isEmpty()) {
+            throw ApiError(0, "olm: неполный ответ olm-claim")
+        }
+        return OlmClaim(identityKey = identityKey, oneTimeKey = oneTimeKey)
     }
 
     internal fun parseUser(row: JSONObject): UserProfile = UserProfile(

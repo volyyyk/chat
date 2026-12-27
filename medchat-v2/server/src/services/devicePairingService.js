@@ -272,6 +272,7 @@ class DevicePairingService {
         'status',
         'newKeyId',
         'newDeviceName',
+        'newEphemeralPublicKey',
         'claimAttempts',
         'expiresAt',
         'approvedAt',
@@ -535,17 +536,24 @@ class DevicePairingService {
     const safeManifest =
       manifest && typeof manifest === 'object'
         ? {
-            transferred:
-              Number.isFinite(Number(manifest.transferred)) ?
-                Number(manifest.transferred) : 0,
-            leftOnOldDevice:
-              Number.isFinite(Number(manifest.leftOnOldDevice)) ?
-                Number(manifest.leftOnOldDevice) : 0,
-            unavailable:
-              Number.isFinite(Number(manifest.unavailable)) ?
-                Number(manifest.unavailable) : 0,
-            lost:
-              Number.isFinite(Number(manifest.lost)) ? Number(manifest.lost) : 0,
+            transferred: {
+              chats: Number.isFinite(Number(manifest.transferred && manifest.transferred.chats))
+                ? Number(manifest.transferred.chats) : 0,
+              messages: Number.isFinite(Number(manifest.transferred && manifest.transferred.messages))
+                ? Number(manifest.transferred.messages) : 0,
+              files: Number.isFinite(Number(manifest.transferred && manifest.transferred.files))
+                ? Number(manifest.transferred.files) : 0,
+            },
+            leftOnOldDevice: {
+              messages: Number.isFinite(Number(manifest.leftOnOldDevice && manifest.leftOnOldDevice.messages))
+                ? Number(manifest.leftOnOldDevice.messages) : 0,
+              files: Number.isFinite(Number(manifest.leftOnOldDevice && manifest.leftOnOldDevice.files))
+                ? Number(manifest.leftOnOldDevice.files) : 0,
+            },
+            unavailable: {
+              items: Number.isFinite(Number(manifest.unavailable && manifest.unavailable.items))
+                ? Number(manifest.unavailable.items) : 0,
+            },
           }
         : null;
 

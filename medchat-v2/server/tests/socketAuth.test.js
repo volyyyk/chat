@@ -198,6 +198,32 @@ describe('extractToken', () => {
     ).toBe('abc');
   });
 
+  test('accepts the access cookie from a same-origin request without Origin', () => {
+    // Браузерный GET-поллинг socket.io на свой же домен уходит без Origin,
+    // но с Sec-Fetch-Site: same-origin — как в HTTP-слое.
+    expect(
+      extractToken({
+        headers: {
+          'sec-fetch-site': 'same-origin',
+          host: 'medchat.example',
+          cookie: 'medchat_access=abc',
+        },
+      })
+    ).toBe('abc');
+  });
+
+  test('rejects the access cookie from a cross-site fetch metadata', () => {
+    expect(
+      extractToken({
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          host: 'medchat.example',
+          cookie: 'medchat_access=abc',
+        },
+      })
+    ).toBeNull();
+  });
+
   test('treats a subprotocol header as no credential at all', () => {
     // Sec-WebSocket-Protocol — согласование протокола, а не аутентификация:
     // сам по себе он не должен давать доступ к сокету.

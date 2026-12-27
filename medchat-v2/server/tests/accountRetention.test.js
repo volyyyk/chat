@@ -45,6 +45,9 @@ jest.mock('../src/models', () => {
         }
         return null;
       }),
+      unscoped() {
+        return this;
+      },
       findAll: jest.fn(async ({ where, attributes } = {}) => {
         const out = [];
         for (const [, row] of store) {

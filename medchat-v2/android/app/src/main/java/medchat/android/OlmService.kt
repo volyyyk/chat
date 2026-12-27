@@ -219,6 +219,16 @@ class OlmService {
         return composeOlmEnvelope(userId, senderKeyId, msg)
     }
 
+    // Шифрование в существующую сессию без сборки конверта: нужно, когда
+    // конверт совмещает боксы нескольких получателей (OlmChat).
+    @Synchronized
+    fun encryptMessageFor(userId: String, peerKeyId: String, plaintext: ByteArray): MedOlmMessage? {
+        val session = loadSession(userId, peerKeyId) ?: return null
+        val msg = session.encrypt(plaintext)
+        persistSession(userId, peerKeyId, session)
+        return msg
+    }
+
     // type 0 (pre-key): OTK consumption and session pickle are one durable
     // commit. A crash can no longer persist one without the other.
     @Synchronized

@@ -26,11 +26,26 @@ function bearerToken(headerValue) {
 
 // Токен ищем в том же порядке, что и HTTP-слой: handshake.auth.token,
 // Authorization: Bearer, затем HttpOnly-cookie (только с доверенного origin).
+// Доверие origin проверяем той же логикой, что и HTTP-слой: браузерный
+// same-origin handshake часто уходит вообще без Origin (GET-поллинг socket.io),
+// поэтому одного isTrustedOrigin недостаточно — иначе живые обновления веб-чата
+// отваливались по 401 при рабочей cookie-сессии.
+function trustChecker(headers = {}) {
+  return {
+    headers,
+    get(name) {
+      const value = headers[String(name).toLowerCase()];
+      return Array.isArray(value) ? value[0] : value;
+    },
+  };
+}
+
 function extractToken(handshake = {}) {
   const headers = handshake.headers || {};
   const authToken = handshake.auth && handshake.auth.token;
   const bearer = bearerToken(headers.authorization);
-  const cookieToken = authCookie.isTrustedOrigin(headers.origin)
+  const req = trustChecker(headers);
+  const cookieToken = authCookie.isTrustedWebRequest(req)
     ? authCookie.getAccessToken({ headers })
     : null;
 

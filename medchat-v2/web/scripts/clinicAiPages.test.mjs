@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(new URL('../package.json', import.meta.url));
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -10,7 +12,7 @@ const { MemoryRouter } = require('react-router-dom');
 
 const renderPage = async (componentPath, initialPath) => {
   const server = await createServer({
-    root: new URL('..', import.meta.url).pathname,
+    root: ROOT,
     server: { middlewareMode: true },
     appType: 'custom',
     logLevel: 'silent',
@@ -58,7 +60,7 @@ test('InsurancePage renders claims heading', async () => {
 test('aiClient builds valid chat summary payload with consent', async () => {
   const { buildSummaryPayload, buildDraftPayload } = await import('../src/services/aiClient.js').catch(async () => {
     const server = await createServer({
-      root: new URL('..', import.meta.url).pathname,
+      root: ROOT,
       server: { middlewareMode: true },
       appType: 'custom',
       logLevel: 'silent',

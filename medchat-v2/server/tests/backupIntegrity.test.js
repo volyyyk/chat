@@ -217,7 +217,10 @@ describe('backup persistence', () => {
 
     createdFiles.push(path.basename(result.path));
     expect(fs.existsSync(result.path)).toBe(true);
-    expect(fs.statSync(result.path).mode & 0o777).toBe(0o600);
+    // NTFS does not store POSIX permission bits, so this assertion is POSIX-only.
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(result.path).mode & 0o777).toBe(0o600);
+    }
     expect(result.backup.status).toBe('completed');
     expect(result.backup.encrypted).toBe(true);
     expect(result.backup.filename).toMatch(/^user-1_[0-9a-f-]+\.enc$/i);

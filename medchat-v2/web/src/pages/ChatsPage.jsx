@@ -3,7 +3,9 @@
  */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../services/api';
+import { io } from 'socket.io-client';
+import { WS_URL } from '../config';
+import { api, getToken } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import ThreadMark from '../components/ThreadMark';
 import {
@@ -249,6 +251,31 @@ const ChatsPage = () => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
+
+  // Живое обновление списка: сокет ловит новое сообщение, удаление и
+  // слияние чатов и перечитывает список без ручного «Обновить».
+  useEffect(() => {
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setReloadKey((k) => k + 1), 400);
+    };
+    const socket = io(WS_URL, { auth: { token: getToken() }, withCredentials: true });
+    ["newMessage", "chatUpdated", "chatMerged", "messageDeletedEverywhere"].forEach((event) => {
+      socket.on(event, refresh);
+    });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearTimeout(timer);
+      socket.disconnect();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
   const showSkeleton = loading && chats.length === 0;
 

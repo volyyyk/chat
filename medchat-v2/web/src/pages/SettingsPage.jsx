@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { createKeyBackup, restoreKeyBackup } from '../services/keyBackup';
+import { ensureRegisteredKey } from '../services/e2eCrypto';
 import { discoverAndPairLoomedDevice, webBluetoothCapabilities } from '../services/webBluetooth';
 import ThemeSwitch from '../components/ThemeSwitch';
 
@@ -361,6 +362,7 @@ const SettingsPage = () => {
       const res = await api.post('/api/payments/test-topup');
       const data = (res && res.data) || {};
       setTopupResult({
+
         payment: data.payment || null,
         balance: data.balance || null,
       });
@@ -368,6 +370,63 @@ const SettingsPage = () => {
       setTopupError(err.message || 'Не удалось провести тестовый платёж');
     } finally {
       setTopupBusy(false);
+    }
+  };
+
+  // §3.9 self-service: DELETE /api/users/me стирает серверные данные аккаунта.
+  // Пароль уходит как подтверждение; после 200 локальную сессию сбрасываем.
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleDeleteAccount = async () => {
+    setDeleteError('');
+    if (!deletePassword) {
+      setDeleteError('Введите пароль для подтверждения');
+      return;
+    }
+    if (!window.confirm('Удалить аккаунт безвозвратно? Серверные данные, чаты и ключи будут стёрты.')) {
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await api.delete('/api/users/me', { password: deletePassword });
+      window.alert('Аккаунт удалён');
+      window.location.href = '/login';
+    } catch (err) {
+      setDeleteError(err.message || 'Не удалось удалить аккаунт');
+      setDeleteBusy(false);
+    }
+  };
+
+  const [pqOn, setPqOn] = useState(() => {
+    try {
+      return localStorage.getItem('loomed.pq') !== '0';
+    } catch (e) {
+      return true;
+    }
+  });
+  const [pqBusy, setPqBusy] = useState(false);
+  const [pqStatus, setPqStatus] = useState('');
+  const handleTogglePq = async () => {
+    const next = !pqOn;
+    setPqBusy(true);
+    setPqStatus('');
+    try {
+      try {
+        localStorage.setItem('loomed.pq', next ? '1' : '0');
+      } catch (e) {}
+      if (user && user.id) await ensureRegisteredKey(user.id, { withPq: next });
+      setPqOn(next);
+      setPqStatus(
+        next
+          ? 'Постквантовая защита включена: ключ ML-KEM-768 опубликован.'
+          : 'Постквантовая защита выключена: устройство работает в классическом режиме v3.'
+      );
+    } catch (err) {
+      setPqStatus('Не удалось переключить: ' + (err.message || 'ошибка'));
+    } finally {
+      setPqBusy(false);
     }
   };
 
@@ -647,6 +706,56 @@ const SettingsPage = () => {
         <div className="row" style={{ marginTop: 12 }}>
           <button className="btn btn-secondary" onClick={handleBlePair} disabled={bleBusy}>
             {bleBusy ? 'Поиск устройства…' : 'Найти и сопрячь устройство'}
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Постквантовая защита (ML-KEM-768)</h3>
+        <p className="muted">
+          Гибридный конверт v3: к X25519 добавляется постквантовый обмен
+          ML-KEM-768, сообщения подписываются Ed25519. Включено по умолчанию;
+          выключение переводит устройство на классический v3 без PQ-ключа.
+        </p>
+        {pqStatus && <p className="muted" role="status">{pqStatus}</p>}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button
+            className={'btn ' + (pqOn ? 'btn-secondary' : 'btn-primary')}
+            onClick={handleTogglePq}
+            disabled={pqBusy}
+            aria-pressed={pqOn}
+          >
+            {pqBusy ? 'Применяем…' : pqOn ? 'Постквантовая защита: вкл (выключить)' : 'Включить постквантовую защиту'}
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Удаление аккаунта</h3>
+        <p className="muted">
+          Аккаунт удаляется безвозвратно: серверные данные, чаты и зарегистрированные
+          ключи стираются. Перед удалением сохраните копию ключа, иначе старую
+          переписку не прочитать.
+        </p>
+        {deleteError && <div className="alert alert-error" role="alert">{deleteError}</div>}
+        <label className="muted" htmlFor="delete-account-password">Пароль для подтверждения</label>
+        <input
+          className="search-input"
+          type="password"
+          id="delete-account-password"
+          autoComplete="current-password"
+          value={deletePassword}
+          onChange={(e) => setDeletePassword(e.target.value)}
+          placeholder="Ваш пароль"
+        />
+        <div className="row" style={{ marginTop: 12 }}>
+          <button
+            className="btn btn-secondary"
+            style={{ color: 'var(--error)' }}
+            onClick={handleDeleteAccount}
+            disabled={deleteBusy}
+          >
+            {deleteBusy ? 'Удаляем…' : 'Удалить аккаунт'}
           </button>
         </div>
       </div>

@@ -875,16 +875,17 @@ try {
 } catch (e) {
   ExpoConstants = null;
 }
+const OLM_EXTRA =
+  ExpoConstants && ExpoConstants.expoConfig && ExpoConstants.expoConfig.extra
+    ? ExpoConstants.expoConfig.extra.olm
+    : undefined;
+const OLM_ENV =
+  typeof process !== 'undefined' && process.env ? process.env.EXPO_PUBLIC_OLM : undefined;
+// Olm включён по умолчанию во всех сборках (более защищённый режим);
+// выключается явным EXPO_PUBLIC_OLM=0 или extra.olm=false.
 const OLM_ENABLED =
-  olmFlag(
-    ExpoConstants && ExpoConstants.expoConfig && ExpoConstants.expoConfig.extra
-      ? ExpoConstants.expoConfig.extra.olm
-      : undefined,
-    typeof process !== 'undefined' && process.env ? process.env.EXPO_PUBLIC_OLM : undefined
-  ) ||
-  (typeof __DEV__ !== 'undefined' &&
-    __DEV__ === true &&
-    !(typeof process !== 'undefined' && process.env && process.env.EXPO_PUBLIC_OLM === '0'));
+  olmFlag(OLM_EXTRA, OLM_ENV) ||
+  !(OLM_ENV === '0' || OLM_ENV === 0 || OLM_ENV === false || OLM_EXTRA === false || OLM_EXTRA === 0 || OLM_EXTRA === '0');
 
 const OLM_SECRET_PREFIX = 'olm.secrets.';
 const OLM_STORE_PREFIX = 'olm.store.';

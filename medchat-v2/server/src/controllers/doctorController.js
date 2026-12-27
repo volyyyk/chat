@@ -6,6 +6,7 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { validate } = require('../middleware/validation');
+const { isValidPublicKey } = require('../utils/publicKey');
 
 class DoctorController {
   /**
@@ -515,8 +516,7 @@ class DoctorController {
       }
 
       const { publicKey } = req.body || {};
-      const raw = publicKey ? Buffer.from(publicKey, 'base64') : null;
-      if (!raw || raw.length !== 32) {
+      if (!isValidPublicKey('x25519', publicKey)) {
         throw new AppError(
           'publicKey must be a base64-encoded 32-byte X25519 key generated on the client device; the server no longer creates encryption keys',
           400,

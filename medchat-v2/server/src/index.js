@@ -91,7 +91,7 @@ const guestRoutes = require('./routes/guest');
 
 // Import middleware
 const errorHandler = require('./middleware/errorHandler');
-const { rateLimiter, mountAuthRateLimiter, mountGuestRateLimiter, storeFailureHandler, wsRateLimiter } = require('./middleware/rateLimiter');
+const { rateLimiter, mountSyncRateLimiter, mountAuthRateLimiter, mountGuestRateLimiter, storeFailureHandler, wsRateLimiter } = require('./middleware/rateLimiter');
 const authMiddleware = require('./middleware/auth');
 const guestScope = require('./middleware/guestScope');
 const requestLogger = require('./middleware/requestLogger');
@@ -255,6 +255,8 @@ app.use(cors(corsConfig.httpCorsOptions(logger)));
 app.use('/api', authCookie.csrfGuard);
 
 // Rate limiting (global + stricter limiter for auth endpoints)
+// GET-синхронизация чатов и ключей идёт мимо общего бюджета, со своим лимитером.
+mountSyncRateLimiter(app);
 app.use(rateLimiter, storeFailureHandler);
 
 // Request logging

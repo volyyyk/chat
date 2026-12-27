@@ -75,7 +75,7 @@
 
 ## Актуальные оговорки для feature-ветки
 
-- Основной wire-протокол — `x25519-box`; Olm/vodozemac остаётся экспериментальным, opt-in и default-off.
+- Wire-протоколы: `olm-v1` (vodozemac) включён по умолчанию там, где обе стороны его поддерживают (решение владельца 2026-12-27, живая проверка web↔Android на эмуляторе); `x25519-box` остаётся общим fallback для несовместимых пар. Оба протокола всё ещё без независимого криптографического аудита.
 - Android секреты шифруются AES-256-GCM под мастер-ключом Android Keystore. Если ciphertext остался, а Keystore-ключ потерян/недоступен, приложение должно остановиться с ошибкой, а не генерировать новую identity или сессию. `allowBackup=false`.
 - Web access/refresh JWT больше не сохраняются в localStorage: web использует HttpOnly cookies, Origin validation и same-site policy. Это снижает прямое чтение токенов из JS, но не устраняет риск XSS-действий от имени пользователя.\n- Web E2E private key хранится в IndexedDB в AES-GCM ciphertext; wrapping key тоже сохраняется в IndexedDB. Это не эквивалентно аппаратному secure storage, и XSS/компрометация origin остаётся угрозой.\n- Android cleartext HTTP разрешён только debug build для локального сервера. Release использует основной manifest с `usesCleartextTraffic=false`.
 - CI compile/smoke не доказывает реальный обмен между двумя установленными устройствами, безопасное восстановление после переустановки или production readiness.

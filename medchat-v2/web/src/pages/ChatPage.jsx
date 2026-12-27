@@ -111,12 +111,9 @@ import { ensureMlsRegistered, getMlsClient, relayRequest, MLS_ENABLED } from "..
 import { addMissingDevices, chatMlsGroupId, ensureChatGroup, sendChatMessage, syncChatMessages } from "../services/mlsChat.mjs";
 
 // Olm (olm-v1) работает рядом с x25519-box: алгоритм чата выбирает chooseAlg
-// (olm только если у ВСЕХ участников есть ключ olm-v1). В dev-сборке включён
-// по умолчанию, в production — только явным VITE_OLM=1; VITE_OLM=0
-// выключает его и в dev.
-const OLM_ENABLED =
-  import.meta.env.VITE_OLM === "1" ||
-  (import.meta.env.DEV && import.meta.env.VITE_OLM !== "0");
+// (olm только если у ВСЕХ участников есть ключ olm-v1). Включён по умолчанию
+// во всех сборках; выключается явным VITE_OLM=0.
+const OLM_ENABLED = import.meta.env.VITE_OLM !== "0";
 if (OLM_ENABLED) configureOlm({ api, store: createIndexedDbStore() });
 
 const PAGE_SIZE = 50;

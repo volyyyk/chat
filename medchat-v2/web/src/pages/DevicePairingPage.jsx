@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
@@ -27,8 +27,8 @@ import { traceEvent } from "../services/trace";
 
 const POLL_MS = 2000;
 
-// Код сопряжения приходит в query строки из QR (?pair=<code>); после чтения
-// он стирается из адресной строки, чтобы не остался в истории браузера.
+// Код сопряжения приходит из QR: ссылка вида /settings/pair/<id>?c=<code>
+// (или ?pair=<code>); после чтения он стирается из адресной строки.
 function codeFromQuery(search) {
   const params = new URLSearchParams(search);
   return (params.get("pair") || params.get("c") || "").trim();
@@ -63,6 +63,7 @@ export default function DevicePairingPage() {
 function InitiatorFlow({ user, onSwitch }) {
   const [session, setSession] = useState(null);
   const [phase, setPhase] = useState("idle"); // idle | waiting | confirm | exchange | done
+  const pendingManifestRef = useRef(null);
   const [claimInfo, setClaimInfo] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -99,6 +100,21 @@ function InitiatorFlow({ user, onSwitch }) {
           setClaimInfo(pairing);
           setPhase("confirm");
         } else if (pairing.status === "consumed") {
+          // Отчёт принимается только по завершённой (consumed) сессии:
+          // отправляем манифест сразу, как только новый устройство забрало ключ.
+          if (pendingManifestRef.current) {
+            const manifest = pendingManifestRef.current;
+            pendingManifestRef.current = null;
+            try {
+              await submitTransferReport({
+                userId: user && user.id,
+                pairingId: session.pairingId,
+                manifest,
+              });
+            } catch {
+              // Отчёт не блокирует сопряжение.
+            }
+          }
           setPhase("done");
         }
       } catch (e) {
@@ -171,6 +187,7 @@ function InitiatorFlow({ user, onSwitch }) {
           claimInfo={claimInfo}
           onApproved={() => setPhase("exchange")}
           onRejected={reset}
+          onManifest={(manifest) => { pendingManifestRef.current = manifest; }}
         />
       )}
 
@@ -189,7 +206,7 @@ function InitiatorFlow({ user, onSwitch }) {
   );
 }
 
-function ConfirmClaim({ user, session, claimInfo, onApproved, onRejected }) {
+function ConfirmClaim({ user, session, claimInfo, onApproved, onRejected, onManifest }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -208,29 +225,27 @@ function ConfirmClaim({ user, session, claimInfo, onApproved, onRejected }) {
           api.get("/api/chats?page=1&limit=1"),
           api.get("/api/files?page=1&limit=1"),
         ]);
+        const chatsData = chatsRes && chatsRes.data ? chatsRes : { data: [], pagination: { total: 0 } };
+        const filesData = filesRes && filesRes.data ? filesRes : { data: [], pagination: { total: 0 } };
         const manifest = {
           transferred: {
-            chats: chatsRes?.pagination?.total ?? 0,
-            messages: chatsRes?.data?.reduce?.(
+            chats: chatsData.pagination?.total ?? 0,
+            messages: chatsData.data.reduce(
               (sum, chat) => sum + (Number(chat.unreadCount) || 0),
               0,
-            ) ?? 0,
-            files: filesRes?.pagination?.total ?? 0,
+            ),
+            files: filesData.pagination?.total ?? 0,
           },
           leftOnOldDevice: {
-            messages: chatsRes?.data?.reduce?.(
+            messages: chatsData.data.reduce(
               (sum, chat) => sum + (Number(chat.messagesCount) || 0),
               0,
-            ) ?? 0,
-            files: filesRes?.pagination?.total ?? 0,
+            ),
+            files: filesData.pagination?.total ?? 0,
           },
           unavailable: { items: 0 },
         };
-        await submitTransferReport({
-          userId: user.id,
-          pairingId: session.pairingId,
-          manifest,
-        });
+        if (onManifest) onManifest(manifest);
       } catch {
         // Отчёт не блокирует сопряжение: новая вкладка покажет «Готовим отчёт…».
       }
@@ -284,7 +299,7 @@ function TransferReport({ pairingId }) {
     const timer = setInterval(async () => {
       try {
         const data = await getTransferReport(pairingId);
-        if (active && data && data.manifest) {
+        if (active && data && (data.transferManifest || data.manifest)) {
           setReport(data);
           clearInterval(timer);
         }
@@ -300,7 +315,7 @@ function TransferReport({ pairingId }) {
 
   if (!report) return <p className="muted">Готовим отчёт о переносе…</p>;
 
-  const manifest = report.manifest || {};
+  const manifest = report.transferManifest || report.manifest || {};
   const transferred = manifest.transferred || {};
   const left = manifest.leftOnOldDevice || {};
   const unavailable = manifest.unavailable || {};
@@ -347,6 +362,12 @@ function JoinerFlow({ code, onSwitch }) {
   // Без кода — предложить ввод/переход на старое устройство.
   useEffect(() => {
     if (!code) setPhase((p) => (p === "enter-code" ? p : "enter-code"));
+  }, [code]);
+
+  // Код из ссылки QR: сразу запрашиваем предпросмотр сессии.
+  useEffect(() => {
+    if (code && phase === "preview" && !preview) doPreview(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
   const doPreview = async (value) => {
@@ -523,11 +544,11 @@ function JoinerFlow({ code, onSwitch }) {
   );
 }
 
-// Код можно вставить полной ссылкой (?pair=…) или самим кодом.
+// Код можно вставить полной ссылкой (?c=… или ?pair=…) или самим кодом.
 function extractCode(raw) {
   if (!raw) return "";
   const trimmed = raw.trim();
-  const match = trimmed.match(/[?&]pair=([A-Za-z0-9_-]+)/);
+  const match = trimmed.match(/[?&](?:pair|c)=([A-Za-z0-9_-]+)/);
   if (match) return match[1];
   if (/^[A-Za-z0-9_-]{20,}$/.test(trimmed)) return trimmed;
   return "";
