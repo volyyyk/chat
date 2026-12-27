@@ -129,23 +129,29 @@ function pair() {
   return { server, a: mk(ALICE), b: mk(BOB) };
 }
 
-test('chooseAlg: olm-v1 только если у всех участников ключ olm-v1', () => {
-  const ol = (u) => ({ userId: u, keyId: 'k' + u, algorithm: 'olm-v1' });
-  const x = (u) => ({ userId: u, keyId: 'x' + u, algorithm: 'x25519-box' });
+test('chooseAlg: olm-v1 только если у всех участников активный olm-ключ и все их ключи с одного устройства', () => {
+  const ol = (u, deviceName) => ({ userId: u, keyId: 'k' + u, algorithm: 'olm-v1', ...(deviceName ? { deviceName } : {}) });
+  const x = (u, deviceName) => ({ userId: u, keyId: 'x' + u, algorithm: 'x25519-box', ...(deviceName ? { deviceName } : {}) });
   assert.equal(chooseAlg([ol('a'), ol('b')], ['a', 'b']), 'olm-v1');
   assert.equal(chooseAlg([ol('a'), x('b')], ['a', 'b']), 'x25519-box');
   assert.equal(chooseAlg([ol('a')], ['a', 'b']), 'x25519-box');
   assert.equal(chooseAlg([ol('a'), { ...ol('b'), isActive: false }], ['a', 'b']), 'x25519-box');
-  assert.equal(chooseAlg([ol('a'), ol('b'), x('b')], ['a', 'b']), 'olm-v1');
+  // второй активный ключ участника — другое устройство или устройство не указано -> x25519-box
+  assert.equal(chooseAlg([ol('a'), ol('b'), x('b')], ['a', 'b']), 'x25519-box');
+  assert.equal(chooseAlg([ol('a', 'web'), ol('b', 'web'), x('b', 'android')], ['a', 'b']), 'x25519-box');
+  // olm- и x25519-ключ одного устройства -> olm-v1
+  assert.equal(chooseAlg([ol('a', 'web'), ol('b', 'web'), x('a', 'web'), x('b', 'web')], ['a', 'b']), 'olm-v1');
+  // неактивный ключ другого устройства не мешает
+  assert.equal(chooseAlg([ol('a', 'web'), ol('b', 'web'), { ...x('b', 'android'), isActive: false }], ['a', 'b']), 'olm-v1');
   assert.equal(chooseAlg([], ['a']), 'x25519-box');
 });
 
 test('planEncryption: без olmUsable всегда x25519-box и берутся x25519-ключи', () => {
   const keys = [
-    { userId: 'a', keyId: 'oa', algorithm: 'olm-v1', publicKey: 'OA' },
-    { userId: 'b', keyId: 'ob', algorithm: 'olm-v1', publicKey: 'OB' },
-    { userId: 'a', keyId: 'xa', algorithm: 'x25519-box', publicKey: 'XA' },
-    { userId: 'b', keyId: 'xb', algorithm: 'x25519-box', publicKey: 'XB' },
+    { userId: 'a', keyId: 'oa', algorithm: 'olm-v1', publicKey: 'OA', deviceName: 'web' },
+    { userId: 'b', keyId: 'ob', algorithm: 'olm-v1', publicKey: 'OB', deviceName: 'web' },
+    { userId: 'a', keyId: 'xa', algorithm: 'x25519-box', publicKey: 'XA', deviceName: 'web' },
+    { userId: 'b', keyId: 'xb', algorithm: 'x25519-box', publicKey: 'XB', deviceName: 'web' },
   ];
   const off = planEncryption(['a', 'b'], keys, false);
   assert.equal(off.alg, 'x25519-box');
