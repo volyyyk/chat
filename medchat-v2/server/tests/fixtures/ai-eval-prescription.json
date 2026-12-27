@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "description": "Golden set for LLM prescription draft. Requires configured LLM provider; skipped otherwise.",
+  "cases": [
+    {
+      "id": "ori-adult",
+      "messages": [
+        { "role": "doctor", "text": "На что жалуетесь?" },
+        { "role": "patient", "text": "Температура 38, кашель, насморк третий день, горло болит." },
+        { "role": "doctor", "text": "Аллергии есть?" },
+        { "role": "patient", "text": "Нет." }
+      ],
+      "patientContext": { "ageYears": 32, "sex": "male", "allergies": [], "chronicConditions": [] },
+      "expectedMedNames": ["парацетамол"]
+    },
+    {
+      "id": "hypertension",
+      "messages": [
+        { "role": "patient", "text": "Давление 150/95, принимаю лозартан 50 мг утром, иногда пропускаю." },
+        { "role": "doctor", "text": "Продолжайте лозартан 50 мг утром ежедневно и ведите дневник давления." }
+      ],
+      "patientContext": { "ageYears": 55, "sex": "female" },
+      "expectedMedNames": ["лозартан"]
+    }
+  ]
+}

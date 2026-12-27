@@ -29,6 +29,11 @@ E2EE-конверты и автоматические проверки суще�
 | QR-сопряжение устройств | DONE (web + сервер) | `devicePairing.test.js`, `web/scripts/devicePairing.test.mjs` |
 | Гостевой доступ пациента по QR | DONE | `guestAccess` тесты, экран `/connect` |
 | Trace и диагностика | DONE | `trace.js`, страница диагностики |
+| Olm-v1 по умолчанию там, где совместим (решение владельца 2026-12-27) | DONE (web + Android, живой тест) | `docs/OLM_INTEGRATION_STATUS.md`; web → Android расшифрован на эмуляторе, Android → web конверт сохранён сервером (расшифровка в браузере — ручная проверка) |
+| QR-перенос аккаунта на новое устройство | DONE | живой прогон старое устройство → новое |
+| Восстановление списка переписок из серверных метаданных | DONE | живой прогон; расшифровка старых сообщений без локального ключа невозможна |
+| Штатный опрос чата не тратит общий лимит | DONE | `syncRateLimiter` (`RATE_LIMIT_SYNC_MAX`), `rateLimiter.test.js`, `rateLimiterStoreFailure.test.js` |
+| Тесты на 2026-12-27 | DONE | server unit 901 passed / 9 skipped; Postgres 85 passed; web `npm test` + `npm run build` |
 
 ## 2. Ближайшие этапы
 

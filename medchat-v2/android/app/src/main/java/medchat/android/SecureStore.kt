@@ -150,7 +150,7 @@ object SecureStore {
         }
         // Keystore keys are not restored from backup. Never mint a replacement
         // while encrypted preferences survive: that would orphan all identities.
-        val persistedServices = listOf(APP_SERVICE, E2E_SERVICE, RATCHET_SERVICE, "medchat.olm")
+        val persistedServices = listOf(APP_SERVICE, E2E_SERVICE, RATCHET_SERVICE, "medchat.olm", "medchat.olmcache")
         check(persistedServices.none { service -> contextHasEntries(service) }) {
             "secure storage: Android Keystore master key is missing while encrypted data remains"
         }

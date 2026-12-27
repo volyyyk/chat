@@ -30,6 +30,15 @@
   (import uniffi.medchat_core): keyId android-*, приватный ключ только
   в Keystore, wire байт-в-байт совместим с мобильным клиентом на
   tweetnacl (контракт-вектор 1ce9516).
+- .../OlmService.kt + OlmChat.kt — Olm-v1 (`olm-v1`) через Rust-ядро:
+  публикация identity key + 50 OTK (`POST /api/keys/olm`), claim OTK,
+  входящие pre-key (type 0) и обычные (type 1) сообщения, исходящие в
+  `olm-v1`, когда все участники совместимы; при несовместимости — x25519-box.
+  Состояние аккаунта/сессий (pickle) хранится в SecureStore, повреждённый
+  pickle key не приводит к молчаливой перегенерации identity.
+  Проверено вживую на эмуляторе android-34 (2026-12-27): web → Android
+  `olm-v1` расшифрован, Android → web конверт сохранён сервером.
+  Подробно: `docs/OLM_INTEGRATION_STATUS.md`.
 - .../RatchetService.kt — Double Ratchet (склейка этапа 7 сделана,
   зеркало desktop/iOS): сессии per-remote — аккаунт
   ratchet.<chatId>.<remoteUserId>.<remoteKeyId> в Android Keystore; ss = x25519Dh от

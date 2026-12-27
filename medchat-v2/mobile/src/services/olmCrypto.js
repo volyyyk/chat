@@ -55,18 +55,34 @@ export function olmFlag(extraValue, envValue) {
  */
 export function chooseAlg(keysList, participantUserIds) {
   if (!Array.isArray(keysList) || keysList.length === 0) return 'x25519-box';
-  const users = new Map();
+  const byUser = new Map();
   for (const k of keysList) {
     if (!k || !k.userId) continue;
     const id = String(k.userId);
-    const ok = k.algorithm === ALG && k.isActive !== false;
-    users.set(id, users.get(id) || ok);
+    const list = byUser.get(id) || [];
+    list.push(k);
+    byUser.set(id, list);
   }
+  // olm-v1 — протокол «одно устройство на пользователя». Он безопасен,
+  // только если у каждого участника есть активный olm-ключ и все его
+  // остальные активные ключи принадлежат устройству этого olm-ключа: иначе
+  // сообщение не доедет до остальных устройств (Android/iOS/десктоп olm не
+  // читают), и получатель увидит пустое сообщение. Участник с одними
+  // неактивными ключами остаётся в byUser и блокирует выбор olm-v1.
+  const olmOnlyDevice = (list) => {
+    if (!list) return false;
+    const active = list.filter((k) => k.isActive !== false);
+    const olmKeys = active.filter((k) => k.algorithm === ALG);
+    if (olmKeys.length === 0) return false;
+    const device = olmKeys[olmKeys.length - 1].deviceName;
+    if (!device) return active.every((k) => k.algorithm === ALG);
+    return active.every((k) => k.algorithm === ALG || k.deviceName === device);
+  };
   if (Array.isArray(participantUserIds)) {
-    for (const id of participantUserIds) if (!users.has(String(id))) return 'x25519-box';
+    for (const id of participantUserIds) if (!olmOnlyDevice(byUser.get(String(id)))) return 'x25519-box';
   }
-  if (users.size === 0) return 'x25519-box';
-  for (const ok of users.values()) if (!ok) return 'x25519-box';
+  if (byUser.size === 0) return 'x25519-box';
+  for (const list of byUser.values()) if (!olmOnlyDevice(list)) return 'x25519-box';
   return ALG;
 }
 

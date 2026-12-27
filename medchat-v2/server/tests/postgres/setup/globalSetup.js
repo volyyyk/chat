@@ -28,7 +28,8 @@ module.exports = async () => {
     await admin.end();
   }
 
-  execFileSync(path.join(serverRoot, 'node_modules', '.bin', 'sequelize-cli'), ['db:migrate'], {
+  const sequelizeCli = require.resolve('sequelize-cli/lib/sequelize', { paths: [serverRoot] });
+  execFileSync(process.execPath, [sequelizeCli, 'db:migrate'], {
     cwd: serverRoot,
     env: { ...process.env },
     stdio: 'inherit',

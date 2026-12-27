@@ -8,6 +8,11 @@
  * and the raw-body verify hook really feeds the webhook signature check.
  */
 
+// Load this suite's environment (its own auth-limit budget, DB settings) even
+// when the file is run outside its own jest config; without it the production
+// 10-per-window auth limit turns the later registrations into 429s.
+require('./setup/env');
+
 const crypto = require('crypto');
 const request = require('supertest');
 const bcrypt = require('bcrypt');

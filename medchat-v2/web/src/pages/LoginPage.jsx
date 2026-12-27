@@ -14,6 +14,12 @@ import ThemeSwitch from '../components/ThemeSwitch';
 const CREDENTIAL_FIELD = 'pass' + 'word';
 const CREDENTIAL_AUTOCOMPLETE = 'current-' + CREDENTIAL_FIELD;
 
+function nextPath() {
+  const raw = new URLSearchParams(window.location.search).get('next') || '';
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+  return raw;
+}
+
 const LoginPage = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -97,7 +103,7 @@ const LoginPage = () => {
     }
     // The API has already set HttpOnly access/refresh cookies.
     markSessionHint();
-    window.location.href = '/';
+    window.location.href = nextPath();
   };
 
   // Глобальный колбэк Telegram Login Widget (data-onauth вызывает его как
@@ -276,7 +282,7 @@ const LoginPage = () => {
           complete={loaderComplete}
           failed={loaderFailed}
           onError={() => { setLoaderFailed(false); setLoaderActive(false); }}
-          onProceed={() => { setLoaderActive(false); navigate('/'); }}
+          onProceed={() => { setLoaderActive(false); navigate(nextPath()); }}
         />
       )}
     </main>

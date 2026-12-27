@@ -347,12 +347,21 @@ fun MedchatApp() {
                         emptyList<ChatKey>()
                     }
                     val crypto = CryptoService(uid)
+                    val olmKeys = try {
+                        service.olmChatKeys(chat.id)
+                    } catch (e: Exception) {
+                        emptyList<OlmKey>()
+                    }
                     val parsed = ArrayList<UiMessage>()
                     for (row in page.rows) {
                         val envelope = CryptoService.envelopeFrom(row.e2eEnvelope)
                         var text = row.content
                         var isRatchet = false
-                        if (envelope != null) {
+                        if (OlmChat.isOlmEnvelope(row.e2eEnvelope)) {
+                            text = OlmChat.decryptEnvelope(row.id, uid, row.senderId, row.e2eEnvelope!!, olmKeys)
+                                ?: "🔒 Не удалось расшифровать (нет ключа этого устройства)"
+                        }
+                        if (!OlmChat.isOlmEnvelope(row.e2eEnvelope) && envelope != null) {
                             val opened = crypto.openEnvelope(envelope)
                             if (opened != null) {
                                 val unwrapped = ratchetUnwrap(chat.id, uid, row.senderId, keys, opened)
@@ -455,6 +464,11 @@ fun MedchatApp() {
             Thread {
                 try {
                     val keys = service.chatKeys(chat.id)
+                    val allKeys = try {
+                        service.allChatKeys(chat.id)
+                    } catch (e: Exception) {
+                        keys
+                    }
                     val byUser = LinkedHashMap<String, ChatKey>()
                     for (key in keys) {
                         byUser[key.userId] = key
@@ -501,6 +515,19 @@ fun MedchatApp() {
                     val recipients = ids.flatMap { id ->
                         keys.filter { it.userId == id && it.publicKey.isNotEmpty() }
                             .map { E2ERecipient(id, it.keyId, it.publicKey) }
+                    }
+                    val olmEnvelope = if (chatE2E && !useRatchet) {
+                        OlmChat.tryBuildEnvelope(service, chat.id, uid, ids, allKeys, text)
+                    } else {
+                        null
+                    }
+                    if (olmEnvelope != null) {
+                        ApiLog.record("E2E envelope ready chat=" + chat.id.takeLast(6) +
+                            " recipients=" + ids.size + " alg=olm-v1; sending ciphertext")
+                        service.sendEnvelope(chat.id, olmEnvelope)
+                        ApiLog.record("E2E send SUCCESS chat=" + chat.id.takeLast(6))
+                        if (isCurrentSend()) loadMessages(chat)
+                        return@Thread
                     }
                     val envelope = if (chatE2E && recipients.isNotEmpty()) {
                         CryptoService(uid).buildEnvelope(outgoing, recipients)
@@ -601,6 +628,74 @@ fun MedchatApp() {
                         busy = false
                     }
                 }.start()
+            }
+        }
+
+        // Live updates without a socket: while a chat is open, silently poll
+        // the first page and swap the list when new messages arrived.
+        fun pollMessages(chat: ChatSummary) {
+            if (selectedChatId != chat.id || busy) return
+            val requestEpoch = chatSelectionEpoch
+            val service = api ?: return
+            val uid = userId ?: return
+            Thread {
+                try {
+                    val page = service.messagesPage(chat.id, before = null)
+                    if (selectedChatId != chat.id || chatSelectionEpoch != requestEpoch) return@Thread
+                    if (busy || page.rows.size <= messages.size) return@Thread
+                    val keys = try {
+                        service.chatKeys(chat.id)
+                    } catch (e: Exception) {
+                        emptyList<ChatKey>()
+                    }
+                    val crypto = CryptoService(uid)
+                    val olmKeys = try {
+                        service.olmChatKeys(chat.id)
+                    } catch (e: Exception) {
+                        emptyList<OlmKey>()
+                    }
+                    val parsed = ArrayList<UiMessage>()
+                    for (row in page.rows) {
+                        val envelope = CryptoService.envelopeFrom(row.e2eEnvelope)
+                        var text = row.content
+                        var isRatchet = false
+                        if (OlmChat.isOlmEnvelope(row.e2eEnvelope)) {
+                            text = OlmChat.decryptEnvelope(row.id, uid, row.senderId, row.e2eEnvelope!!, olmKeys)
+                                ?: "🔒 Не удалось расшифровать (нет ключа этого устройства)"
+                        }
+                        if (!OlmChat.isOlmEnvelope(row.e2eEnvelope) && envelope != null) {
+                            val opened = crypto.openEnvelope(envelope)
+                            if (opened != null) {
+                                val unwrapped = ratchetUnwrap(chat.id, uid, row.senderId, keys, opened)
+                                if (unwrapped != null) {
+                                    text = unwrapped.first
+                                    isRatchet = unwrapped.second
+                                } else {
+                                    text = opened
+                                }
+                            } else {
+                                text = "🔒 Не удалось расшифровать (нет ключа этого устройства)"
+                            }
+                        }
+                        parsed.add(UiMessage(row.senderId == uid, text, row.createdAt, isRatchet))
+                    }
+                    if (selectedChatId == chat.id && chatSelectionEpoch == requestEpoch && !busy) {
+                        olderRemaining = Math.max(0, page.total - page.rows.size)
+                        messages.clear()
+                        messages.addAll(parsed)
+                    }
+                } catch (e: Exception) {
+                    // silent poll: the next tick retries
+                }
+            }.start()
+        }
+
+        LaunchedEffect(screen, selectedChatId) {
+            if (screen != "chat" || selectedChatId == null) return@LaunchedEffect
+            val chat = openChat ?: return@LaunchedEffect
+            while (selectedChatId == chat.id && screen == "chat") {
+                kotlinx.coroutines.delay(4000)
+                pollMessages(chat)
             }
         }
 

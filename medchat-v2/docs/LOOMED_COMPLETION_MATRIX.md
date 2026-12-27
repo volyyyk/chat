@@ -1,6 +1,7 @@
 # Loomed — матрица завершённости закрытой беты
 
 - **Ветка:** `feat/closed-beta-2026-12`, worktree `/tmp/beta`
+- **Срез 2026-12-27:** Olm-v1 (`olm-v1`) включён по умолчанию там, где обе стороны совместимы (web + Android; живой тест на эмуляторе — web → Android расшифрован, Android → web конверт сохранён сервером, расшифровка в браузере не проверена); PQ-гибрид — кнопка в настройках; QR-перенос аккаунта и восстановление списка переписок из серверных метаданных — рабочие; штатный опрос чата вынесен в `syncRateLimiter`; сервер unit 901 passed / 9 skipped, Postgres 85 passed, web `npm test` + `npm run build` — зелёные. Подробно: [OLM_INTEGRATION_STATUS.md](OLM_INTEGRATION_STATUS.md).
 - **Срез:** 2026-12-17 (клиентский Trace: синхронизация не трассирует собственный запрос, события во время отправки досылаются следующим проходом; исправлена компиляция iOS BLE-модуля `loomed-direct`: отключение подписчиков через снятие сервиса и ответ на каждый `CBATTRequest`; порог раскладки сдвинут на 767/768 px — с 768 px показывается боковая панель 236 px, ниже — мобильная нижняя панель и лист «Ещё»; повтор Trace-синхронизации выбирает паузу и статус `rate_limited` по заголовку `Retry-After`, без привязки к конкретному HTTP-коду)
 - **Источник требований:** [notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md](notes/LOOMED_PRODUCT_VISION_AND_REQUIREMENTS_RU.md)
 - **Подробности по каждому блоку:** [notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md](notes/LOOMED_CLOSED_BETA_IMPLEMENTATION_STATUS_RU.md)

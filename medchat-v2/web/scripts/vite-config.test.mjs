@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 // значения не переписываются вручную. Кэш ES-модулей обходим уникальным query,
 // чтобы каждый случай видел свой process.env.
 const CONFIG_URL = new URL('../vite.config.mjs', import.meta.url);
-const CONFIG_PATH = fileURLToPath(CONFIG_URL);
 const HTTPS_FIXTURE = fileURLToPath(new URL('../package.json', import.meta.url));
 
 const ENV_KEYS = ['VITE_ALLOWED_HOSTS', 'VITE_HTTPS_KEY', 'VITE_HTTPS_CERT', 'PORT'];
@@ -19,7 +18,7 @@ async function loadConfig(env = {}) {
   Object.assign(process.env, env);
   caseId += 1;
   try {
-    const module = await import(`${CONFIG_PATH}?case=${caseId}`);
+    const module = await import(`${CONFIG_URL.href}?case=${caseId}`);
     return module.default;
   } finally {
     for (const key of ENV_KEYS) delete process.env[key];

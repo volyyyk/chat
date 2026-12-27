@@ -11,13 +11,14 @@ import {
 import { MaterialIcons } from '@expo/vector-icons';
 import { useChat } from '../hooks/useChat';
 import { useAuth } from '../hooks/useAuth';
+import { chatService } from '../services/chatService';
 import { colors } from '../styles/colors';
 import { spacing } from '../styles/spacing';
 import { textStyles, buttonStyles, chatStyles } from '../styles/commonStyles';
 import { formatDateTime, truncateText } from '../utils/formatters';
 
 const ChatListScreen = ({ navigation, route }) => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { getChatList, searchChats } = useChat();
   const [chats, setChats] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,6 +97,34 @@ const ChatListScreen = ({ navigation, route }) => {
     });
     return unsubscribe;
   }, [navigation, loadChats]);
+
+  // Live refresh списка: сокет ловит новые сообщения, удаления и слияния
+  // чатов, поэтому список обновляется без ручного pull-to-refresh.
+  useEffect(() => {
+    let timer = null;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        loadChats();
+      }, 600);
+    };
+    const unsubscribers = [
+      chatService.on('newMessage', schedule),
+      chatService.on('chatUpdated', schedule),
+      chatService.on('chatMerged', schedule),
+      chatService.on('messageDeletedEverywhere', schedule),
+    ];
+    if (token) {
+      chatService.connectWebSocket(token).catch(() => {});
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribers.forEach((off) => {
+        if (typeof off === 'function') off();
+      });
+    };
+  }, [token, loadChats]);
 
   // Filter chats when search query changes
   useEffect(() => {

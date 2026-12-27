@@ -334,7 +334,13 @@ const RATE_LIMIT_SKIP_EXACT_PATHS = ['/health', '/ready'];
 const RATE_LIMIT_SKIP_PREFIX_PATHS = ['/api-docs', '/static'];
 
 function normaliseRequestPath(req) {
-  const raw = req && typeof req.path === 'string' ? req.path : '';
+  let raw = req && typeof req.path === 'string' ? req.path : '';
+  // Внутри app.use('/api/chats', ...) Express уже срезал префикс из req.path,
+  // поэтому полный путь берём из originalUrl (без query), иначе sync-лимитер
+  // видит укороченный путь и пропускает запросы, которые обязан считать.
+  if (req && typeof req.originalUrl === 'string') {
+    raw = req.originalUrl.split('?')[0];
+  }
   const withoutTrailingSlash = raw.length > 1 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
   return withoutTrailingSlash.toLowerCase();
 }
@@ -401,7 +407,7 @@ const rateLimiter = rateLimit({
   limit: positiveIntFromEnv('RATE_LIMIT_MAX_REQUESTS', 300), // 300 requests per window
   store: createRateLimitStore('global'),
   passOnStoreError: false, // fail closed if the Redis-backed limiter store errors
-  skip: isRateLimitSkipPath,
+  skip: (req) => isRateLimitSkipPath(req) || isSyncPollRequest(req),
   handler: (req, res) => {
     res.status(429).json({
       error: {
@@ -493,6 +499,49 @@ function mountGuestRateLimiter(app, guestRouter) {
   app.use('/api/guest', guestRouter);
 }
 
+// Штатная синхронизация открытого чата: Android и веб-клиенты опрашивают
+// GET /api/chats/:id/messages, /keys и список чатов по таймеру (каждые 4 с —
+// это 225 запросов за 15 минут с одного устройства). Общий бюджет на IP
+// (100–300 за окно) такой поток режет 429, и отправка сообщений с того же
+// адреса начинает падать вместе с опросом. Поэтому GET-чтения чатов и ключей
+// считает отдельный лимитер со своим бюджетом, а записи (POST) остаются под
+// общим лимитером.
+const SYNC_POLL_GET_PREFIXES = ['/api/chats', '/api/keys'];
+
+function isSyncPollRequest(req) {
+  const method = req && typeof req.method === 'string' ? req.method.toUpperCase() : '';
+  if (method !== 'GET') return false;
+  const requestPath = normaliseRequestPath(req);
+  if (hasDotDotSegment(decodePathRepeatedly(requestPath))) return false;
+  return SYNC_POLL_GET_PREFIXES.some(
+    (prefix) => requestPath === prefix || requestPath.startsWith(prefix + '/')
+  );
+}
+
+const syncRateLimiter = rateLimit({
+  ...baseOptions,
+  limit: positiveIntFromEnv('RATE_LIMIT_SYNC_MAX', 3000),
+  store: createRateLimitStore('sync'),
+  passOnStoreError: false,
+  skip: (req) => !isSyncPollRequest(req),
+  handler: (req, res) => {
+    res.status(429).json({
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many requests, please try again later',
+        retryAfter: secondsUntilReset(req.rateLimit),
+        limit: req.rateLimit.limit,
+        remaining: req.rateLimit.remaining,
+        reset: new Date(req.rateLimit.resetTime).toISOString(),
+      },
+    });
+  },
+});
+
+function mountSyncRateLimiter(app) {
+  app.use(SYNC_POLL_GET_PREFIXES, syncRateLimiter, storeFailureHandler);
+}
+
 // WebSocket rate limiter: shared per-user fixed window, fail-closed on a Redis
 // outage. node-redis queues commands while its socket is down and rejects them
 // only after the 5 s send timeout, so a plain eval() stalled every realtime
@@ -562,6 +611,9 @@ module.exports = {
   rateLimiter,
   authRateLimiter,
   guestRateLimiter,
+  syncRateLimiter,
+  SYNC_POLL_GET_PREFIXES,
+  mountSyncRateLimiter,
   AUTH_BRUTE_FORCE_PATHS,
   GUEST_ABUSE_PATHS,
   mountAuthRateLimiter,

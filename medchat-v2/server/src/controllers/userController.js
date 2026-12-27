@@ -958,7 +958,9 @@ class UserController {
         throw new AppError('Confirmation secret is required', 400, 'VALIDATION_ERROR');
       }
 
-      const user = await models.User.findOne({ where: { id: req.user.id } });
+      // defaultScope модели User исключает хеш секрета: для сверки нужен
+      // unscoped-экземпляр (как в login).
+      const user = await models.User.unscoped().findOne({ where: { id: req.user.id } });
       if (!user || user.deleted) {
         throw new AppError('User not found', 404, 'NOT_FOUND');
       }

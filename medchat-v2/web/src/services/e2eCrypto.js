@@ -397,14 +397,24 @@ async function writeV3Identity(userId, identity) {
 // registry record per device), the signing key is created once and kept, and an
 // ML-KEM-768 key is published unless the caller opts out (withPq: false keeps
 // this device classic-only).
-async function ensureV3Identity(userId, { withPq = true } = {}) {
+// Клиентское предпочтение постквантовой защиты (ML-KEM-768): включено по
+// умолчанию, выключается переключателем в настройках (loomed.pq = "0").
+function pqPreferred() {
+  try {
+    return localStorage.getItem("loomed.pq") !== "0";
+  } catch (e) {
+    return true;
+  }
+}
+
+async function ensureV3Identity(userId, { withPq = pqPreferred() } = {}) {
   const pair = await getOrCreateKeyPair(userId);
   const devicePublicKey = base64ToBytes(pair.publicKey);
   const stored = await readV3Identity(userId);
   if (
     stored &&
     sameBytes(stored.publicKey, devicePublicKey) &&
-    (stored.pq || !withPq)
+    (withPq ? Boolean(stored.pq) : !stored.pq)
   ) {
     return stored;
   }
@@ -425,7 +435,7 @@ async function ensureV3Identity(userId, { withPq = true } = {}) {
 // The v3 halves (signing key, ML-KEM key) are published on the same record so a
 // peer can seal a per-device v3 envelope; without them the relay falls back to
 // v1 envelopes for every recipient, which is why their absence is visible.
-async function ensureRegisteredKey(userId, { withPq = true } = {}) {
+async function ensureRegisteredKey(userId, { withPq = pqPreferred() } = {}) {
   const pair = await getOrCreateKeyPair(userId);
   const identity = await ensureV3Identity(userId, { withPq });
   const published = publishedIdentity(identity);
@@ -587,7 +597,7 @@ async function exportIdentityBundle(userId) {
     publicKey: pair.publicKey,
     secretKey: pair.secretKey,
     createdAt: pair.createdAt,
-    v3Identity: identity ? JSON.parse(serializeIdentity(identity)) : null,
+    v3Identity: identity ? serializeIdentity(identity) : null,
   };
 }
 
@@ -599,7 +609,7 @@ async function importIdentityBundle(userId, bundle) {
   if (bundle.v3Identity) {
     await writeV3Identity(
       userId,
-      deserializeIdentity(JSON.stringify(bundle.v3Identity))
+      deserializeIdentity(bundle.v3Identity)
     );
   }
   return imported;

@@ -172,6 +172,25 @@ describe('rate limiter security configuration', () => {
     expect(skipped('/static/100%.png')).toBe(true);
   });
 
+  test('counts chat sync GETs against their own budget, not the global one', () => {
+    const globalOptions = initialLimiterCalls[0][0];
+    const syncOptions = initialLimiterCalls[3][0];
+
+    // Опрос открытого чата (каждые 4 с с каждого устройства) не должен
+    // расходовать общий бюджет и блокировать отправку сообщений.
+    expect(globalOptions.skip({ path: '/api/chats/abc/messages', method: 'GET' })).toBe(true);
+    expect(globalOptions.skip({ path: '/api/chats', method: 'GET' })).toBe(true);
+    expect(globalOptions.skip({ path: '/api/keys', method: 'GET' })).toBe(true);
+    expect(globalOptions.skip({ path: '/api/chats/abc/messages', method: 'POST' })).toBe(false);
+    expect(globalOptions.skip({ path: '/api/chats/../auth/login', method: 'GET' })).toBe(false);
+
+    expect(syncOptions.skip({ path: '/api/chats/abc/messages', method: 'GET' })).toBe(false);
+    expect(syncOptions.skip({ path: '/api/chats/abc/messages', method: 'POST' })).toBe(true);
+    expect(syncOptions.skip({ path: '/api/auth/login', method: 'GET' })).toBe(true);
+    expect(syncOptions.limit).toBeGreaterThan(globalOptions.limit);
+    expect(syncOptions.windowMs).toBe(globalOptions.windowMs);
+  });
+
   test('gives guest endpoints their own budget, separate from the login one', () => {
     const guestOptions = initialLimiterCalls[2][0];
 
@@ -591,6 +610,7 @@ describe('rate limit store selection', () => {
       globalOptions: rateLimit.mock.calls[0][0],
       authOptions: rateLimit.mock.calls[1][0],
       guestOptions: rateLimit.mock.calls[2][0],
+      syncOptions: rateLimit.mock.calls[3][0],
     };
   }
 
@@ -599,10 +619,11 @@ describe('rate limit store selection', () => {
     const loaded = loadLimiterConfig({ NODE_ENV: 'development', RATE_LIMIT_STORE: 'redis' });
 
     expect(loaded.module.RATE_LIMIT_STORE_MODE).toBe('redis');
-    expect(mockRedisStoreOptions).toHaveLength(3);
+    expect(mockRedisStoreOptions).toHaveLength(4);
     expect(loaded.globalOptions.store).toBeDefined();
     expect(loaded.authOptions.store).toBeDefined();
     expect(loaded.guestOptions.store).toBeDefined();
+    expect(loaded.syncOptions.store).toBeDefined();
   });
 
   test('gives every limiter its own Redis key prefix', () => {
@@ -611,10 +632,11 @@ describe('rate limit store selection', () => {
 
     const prefixes = mockRedisStoreOptions.map((options) => options.prefix);
 
-    // Общий префикс означал бы один счётчик на IP для всех трёх лимитеров:
-    // вход (10 попыток) отваливался бы от обычного трафика по API.
-    expect(prefixes).toEqual(['rl:global:', 'rl:auth:', 'rl:guest:']);
-    expect(new Set(prefixes).size).toBe(3);
+    // Общий префикс означал бы один счётчик на IP для всех лимитеров:
+    // вход (10 попыток) отваливался бы от обычного трафика по API, а опрос
+    // чата — от общего бюджета.
+    expect(prefixes).toEqual(['rl:global:', 'rl:auth:', 'rl:guest:', 'rl:sync:']);
+    expect(new Set(prefixes).size).toBe(4);
   });
 
   test('packs a whole command for node-redis sendCommand', async () => {
@@ -712,7 +734,7 @@ describe('rate limit store selection', () => {
     const loaded = loadLimiterConfig({ NODE_ENV: 'development', RATE_LIMIT_STORE: '' });
 
     expect(loaded.module.RATE_LIMIT_STORE_MODE).toBe('redis');
-    expect(mockRedisStoreOptions.length).toBe(3);
+    expect(mockRedisStoreOptions.length).toBe(4);
   });
 
   test('refuses the in-memory store in production', () => {

@@ -1,6 +1,13 @@
 # Передача разработки MedChat на Windows / WSL
 
-Обновлено: 12 декабря 2026  
+Обновлено: 12 декабря 2026 (дополнение 2026-12-27: Olm-v1 включён по
+умолчанию в web и Android там, где обе стороны совместимы, PQ-гибрид — кнопка
+в настройках, QR-перенос аккаунта и восстановление списка переписок из
+серверных метаданных проверены живыми сценариями, опрос чата вынесен в
+отдельный `syncRateLimiter`; сервер unit 901 passed / 9 skipped, Postgres
+85 passed, web tests + build зелёные. Детали —
+[OLM_INTEGRATION_STATUS.md](OLM_INTEGRATION_STATUS.md).)
+  
 Репозиторий: https://github.com/volyyyk/chat  
 **Рабочая ветка:** `chore/full-stack-modernization-2026-12`  
 **PR:** https://github.com/volyyyk/chat/pull/57  

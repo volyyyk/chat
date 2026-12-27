@@ -434,11 +434,11 @@ function JoinerFlow({ token, userId, onSwitch }) {
   );
 }
 
-// Код приходит полной ссылкой (?pair=…) или самим кодом.
+// Код приходит полной ссылкой (/settings/pair/<id>?c=… или ?pair=…) или самим кодом.
 function extractCode(raw) {
   if (!raw) return '';
   const trimmed = String(raw).trim();
-  const match = trimmed.match(/[?&]pair=([A-Za-z0-9_-]+)/);
+  const match = trimmed.match(/[?&](?:pair|c)=([A-Za-z0-9_-]+)/);
   if (match) return match[1];
   if (/^[A-Za-z0-9_-]{20,}$/.test(trimmed)) return trimmed;
   return '';

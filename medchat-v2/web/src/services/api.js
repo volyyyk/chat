@@ -144,7 +144,8 @@ async function request(path, {
   }
 
   if (!response.ok) {
-    const serverCode = data && (data.code || data.errorCode);
+    const nested = data && typeof data.error === 'object' && data.error ? data.error : null;
+    const serverCode = (data && (data.code || data.errorCode)) || (nested && nested.code);
     const safeCode =
       typeof serverCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(serverCode) ? serverCode : null;
     if (trace) {
@@ -159,7 +160,11 @@ async function request(path, {
         durationMs: Math.round(nowMs() - started),
       });
     }
-    const message = (data && (data.message || data.error)) || ('HTTP ' + response.status);
+    const message =
+      (data && typeof data.message === 'string' && data.message) ||
+      (nested && typeof nested.message === 'string' && nested.message) ||
+      (data && typeof data.error === 'string' && data.error) ||
+      ('HTTP ' + response.status);
     const error = new Error(message);
     error.status = response.status;
     if (safeCode) error.code = safeCode;
@@ -334,6 +339,7 @@ export const api = {
   get: (path, opts) => request(path, { ...opts, method: 'GET' }),
   post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),
   put: (path, body, opts) => request(path, { ...opts, method: 'PUT', body }),
+  patch: (path, body, opts) => request(path, { ...opts, method: 'PATCH', body }),
   delete: (path, body, opts) => request(path, { ...opts, method: 'DELETE', body }),
   upload: (path, formData) => request(path, { method: 'POST', formData, auth: true }),
   // Browser cookies are sent automatically for same-site downloads; never put JWTs in URLs.

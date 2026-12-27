@@ -260,7 +260,7 @@
         <button id="probe-core" class="ghost">Конверт x25519-box</button>
         <button id="probe-ratchet" class="ghost">Double Ratchet</button>
         <button id="probe-storage" class="ghost">Secure storage</button>
-        <button id="olm-toggle" class="ghost" title="Протокол olm-v1 (по умолчанию выключен)">Olm-v1: выкл</button>
+        <button id="olm-toggle" class="ghost" title="Протокол olm-v1 (по умолчанию включён)">Olm-v1: вкл</button>
         <pre id="out" class="out"></pre>
       </div>
     </aside>
@@ -836,6 +836,57 @@ async function guestJoin() {
   }
 }
 
+// Живое обновление (Socket.IO): клиентская библиотека грузится с сервера
+// MedChat (state.server), события newMessage/chatUpdated/chatMerged/
+// messageDeletedEverywhere перечитывают список чатов и открытый чат.
+var live = { socket: null, loading: false, pending: false };
+
+function liveRefresh() {
+  if (live.pending) return;
+  live.pending = true;
+  setTimeout(async function () {
+    live.pending = false;
+    try {
+      await loadChats();
+      if (state.chatId) {
+        var r = await api("/api/chats/" + state.chatId + "/messages?limit=50");
+        var messages = (r && r.data) || [];
+        if (messages.length !== state.msgs.length) {
+          state.msgs = messages;
+          var total = (r && r.pagination && r.pagination.total) || messages.length;
+          state.msgRemaining = Math.max(0, total - messages.length);
+          state.msgViewStart = Math.max(0, messages.length - RENDER_CAP);
+          await renderWindow(true);
+          updateOlderBar();
+        }
+      }
+    } catch (e) { /* тишина: следующий event повторит попытку */ }
+  }, 400);
+}
+
+function startLive() {
+  if (live.socket || !state.server || !state.token) return;
+  var script = document.createElement("script");
+  script.src = state.server + "/socket.io/socket.io.js";
+  script.onload = function () {
+    if (typeof io !== "function") return;
+    var socket = io(state.server, {
+      auth: { token: state.token },
+      withCredentials: true,
+      transports: ["websocket", "polling"]
+    });
+    ["newMessage", "chatUpdated", "chatMerged", "messageDeletedEverywhere"].forEach(function (ev) {
+      socket.on(ev, liveRefresh);
+    });
+    live.socket = socket;
+  };
+  document.head.appendChild(script);
+}
+
+function stopLive() {
+  if (live.socket) { live.socket.disconnect(); live.socket = null; }
+}
+
 async function enterMain() {
   $("me").textContent = userLabel(state.user);
   show("main");
@@ -846,6 +897,7 @@ async function enterMain() {
   } catch (e) {
     setStatus("send-status", "Чаты не загрузились: " + e.message, true);
   }
+  startLive();
 }
 
 async function loadChats() {
@@ -912,15 +964,15 @@ async function ensureE2eKey() {
 // ----- olm-v1 (команды olm_* в ядре; wire-формат как web/olmCrypto.js) -----
 
 // Флаг клиентского предпочтения; по умолчанию ВЫКЛЮЧЕН (как REACT_APP_OLM в web).
-function olmEnabled() { return localStorage.getItem("medchat.olm") === "1"; }
+function olmEnabled() { return localStorage.getItem("medchat.olm") !== "0"; }
 
 function renderOlmToggle() {
   $("olm-toggle").textContent = "Olm-v1: " + (olmEnabled() ? "вкл" : "выкл");
 }
 
 async function toggleOlm() {
-  if (olmEnabled()) localStorage.removeItem("medchat.olm");
-  else localStorage.setItem("medchat.olm", "1");
+  if (olmEnabled()) localStorage.setItem("medchat.olm", "0");
+  else localStorage.removeItem("medchat.olm");
   renderOlmToggle();
   if (!state.user) return;
   await ensureOlmDevice();
@@ -1513,6 +1565,7 @@ async function refreshAll() {
 }
 
 function logout() {
+  stopLive();
   state.token = "";
   state.user = null;
   state.chats = [];

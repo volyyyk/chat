@@ -68,6 +68,10 @@ class MessageController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
+      if (chat.status === 'deleted') {
+        throw new AppError('Chat not found', 404, 'NOT_FOUND');
+      }
+
       const where = { chatId };
       if (type) where.type = type;
       // Битый курсор игнорируется, а не роняет запрос 500.

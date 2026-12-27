@@ -59,6 +59,10 @@ All errors follow this format:
 ## Rate Limiting
 
 - **Default**: 100 requests per 15 minutes per IP
+- **Sync polling (GET `/api/chats/...`, GET `/api/keys`)**: отдельный лимитер
+  `RATE_LIMIT_SYNC_MAX`, по умолчанию 3000 requests per 15 minutes; в общий
+  лимит эти GET не входят. Нужно, чтобы штатный опрос чата (раз в 4 с) не
+  выедал общий бюджет и не приводил к 429.
 - **Auth endpoints**: 10 requests per 15 minutes per IP
 - **Headers**:
   - `X-RateLimit-Limit`: Total requests allowed

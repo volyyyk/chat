@@ -22,6 +22,8 @@ const { isProductionLike } = require('../utils/runtimeEnvironment');
 
 // localhost-порты dev-стека: API :3000, WS :3001, веб :3002, RN-web :19006,
 // Metro :8081 (Expo); 127.0.0.1 — вариант записи того же хоста.
+// http(s)://tauri.localhost и tauri://localhost — origin десктопного клиента
+// (Tauri 2 на Windows/Linux/macOS соответственно).
 const DEV_LOCALHOST_ORIGINS = [
   'http://localhost:3000',
   'http://127.0.0.1:3000',
@@ -33,6 +35,9 @@ const DEV_LOCALHOST_ORIGINS = [
   'http://127.0.0.1:19006',
   'http://localhost:8081',
   'http://127.0.0.1:8081',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+  'tauri://localhost',
 ];
 
 function parseOriginList(raw) {
@@ -78,7 +83,7 @@ module.exports = {
     return {
       origin: resolveCorsOrigin(logger),
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-Id'],
       credentials: true,
       maxAge: 86400, // 24 часа
     };
