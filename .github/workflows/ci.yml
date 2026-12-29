@@ -1874,14 +1874,14 @@ jobs:
           # bindgen 0.32 кладёт обвязку в подкаталог пакета
           # (uniffi-out/kotlin/uniffi/<ns>/), а не в сам out-dir:
           # glob uniffi-out/kotlin/*.kt пуст — ищем рекурсивно.
-          PKG=$(grep -rh -m1 --include="*.kt" "^package " uniffi-out/kotlin | head -n 1 | sed "s/^package //" | tr -d "\r" || true)
+          PKG=$(grep -rh -m1 --include="*.kt" "^package " uniffi-out/kotlin | head -n 1 | sed "s/^package //" | tr -d "\r")
           if [ -z "$PKG" ]; then
             echo "[ci-android] FAIL: package line not found in uniffi-out/kotlin"
             find uniffi-out/kotlin -type f -ls
             exit 1
           fi
           echo "[ci-android] kotlin package: $PKG"
-          KT_FILES=$(find uniffi-out/kotlin -name "*.kt" || true)
+          KT_FILES=$(find uniffi-out/kotlin -name "*.kt")
           if [ -z "$KT_FILES" ]; then
             echo "[ci-android] FAIL: no *.kt in uniffi-out/kotlin"
             find uniffi-out/kotlin -type f -ls
@@ -1896,7 +1896,7 @@ jobs:
           # подставляет её для компиляции сам, но голый java — нет
           # (run 42520064455: NoClassDefFoundError
           # kotlin/jvm/functions/Function0 в UniffiLib.<clinit>).
-          STDLIB=$(find /opt/kotlinc -name "kotlin-stdlib.jar" | head -n 1 || true)
+          STDLIB=$(find /opt/kotlinc -name "kotlin-stdlib.jar" | head -n 1)
           if [ -z "$STDLIB" ]; then
             echo "[ci-android] FAIL: kotlin-stdlib.jar not found in /opt/kotlinc"
             find /opt/kotlinc -name "*.jar" | head -n 20
@@ -1917,23 +1917,23 @@ jobs:
           set -o pipefail
           exec > >(tee -a ../../ci-android.log) 2>&1
           echo "[ci-android] typecheck kotlin sources: start"
-          ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1 || true)
+          ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1)
           if [ -z "$ANDROID_JAR" ]; then
             echo "[ci-android] android.jar not found — installing platform android-37.0 via sdkmanager"
             SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
             "$SDKMANAGER" --list --channel=0 > /dev/null
             set +o pipefail
-            yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" > /dev/null 2>&1 || true
-            ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1 || true)
+            yes | "$SDKMANAGER" --channel=0 --install "platforms;android-37.0" > /dev/null 2>&1
+            ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1)
           fi
           if [ -z "$ANDROID_JAR" ]; then
             echo "[ci-android] FAIL: android.jar not found"
-            ls -la "$ANDROID_HOME" || true
-            ls -la "$ANDROID_HOME/platforms" 2>/dev/null || true
+            ls -la "$ANDROID_HOME"
+            ls -la "$ANDROID_HOME/platforms" 2>/dev/null
             exit 1
           fi
           echo "[ci-android] android.jar: $ANDROID_JAR"
-          PKG=$(grep -rh -m1 --include="*.kt" "^package " uniffi-out/kotlin | head -n 1 | sed "s/^package //" | tr -d "\r" || true)
+          PKG=$(grep -rh -m1 --include="*.kt" "^package " uniffi-out/kotlin | head -n 1 | sed "s/^package //" | tr -d "\r")
           if [ -z "$PKG" ]; then
             echo "[ci-android] FAIL: package line not found in uniffi-out/kotlin"
             find uniffi-out/kotlin -type f -ls
@@ -1945,7 +1945,7 @@ jobs:
           fi
           mkdir -p skeleton-classes
           echo "[ci-android] compiling kotlinc (обвязка + сервисы против android.jar)"
-          KT_FILES=$(find uniffi-out/kotlin -name "*.kt" || true)
+          KT_FILES=$(find uniffi-out/kotlin -name "*.kt")
           /opt/kotlinc/bin/kotlinc $KT_FILES \
               ../android/app/src/main/java/medchat/android/ApiService.kt \
               ../android/app/src/main/java/medchat/android/SecureStore.kt \
@@ -2282,13 +2282,13 @@ jobs:
             return 0
           }
           prewarm "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64" "$HOME/.cache/tauri/AppRun-x86_64"
-          chmod +x "$HOME/.cache/tauri/AppRun-x86_64" || true
+          if [ -f "$HOME/.cache/tauri/AppRun-x86_64" ]; then chmod +x "$HOME/.cache/tauri/AppRun-x86_64"; fi
           prewarm "https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage" "$HOME/.cache/tauri/linuxdeploy-07333c6-x86_64.AppImage"
-          chmod +x "$HOME/.cache/tauri/linuxdeploy-07333c6-x86_64.AppImage" || true
+          if [ -f "$HOME/.cache/tauri/linuxdeploy-07333c6-x86_64.AppImage" ]; then chmod +x "$HOME/.cache/tauri/linuxdeploy-07333c6-x86_64.AppImage"; fi
           prewarm "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage" "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage"
-          chmod +x "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" || true
+          if [ -f "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" ]; then chmod +x "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage"; fi
           prewarm "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64" "$HOME/.cache/tauri/runtime-x86_64"
-          chmod 0644 "$HOME/.cache/tauri/runtime-x86_64" || true
+          if [ -f "$HOME/.cache/tauri/runtime-x86_64" ]; then chmod 0644 "$HOME/.cache/tauri/runtime-x86_64"; fi
           ls -la "$HOME/.cache/tauri"
 
       # Ретрай сборки установщиков: cargo-кэш делает повторы дёшевыми
