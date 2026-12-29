@@ -148,3 +148,9 @@ HTTP-статусы, сетевые ошибки, стадия регистра�
 - Безопасность: workflow `Security audit` (gitleaks с `.gitleaks.toml`, Trivy, CodeQL, предпросмотр Alibaba OpenCodeReview), Docker-образы сервера и web запускаются от пользователя 1000 и имеют `HEALTHCHECK`.
 - Тесты: добавлен `server/tests/integration/appointmentsEprescriptions.test.js` (14 тестов: приёмы и e-рецепты, роли, soft-delete); исправлена утечка в `appointmentController.getByPatient` (врач видел все приёмы пациента клиники). Вместе с `clinicalApi.test.js` и `clinicalControllers.test.js` — 41 тест, все прошли.
 - Открытые вопросы прежние: release-подпись Android, iOS IPA/TestFlight, подпись desktop, FCM/APNs ключи, staging-хостинг, проверки на физических устройствах, независимый аудит криптографии.
+
+## Журнал согласий (2026-12-29, ночь)
+
+- Сервер: `/api/consents` — запись согласия (`personal_data`, `medical_intervention`, `telemedicine`, `ai_processing`) с версией документа и источником, список своих, отзыв (append-only, `withdrawnAt`), чтение журнала пациента лечащим врачом, запись в `AuditLog`. Таблица `consents` (миграция `0028-consents.js`).
+- Mobile: `src/services/consentClient.js` — клиент журнала (3 контрактных теста `consentClient.test.mjs`); экран регистрации пока хранит согласие только локально.
+- Тесты сервера: `tests/integration/consents.test.js` — 8, все прошли.

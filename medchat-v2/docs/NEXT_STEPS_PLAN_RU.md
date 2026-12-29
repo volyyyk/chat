@@ -104,3 +104,9 @@
 - **Интеграционные тесты:** новый `server/tests/integration/appointmentsEprescriptions.test.js` (14 тестов: запись на приём, конфликт, роли, отмена, напоминания; e-рецепты — роли, валидация, отмена, soft-delete). Вместе с `clinicalApi.test.js` и `clinicalControllers.test.js` — 41 тест, все прошли. Исправлена IDOR-утечка: врач в карточке пациента видит только свои приёмы (`appointmentController.getByPatient`).
 - **Документация:** обновлены `GETTING_STARTED.md`, `README.md`, этот план, `LOOMED_COMPLETION_MATRIX.md`.
 - **Остаётся (нужен владелец):** release-подпись Android, Apple Developer/iOS IPA, подпись desktop, ключи FCM/APNs для push в Kotlin-клиенте, staging-хостинг с доменом/TLS, проверки на физических устройствах, независимый аудит криптографии и юридическое ревью.
+
+## Продолжение (2026-12-29, ночь)
+
+- **Журнал согласий (152-ФЗ):** добавлены модель `Consent`, миграция `0028-consents.js`, маршруты `/api/consents` (запись согласия с типом, версией и источником; список своих; отзыв без удаления строки; чтение журнала пациента лечащим врачом с приёмом) и аудит каждого изменения. Тесты: `server/tests/integration/consents.test.js` — 8, все прошли; вместе с тремя прежними сьютами — 49 тестов.
+- **Мобильный клиент:** `mobile/src/services/consentClient.js` (grant/list/withdraw) + `consentClient.test.mjs` — 3 теста, все прошли через `node --test`. Запись согласия с экрана регистрации пока не подключена — следующий шаг для клиентов.
+- **Статус CI:** последний прогон на `3bb30b31` — success (CI и Security audit).

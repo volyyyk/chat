@@ -79,6 +79,7 @@ const aiRoutes = require('./routes/ai');
 const vitalRoutes = require('./routes/vitals');
 const waitingRoomRoutes = require('./routes/waitingRoom');
 const insuranceRoutes = require('./routes/insurance');
+const consentRoutes = require('./routes/consents');
 const fhirRoutes = require('./routes/fhir');
 const paymentGatewayRoutes = require('./routes/paymentGateway');
 const partnerRoutes = require('./routes/partner');
@@ -375,6 +376,7 @@ app.use('/api/ai', authMiddleware.authenticate(), guestScope.requireFullAccount(
 app.use('/api/vitals', authMiddleware.authenticate(), guestScope.requireFullAccount(), vitalRoutes);
 app.use('/api/waiting-room', authMiddleware.authenticate(), guestScope.requireFullAccount(), waitingRoomRoutes);
 app.use('/api/insurance-claims', authMiddleware.authenticate(), guestScope.requireFullAccount(), insuranceRoutes);
+app.use('/api/consents', guestScope.requireFullAccount(), consentRoutes);
 app.use('/api/fhir', authMiddleware.authenticate(), guestScope.requireFullAccount(), fhirRoutes);
 app.use('/api/partner/keys', authMiddleware.authenticate(), guestScope.requireFullAccount(), partnerKeysRoutes);
 app.use('/api/partner', partnerRoutes);
