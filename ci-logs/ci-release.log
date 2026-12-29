@@ -1,18 +1,325 @@
-no green CI run on main found
-=== release run 52455065686 outcome=failure Tue Dec 29 05:16:07 UTC 2026 ===
-total 72
-drwxr-xr-x  8 runner runner  4096 Dec 29 05:16 .
-drwxr-xr-x  3 runner runner  4096 Dec 29 05:16 ..
--rw-r--r--  1 runner runner  1900 Dec 29 05:16 .easignore
-drwxr-xr-x  7 runner runner  4096 Dec 29 05:16 .git
--rw-r--r--  1 runner runner   159 Dec 29 05:16 .gitattributes
-drwxr-xr-x  4 runner runner  4096 Dec 29 05:16 .github
--rw-r--r--  1 runner runner   666 Dec 29 05:16 .gitignore
--rw-r--r--  1 runner runner 18207 Dec 29 05:16 README.md
-drwxr-xr-x  2 runner runner  4096 Dec 29 05:16 ci-logs
-drwxr-xr-x  5 runner runner  4096 Dec 29 05:16 medchat
-drwxr-xr-x 15 runner runner  4096 Dec 29 05:16 medchat-v2
--rw-r--r--  1 runner runner   464 Dec 29 05:16 package.json
--rw-r--r--  1 runner runner   107 Dec 29 05:16 release-build.log
-drwxr-xr-x  3 runner runner  4096 Dec 29 05:16 scripts
-dist/ отсутствует: сборка не дошла до упаковки артефактов
+Using artifacts of CI run: 52457848629
+[release] download medchat-desktop-linux -> dist/desktop-linux: attempt 1
+[release] download medchat-desktop-nsis -> dist/desktop-nsis: attempt 1
+[release] download medchat-web-static -> dist/web: attempt 1
+[release] download medchat-core-xcframework -> dist/ios: attempt 1
+[release] download medchat-core-linux-x64-gnu -> dist/node: attempt 1
+[release] download medchat-core-uniffi-bindings -> dist/uniffi: attempt 1
+[release] download medchat-android-debug-apk -> dist/android: attempt 1
+[release] downloaded files:
+dist/android/app-debug.apk
+dist/desktop-linux/appimage/Loomed_2.2.0_amd64.AppImage
+dist/desktop-linux/deb/Loomed_2.2.0_amd64.deb
+dist/desktop-nsis/nsis/Loomed_2.2.0_x64-setup.exe
+dist/ios/Info.plist
+dist/ios/ios-arm64/Headers/medchat_coreFFI.h
+dist/ios/ios-arm64/Headers/medchat_coreFFI.modulemap
+dist/ios/ios-arm64/libmedchat_core.a
+dist/ios/ios-arm64_x86_64-simulator/Headers/medchat_coreFFI.h
+dist/ios/ios-arm64_x86_64-simulator/Headers/medchat_coreFFI.modulemap
+dist/ios/ios-arm64_x86_64-simulator/libmedchat_core.a
+dist/node/medchat-core.linux-x64-gnu.node
+dist/uniffi/kotlin/uniffi/medchat_core/medchat_core.kt
+dist/uniffi/swift/medchat_core.swift
+dist/uniffi/swift/medchat_coreFFI.h
+dist/uniffi/swift/medchat_coreFFI.modulemap
+dist/web/assets/AiToolsPage-ENaLxO1I.js
+dist/web/assets/AppointmentsPage-C5bwQANQ.js
+dist/web/assets/BalancePage-kqJDrANC.js
+dist/web/assets/ChatPage-CXDBYBJW.js
+dist/web/assets/ChatsPage-BAkkS5P0.js
+dist/web/assets/ClinicInvitesPage-Bj5yfgy8.js
+dist/web/assets/DashboardPage-Ig9mkY70.js
+dist/web/assets/DevicePairingPage-B5RzmgFM.js
+dist/web/assets/DiagnosticsPage-BYyrapeo.js
+dist/web/assets/DoctorReviewPage-DMt-Pe9g.js
+dist/web/assets/FilesPage-Z89TrNb0.js
+dist/web/assets/GuestConnectPage-i05xODfy.js
+dist/web/assets/InsurancePage-BfpDx6fZ.js
+dist/web/assets/LoginPage-Brvazo7A.js
+dist/web/assets/PasswordField-Bmk__Dea.js
+dist/web/assets/RegisterPage-bZ4sOPna.js
+dist/web/assets/SettingsPage-DjQEWgRs.js
+dist/web/assets/TransferPage-Cce5koSM.js
+dist/web/assets/VitalsPage-DtE064zk.js
+dist/web/assets/VkCallbackPage-D5_WZODm.js
+dist/web/assets/WaitingRoomPage-Bf_eg58v.js
+dist/web/assets/aiClient-BgTJEN93.js
+dist/web/assets/doctorSpecialty-Doee5VDI.js
+dist/web/assets/e2eCrypto-Dvq0Qyff.js
+dist/web/assets/esm-5BKnS6B9.js
+dist/web/assets/index-CNtW_nAU.js
+dist/web/assets/index-zEl9uCOR.css
+dist/web/assets/nacl-fast-CzdrlOe4.js
+dist/web/favicon.svg
+dist/web/icons/icon-180.png
+dist/web/icons/icon-192.png
+dist/web/icons/icon-512.png
+dist/web/icons/maskable-512.png
+dist/web/index.html
+dist/web/manifest.webmanifest
+dist/web/wasm/medchat_olm_wasm.d.ts
+dist/web/wasm/medchat_olm_wasm.js
+dist/web/wasm/medchat_olm_wasm_bg.wasm
+total 172572
+drwxr-xr-x  2 runner runner     4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner     4096 Dec 29 05:49 ..
+-rw-r--r--  1 runner runner 25462500 Dec 29 05:49 Loomed-Android-debug.apk
+-rw-r--r--  1 runner runner  1124916 Dec 29 05:49 Loomed-Web-static.zip
+-rw-r--r--  1 runner runner  2631961 Dec 29 05:49 Loomed-Windows-Setup-unsigned.exe
+-rw-r--r--  1 runner runner 53310257 Dec 29 05:49 Loomed-iOS-MedchatCore-xcframework.zip
+-rwxr-xr-x  1 runner runner 87775736 Dec 29 05:49 Loomed_2.2.0_amd64.AppImage
+-rw-r--r--  1 runner runner  4558918 Dec 29 05:49 Loomed_2.2.0_amd64.deb
+-rw-r--r--  1 runner runner      764 Dec 29 05:49 SHA256SUMS.txt
+-rw-r--r--  1 runner runner    38142 Dec 29 05:49 medchat-core-uniffi-bindings.zip
+-rwxr-xr-x  1 runner runner  1781312 Dec 29 05:49 medchat-core.linux-x64-gnu.node
+=== release run 52459247983 outcome=success Tue Dec 29 05:49:35 UTC 2026 ===
+total 88
+drwxr-xr-x 10 runner runner  4096 Dec 29 05:49 .
+drwxr-xr-x  3 runner runner  4096 Dec 29 05:48 ..
+-rw-r--r--  1 runner runner  1900 Dec 29 05:48 .easignore
+drwxr-xr-x  7 runner runner  4096 Dec 29 05:48 .git
+-rw-r--r--  1 runner runner   159 Dec 29 05:48 .gitattributes
+drwxr-xr-x  4 runner runner  4096 Dec 29 05:48 .github
+-rw-r--r--  1 runner runner   666 Dec 29 05:48 .gitignore
+-rw-r--r--  1 runner runner   862 Dec 29 05:48 .gitleaks.toml
+-rw-r--r--  1 runner runner 18923 Dec 29 05:48 README.md
+drwxr-xr-x  2 runner runner  4096 Dec 29 05:49 assets
+drwxr-xr-x  2 runner runner  4096 Dec 29 05:48 ci-logs
+drwxr-xr-x 10 runner runner  4096 Dec 29 05:49 dist
+drwxr-xr-x  5 runner runner  4096 Dec 29 05:48 medchat
+drwxr-xr-x 15 runner runner  4096 Dec 29 05:48 medchat-v2
+-rw-r--r--  1 runner runner   464 Dec 29 05:48 package.json
+-rw-r--r--  1 runner runner  2639 Dec 29 05:49 release-body.md
+-rw-r--r--  1 runner runner  3618 Dec 29 05:49 release-build.log
+drwxr-xr-x  3 runner runner  4096 Dec 29 05:48 scripts
+dist:
+total 40
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:49 android
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:48 desktop-linux
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:48 desktop-nsis
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:49 ios
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:49 ios-content
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:49 node
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:49 uniffi
+drwxr-xr-x  5 runner runner 4096 Dec 29 05:48 web
+
+dist/android:
+total 24876
+drwxr-xr-x  2 runner runner     4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner     4096 Dec 29 05:49 ..
+-rw-r--r--  1 runner runner 25462500 Dec 29 05:49 app-debug.apk
+
+dist/desktop-linux:
+total 16
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:48 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:48 appimage
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:48 deb
+
+dist/desktop-linux/appimage:
+total 85728
+drwxr-xr-x 2 runner runner     4096 Dec 29 05:48 .
+drwxr-xr-x 4 runner runner     4096 Dec 29 05:48 ..
+-rwxr-xr-x 1 runner runner 87775736 Dec 29 05:48 Loomed_2.2.0_amd64.AppImage
+
+dist/desktop-linux/deb:
+total 4464
+drwxr-xr-x 2 runner runner    4096 Dec 29 05:48 .
+drwxr-xr-x 4 runner runner    4096 Dec 29 05:48 ..
+-rw-r--r-- 1 runner runner 4558918 Dec 29 05:48 Loomed_2.2.0_amd64.deb
+
+dist/desktop-nsis:
+total 12
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:48 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:48 nsis
+
+dist/desktop-nsis/nsis:
+total 2580
+drwxr-xr-x 2 runner runner    4096 Dec 29 05:48 .
+drwxr-xr-x 3 runner runner    4096 Dec 29 05:48 ..
+-rw-r--r-- 1 runner runner 2631961 Dec 29 05:48 Loomed_2.2.0_x64-setup.exe
+
+dist/ios:
+total 12
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:49 MedchatCore.xcframework
+
+dist/ios/MedchatCore.xcframework:
+total 20
+drwxr-xr-x 4 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 1276 Dec 29 05:49 Info.plist
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 ios-arm64
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 ios-arm64_x86_64-simulator
+
+dist/ios/MedchatCore.xcframework/ios-arm64:
+total 51164
+drwxr-xr-x 3 runner runner     4096 Dec 29 05:49 .
+drwxr-xr-x 4 runner runner     4096 Dec 29 05:49 ..
+drwxr-xr-x 2 runner runner     4096 Dec 29 05:49 Headers
+-rw-r--r-- 1 runner runner 52378152 Dec 29 05:49 libmedchat_core.a
+
+dist/ios/MedchatCore.xcframework/ios-arm64/Headers:
+total 52
+drwxr-xr-x 2 runner runner  4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner  4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 37951 Dec 29 05:49 medchat_coreFFI.h
+-rw-r--r-- 1 runner runner   140 Dec 29 05:49 medchat_coreFFI.modulemap
+
+dist/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator:
+total 103596
+drwxr-xr-x 3 runner runner      4096 Dec 29 05:49 .
+drwxr-xr-x 4 runner runner      4096 Dec 29 05:49 ..
+drwxr-xr-x 2 runner runner      4096 Dec 29 05:49 Headers
+-rw-r--r-- 1 runner runner 106069664 Dec 29 05:49 libmedchat_core.a
+
+dist/ios/MedchatCore.xcframework/ios-arm64_x86_64-simulator/Headers:
+total 52
+drwxr-xr-x 2 runner runner  4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner  4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 37951 Dec 29 05:49 medchat_coreFFI.h
+-rw-r--r-- 1 runner runner   140 Dec 29 05:49 medchat_coreFFI.modulemap
+
+dist/ios-content:
+total 20
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+-rw-r--r--  1 runner runner 1276 Dec 29 05:49 Info.plist
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:49 ios-arm64
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:49 ios-arm64_x86_64-simulator
+
+dist/ios-content/ios-arm64:
+total 51164
+drwxr-xr-x 3 runner runner     4096 Dec 29 05:49 .
+drwxr-xr-x 4 runner runner     4096 Dec 29 05:49 ..
+drwxr-xr-x 2 runner runner     4096 Dec 29 05:49 Headers
+-rw-r--r-- 1 runner runner 52378152 Dec 29 05:49 libmedchat_core.a
+
+dist/ios-content/ios-arm64/Headers:
+total 52
+drwxr-xr-x 2 runner runner  4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner  4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 37951 Dec 29 05:49 medchat_coreFFI.h
+-rw-r--r-- 1 runner runner   140 Dec 29 05:49 medchat_coreFFI.modulemap
+
+dist/ios-content/ios-arm64_x86_64-simulator:
+total 103596
+drwxr-xr-x 3 runner runner      4096 Dec 29 05:49 .
+drwxr-xr-x 4 runner runner      4096 Dec 29 05:49 ..
+drwxr-xr-x 2 runner runner      4096 Dec 29 05:49 Headers
+-rw-r--r-- 1 runner runner 106069664 Dec 29 05:49 libmedchat_core.a
+
+dist/ios-content/ios-arm64_x86_64-simulator/Headers:
+total 52
+drwxr-xr-x 2 runner runner  4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner  4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 37951 Dec 29 05:49 medchat_coreFFI.h
+-rw-r--r-- 1 runner runner   140 Dec 29 05:49 medchat_coreFFI.modulemap
+
+dist/node:
+total 1748
+drwxr-xr-x  2 runner runner    4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner    4096 Dec 29 05:49 ..
+-rwxr-xr-x  1 runner runner 1781312 Dec 29 05:49 medchat-core.linux-x64-gnu.node
+
+dist/uniffi:
+total 16
+drwxr-xr-x  4 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x  3 runner runner 4096 Dec 29 05:49 kotlin
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:49 swift
+
+dist/uniffi/kotlin:
+total 12
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 4 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 uniffi
+
+dist/uniffi/kotlin/uniffi:
+total 12
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x 2 runner runner 4096 Dec 29 05:49 medchat_core
+
+dist/uniffi/kotlin/uniffi/medchat_core:
+total 136
+drwxr-xr-x 2 runner runner   4096 Dec 29 05:49 .
+drwxr-xr-x 3 runner runner   4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 127035 Dec 29 05:49 medchat_core.kt
+
+dist/uniffi/swift:
+total 124
+drwxr-xr-x 2 runner runner  4096 Dec 29 05:49 .
+drwxr-xr-x 4 runner runner  4096 Dec 29 05:49 ..
+-rw-r--r-- 1 runner runner 71398 Dec 29 05:49 medchat_core.swift
+-rw-r--r-- 1 runner runner 37951 Dec 29 05:49 medchat_coreFFI.h
+-rw-r--r-- 1 runner runner   140 Dec 29 05:49 medchat_coreFFI.modulemap
+
+dist/web:
+total 32
+drwxr-xr-x  5 runner runner 4096 Dec 29 05:48 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 05:49 ..
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:48 assets
+-rw-r--r--  1 runner runner  524 Dec 29 05:48 favicon.svg
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:48 icons
+-rw-r--r--  1 runner runner 1483 Dec 29 05:48 index.html
+-rw-r--r--  1 runner runner  600 Dec 29 05:48 manifest.webmanifest
+drwxr-xr-x  2 runner runner 4096 Dec 29 05:48 wasm
+
+dist/web/assets:
+total 924
+drwxr-xr-x 2 runner runner   4096 Dec 29 05:48 .
+drwxr-xr-x 5 runner runner   4096 Dec 29 05:48 ..
+-rw-r--r-- 1 runner runner   6125 Dec 29 05:48 AiToolsPage-ENaLxO1I.js
+-rw-r--r-- 1 runner runner   4628 Dec 29 05:48 AppointmentsPage-C5bwQANQ.js
+-rw-r--r-- 1 runner runner   4055 Dec 29 05:48 BalancePage-kqJDrANC.js
+-rw-r--r-- 1 runner runner 144423 Dec 29 05:48 ChatPage-CXDBYBJW.js
+-rw-r--r-- 1 runner runner  13236 Dec 29 05:48 ChatsPage-BAkkS5P0.js
+-rw-r--r-- 1 runner runner   8278 Dec 29 05:48 ClinicInvitesPage-Bj5yfgy8.js
+-rw-r--r-- 1 runner runner   6389 Dec 29 05:48 DashboardPage-Ig9mkY70.js
+-rw-r--r-- 1 runner runner  16737 Dec 29 05:48 DevicePairingPage-B5RzmgFM.js
+-rw-r--r-- 1 runner runner  14424 Dec 29 05:48 DiagnosticsPage-BYyrapeo.js
+-rw-r--r-- 1 runner runner   6206 Dec 29 05:48 DoctorReviewPage-DMt-Pe9g.js
+-rw-r--r-- 1 runner runner   4613 Dec 29 05:48 FilesPage-Z89TrNb0.js
+-rw-r--r-- 1 runner runner   7326 Dec 29 05:48 GuestConnectPage-i05xODfy.js
+-rw-r--r-- 1 runner runner   4827 Dec 29 05:48 InsurancePage-BfpDx6fZ.js
+-rw-r--r-- 1 runner runner  15699 Dec 29 05:48 LoginPage-Brvazo7A.js
+-rw-r--r-- 1 runner runner   1069 Dec 29 05:48 PasswordField-Bmk__Dea.js
+-rw-r--r-- 1 runner runner  14585 Dec 29 05:48 RegisterPage-bZ4sOPna.js
+-rw-r--r-- 1 runner runner  36319 Dec 29 05:48 SettingsPage-DjQEWgRs.js
+-rw-r--r-- 1 runner runner   8189 Dec 29 05:48 TransferPage-Cce5koSM.js
+-rw-r--r-- 1 runner runner   6657 Dec 29 05:48 VitalsPage-DtE064zk.js
+-rw-r--r-- 1 runner runner   1188 Dec 29 05:48 VkCallbackPage-D5_WZODm.js
+-rw-r--r-- 1 runner runner   5165 Dec 29 05:48 WaitingRoomPage-Bf_eg58v.js
+-rw-r--r-- 1 runner runner    981 Dec 29 05:48 aiClient-BgTJEN93.js
+-rw-r--r-- 1 runner runner   1846 Dec 29 05:48 doctorSpecialty-Doee5VDI.js
+-rw-r--r-- 1 runner runner  80314 Dec 29 05:48 e2eCrypto-Dvq0Qyff.js
+-rw-r--r-- 1 runner runner  41319 Dec 29 05:48 esm-5BKnS6B9.js
+-rw-r--r-- 1 runner runner 299121 Dec 29 05:48 index-CNtW_nAU.js
+-rw-r--r-- 1 runner runner  74889 Dec 29 05:48 index-zEl9uCOR.css
+-rw-r--r-- 1 runner runner  41545 Dec 29 05:48 nacl-fast-CzdrlOe4.js
+
+dist/web/icons:
+total 40
+drwxr-xr-x 2 runner runner 4096 Dec 29 05:48 .
+drwxr-xr-x 5 runner runner 4096 Dec 29 05:48 ..
+-rw-r--r-- 1 runner runner 2767 Dec 29 05:48 icon-180.png
+-rw-r--r-- 1 runner runner 2930 Dec 29 05:48 icon-192.png
+-rw-r--r-- 1 runner runner 8677 Dec 29 05:48 icon-512.png
+-rw-r--r-- 1 runner runner 8677 Dec 29 05:48 maskable-512.png
+
+dist/web/wasm:
+total 3464
+drwxr-xr-x 2 runner runner    4096 Dec 29 05:48 .
+drwxr-xr-x 5 runner runner    4096 Dec 29 05:48 ..
+-rw-r--r-- 1 runner runner    5471 Dec 29 05:48 medchat_olm_wasm.d.ts
+-rw-r--r-- 1 runner runner   24977 Dec 29 05:48 medchat_olm_wasm.js
+-rw-r--r-- 1 runner runner 3498386 Dec 29 05:48 medchat_olm_wasm_bg.wasm
+?? assets/
+?? dist/
+?? release-body.md
