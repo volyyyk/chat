@@ -70,7 +70,7 @@ beforeEach(() => {
   // подсовывал бы ключи предыдущего теста.
   chatCounter += 1;
   CHAT = 'chat-' + chatCounter;
-  mockStorage.set('authToken', 'token');
+  mockSecure.set('authToken', 'token');
   global.fetch = jest.fn(async (url, options = {}) => {
     if (url === API + '/keys' && options.method === 'POST') {
       const body = JSON.parse(options.body);

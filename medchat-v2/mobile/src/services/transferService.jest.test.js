@@ -7,6 +7,12 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(async () => {}),
   getItem: jest.fn(async () => null),
 }));
+jest.mock('./secureStorage', () => ({
+  setSecret: jest.fn(async () => {}),
+  getSecret: jest.fn(async () => null),
+  removeSecret: jest.fn(async () => {}),
+  removeSecrets: jest.fn(async () => {}),
+}));
 jest.mock('../config/config', () => ({ API_BASE_URL: 'https://api.example.test' }));
 jest.mock('./e2eCryptoService', () => ({
   bytesToBase64: (bytes) => Buffer.from(bytes).toString('base64'),
