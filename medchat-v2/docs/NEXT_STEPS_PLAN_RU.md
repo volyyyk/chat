@@ -1,0 +1,87 @@
+# Loomed — план дальнейших работ (2026-12-29)
+
+Составлен по состоянию GitHub на 2026-12-29: основная ветка `main` (`be2e2bb4`), релиз `v2.1.1`, открытые PR и issues. Это рабочий план «что делать дальше, что обновить и что доделать»; приоритеты — сверху вниз. Дорожная карта этапов — [ROADMAP.md](ROADMAP.md), фактический статус — [PROJECT_STATUS_AND_PLAN_RU.md](PROJECT_STATUS_AND_PLAN_RU.md).
+
+## 0. Снимок состояния
+
+- `main` = `be2e2bb4` (`chore(ci): release log from run 52445394217 [skip ci]`); последний продуктовый коммит — `729bb989` (merge PR #111 из `feat/closed-beta-2026-12`).
+- CI на `729bb989` зелёный: run `52166173377` (2026-12-27). После docs-коммитов нужно дождаться нового зелёного `CI`.
+- Опубликован релиз [`v2.1.1`](https://github.com/volyyyk/chat/releases/tag/v2.1.1): 8 ассетов, описание с изменениями с `v2.1.0`.
+- Ветки `docs/loomed-product-spec-2026-12` (`710e9a54`) и `chore/full-stack-modernization-2026-12` (`b0262182`) уже влиты в `main` — отдельных действий не требуют.
+- Открыты 9 dependabot-PR от 2026-12-28 (все с красным CI) и issues `#41`, `#42`, `#43`.
+
+## 1. P0 — сделать первыми (стабилизация)
+
+### 1.1. Разобрать dependabot-PR
+
+Правило из [DEPENDENCY_UPDATE_CHECKLIST.md](DEPENDENCY_UPDATE_CHECKLIST.md): не вливать вслепую, проверять лог упавшей job, перебазировать на актуальный `main`, дождаться полного зелёного CI на финальном SHA. Вливать по одному.
+
+| PR | Что обновляет | Упавшие проверки | Что делать |
+|---|---|---|---|
+| #103 | Docker: `node` 26.15.0-alpine → 26.15.1-alpine (`server/`) | Live E2E (PostgreSQL, Redis, S3) | Посмотреть лог Live E2E: если флак — перезапуск; если регрессия образа — фикс/пин |
+| #108 | Android Gradle-группа, 5 обновлений | Release gate, Android client debug APK + unit tests | Проверить совместимость AGP/Kotlin/Compose, починить компиляцию и тесты |
+| #110 | ServerMock Gradle-группа, 5 обновлений | Release gate, ServerMock Kotlin compile | Синхронизировать версии Gradle с #108, починить compile |
+| #112 | npm web-группа, ~10 обновлений | Release gate, Olm web/mobile tests, N-API артефакт | Проверить Vite/React/Olm WASM после обновления, починить тесты |
+| #113 | npm server-группа | Release gate, k6 load smoke, Core benchmarks | Проверить, не флак ли k6/бенчмарков; прогнать серверные тесты |
+| #114 | Expo SDK 58, ~28 обновлений | Release gate, iOS/Android native module compile | Самый крупный риск: проверить Expo/RN-совместимость, при необходимости разбить |
+| #115 | Rust core, ~12 обновлений | Release gate, UniFFI, benchmarks | Проверить криптоядро и биндинги, прогнать core-тесты и benchmarks |
+| #116 | Rust desktop | Release gate, desktop check/installers | Проверить Tauri/zbus-сборку |
+| #117 | Rust `olm-wasm` | Release gate | Проверить сборку WASM и web-тесты Olm |
+
+Порядок: сначала простые (#103, #116, #117), затем Gradle (#108, #110), затем npm (#112, #113), последними — крупные (#115, #114).
+
+### 1.2. Согласовать версионирование
+
+- В файлах проекта (`medchat-v2/package.json`, `web/package.json`, `server/package.json`, мобильные/desktop-манифесты) стоит `2.2.0`, а релиз выпущен как `v2.1.1` — из-за этого Linux-ассеты называются `Loomed_2.2.0_amd64.*`.
+- Решить одно: выпустить `v2.2.0` (новый тег и релиз) либо откатить версии файлов к `2.1.1` до следующего релизного цикла.
+- Добавить в шаблон тела релиза в `.github/workflows/release.yml` раздел «Изменения» (или генерировать changelog из коммитов/PR), чтобы описание не приходилось дописывать вручную.
+
+### 1.3. Открытые issues
+
+- `#43` — Android: завершить QR-приглашения, безопасную передачу данных и регрессию изоляции чатов.
+- `#42` — сделать установку Node-зависимостей воспроизводимой и включить lint.
+- `#41` — проверить, закрыт ли PR #111; если да — закрыть с ссылкой, если нет — актуализировать объём.
+
+### 1.4. Документация, которая ещё отстаёт
+
+Обновлено в этом проходе: корневой [README](../../README.md), [medchat-v2/README.md](../README.md), [ROADMAP.md](ROADMAP.md), [PROJECT_STATUS_AND_PLAN_RU.md](PROJECT_STATUS_AND_PLAN_RU.md), [CLIENT_STATUS.md](CLIENT_STATUS.md), [LOOMED_COMPLETION_MATRIX.md](LOOMED_COMPLETION_MATRIX.md), [DESIGN.md](../DESIGN.md) (базовая ветка `main`), [BRANCH_PREVIEW.md](BRANCH_PREVIEW.md) (витрина `main`), [docs/README.md](README.md), этот план.
+
+Остаётся обновить:
+
+- **API.md** — нет описаний маршрутов ИИ (`aiController`), RPM/vitals, приёмной, FHIR (`fhirController`), партнёрского API и ключей (`partnerController`, `partnerKeysController`), платёжных адаптеров (`paymentController`), метрик.
+- **ARCHITECTURE.md** — добавить новые подсистемы и интеграции декабря.
+- **readme_for_AI.md** — обновить список контроллеров/маршрутов и контрактов, если он отстаёт от `server/src/routes`.
+- **legal-russia/** — исторические срезы; обновлять по мере юридического ревью, не переписывать задним числом.
+
+## 2. P1 — доделать продукт (закрытая бета)
+
+1. **E2EE-проверки:**
+   - Android → web: проверить расшифровку в обычном профиле браузера (в живом тесте конверт сохранён сервером, расшифровка в браузере не проверена).
+   - iOS и desktop: проверить runtime Olm-v1 и fallback `x25519-box`; сейчас это каркасы.
+   - Зафиксировать результаты в [OLM_INTEGRATION_STATUS.md](OLM_INTEGRATION_STATUS.md) и [CLIENT_STATUS.md](CLIENT_STATUS.md).
+2. **Новые модули декабря вживую:** пройти пользовательские сценарии ИИ-инструментов, RPM, приёмной, страховых на web и Android; добавить e2e/интеграционные тесты API для них; проверить права ролей и soft-delete.
+3. **Push для Kotlin-клиента:** подключить FCM/APNs (нужны ключи владельца), проверить обработку недействительных токенов; Expo Push уже есть.
+4. **Staging-контур:** сервер на VPS/облаке, домен + TLS, постоянные PostgreSQL/Redis/MinIO, backup/restore, мониторинг и алерты.
+5. **Сборки под устройства:**
+   - Android APK/AAB: релизная сборка, R8, подпись, тест на физическом устройстве (в CI APK намеренно не собирается).
+   - iOS: Xcode-сборка на macOS (в текущей среде недоступна), xcframework уже в релизе.
+   - Desktop: подпись установщиков и автообновление — [DESKTOP_RELEASE.md](DESKTOP_RELEASE.md).
+6. **Закрыть хвосты закрытой беты** по [LOOMED_COMPLETION_MATRIX.md](LOOMED_COMPLETION_MATRIX.md): статусы PARTIAL/PROTOTYPE/NOT IMPLEMENTED, включая удаление, многодевайсную доставку и ограничения восстановления.
+
+## 3. P2 — следующие этапы продукта
+
+По [ROADMAP.md](ROADMAP.md):
+
+- **Этап B:** перенос устройств через Wi-Fi (mDNS), BLE GATT, relay с chunked resume, отчёт «перенесено / осталось».
+- **Этап C:** группы на MLS (RFC 9420), E2EE-звонки (SFrame + SFU), PQ для долговременных ключей.
+- **Этап D:** ACK после долговременного сохранения, многодевайсная доставка, подписанное удаление «у обоих».
+- **Этап E:** iOS/Android/desktop релизные сборки и подписи.
+- **Этап F:** независимый аудит криптографии и пентест, TLS-верификация, юридическое ревью (152-ФЗ/323-ФЗ, e-рецепты, 2FA UI, retention/cleanup), production-хостинг.
+
+## 4. Что нужно от владельца
+
+- Подписные сертификаты Android, Apple Developer и macOS-раннер для iOS.
+- Ключи FCM/APNs для push в Kotlin-клиенте.
+- Хостинг/домен/TLS для staging и production.
+- Решение по нумерации версий (`2.1.1` vs `2.2.0`).
+- Запуск независимого аудита и юридической проверки перед реальными данными.

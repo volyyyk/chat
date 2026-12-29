@@ -1,194 +1,193 @@
-# 🏥 Loomed — телемедицинская платформа «клиника — врачи — пациенты»
+<div align="center">
 
-![CI](https://github.com/volyyyk/chat/actions/workflows/ci.yml/badge.svg?branch=main)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Stack](https://img.shields.io/badge/stack-Node%20%2B%20React%20Native%20%2B%20React-64c8c8.svg)
-![E2E](https://img.shields.io/badge/E2E-X25519%20%2B%20NaCl%20box-green.svg)
+<img src="medchat-v2/mobile/assets/icon.png" alt="Loomed" width="96" height="96" />
 
-**Loomed v2** — функциональный прототип телемедицинской платформы для тестирования сценариев «клиника — врач — пациент»: чаты, записи, рецепты, файлы, тестовый баланс, E2E-конверты и нативные клиенты. CI проверяет сборку и тесты, но проект **не готов к работе с реальными пациентами**: нет независимого криптографического/пентест-аудита, production-подписей приложений, завершённой юридической и эксплуатационной подготовки.
+# Loomed
 
-> **Актуальный статус, честный список готового/неготового и пошаговый план:** [PROJECT_STATUS_AND_PLAN_RU.md](medchat-v2/docs/PROJECT_STATUS_AND_PLAN_RU.md). Документ обновляется по фактическим проверкам GitHub Actions и не приравнивает зелёный CI к готовому релизу.
->
-> **Прогресс разработки: ~57% по этапам roadmap** (оценка: 2 этапа завершены, 4 частично реализованы, 1 отложен/необязателен). Это оценка объёма разработки, а не процент безопасности или готовности к релизу. **Готовность к работе с реальными медицинскими данными: 0%** до закрытия P0 security/legal/operator gaps.
+**Защищённый мессенджер и рабочее пространство для клиники, врача и пациента**
 
-## Состояние рабочей ветки `feat/closed-beta-2026-12`
+Сквозное шифрование · чаты и файлы · записи и e-рецепты · клинические инструменты
 
-- **Бренд.** Пользовательские поверхности показывают LOOMED: заголовок
-  страницы, PWA-манифест и иконки, экраны входа, регистрации, гостевого
-  приглашения, навигация, mobile display name и splash. Старые технические
-  идентификаторы (ключи хранилища, схема `medchat://`, имена пакетов) не
-  переименованы намеренно — это совместимость, а не бренд. Страж:
-  `medchat-v2/web/scripts/brand-guard.test.mjs` проверяет и исходники, и
-  production-сборку.
-- **Вход и регистрация.** Переделаны в редакционную композицию Quiet Clinic
-  (см. [DESIGN.md](medchat-v2/DESIGN.md), раздел 19.2): две панели, серифный
-  заголовок, ошибки рядом с полями, светлая и тёмная темы, 360–1440 px.
-- **Профессия врача «Другое».** При выборе «Другое» появляется обязательное
-  поле своей специальности (до 100 символов, trim), сервер повторно проверяет
-  правило, значение хранится в `doctors.custom_specialty` и видно
-  администратору клиники в очереди проверки.
-- **Витрина ветки.** Отдельный порт, не 3000:
-  [BRANCH_PREVIEW.md](medchat-v2/docs/BRANCH_PREVIEW.md).
+[![CI](https://github.com/volyyyk/chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/volyyyk/chat/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/volyyyk/chat?label=release&color=2f6f5e)](https://github.com/volyyyk/chat/releases)
+[![Node](https://img.shields.io/badge/Node-26-3c873a)](https://nodejs.org/)
+[![Web](https://img.shields.io/badge/Web-React%2019%20%2B%20Vite%208-149eca)](medchat-v2/web)
+[![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3ddc84)](medchat-v2/android)
+[![Rust](https://img.shields.io/badge/Core-Rust%20%2B%20UniFFI%20%2B%20N--API-dea584)](medchat-v2/core)
+[![Desktop](https://img.shields.io/badge/Desktop-Tauri%202-24c8db)](medchat-v2/desktop)
 
----
+[Возможности](#-возможности) · [Клиенты](#-клиенты) · [Архитектура](#-архитектура) · [Быстрый старт](#-быстрый-старт) · [Документация](#-документация) · [Дорожная карта](#-дорожная-карта)
 
-## 🔑 Ключевые фишки
+</div>
 
-- **Сквозное E2E-шифрование переписки (X25519 + NaCl box)**: текст сообщения
-  шифруется **на устройстве отправителя**; сервер получает и хранит только
-  шифротекст — plaintext в БД физически отсутствует. Приватный ключ никогда
-  не покидает устройство; администраторы (clinic_admin/system_admin) **не могут
-  читать переписку** — они не участники E2E-разговора. Если у любого участника
-  нет активного совместимого ключа, клиент блокирует отправку (fail-closed):
-  plaintext-fallback запрещён. Реестр публичных ключей: модель UserKey + API
-  (`POST /api/keys`, `GET /api/chats/:id/keys`), ротация и деактивация ключей.
-- **Платные сообщения с честной экономикой**: первое сообщение бесплатно, окно
-  30 дней после приёма бесплатно, далее — списание с тестового баланса (50 ₽) в
-  SQL-транзакции с row-locks (`SELECT ... FOR UPDATE`) — двойного списания и
-  отрицательного баланса не бывает физически. Сплит дохода **врачу 80 % / клинике 20 %**
-  с override на клинику.
-- **Real-time чаты (Socket.IO) с проверкой членства**: `joinChat` в чужую комнату
-  возвращает `forbidden` — сервер сам джойнит комнаты только после проверки
-  `canAccessChat` по БД. 40 параллельных сообщений без потерь (в smoke-тесте).
-  E2E-конверты приходят и через сокет: клиент расшифровывает локально.
-- **Голосовые сообщения и файлы**: запись m4a через Expo Audio, загрузка в MinIO (S3),
-  MIME-фильтр, файлы врача автоудаляются через 3 дня.
-- **Электронные рецепты**: врач создаёт, «подписывает» (`POST /:id/sign`), пациент
-  видит только подписанные; печатная форма HTML со специальностями врача.
-- **Записи на приём**: подтверждение врачом, отмена, статусы, окно бесплатных
-  сообщений привязано к completed-приёму.
-- **4 роли с RBAC**: `system_admin / clinic_admin / doctor / patient`;
-  ownership-проверки на каждом эндпоинте (чужие чаты/транзакции/рецепты → 403,
-  покрыто IDOR-тестами).
-- **Базовые меры безопасности и автотесты**: bcrypt-12, JWT HS256 с пиннингом алгоритма,
-  ротация + revoke refresh-токенов, Joi stripUnknown на всех роутах, rate-limit
-  (Redis с fallback), fail-fast на слабый JWT_SECRET, privateKey не покидает
-  сервер, цены только серверные (клиентские суммы игнорируются), серверная
-  валидация E2E-конвертов (лимиты размеров, пустой content, бокс отправителя).
-- **Запуск «по кнопке»**: `medchat-v2/launcher` поднимает docker-инфраструктуру, создаёт
-  `server/.env`, сид, сервер (:5000), web-клинику (:3002) и Expo-пациента одной командой
-  (`node launch.js`) или кликом (`start-loomed.cmd` / `start-loomed-lan.cmd` на Windows).
-  Инструкция для ПК, Android, iPhone и разных сетей (LAN, бесплатный HTTPS-туннель, VPS):
-  [`medchat-v2/docs/LAUNCH_AND_DEVICES.md`](medchat-v2/docs/LAUNCH_AND_DEVICES.md).
-- **CI с e2e на каждый пуш**: unit + integration + security без БД, плюс
-  e2e-smoke по основным ролям против Postgres+Redis; диагностические логи
-  загружаются как краткоживущие GitHub Actions Artifacts (не коммитятся в main).
-- **Честная карта проекта для ИИ и людей**: `docs/readme_for_AI.md` — все контракты,
-  socket-протокол, платёжная логика, E2E-контракт и **все заплатки и компромиссы**
-  задокументированы.
+> [!IMPORTANT]
+> **Статус: закрытая бета на синтетических данных.** Проект нельзя использовать для диагностики, лечения или хранения реальных медицинских данных: независимый криптографический аудит, пентест, production-подписи приложений и юридическая проверка ещё не пройдены. Подробно — в [SECURITY_AUDIT.md](medchat-v2/docs/SECURITY_AUDIT.md) и [PROJECT_STATUS_AND_PLAN_RU.md](medchat-v2/docs/PROJECT_STATUS_AND_PLAN_RU.md). Последний релиз — [`v2.1.1`](https://github.com/volyyyk/chat/releases/tag/v2.1.1) (в файлах проекта версия `2.2.0`).
 
-## 💪 Преимущества
+## 🩺 Что такое Loomed
 
-- **Конфиденциальность по построению**: содержимое сообщений недоступно даже
-  оператору сервера (E2E, шифротекст-only в БД); модель доверия и остаточные
-  ограничения честно зафиксированы в LEGAL.md §2.
-- **Прозрачность**: ни одного «магического» блока — платёжная логика, права доступа
-  и криптодокументированы; мёртвый/сломанный код не копится, а вычищается
-  (старое мёртвое «E2E» удалено, настоящее E2E спроектировано заново: X25519
-  key exchange + серверный реестр публичных ключей).
-- **Устойчивость к регрессиям**: зелёный CI обязателен, smoke покрывает все роли
-  и негативные сценарии (403/409/402), security-наборы проверяют JWT, регистрацию,
-  платежи и IDOR.
-- **Документы для юридической проработки**: LEGAL / PRIVACY_POLICY / OFFER — черновая
-  техническая база, не юридическое заключение и не подтверждение соответствия 152-ФЗ,
-  323-ФЗ, 149-ФЗ или требованиям ФСТЭК. Перед эксплуатацией нужна проверка специалистами.
-- **Понятный путь роста**: стратегия перехода к нативным клиентам (iOS/Android/
-  Windows/Linux) и вынесения горячих блоков на Rust —
-  [`medchat-v2/docs/ROADMAP.md`](medchat-v2/docs/ROADMAP.md).
-- **Минимальный порог входа**: тестовые аккаунты, seed-команда, docker-compose,
-  лаунчер, пошаговый GETTING_STARTED.
-- **Фактический статус платформ**: [CLIENT_STATUS.md](medchat-v2/docs/CLIENT_STATUS.md) —
-  проверенные возможности, ограничения QR-flow, E2E и правила CI.
+Loomed (прежнее рабочее название — MedChat) объединяет в одном защищённом контуре:
+
+- **мессенджер «клиника — врач — пациент»** со сквозным шифрованием, файлами, голосовыми и видео;
+- **кабинет клиники и врача**: роли и права, приглашения по QR, записи, e-рецепты, карточка пациента, проверка документов;
+- **клинические инструменты**: ИИ-выжимка чата, расшифровка голоса, черновик рецепта, удалённый мониторинг показателей (RPM), приёмная/зал ожидания, страховые случаи;
+- **интеграции**: FHIR, партнёрский API с ключами, платёжные адаптеры, метрики и вебхуки;
+- **нативные и веб-клиенты** на общем Rust-ядре криптографии.
+
+Сервер хранит только шифротекст сообщений и метаданные. Вся криптография выполняется на устройствах пользователей в протоколе `olm-v1` (Olm/Double Ratchet) с постквантовым гибридом `ML-KEM-768` и фолбэком `x25519-box`.
+
+## ✨ Возможности
+
+### 🔐 Безопасность и сквозное шифрование
+
+| Возможность | Состояние |
+|---|---|
+| `olm-v1` (Olm/Double Ratchet) по умолчанию там, где совместимы обе стороны | Web + Android, живой тест на эмуляторе |
+| Постквантовый режим — гибрид `ML-KEM-768` в конверте `v3` | Кнопка в настройках, включён по умолчанию |
+| Фолбэк `x25519-box` при несовместимости сторон | Fail-closed: без активного ключа отправка блокируется |
+| QR-сопряжение устройств и QR-перенос аккаунта | Web + Android + сервер |
+| Восстановление списка переписок из серверных метаданных | Есть; старые сообщения без локального ключа расшифровать нельзя по построению |
+| Защита от downgrade конвертов, валидация публичных ключей, права на создание чата | Сервер |
+| RBAC (`system_admin` / `clinic_admin` / `doctor` / `patient`), ownership-проверки, IDOR-тесты | Сервер |
+| bcrypt-12, JWT HS256 с пиннингом алгоритма, ротация и отзыв refresh-токенов, rate-limit (Redis + fallback) | Сервер |
+
+### 💬 Коммуникации
+
+- Личные чаты врача и пациента, real-time через Socket.IO, статусы доставки и прочтения.
+- Вложения в MinIO (файлы, изображения, голосовые сообщения), временное хранение с TTL по умолчанию 3 суток.
+- Шифрованные резервные копии чатов, перенос и удаление данных.
+- Push-уведомления: адаптер Expo, обработка недействительных токенов.
+
+### 🏥 Клиника и телемедицина
+
+- Запись на приём, расписание, проверка документов врача, приглашения клиники по QR.
+- Электронные рецепты и тестовый баланс пациента (бесплатное окно 30 дней, комиссия платформы 80/20).
+- **ИИ-инструменты**: выжимка чата, расшифровка голоса, черновик рецепта с оценкой качества и локальным фолбэком.
+- **RPM-показатели** (vitals), **приёмная/зал ожидания**, **страховые случаи** (insurance claims).
+- **FHIR**, **партнёрский API** с управляемыми API-ключами, **платёжные адаптеры**, серверные метрики.
+- Чувствительные данные защищены мягким удалением (`deleted_at`), миграции `0022–0027`.
+
+## 📱 Клиенты
+
+| Клиент | Стек | Назначение |
+|---|---|---|
+| [`medchat-v2/web`](medchat-v2/web) | React 19, Vite 8, PWA | Основное рабочее место врача и клиники + гостевой вход пациента |
+| [`medchat-v2/android`](medchat-v2/android) | Kotlin, Jetpack Compose | Основной нативный Android-клиент |
+| [`medchat-v2/mobile`](medchat-v2/mobile) | React Native, Expo SDK 58 | Legacy/reference-клиент, EAS-сборки |
+| [`medchat-v2/ios`](medchat-v2/ios) | Swift, UniFFI | Каркас iOS-клиента, xcframework и smoke-сборка |
+| [`medchat-v2/desktop`](medchat-v2/desktop) | Tauri 2, Rust | Desktop-каркас, неподписанные установщики Linux/Windows |
+| [`medchat-v2/server`](medchat-v2/server) | Node.js 26, Express, PostgreSQL, Redis, MinIO | API, Socket.IO, миграции, фоновые задачи |
+| [`medchat-v2/core`](medchat-v2/core) | Rust, UniFFI, napi-rs, WASM | Общее криптоядро и биндинги |
+
+Подробная матрица готовности и ограничений — [CLIENT_STATUS.md](medchat-v2/docs/CLIENT_STATUS.md).
+
+## 🧱 Архитектура
+
+```mermaid
+flowchart LR
+  subgraph Clients["Клиенты (расшифровка только здесь)"]
+    W[Web / PWA]
+    A[Android Kotlin]
+    M[Expo / RN]
+    I[iOS Swift]
+    D[Desktop Tauri]
+  end
+
+  subgraph Edge["API"]
+    API[Node.js 26 · Express · Socket.IO]
+    BG[Фоновые задачи · Exponential Backoff · Webhooks]
+  end
+
+  subgraph Data["Хранилище"]
+    PG[(PostgreSQL 16–19)]
+    R[(Redis)]
+    S3[(MinIO / S3)]
+  end
+
+  W & A & M & I & D -->|E2EE-конверты · HTTPS/WSS| API
+  API --> BG
+  API --> PG & R & S3
+  C[[Rust core: olm · x25519-box · ML-KEM-768]] -.UniFFI / N-API / WASM.-> W & A & I & D
+```
+
+- Модель доверия и протокол — [E2E_PROTOCOL.md](medchat-v2/docs/E2E_PROTOCOL.md), [OLM_INTEGRATION_STATUS.md](medchat-v2/docs/OLM_INTEGRATION_STATUS.md).
+- Компоненты и API — [ARCHITECTURE.md](medchat-v2/docs/ARCHITECTURE.md), [API.md](medchat-v2/docs/API.md).
 
 ## 🚀 Быстрый старт
 
-Для первого запуска на Windows/Android используй пошаговую инструкцию
-[medchat-v2/docs/FIRST_TEST_RUN.md](medchat-v2/docs/FIRST_TEST_RUN.md): там описаны локальный backend и тестовые клиенты. Перед тестированием смотри
-[матрицу клиентов](medchat-v2/docs/CLIENT_STATUS.md), чтобы не путать reference-клиент и основной Android-клиент. Список бюджетных VPS в РФ и инструкция установки Docker: [TEST_HOSTING_RU.md](medchat-v2/docs/dock/TEST_HOSTING_RU.md).
+Нужны Node.js 26+, Docker (PostgreSQL, Redis, MinIO). Пошагово для Windows/Android/iPhone — в [FIRST_TEST_RUN.md](medchat-v2/docs/FIRST_TEST_RUN.md) и [LAUNCH_AND_DEVICES.md](medchat-v2/docs/LAUNCH_AND_DEVICES.md).
 
 ```bash
-# Вариант 0 — API + веб-клиент одной командой (из корня репозитория):
-npm start             # API на :5000, веб-клиент на :3000, /api проксируется на API
+# Вариант 1 — запуск «по кнопке» (меню: clinic / doctor / patient / all):
+cd medchat-v2/launcher && node launch.js
 
-# Вариант 1 — запуск «по кнопке»:
-cd medchat-v2/launcher && node launch.js     # меню: clinic / doctor / patient / all
-
-# Вариант 2 — вручную:
+# Вариант 2 — вручную: API + веб-клиент
 cd medchat-v2/server
 cp .env.example .env && npm install
-npm run seed:test     # тестовые данные
-npm run dev           # API на :3000
+npm run seed:test
+npm run dev            # API на :5000
+
+cd ../web && npm install && npm run dev   # Web-клиент
+
+# Тесты
+cd medchat-v2/server && npm test          # unit + integration + security
+cd medchat-v2/server && npm run test:smoke # e2e по всем ролям
 ```
 
-Тестовые аккаунты (пароль у всех `Test1234!`): `admin@medchat.test` (clinic_admin),
-`doctor@medchat.test` (врач), `patient1@medchat.test` (200 ₽), `patient2@medchat.test` (1000 ₽).
+Тестовые аккаунты (пароль у всех `Test1234!`): `admin@medchat.test` (clinic_admin), `doctor@medchat.test` (врач), `patient1@medchat.test` (200 ₽), `patient2@medchat.test` (1000 ₽).
 
-Тесты: `npm test` (unit+integration+security, БД мокается), `npm run test:smoke` (e2e по всем ролям).
+## 🚢 Релизы и CI
 
-## 📊 Реальный статус
-
-- **Backend:** API, тестовый баланс, чаты, записи, рецепты, файлы и тестовые сценарии реализованы; реальные платёжные шлюзы и SMS не подключены.
-- **E2E:** X25519/NaCl-конверты используются нативными клиентами; при отсутствии ключа отправка блокируется, plaintext-fallback отключён. Double Ratchet доступен как дополнительный режим. Протокол требует независимого криптографического аудита.
-- **Android:** Kotlin/Compose-клиент проходит CI smoke/type-check; APK не собирается в CI: выполняются только Kotlin/Compose compile и unit tests. Подпись и Play Console не настроены.
-- **iOS:** Swift/UniFFI smoke и xcframework собираются в CI; TestFlight/подписанного IPA пока нет.
-- **Desktop:** Tauri-установщики собираются в CI, но не подписаны; автообновление не настроено.
-- **Инфраструктура:** локальный Compose — тестовый контур; публичного production-хостинга, домена, TLS и расписания резервного копирования ещё нет.
-- **Эксплуатация:** только синтетические данные. Не использовать для диагностики, лечения или хранения медицинских данных.
-
-CI зелёный означает, что автоматические проверки прошли на конкретном commit, а не что продукт готов к промышленному использованию.
+- Все релизы и готовые сборки — в [GitHub Releases](https://github.com/volyyyk/chat/releases) (Linux `.deb`/`.AppImage`, Windows NSIS, статический web-бандл, iOS xcframework, `.node`-ядро, UniFFI-биндинги, `SHA256SUMS.txt`).
+- Релиз запускается пушем ветки `release/vX.Y.Z`; ассеты берутся из последнего зелёного прогона `CI` на `main`.
+- CI проверяет сервер, реальный PostgreSQL, web-сборку, Olm web/mobile, Rust core, cargo/npm audit, Android/Expo/iOS/desktop, k6 и fuzz smoke.
+- Зелёный CI означает проверку конкретного commit, а не готовность продукта к эксплуатации.
 
 ## 🧭 Дорожная карта
 
-Единственная актуальная карта — [`medchat-v2/docs/ROADMAP.md`](medchat-v2/docs/ROADMAP.md)
-(старые `ROADMAP_NATIVE.md` и `ROADMAP_SIMPLE.md` помечены как архив).
-Платформенный план ниже сохранён как история решений:
+- **Единая дорожная карта:** [ROADMAP.md](medchat-v2/docs/ROADMAP.md)
+- **План ближайших работ (2026-12-29):** [NEXT_STEPS_PLAN_RU.md](medchat-v2/docs/NEXT_STEPS_PLAN_RU.md)
+- **Фактический статус и открытые вопросы:** [PROJECT_STATUS_AND_PLAN_RU.md](medchat-v2/docs/PROJECT_STATUS_AND_PLAN_RU.md)
+- **Матрица завершённости закрытой беты:** [LOOMED_COMPLETION_MATRIX.md](medchat-v2/docs/LOOMED_COMPLETION_MATRIX.md)
 
-1. **Общее ядро** — контрактные API-сценарии выполнены; RN-клиент оставлен reference, общая криптография и ratchet вынесены в Rust.
-2. **Rust-ядро** (`libmedchat_core`): AES-GCM, хэши, Double Ratchet (прототип +
-   персистентность save/restore, postcard); UniFFI-биндинги для Swift/Kotlin,
-   napi-rs для Node — готовы (гайд подключения — `docs/INTEGRATION_BINDINGS.md`).
-3. **iOS (Swift/SwiftUI)** и **Android (Kotlin/Jetpack Compose)** — каркасы, сервисы и CI smoke готовы; APK packaging отключён в CI и не выполняется в рамках текущей задачи; production-подписи/TestFlight/Play Console — отдельные операторские задачи.
-4. **Desktop**: Tauri 2 (Rust) — Windows `.exe` и Ubuntu `.deb`/AppImage из одной кодовой базы (каркас готов, установщики `.deb`/AppImage/`.exe` собираются в CI; секреты Double Ratchet — в Credential Manager/libsecret; подписи, автоапдейт и чек-лист релиза — гайд medchat-v2/docs/DESKTOP_RELEASE.md). E2E-конверты x25519-box (этап 7) — рабочий клиентский путь: ключ устройства в secure storage (medchat.e2e), шифрование/расшифровка в Rust-ядре, wire-формат байт-в-байт совместим с мобильным клиентом; при неполном покрытии ключами отправка блокируется, plaintext-fallback отключён.
-5. **Серверные горячие пути** на Rust (napi-rs) — начато (этап 6): SHA-256 checksum в medchat-core + napi + серверная обёртка с fallback на node:crypto; чексуммы целостности бэкапов и gzip-сжатие бэкапов (до шифрования, flate2 + честный fallback) подключены, k6-нагрузочный в CI (фиксированный профиль, p95 гейтится); при росте — отдельный websocket-gateway.
-6. **E2E-шифрование**: X25519 + NaCl box для сообщений/файлов/голосовых и Double Ratchet
-   интегрированы в нативные клиенты; текущая инициализация использует X3DH-lite без prekeys.
-   Нужны независимый аудит, проверка гарантий forward secrecy и устранение автоматического
-   подтвердить fail-closed enforcement во всех релизных клиентах до реального использования.
-7. C#/.NET и Java — точечно (WinAPI-интеграции, JVM-интеграции), а не по умолчанию.
+Коротко: сейчас закрываем dependabot-обновления зависимостей и остатки ручных проверок E2EE (Android → web, iOS/Desktop), затем — тестовый staging с HTTPS и резервными копиями, push для Kotlin-клиента, подписанные сборки; дальше по roadmap — перенос устройств, группы MLS и E2EE-звонки.
 
-## 🔒 Безопасность и право
+## 📚 Документация
 
-В репозитории есть внутренний security review и автоматические проверки: саморегистрация
-админов запрещена, цены фиксируются сервером, JWT с пиннингом, IDOR покрыты тестами.
-Независимый внешний пентест/криптографический аудит НЕ проводился. Сквозное E2E-шифрование
-содержимого сообщений включено: сервер хранит только шифротекст (контракт —
-`docs/readme_for_AI.md`, раздел «E2E-контракт»); остаточные ограничения честно
-перечислены в LEGAL.md §2. Реальные платёжные шлюзы отключены (только тестовый
-баланс) — осознанное решение владельца. Проект **не является** сертифицированным
-медизделием и не аттестован ФСТЭК; эксплуатация с реальными пациентами требует
-юридической доработки оператора (см. `medchat-v2/docs/LEGAL.md`). Лицензия — **MIT**
-(без гарантий).
-
-Подробности: [SECURITY_AUDIT](medchat-v2/docs/SECURITY_AUDIT.md) ·
-[LEGAL](medchat-v2/docs/LEGAL.md) · [PRIVACY_POLICY](medchat-v2/docs/PRIVACY_POLICY.md) ·
-[OFFER](medchat-v2/docs/OFFER.md)
-
-## 🗂 Структура репозитория
-
-| Папка | Что это |
+| Документ | О чём |
 |---|---|
-| `medchat/` | MedChat v1 — legacy, заморожен |
-| `medchat-v2/server` | Node/Express/Sequelize/PostgreSQL/Redis/Socket.IO API |
-| `medchat-v2/mobile` | React Native / Expo (все роли, E2E-криптография) |
-| `medchat-v2/web` | React-клиент клиники/админа |
-| `medchat-v2/launcher` | запуск «по кнопке» (папка самостоятельная и удаляемая) |
-| `medchat-v2/desktop` | Desktop-клиент (Tauri 2, Rust) — этап 5 |
-| `medchat-v2/core` | Rust-криптоядро medchat-core (napi + UniFFI-биндинги) |
-| `medchat-v2/docs` | API, ARCHITECTURE, DEPLOYMENT, LEGAL, roadmap и др. |
-| `medchat-v2/docs/dock` | Инструкции запуска и недорогие варианты тестового хостинга в РФ |
+| [PROJECT_STATUS_AND_PLAN_RU.md](medchat-v2/docs/PROJECT_STATUS_AND_PLAN_RU.md) | Главный документ для владельца: проверено / не готово / следующие шаги |
+| [ROADMAP.md](medchat-v2/docs/ROADMAP.md) | Единственная актуальная дорожная карта |
+| [NEXT_STEPS_PLAN_RU.md](medchat-v2/docs/NEXT_STEPS_PLAN_RU.md) | План дальнейших работ, что обновить и что доделать |
+| [CLIENT_STATUS.md](medchat-v2/docs/CLIENT_STATUS.md) | Матрица клиентов и их возможностей |
+| [E2E_PROTOCOL.md](medchat-v2/docs/E2E_PROTOCOL.md) · [OLM_INTEGRATION_STATUS.md](medchat-v2/docs/OLM_INTEGRATION_STATUS.md) | Протокол шифрования и статус Olm-v1/PQ |
+| [ARCHITECTURE.md](medchat-v2/docs/ARCHITECTURE.md) · [API.md](medchat-v2/docs/API.md) | Архитектура и HTTP API |
+| [LAUNCH_AND_DEVICES.md](medchat-v2/docs/LAUNCH_AND_DEVICES.md) · [DEPLOY.md](medchat-v2/docs/DEPLOY.md) | Запуск, устройства, Docker-контур |
+| [SECURITY_AUDIT.md](medchat-v2/docs/SECURITY_AUDIT.md) · [PRODUCTION_CHECKLIST.md](medchat-v2/docs/PRODUCTION_CHECKLIST.md) | Безопасность и готовность к эксплуатации |
+| [LEGAL.md](medchat-v2/docs/LEGAL.md) · [PRIVACY_POLICY.md](medchat-v2/docs/PRIVACY_POLICY.md) · [OFFER.md](medchat-v2/docs/OFFER.md) | Черновики юридических документов (не заключение юриста) |
+| [readme_for_AI.md](medchat-v2/docs/readme_for_AI.md) | Техническая карта контрактов и компромиссов для разработчиков и ИИ |
+| [medchat-v2/README.md](medchat-v2/README.md) · [docs/README.md](medchat-v2/docs/README.md) | README подпроекта и полный индекс документации |
 
-## 🤖 ИИ-агентам и новым разработчикам
+## ⚠️ Ограничения
 
-Читать первым: [`medchat-v2/docs/readme_for_AI.md`](medchat-v2/docs/readme_for_AI.md) —
-структура, контракты, платёжная логика, socket-протокол, E2E-контракт и честный
-список заплаток.
+- **Только синтетические данные.** Нет независимого аудита криптографии и пентеста, нет production-подписей приложений и завершённой юридической/эксплуатационной подготовки.
+- **Реальные платежи, SMS, Telegram/WhatsApp/VK и почта не подключены**; платёжные адаптеры работают в тестовом контуре.
+- **Android APK не собирается в CI** (только compile + unit tests); iOS IPA/TestFlight и подпись desktop не настроены.
+- **Публичного production-хостинга** (домен, TLS, постоянные БД, backup/restore, мониторинг) ещё нет.
+
+## 📁 Структура репозитория
+
+```text
+.
+├── README.md                  # эта страница
+└── medchat-v2/
+    ├── server/                # Node.js API, Socket.IO, миграции, тесты
+    ├── web/                   # React 19 + Vite 8 PWA
+    ├── android/               # Kotlin + Jetpack Compose
+    ├── mobile/                # Expo / React Native (reference)
+    ├── ios/                   # Swift + UniFFI
+    ├── desktop/               # Tauri 2
+    ├── core/                  # Rust crypto core + bindings
+    ├── launcher/              # запуск «по кнопке»
+    ├── docs/                  # вся документация
+    └── DESIGN.md              # дизайн-система «Тихая клиника»
+```
