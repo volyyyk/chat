@@ -63,7 +63,7 @@
 3. **Push для Kotlin-клиента:** подключить FCM/APNs (нужны ключи владельца), проверить обработку недействительных токенов; Expo Push уже есть.
 4. **Staging-контур:** сервер на VPS/облаке, домен + TLS, постоянные PostgreSQL/Redis/MinIO, backup/restore, мониторинг и алерты.
 5. **Сборки под устройства:**
-   - Android APK/AAB: релизная сборка, R8, подпись, тест на физическом устройстве (в CI APK намеренно не собирается).
+   - Android APK/AAB: debug APK собирается в CI и приложен к релизу `v2.2.0` (`Loomed-Android-debug.apk`); release-сборка с R8 (`isMinifyEnabled`/`isShrinkResources`, `proguard-rules.pro`) и `signingConfig` из переменных `ANDROID_KEYSTORE_*` настроена, проверяется в CI шагом `assembleRelease`; release-подпись и тест на физическом устройстве — за владельцем.
    - iOS: Xcode-сборка на macOS (в текущей среде недоступна), xcframework уже в релизе.
    - Desktop: подпись установщиков и автообновление — [DESKTOP_RELEASE.md](DESKTOP_RELEASE.md).
 6. **Закрыть хвосты закрытой беты** по [LOOMED_COMPLETION_MATRIX.md](LOOMED_COMPLETION_MATRIX.md): статусы PARTIAL/PROTOTYPE/NOT IMPLEMENTED, включая удаление, многодевайсную доставку и ограничения восстановления.
@@ -94,3 +94,13 @@
 - **P0.4 Issues:** статусы оставлены в #41 и #43; #42 закрывается после зелёного CI на `main`.
 - **P1:** добавлен `server/tests/integration/clinicalApi.test.js` (17 тестов, все прошли); серверные E2EE/push/OLM/MLS-тесты — 10 сьютов, 99 тестов; веб-криптография и звонки — 65 тестов; итоги внесены в `OLM_INTEGRATION_STATUS.md`, `CLIENT_STATUS.md`, `LOOMED_COMPLETION_MATRIX.md`.
 - **P2:** этапы B–D в основном уже реализованы в коде. В этом проходе закрыты: relay-фолбэк при ошибке прямого канала (`mobile/src/components/DirectTransferPanel.js`, контрактный тест 4/4) и локальная сборка `pq-envelope` после перехода `core` на `ml-kem 0.3` (56 тестов, шаг добавлен в `olm-core-tests.yml`). Открыто: передача файлов по BLE GATT, push Kotlin-клиента (нет ключей FCM/APNs), проверки на физических устройствах.
+
+## Статус выполнения прохода (2026-12-29, вечер)
+
+- **Релиз и ветки:** `v2.2.0` опубликован (9 ассетов, включая `Loomed-Android-debug.apk`), PR #117 влит, issue #42 закрыт и удалён, устаревшие ветки удалены (остались `main` и `release/v2.2.0`). `main` = `7621383b`.
+- **Аудит безопасности:** добавлены `.github/workflows/security.yml` (gitleaks, Trivy, CodeQL, предпросмотр Alibaba OpenCodeReview), `.gitleaks.toml`, non-root `USER 1000` + `HEALTHCHECK` в `docker/Dockerfile.server` и `Dockerfile.web`, раздел «Аудит 29.12.2026» в `SECURITY_AUDIT.md`. Workflow проверен на PR #118 (success).
+- **ИИ на всех клиентах:** web и mobile — экраны `AiToolsPage`/`AiToolsScreen`; desktop — панель «ИИ (сервер /api/ai)» в `desktop/ui/index.html`; Android — `ApiService.aiModels/aiChatSummary/aiPrescriptionDraft` и экран «ИИ-помощник» в `MedchatApp.kt`.
+- **Android release-сборка:** `android/app/build.gradle.kts` — `isMinifyEnabled`/`isShrinkResources`, `proguard-rules.pro` (UniFFI/JNA, ZXing, Compose), `signingConfig` из `ANDROID_KEYSTORE_*`; в CI добавлен шаг `assembleRelease` (проверка R8 без keystore).
+- **Интеграционные тесты:** новый `server/tests/integration/appointmentsEprescriptions.test.js` (14 тестов: запись на приём, конфликт, роли, отмена, напоминания; e-рецепты — роли, валидация, отмена, soft-delete). Вместе с `clinicalApi.test.js` и `clinicalControllers.test.js` — 41 тест, все прошли. Исправлена IDOR-утечка: врач в карточке пациента видит только свои приёмы (`appointmentController.getByPatient`).
+- **Документация:** обновлены `GETTING_STARTED.md`, `README.md`, этот план, `LOOMED_COMPLETION_MATRIX.md`.
+- **Остаётся (нужен владелец):** release-подпись Android, Apple Developer/iOS IPA, подпись desktop, ключи FCM/APNs для push в Kotlin-клиенте, staging-хостинг с доменом/TLS, проверки на физических устройствах, независимый аудит криптографии и юридическое ревью.

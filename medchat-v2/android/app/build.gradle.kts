@@ -25,6 +25,20 @@ android {
         versionName = "2.2.0"
     }
 
+    signingConfigs {
+        // Подпись release-сборки задаётся переменными окружения (секреты CI,
+        // в репозиторий не попадают). Без keystore release APK неподписан.
+        create("release") {
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Local NanoHTTPD mock only. Production/release must use HTTPS.
@@ -32,7 +46,20 @@ android {
         }
         release {
             manifestPlaceholders["usesCleartextTraffic"] = "false"
-            isMinifyEnabled = false
+            // R8 + удаление неиспользуемых ресурсов. Без keystore (локальная
+            // сборка/CI) APK собирается неподписанным; подпись берётся из
+            // переменных окружения ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD,
+            // ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 

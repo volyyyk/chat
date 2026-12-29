@@ -86,7 +86,7 @@ npm start        # http://localhost:3001
 После проверки invite URL откроется веб-страница `/connect`, где пациент подтверждает
 согласие и получает гостевую сессию. Нативный guest chat пока не реализован.
 
-**APK не собирается в CI ни на feature-ветках, ни на main/release.** Основной Android-клиент и ServerMock проходят Kotlin/Compose compile/unit tests без `assembleDebug` и без упаковки APK. Ручная сборка APK — отдельная задача после явного согласования.
+**APK собирается в CI на `main`:** шаг `Android client debug APK + unit tests` собирает `app-debug.apk` и публикует артефакт `medchat-android-debug-apk`, который прикладывается к релизу как `Loomed-Android-debug.apk`; там же собирается release-сборка с R8 (`assembleRelease`, неподписанная без `ANDROID_KEYSTORE_*`). Release-подпись задаётся секретами `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 
 ### Expo / React Native (legacy reference)
 

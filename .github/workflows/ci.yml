@@ -2086,6 +2086,15 @@ jobs:
           "$AAPT" dump badging "$APK" | grep '^package:'
           sha256sum "$APK"
 
+      # Проверка release-конфигурации: R8 + proguard-rules.pro. Без keystore
+      # собирается неподписанный APK; с секретами (ANDROID_KEYSTORE_*) — подписанный.
+      - name: Build release APK (R8, unsigned without keystore)
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon 2>&1 | tee -a ../../ci-android-build.log
+          ls -la app/build/outputs/apk/release/
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk -o -s app/build/outputs/apk/release/app-release.apk
+
       - name: Upload installable Android debug APK
         uses: actions/upload-artifact@v7
         with:

@@ -887,6 +887,9 @@ class AppointmentController {
       const where = { patientId };
       if (req.user.role === 'clinic_admin' && req.user.clinicId) {
         where.clinicId = req.user.clinicId;
+      } else if (req.user.role === 'doctor' && req.user.doctorId) {
+        // Врач видит в карточке пациента только свои приёмы с ним.
+        where.doctorId = req.user.doctorId;
       }
 
       if (status) where.status = status;
