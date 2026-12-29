@@ -1286,6 +1286,188 @@ Update reminder
 #### DELETE /api/reminders/:id
 Delete reminder
 
+### AI Tools (`/api/ai`)
+
+Все маршруты требуют аутентификации; врачебные инструменты — роли `doctor`.
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/ai/models` | auth | Настроенные модели/провайдеры без секретов |
+| POST | `/api/ai/chat-summary` | doctor | Сводка переписки; требует явного согласия пациента в запросе, иначе 400/403 |
+| POST | `/api/ai/transcribe` | doctor | Расшифровка аудио-записи приёма |
+| POST | `/api/ai/prescription-draft` | doctor | Черновик рецепта по данным приёма (без автоподписи) |
+
+Ответы содержат `success: true` и метаданные трассы ИИ (`traceId`), журнал — `/api/trace/events`.
+
+### RPM и телеметрия (`/api/vitals`)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/vitals?patientId&type&from&to&limit` | patient — свои, staff — по пациенту | Список измерений (до 1000) |
+| POST | `/api/vitals` | patient — свои, staff — с `patientId` | Ручное измерение (`type`, `value`, `unit`, `recordedAt`, `source`) |
+| POST | `/api/vitals/import` | staff | Импорт выгрузки носимого устройства |
+| GET | `/api/vitals/summary?patientId` | patient — свои, staff — по пациенту | Сводка по типам и последние значения |
+| DELETE | `/api/vitals/:id` | владелец записи | Удалить измерение |
+
+### Виртуальная приёмная (`/api/waiting-room`)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| POST | `/api/waiting-room/join` | patient | Встать в очередь (`reason`, `symptoms`, `ageYears`, `clinicId`, `doctorId`, `appointmentId`, `vitals`); триаж присваивает уровень и причины |
+| GET | `/api/waiting-room/my` | patient | Активная запись пациента и позиция в очереди |
+| GET | `/api/waiting-room/queue?clinicId&doctorId` | staff | Очередь, отсортированная по уровню триажа и времени входа |
+| POST | `/api/waiting-room/:id/call` | staff | Вызвать пациента |
+| PATCH | `/api/waiting-room/:id/status` | staff | Переход статуса (`waiting` → `called` → `in_consultation` → `completed`/`cancelled`) |
+
+Триаж — правило-based, не диагноз; при уровне `emergency` возвращается `requiresImmediateCare: true`.
+
+### Страховые случаи (`/api/insurance-claims`)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/insurance-claims?patientId&clinicId&status&limit` | свои / staff по своим пациентам | Список заявок |
+| POST | `/api/insurance-claims` | patient — свои, staff — с `patientId` | Подать заявку (`insurerName`, `policyNumber`, `amount`, `currency`, `services`, `diagnosis`, `appointmentId`) |
+| GET | `/api/insurance-claims/:id` | владелец или staff | Одна заявка |
+| PATCH | `/api/insurance-claims/:id/review` | doctor / clinic_admin / system_admin | Переход статуса `submitted` → `in_review` → `approved`/`rejected` → `paid`; `decisionNotes` |
+
+### FHIR R4 (`/api/fhir`)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/fhir/metadata` | auth | CapabilityStatement |
+| GET | `/api/fhir/Patient/:id/$everything` | staff / сам пациент | Bundle ресурсов пациента |
+
+Партнёрский доступ — `/api/partner/patients/:id/fhir` по API-ключу.
+
+### MLS-релей (`/api/mls`, RFC 9420)
+
+Только полный аккаунт (гостям недоступно); сервер хранит и пересылает непрозрачные MLS-сообщения.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | `/api/mls/key-packages` | Опубликовать KeyPackage устройства (`deviceId`, `ciphersuite`, `keyPackage`, `keyPackageRef`) |
+| GET | `/api/mls/key-packages?chatId` | Список KeyPackage |
+| POST | `/api/mls/key-packages/claim` | Забрать KeyPackage (`deviceId`, `targetUserId`, `targetDeviceId`, `ciphersuite`) |
+| POST | `/api/mls/groups` | Создать/обновить группу (`mlsGroupId`, `chatId`, `ciphersuite`, `identity`) |
+| GET | `/api/mls/groups/:mlsGroupId` | Состояние группы и участники |
+| POST | `/api/mls/groups/:mlsGroupId/messages` | Опубликовать сообщение (`messageType`, `epoch`, `ciphertext`, `addedDevices`, `removedIdentities`) |
+| GET | `/api/mls/groups/:mlsGroupId/messages?deviceId&sinceEpoch&limit` | Выбрать сообщения для устройства |
+| POST | `/api/mls/messages/:messageId/ack` | Подтвердить доставку (`deviceId`) |
+
+### Устройства и push (`/api/devices`)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| POST | `/api/devices` | auth | Регистрация/обновление `{ deviceId, deviceType: ios\|android\|web\|other, pushToken, deviceName, osVersion, appVersion }`; тот же push-токен у другого пользователя деактивируется |
+| DELETE | `/api/devices/:deviceId` | auth | Отключить свой push-токен |
+
+Отправка — Expo Push API (`services/expoPushService.js`); невалидные токены деактивируются. Нативный FCM/APNs-клиент для Android/iOS требует серверного ключа провайдера.
+
+### Привязка нового устройства (`/api/devices/pairing`)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| POST | `/api/devices/pairing/sessions` | auth (полный аккаунт) | Создать сессию привязки (`initiatorKeyId`, эфемерные ключи) |
+| GET | `/api/devices/pairing/sessions/:id` | auth | Статус сессии |
+| POST | `/api/devices/pairing/sessions/:id/approve` | auth | Подтвердить новое устройство (`initiatorKeyId`, `sealedPayload`) |
+| POST | `/api/devices/pairing/sessions/:id/reject` | auth | Отклонить |
+| GET/POST | `/api/devices/pairing/sessions/:id/transfer-report` | auth | Отчёт переноса: манифест «перенесено / осталось» |
+| POST | `/api/devices/pairing/claim` | публично (одноразовый код + лимитер) | Новое устройство заявляет код (`code`, `newKeyId`, `newDeviceName`, `newEphemeralPublicKey`) |
+| POST | `/api/devices/pairing/poll` | публично (код + лимитер) | Ожидание подтверждения |
+| POST | `/api/devices/pairing/exchange` | публично (одноразовый `exchangeToken`) | Обмен запечатанным переносимым состоянием |
+| POST | `/api/devices/pairing/preview` | публично (код + лимитер) | Превью сессии |
+
+### Уведомления (`/api/notifications`)
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/api/notifications?page&limit&status&type&unreadOnly` | Список уведомлений |
+| GET | `/api/notifications/unread-count` | Счётчик непрочитанных |
+| PUT | `/api/notifications/mark-all-read` | Отметить все прочитанными |
+| POST | `/api/notifications/send-test` | Тестовый push себе (503 если провайдер не настроен, 409 если нет устройств) |
+| PUT | `/api/notifications/:id/read` | Отметить одно прочитанным |
+| DELETE | `/api/notifications/:id` | Удалить уведомление |
+
+### Партнёрский API (`/api/partner`, `/api/partner/keys`)
+
+Сессионные ключи: `POST /api/partner/keys` (сырой ключ возвращается один раз), `GET /api/partner/keys`, `DELETE /api/partner/keys/:id`. Запросы с заголовком API-ключа (права `read`): `GET /api/partner/me`, `/appointments`, `/patients`, `/patients/:id/fhir`.
+
+### Платёжный шлюз (`/api/payments/gateway`)
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/api/payments/gateway/providers` | Настроенные провайдеры без секретов |
+| POST | `/api/payments/gateway/checkout` | Создать hosted checkout |
+
+Дополнительно: `GET /api/payments/methods`, `/pricing`, `POST /test-topup` (тестовый баланс), `POST /payouts`, `GET /doctor/balance`, `/doctor/transactions`, `/clinic/balance`, `/statistics`.
+
+### Наблюдаемость (`/api/trace`)
+
+`POST /api/trace/events` — приём пакета событий журнала (`accepted`), `GET /api/trace/events?traceId&requestId&eventType&limit&cursor` — выборка. Только полный аккаунт.
+
+### Бэкапы (`/api/backups`)
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | `/api/backups/export`, `/import`, `/auto`, `/cleanup`, `/verify-password` | Экспорт/импорт, авто-бэкап, очистка, проверка пароля |
+| GET/PUT | `/api/backups/settings` | Настройки авто-бэкапов |
+| POST/GET | `/api/backups`, `/api/backups/:id` | Создать/список/получить |
+| GET | `/api/backups/:id/download` | Скачать зашифрованный бэкап |
+| POST | `/api/backups/:id/restore` | Восстановить |
+| DELETE | `/api/backups/:id` | Удалить |
+
+### Файлы: MCF2 chunked upload и ACK
+
+`POST /api/files/chunked` — инициализация; `PUT /api/files/:id/chunks/:index` — загрузка шифрованного чанка; `POST /api/files/:id/chunks/complete` — завершение; `GET /api/files/:id/chunks`, `GET /api/files/:id/chunks/:index` — список/скачивание; `POST /api/files/:id/ack` — подтверждение доставки; `GET /api/files/:id/metadata`, `POST /api/files/:id/metadata`, `GET /api/files/:id/preview`.
+
+### Сообщения: relay, ACK и удаление везде
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | `/api/messages/relay/sweep` | Очистка истёкших relay-записей |
+| POST | `/api/messages/:id/ack` | ACK доставки получателем |
+| POST | `/api/messages/:id/delete-everywhere` | Подписанное удаление у всех участников |
+| POST | `/api/messages/deletions/pending` | Список ожидающих удалений для устройства |
+| POST | `/api/messages/deletions/:id/ack` | ACK применения удаления |
+| GET | `/api/messages/unread-count`, `/search`, `/flagged`, `/chats/:chatId/messages` | Прочие выборки |
+| POST | `/api/messages/:id/flag`, `/:id/read` | Флаг/прочтение |
+
+### Чаты: группы, приглашения, Olm
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | `/api/chats/group` | Групповой чат |
+| GET | `/api/chats/:id/participants` | Участники |
+| POST | `/api/chats/:id/olm-claim` | Забрать одноразовый ключ Olm |
+| POST | `/api/chats/invites`, `/api/chats/:id/merge` | Приглашения и слияние чатов пациента |
+| GET/PUT | `/api/chats/:id/settings` | Настройки чата |
+| POST | `/api/chats/:id/message-status` | Статусы доставки/прочтения |
+
+### Ключи: Olm, бэкапы ключей, верификации
+
+`POST /api/keys/olm` — публикация identity/one-time ключей Olm; `GET /api/keys/olm/:keyId/otk-count` — остаток OTK; `PUT /api/keys/backup/:keyId`, `GET/DELETE /api/keys/backup` — зашифрованный бэкап ключей; `POST/GET /api/keys/verifications`, `DELETE /api/keys/verifications/:targetKeyId` — подтверждения ключей.
+
+### Пользователи: региональные политики, роли, soft-delete
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/users/me/regional-policy` | auth | Региональные ограничения для пользователя |
+| POST | `/api/users/me/jurisdiction-confirm` | auth | Подтверждение юрисдикции |
+| DELETE | `/api/users/me` | auth | Удаление своего аккаунта (soft-delete с retention-политикой) |
+| GET | `/api/users/statistics` | admin | Статистика |
+| PUT | `/api/users/:id`, `/:id/status`, `/:id/role` | admin | Изменение профиля/статуса/роли |
+| DELETE | `/api/users/:id` | admin | Удаление пользователя (soft-delete) |
+
+### Приёмы, рецепты, напоминания, отзывы — дополнительные действия
+
+- Приёмы: `GET /api/appointments/my`, `/calendar`, `/statistics`, `/doctor/:doctorId`, `/patient/:patientId`; `POST /:id/confirm`, `/:id/cancel`, `/:id/reschedule`, `/:id/complete`; `DELETE /:id` — мягкое удаление (отмена).
+- Электронные рецепты: `POST /:id/sign`, `/:id/cancel`, `/:id/fulfill`, `/:id/send`; `GET /:id/pdf`, `/:id/print`; `GET /statistics`.
+- Напоминания: `POST /:id/complete`, `/:id/cancel`, `POST /send-test`, `GET /my`, `/doctor/:doctorId`, `/patient/:patientId`, `/statistics`.
+- Отзывы: `POST /:id/respond`, `/:id/like`, `/:id/dislike`; модерация `POST /:id/approve`, `/:id/reject`, `/:id/publish`; `GET /doctor/:doctorId`, `/clinic/:clinicId`, `/statistics`.
+- Клиники: `POST /:id/admin`, `POST/GET /:id/guest-invites`, `POST /:id/guest-invites/import`, `DELETE /:id/guest-invites/:inviteId`, `POST /:id/invite-doctor`, `POST /:id/doctors/:doctorId/verify`, `GET /:id/statistics`, `PUT /:id/settings`.
+- Врачи: `GET/PUT /me/profile`, `/me/settings`, `POST /me/online`, `GET/PUT /:id/working-hours`, `GET /:id/public-key`, `GET /:id/patients`, `POST /:id/patients`, `DELETE /:id/patients/:patientId`, `POST /me/encryption-keys`.
+- Пациенты: `GET/PUT /:id/medical-info`, `GET /:id/files`, `GET /:id/public-key`, `POST /me/encryption-keys`.
+
 ## WebSocket API
 
 ### Connection

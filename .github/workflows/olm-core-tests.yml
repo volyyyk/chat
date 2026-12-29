@@ -41,3 +41,5 @@ jobs:
 
       - name: Test Olm core and encrypted pickle
         run: cargo test --no-default-features --features serde,olm --lib
+      - name: Test PQ envelope (hybrid X25519 + ML-KEM-768)
+        run: cargo test --no-default-features --features pq-envelope --lib

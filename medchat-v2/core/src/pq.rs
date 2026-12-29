@@ -18,10 +18,11 @@
 //! to a classical-only secret.
 
 use hkdf::Hkdf;
-use ml_kem::array::sizes::{U1088, U1184};
-use ml_kem::array::Array;
-use ml_kem::kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey};
-use ml_kem::{EncodedSizeUser, KemCore, MlKem768, MlKem768Params};
+use ml_kem::kem::{Decapsulate, Encapsulate, Kem, Key, KeyExport};
+#[allow(deprecated)]
+use ml_kem::ExpandedKeyEncoding;
+use ml_kem::ml_kem_768::{Ciphertext as MlKemCiphertext, DecapsulationKey, EncapsulationKey};
+use ml_kem::{ExpandedDecapsulationKey, MlKem768};
 use sha2::Sha256;
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
 
@@ -57,7 +58,7 @@ pub enum PqError {
 /// Both private halves stay on the device; only `public()` is published.
 pub struct PqKeyPair {
     x25519_secret: StaticSecret,
-    mlkem_dk: DecapsulationKey<MlKem768Params>,
+    mlkem_dk: DecapsulationKey,
     public: PqPublicKey,
 }
 
@@ -82,8 +83,8 @@ impl PqKeyPair {
         let x25519_secret = StaticSecret::from(x25519_bytes);
         let x25519_public = X25519PublicKey::from(&x25519_secret);
 
-        let (mlkem_dk, mlkem_ek) = MlKem768::generate(&mut OsRng);
-        let encoded_ek = mlkem_ek.as_bytes();
+        let (mlkem_dk, mlkem_ek) = MlKem768::generate_keypair();
+        let encoded_ek = mlkem_ek.to_bytes();
         let mut mlkem = [0u8; MLKEM768_EK_LEN];
         mlkem.copy_from_slice(encoded_ek.as_slice());
 
@@ -106,10 +107,11 @@ impl PqKeyPair {
     /// Only for local persistence behind the device key store and for the
     /// cross-language vector generator — it never crosses the wire.
     pub fn to_secret_bytes(&self) -> ([u8; X25519_KEY_LEN], Vec<u8>) {
-        (
-            self.x25519_secret.to_bytes(),
-            self.mlkem_dk.as_bytes().to_vec(),
-        )
+        // Expanded (FIPS 203, 2400 bytes) format keeps persisted keys and the
+        // JS @noble/ml-kem vectors byte-compatible; from_secret_bytes reads it back.
+        #[allow(deprecated)]
+        let mlkem_dk = self.mlkem_dk.to_expanded_bytes();
+        (self.x25519_secret.to_bytes(), mlkem_dk.as_slice().to_vec())
     }
 
     /// Rebuild a key pair from [`PqKeyPair::to_secret_bytes`].
@@ -117,12 +119,14 @@ impl PqKeyPair {
         x25519_secret: [u8; X25519_KEY_LEN],
         mlkem_dk: &[u8],
     ) -> Result<Self, PqError> {
-        type DkArray = Array<u8, <DecapsulationKey<MlKem768Params> as EncodedSizeUser>::EncodedSize>;
-        let dk_array = DkArray::try_from(mlkem_dk).map_err(|_| PqError::InvalidLength)?;
-        let mlkem_dk = DecapsulationKey::<MlKem768Params>::from_bytes(&dk_array);
+        let dk_array = ExpandedDecapsulationKey::<MlKem768>::try_from(mlkem_dk)
+            .map_err(|_| PqError::InvalidLength)?;
+        #[allow(deprecated)]
+        let mlkem_dk =
+            DecapsulationKey::from_expanded(&dk_array).map_err(|_| PqError::InvalidLength)?;
         let x25519_secret = StaticSecret::from(x25519_secret);
         let x25519_public = X25519PublicKey::from(&x25519_secret);
-        let encoded_ek = mlkem_dk.encapsulation_key().as_bytes();
+        let encoded_ek = mlkem_dk.encapsulation_key().to_bytes();
         let mut mlkem = [0u8; MLKEM768_EK_LEN];
         mlkem.copy_from_slice(encoded_ek.as_slice());
         Ok(Self {
@@ -146,12 +150,9 @@ impl PqKeyPair {
         let ephemeral = X25519PublicKey::from(ct.ephemeral_x25519);
         let ss_x25519 = self.x25519_secret.diffie_hellman(&ephemeral);
 
-        let mlkem_ct = Array::<u8, U1088>::try_from(ct.mlkem_ct.as_slice())
+        let mlkem_ct = MlKemCiphertext::try_from(ct.mlkem_ct.as_slice())
             .map_err(|_| PqError::InvalidLength)?;
-        let ss_mlkem = self
-            .mlkem_dk
-            .decapsulate(&mlkem_ct)
-            .map_err(|_| PqError::EncapsulationFailed)?;
+        let ss_mlkem = self.mlkem_dk.decapsulate(&mlkem_ct);
 
         Ok(derive_shared_secret(ss_x25519.as_bytes(), ss_mlkem.as_slice()))
     }
@@ -187,12 +188,11 @@ impl PqPublicKey {
         let x25519_peer = X25519PublicKey::from(self.x25519);
         let ss_x25519 = ephemeral_secret.diffie_hellman(&x25519_peer);
 
-        let encoded_ek = Array::<u8, U1184>::try_from(self.mlkem.as_slice())
+        let encoded_ek = Key::<EncapsulationKey>::try_from(self.mlkem.as_slice())
             .map_err(|_| PqError::InvalidLength)?;
-        let mlkem_ek = EncapsulationKey::<MlKem768Params>::from_bytes(&encoded_ek);
-        let (mlkem_ct, ss_mlkem) = mlkem_ek
-            .encapsulate(&mut OsRng)
+        let mlkem_ek = EncapsulationKey::new(&encoded_ek)
             .map_err(|_| PqError::EncapsulationFailed)?;
+        let (mlkem_ct, ss_mlkem) = mlkem_ek.encapsulate();
 
         let ct = PqCiphertext {
             ephemeral_x25519: ephemeral_public.to_bytes(),

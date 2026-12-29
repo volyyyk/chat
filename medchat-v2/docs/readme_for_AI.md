@@ -1559,3 +1559,92 @@ GPG, Android release-key) — оператор, паттерн честност�
 - Реальный E2E обмен между двумя физическими Android-устройствами, проверка invite/consent на устройстве и диагностический лог реального POST требуют ручного smoke-теста. Store-level unit tests не заменяют его.
 - Безопасный перенос истории и приватных ключей между устройствами намеренно не реализован. Нельзя добавлять такую кнопку до отдельного протокола восстановления/передачи ключей, threat model и независимого review; plaintext export private keys запрещён.
 Для тестового хостинга в РФ добавлен `docs/dock/TEST_HOSTING_RU.md`: локальный запуск остаётся бесплатным и предпочтительным; VPS-ориентиры указаны с датой и источниками, только для синтетических данных.
+
+
+## Дополнение — 29 декабря 2026: актуальная карта модулей и проверок
+
+### Серверные маршруты (кроме перечисленных выше)
+
+`server/src/routes/` содержит 32 файла; новые модули:
+
+- `ai.js` — `/api/ai/models`, `/chat-summary` (явное согласие), `/transcribe`,
+  `/prescription-draft` (без автоподписи); трассы — `services/aiTrace.js`.
+- `vitals.js` — `/api/vitals` (список/создание/импорт/сводка/удаление),
+  `controllers/vitalsController.js`, `services/rpmService.js`.
+- `waitingRoom.js` — `/api/waiting-room` (join/my/queue/call/status),
+  `services/triageService.js` (правило-based триаж).
+- `insurance.js` — `/api/insurance-claims` (list/create/get/review),
+  переходы `submitted → in_review → approved/rejected → paid`.
+- `fhir.js` — `/api/fhir/metadata`, `/api/fhir/Patient/:id/$everything`.
+- `mls.js` — `/api/mls` (key-packages, groups, messages, ack); только полный
+  аккаунт (`requireFullAccount`).
+- `devices.js` — `/api/devices` (POST регистрация push-токена, DELETE);
+  `services/expoPushService.js` отправляет через Expo Push API и деактивирует
+  невалидные токены; один push-токен активен только у одного пользователя.
+- `devicePairing.js` — `/api/devices/pairing` (сессии привязки, публичные
+  claim/poll/exchange/preview, transfer-report «перенесено / осталось»).
+- `notifications.js` — `/api/notifications` (список, unread-count,
+  mark-all-read, send-test, read, delete).
+- `partner.js` / `partnerKeys.js` — партнёрский API по ключам (scope `read`)
+  и управление ключами (сырой ключ выдаётся один раз).
+- `paymentGateway.js` — `/api/payments/gateway/providers`, `/checkout`.
+- `trace.js` — `/api/trace/events` (приём/выборка журнала, полный аккаунт).
+- `backups.js` — экспорт/импорт/авто/очистка/проверка пароля, настройки,
+  CRUD, download, restore.
+- `files.js` — кроме обычных загрузок: MCF2 chunked (`POST /chunked`,
+  `PUT /:id/chunks/:index`, `POST /:id/chunks/complete`, `GET /:id/chunks[/:index]`),
+  `POST /:id/ack`, metadata/preview.
+- `messages.js` — `POST /relay/sweep`, `POST /:id/ack`,
+  `POST /:id/delete-everywhere`, `POST /deletions/pending`,
+  `POST /deletions/:id/ack`, поиск/флаги/непрочитанные.
+- `chats.js` — группы (`POST /group`), участники, `POST /:id/olm-claim`,
+  приглашения (`POST /invites`), слияние (`POST /:id/merge`), настройки,
+  `POST /:id/message-status`.
+- `keys.js` — Olm-ключи (`POST /olm`, `GET /olm/:keyId/otk-count`),
+  шифрованные бэкапы ключей (`/backup`) и верификации.
+- `users.js` — региональные политики (`/me/regional-policy`,
+  `/me/jurisdiction-confirm`), soft-delete (`DELETE /me`, `DELETE /:id`),
+  роли (`PUT /:id/role`, `/:id/status`).
+- Дополнительные действия: приёмы (calendar/statistics/confirm/cancel/
+  reschedule/complete), рецепты (sign/cancel/fulfill/pdf/print/send),
+  напоминания (complete/cancel/send-test/statistics), отзывы (respond/
+  like/dislike/approve/reject/publish), клиники (admin, guest-invites,
+  invite-doctor, verify, statistics, settings), врачи (me/profile,
+  me/settings, online, working-hours, patients, public-key,
+  encryption-keys), пациенты (medical-info, files, public-key,
+  encryption-keys).
+
+### Клиентские модули
+
+- `web/src/services/envelopeV3.mjs` — конверт v3 (классический и гибридный
+  X25519+ML-KEM-768), зеркало `mobile/modules/medcore-crypto/src/envelopeV3.mjs`
+  и `core/src/pq_envelope.rs`; кросс-языковые векторы в `core/test-vectors/`.
+- `web/src/services/bluetoothProtocol.js` — BLE только для обнаружения и
+  спаривания (6-значный SAS); `mobile/modules/loomed-direct/src/directProtocol.js`
+  — QR `medchat-direct://v1?k=&h=&s=` и uint64 big-endian; `chunkedFile.mjs` —
+  возобновляемая MCF2-передача.
+- `web/src/services/mlsClient.mjs`, `mlsChat.mjs`, `mobile/src/services/mlsChat.js`
+  — MLS (RFC 9420) поверх `/api/mls`.
+- `mobile/src/services/transferService.js`, `directTransfer.js` — перенос
+  истории/файлов; отчёт переноса хранится на сервере (devicePairing).
+- `mobile/src/services/directTransfer.js` — Wi-Fi Direct / MultipeerConnectivity;
+  BLE GATT и relay-fallback для прямого переноса в мобильном клиенте не
+  реализованы (см. `LOOMED_COMPLETION_MATRIX.md`).
+
+### Проверки (локально, 29.12.2026)
+
+- `cd medchat-v2/server && npm test -- --ci --runInBand` — 84 набора,
+  901 тест pass, 9 skipped (PG-тесты без живой БД), 1 набор skipped.
+- `cd medchat-v2/web && node --test scripts/*.test.mjs` — проходят, включая
+  `bluetooth.test.mjs`, `envelopeV3.test.mjs`, `mcf2Transfer.test.mjs`,
+  `fileCrypto.test.mjs`.
+- `node --test medchat-v2/mobile/modules/loomed-direct/src/__tests__/directProtocol.test.mjs`
+  — 7/7; `medcore-crypto` (`envelopeV3`, `crypto`, `fileCrypto`, `v3Chat`) —
+  30/30 (через web `node_modules` для `@noble/*`).
+- `python3 -m unittest medchat-v2/deploy/tests/test_validate_minio_archive.py`
+  — 9/9.
+- Rust `pq-envelope`: юнит-тесты не компилируются из-за несовместимой пары
+  `ml-kem 0.2.1` / `kem 0.3.0` (нужен пин `kem` или апгрейд `ml-kem`);
+  JS-сторона сверена с Rust-векторами `envelope_v3.json`.
+- Не проверено локально: сборки Android/iOS/desktop, реальный FCM/APNs
+  (нет ключей), staging-контур (нет хостинга), физические устройства.

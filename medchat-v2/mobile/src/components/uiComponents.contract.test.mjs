@@ -38,3 +38,13 @@ test('DirectTransferPanel fails closed to server relay and never passes keys in 
   assert.match(source, /Нужно разрешение на поиск устройств поблизости/);
   assert.doesNotMatch(source, /'#[0-9a-fA-F]{3,8}'/);
 });
+
+test('DirectTransferPanel offers the server-relay fallback when the direct channel fails', () => {
+  const source = read('src/components/DirectTransferPanel.js');
+  const fallbacks = source.match(/Перейти к переносу через сервер/g) || [];
+  assert.ok(fallbacks.length >= 3, 'panel, sender and receiver each offer relay fallback');
+  assert.match(source, /function DirectSender\(\{ userId, native, platform, onFallback \}\)/);
+  assert.match(source, /function DirectReceiver\(\{ native, platform, onFallback \}\)/);
+  assert.match(source, /\{phase === 'error' && onFallback \?/);
+  assert.match(source, /\{\(phase === 'error' \|\| phase === 'peers'\) && onFallback \?/);
+});

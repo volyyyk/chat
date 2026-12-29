@@ -148,3 +148,12 @@ Olm-v1 включается **по умолчанию везде, где он с
 tests. Не запускать `assembleDebug`, не создавать APK и не публиковать
 мобильные артефакты. APK job остаётся только для main/release по действующим
 правилам.
+
+## Обновление 2026-12-29: локальные проверки E2EE и push
+
+- Сервер: `npx jest tests/e2eEnvelope.test.js tests/e2eOlmSend.test.js tests/e2eRequired.test.js tests/olmKeys.test.js tests/expoPushService.test.js tests/notificationService.test.js tests/devicePairing.test.js tests/deviceUnregister.test.js tests/mlsRelay.test.js tests/tombstoneSignature.test.js --runInBand` — 10 сьютов, 99 тестов, все прошли.
+- Веб: `node --test scripts/envelopeV3.test.mjs scripts/v3Relay.test.mjs scripts/callCrypto.test.mjs scripts/callSession.test.mjs scripts/groupCallCrypto.test.mjs scripts/groupCallMedia.test.mjs scripts/groupCallMesh.test.mjs scripts/groupCallSession.test.mjs scripts/groupCallUi.test.mjs src/services/keyBackupCrypto.test.mjs` — 65 тестов, 65 прошли.
+- `web/src/services/mlsClient.test.mjs` и `web/src/services/olmCrypto.test.mjs` локально не запускаются: нет собранного артефакта `core/olm-wasm/pkg-node/medchat_olm_wasm.js` (в локальной среде нет `wasm-pack` и wasm-цели Rust; артефакт собирается в CI). Это не регрессия кода.
+- Rust `pq-envelope`: после перехода на `ml-kem 0.3` (в `core/Cargo.toml`, `core/src/pq.rs`) `cargo test --no-default-features --features pq-envelope --lib` проходит локально — 56 тестов, 0 ошибок, включая `opens_a_js_produced_hybrid_envelope` (байтовая совместимость с JS). Этот прогон добавлен в `.github/workflows/olm-core-tests.yml`.
+- Реальный обмен Android → web в обычном профиле браузера, runtime iOS/desktop и тест на двух физических устройствах по-прежнему остаются ручными шагами (см. «Оставшиеся шаги» выше).
+- Push для Kotlin-клиента (FCM/APNs) не подключён: нужны ключи провайдеров от владельца; Expo Push на сервере покрыт тестами выше.

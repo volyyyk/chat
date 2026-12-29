@@ -72,15 +72,24 @@ export default function DirectTransferPanel({ userId, onFallback }) {
         </TouchableOpacity>
       </View>
       {role === 'old' ? (
-        <DirectSender userId={userId} native={native} platform={capabilities.platform} />
+        <DirectSender
+          userId={userId}
+          native={native}
+          platform={capabilities.platform}
+          onFallback={onFallback}
+        />
       ) : (
-        <DirectReceiver native={native} platform={capabilities.platform} />
+        <DirectReceiver
+          native={native}
+          platform={capabilities.platform}
+          onFallback={onFallback}
+        />
       )}
     </View>
   );
 }
 
-function DirectSender({ userId, native, platform }) {
+function DirectSender({ userId, native, platform, onFallback }) {
   const [phase, setPhase] = useState('idle');
   const [prepared, setPrepared] = useState(null);
   const [invitation, setInvitation] = useState(null);
@@ -233,6 +242,11 @@ function DirectSender({ userId, native, platform }) {
         </Text>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {phase === 'error' && onFallback ? (
+        <TouchableOpacity style={buttonStyles.buttonSecondary} onPress={onFallback}>
+          <Text style={buttonStyles.buttonSecondaryText}>Перейти к переносу через сервер</Text>
+        </TouchableOpacity>
+      ) : null}
       {phase !== 'confirm' ? (
         <TouchableOpacity style={buttonStyles.buttonSecondary} onPress={reset}>
           <Text style={buttonStyles.buttonSecondaryText}>Завершить</Text>
@@ -242,7 +256,7 @@ function DirectSender({ userId, native, platform }) {
   );
 }
 
-function DirectReceiver({ native, platform }) {
+function DirectReceiver({ native, platform, onFallback }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState('scan');
   const [qrValue, setQrValue] = useState('');
@@ -412,6 +426,11 @@ function DirectReceiver({ native, platform }) {
         </View>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {(phase === 'error' || phase === 'peers') && onFallback ? (
+        <TouchableOpacity style={buttonStyles.buttonSecondary} onPress={onFallback}>
+          <Text style={buttonStyles.buttonSecondaryText}>Перейти к переносу через сервер</Text>
+        </TouchableOpacity>
+      ) : null}
       {phase !== 'peers' ? (
         <TouchableOpacity style={buttonStyles.buttonSecondary} onPress={retry}>
           <Text style={buttonStyles.buttonSecondaryText}>

@@ -4,7 +4,7 @@
 
 Главная страница проекта со всеми возможностями и быстрым стартом — [корневой README](../README.md).
 
-- **Основная ветка:** `main`. **Последний релиз:** [`v2.1.1`](https://github.com/volyyyk/chat/releases/tag/v2.1.1) (в файлах проекта версия `2.2.0`).
+- **Основная ветка:** `main`. **Последний опубликованный релиз:** [`v2.1.1`](https://github.com/volyyyk/chat/releases/tag/v2.1.1); версии файлов `2.2.0`, следующий релиз — `v2.2.0`.
 - **Статус:** закрытая бета на синтетических данных; для реальных медицинских данных непригоден до независимого аудита.
 - **План работ:** [ROADMAP.md](docs/ROADMAP.md) · [NEXT_STEPS_PLAN_RU.md](docs/NEXT_STEPS_PLAN_RU.md) · [PROJECT_STATUS_AND_PLAN_RU.md](docs/PROJECT_STATUS_AND_PLAN_RU.md).
 

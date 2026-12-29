@@ -42,6 +42,12 @@ jobs:
             echo "branch must be release/<tag>, got: ${GITHUB_REF_NAME}" >&2
             exit 1
           fi
+          case "$TAG" in
+            *[!A-Za-z0-9._-]*)
+              echo "invalid release tag: ${TAG}" >&2
+              exit 1
+              ;;
+          esac
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       # Артефакты берём у последнего зелёного прогона CI на main:
@@ -132,21 +138,49 @@ jobs:
           (cd assets && sha256sum * > SHA256SUMS.txt)
           ls -la assets
 
+      # Тело релиза: фиксированное описание ассетов + раздел «Изменения»,
+      # собранный из коммитов между предыдущим опубликованным релизом и main.
+      - name: Build release notes with changelog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="${{ steps.tag.outputs.tag }}"
+          PREV=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq "[.[] | select(.draft == false) | select(.tag_name != \"$TAG\")] | .[0].tag_name // empty" | head -n 1)
+          {
+            echo "Loomed — release assets из последнего зелёного прогона CI (main). Android APK packaging намеренно не входит в этот pipeline."
+            echo ""
+            echo "- Linux: .deb и .AppImage — неподписанные установщики Tauri 2 (подписи/GPG — оператор, medchat-v2/docs/DESKTOP_RELEASE.md)."
+            echo "- Windows: Loomed-Windows-Setup-unsigned.exe — NSIS-установщик без Authenticode."
+            echo "- Web: Loomed-Web-static.zip — статический бандл React-клиента (врачи/клиника; разворачивается за nginx/TLS, адрес API — REACT_APP_API_URL при сборке)."
+            echo "- iOS: Loomed-iOS-MedchatCore-xcframework.zip — Rust-ядро + Swift-обвязка (UniFFI) для сборки .ipa/TestFlight оператором (medchat-v2/ios/README_IOS.md). Устанавливаемого .ipa в релизе НЕТ: подпись Apple требует секретов оператора."
+            echo "- Ядро: medchat-core.linux-x64-gnu.node (napi-rs для Node) и medchat-core-uniffi-bindings.zip (Swift/Kotlin)."
+            echo "- SHA256SUMS.txt — контрольные суммы всех ассетов."
+            echo ""
+            echo "## Изменения"
+            echo ""
+            if [ -n "$PREV" ]; then
+              echo "С предыдущего релиза \`$PREV\` (коммиты в \`main\`):"
+              echo ""
+              gh api --paginate "repos/${{ github.repository }}/compare/${PREV}...main?per_page=250" \
+                --jq '.commits[] | select(.commit.message | startswith("chore(ci): release log") | not) | "- \(.commit.message | split("\n")[0]) (`\(.sha[0:8])`)"'
+            else
+              echo "Предыдущих опубликованных релизов нет — последние коммиты \`main\`:"
+              echo ""
+              gh api --paginate "repos/${{ github.repository }}/commits?sha=main&per_page=100" \
+                --jq '.[] | select(.commit.message | startswith("chore(ci): release log") | not) | "- \(.commit.message | split("\n")[0]) (`\(.sha[0:8])`)"'
+            fi
+          } > release-body.md
+          echo "release notes lines: $(wc -l < release-body.md)"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           target_commitish: main
           name: Loomed ${{ steps.tag.outputs.tag }}
-          body: |
-            Loomed — release assets из последнего зелёного прогона CI (main). Android APK packaging намеренно не входит в этот pipeline.
-
-            - Linux: .deb и .AppImage — неподписанные установщики Tauri 2 (подписи/GPG — оператор, medchat-v2/docs/DESKTOP_RELEASE.md).
-            - Windows: Loomed-Windows-Setup-unsigned.exe — NSIS-установщик без Authenticode.
-            - Web: Loomed-Web-static.zip — статический бандл React-клиента (врачи/клиника; разворачивается за nginx/TLS, адрес API — REACT_APP_API_URL при сборке).
-            - iOS: Loomed-iOS-MedchatCore-xcframework.zip — Rust-ядро + Swift-обвязка (UniFFI) для сборки .ipa/TestFlight оператором (medchat-v2/ios/README_IOS.md). Устанавливаемого .ipa в релизе НЕТ: подпись Apple требует секретов оператора.
-            - Ядро: medchat-core.linux-x64-gnu.node (napi-rs для Node) и medchat-core-uniffi-bindings.zip (Swift/Kotlin).
-            - SHA256SUMS.txt — контрольные суммы всех ассетов.
+          body_path: release-body.md
           files: assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -82,10 +82,12 @@ aes-gcm = "0.11"
 # Бэкенд rust (miniz_oxide), C-кода не появляется.
 flate2 = "1"
 vodozemac = { version = "0.11.2", optional = true }
-# ML-KEM-768 (FIPS 203) — RustCrypto ml-kem 0.2 (pure Rust, без C-кода:
-# важно для iOS/Android/WASM). Только feature pq: рабочие конверты пока
-# X25519/NaCl, PQ — прототип с явной версией wire-format.
-ml-kem = { version = "0.2", optional = true }
+# ML-KEM-768 (FIPS 203) — RustCrypto ml-kem 0.3 (pure Rust, без C-кода:
+# важно для iOS/Android/WASM). 0.2.1 зависела от предрелиза kem 0.3.0-pre и
+# перестала собираться с финальным kem 0.3.0; getrandom нужен для
+# generate_keypair()/encapsulate() через системный RNG. Только feature pq:
+# рабочие конверты пока X25519/NaCl, PQ — прототип с явной версией wire-format.
+ml-kem = { version = "0.3", features = ["getrandom"], optional = true }
 # HKDF-SHA256 для гибридной деривации (X25519-секрет || ML-KEM-секрет).
 hkdf = { version = "0.13", optional = true }
 # Конверт v3 (src/pq_envelope.rs): XChaCha20-Poly1305 с AAD (24-байтный nonce
