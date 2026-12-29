@@ -355,7 +355,7 @@
 | 137 | `android:allowBackup="true"` | в манифесте `false` | закрыто |
 | 138 | Cleartext HTTP в release | http только в debug-манифесте | закрыто |
 | 139 | Экспортированные компоненты Android | один launcher-activity `exported=true`, остальные нет | проверено |
-| 140 | Скриншоты/недавние приложения в Android | `FLAG_SECURE` не выставлен | остаётся |
+| 140 | Скриншоты/недавние приложения в Android | `MainActivity.onCreate`: `FLAG_SECURE` | исправлено |
 | 141 | Подмена QR-приглашения гостя | серверный one-time invite + прямая передача BLE | закрыто |
 | 142 | Повтор nonce / слабый RNG | `crypto.randomBytes` / libsodium random nonce | закрыто |
 | 143 | Подмена AAD/заголовка PQ-конверта | тесты D18–D26 (envelopeV3 ↔ pq_envelope.rs) | закрыто (тесты) |
@@ -372,7 +372,7 @@
 ### Что остаётся открытым
 
 - Независимый криптографический аудит и внешний пентест инфраструктуры — не выполнены (вне объёма локального прогона).
-- Pin GitHub Actions по SHA, `FLAG_SECURE` в Android, нагрузочный лимит socket-событий, защита от prompt injection в ИИ — перечислены как «остаётся».
+- Pin GitHub Actions по SHA, нагрузочный лимит socket-событий, защита от prompt injection в ИИ — перечислены как «остаётся».
 - Release-подпись Android и сборка на физическом устройстве — требуют `ANDROID_KEYSTORE_*` владельца.
 - Desktop-крейт Tauri локально не компилировался (нет GTK/WebKit и sudo в этой среде); его тесты выполняет CI-джоб Desktop check.
 

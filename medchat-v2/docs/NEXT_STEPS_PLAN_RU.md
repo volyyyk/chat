@@ -8,7 +8,7 @@
 - Исправлено 16 групп дефектов: проверки сумм и блокировки в `balanceService`, область доступа `transactionController.getStatistics` и атомарная отмена, whitelist медкарты и чатов, проверка суммы/валюты/гонок в вебхуках и платёжном шлюзе, `isAdmin` в отзывах и напоминаниях, `timingSafeEqual` и `auth_date` в Telegram OAuth, случайный `chatId` гостя, `olderThanDays` и производный ключ автобэкапа, clamp пагинации, проверка URL в desktop Tauri, CSP-хэш деплоя, отключение небезопасного CI-job `refresh-node-lockfiles`.
 - Регрессионные тесты: `server/tests/security/hardening2026.test.js` (19 тестов); полный серверный набор — 959 passed / 9 skipped / 0 failed; mobile Jest — 119/119; `scripts/ci/tests` — 87/87; ESLint server/mobile/web — 0 ошибок; web build — успешно.
 - Версия поднята до `2.2.1` во всех манифестах; релиз `v2.2.1` выпущен из ветки `release/v2.2.1`.
-- Остаётся: независимый криптоаудит и пентест инфраструктуры, pin GitHub Actions по SHA, `FLAG_SECURE` в Android, нагрузочный лимит socket-событий, защита от prompt injection в ИИ, release-подпись Android и проверки на физических устройствах.
+- Остаётся: независимый криптоаудит и пентест инфраструктуры, pin GitHub Actions по SHA, нагрузочный лимит socket-событий, защита от prompt injection в ИИ, release-подпись Android и проверки на физических устройствах. `FLAG_SECURE` в Android добавлен (`MainActivity.onCreate`).
 
 ## 0. Снимок состояния
 
