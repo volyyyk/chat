@@ -1419,7 +1419,7 @@ jobs:
           DEV_DIR=target/aarch64-apple-ios/release
           test -d "$DEV_DIR" || { echo "[ci-ios] FAIL: нет каталога $DEV_DIR"; exit 1; }
           # -print -quit вместо "| head -n 1": без пайпа нет SIGPIPE у find,
-          # поэтому ошибку find не нужно глушить через "|| true".
+          # поэтому ошибку find не нужно глушить.
           DEV_A=$(find "$DEV_DIR" -name "libmedchat_core*.a" -print -quit)
           if [ -z "$DEV_A" ]; then
             echo "[ci-ios] FAIL: libmedchat_core*.a not found (aarch64-apple-ios)"

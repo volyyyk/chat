@@ -215,7 +215,7 @@ function downloadToFile(url, dest, redirects) {
         downloadToFile(next, dest, left - 1).then(resolve, reject);
         return;
       }
-      if (res.statusCode !== 200) {
+      if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         reject(new Error('HTTP ' + res.statusCode));
         return;

@@ -301,8 +301,12 @@ class ApiService private constructor(val baseUrl: String) {
                 true
             }
         } catch (error: ApiError) {
-            if (error.status == 401 || error.status == 403) {
-                ApiLog.record("POST /api/auth/refresh -> refresh token rejected")
+            // Сервер отклонил refresh-запрос как клиентскую ошибку (недействительный,
+            // отозванный или просроченный токен, неактивный аккаунт). Временные
+            // ошибки (таймаут, лимит запросов, 5xx, сеть) пробрасываем, чтобы
+            // не разлогинивать пользователя при недоступности сервера.
+            if (error.status in 400..499 && error.status != 408 && error.status != 429) {
+                ApiLog.record("POST /api/auth/refresh -> refresh token rejected (HTTP " + error.status + ")")
                 false
             } else {
                 throw error
