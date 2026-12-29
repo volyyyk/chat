@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import org.json.JSONArray
 import org.json.JSONObject
 
 // Compose UI Android-клиента (этап 4 ч.3; ratchet-склейка — этап 7) —
@@ -933,6 +934,7 @@ fun MedchatApp() {
                     themeMode = mode
                 },
                 onBack = { screen = "chats" },
+                onOpenAi = { screen = "ai" },
                 onLogout = {
                     api?.clearSession()
                     val credentialsCleared = SecureStore.deleteAll(setOf(KEY_TOKEN, KEY_REFRESH_TOKEN, KEY_USER_ID))
@@ -986,6 +988,10 @@ fun MedchatApp() {
                     screen = "connect"
                     status = if (allCleared) null else "Не удалось полностью очистить данные приложения."
                 })
+            "ai" -> AiScreen(
+                api = api,
+                isDoctor = selectedRole == "doctor",
+                onBack = { screen = "settings" })
             "chat" -> {
                 val chat = openChat
                 if (chat == null) {
@@ -1394,6 +1400,7 @@ private fun SettingsScreen(
     onLogout: () -> Unit,
     onChangeServer: () -> Unit,
     onReset: () -> Unit,
+    onOpenAi: () -> Unit = {},
     themeMode: String = ThemePreference.SYSTEM,
     onThemeChange: (String) -> Unit = {}) {
     Box(
@@ -1449,6 +1456,11 @@ private fun SettingsScreen(
                     OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                         Text("Выйти из аккаунта")
                     }
+                    OutlinedButton(onClick = onOpenAi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("ИИ-помощник: выжимка и черновик рецепта")
+                    }
+                    Text("Текст уходит на сервер /api/ai только после явного согласия в разделе ИИ.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                         Text("Сбросить подключение")
                     }
@@ -1772,3 +1784,103 @@ private fun LogsDialog(onClose: () -> Unit) {
 // позволяет сопоставить участников и ключи, не копируя полные ID.
 private fun maskDiagnosticId(value: String): String =
     if (value.length <= 6) value else "…" + value.takeLast(6)
+
+// ИИ-помощник (сервер /api/ai): выжимка текста и черновик рецепта (только врач).
+// Открытый текст отправляется на сервер только после явного согласия.
+@Composable
+private fun AiScreen(
+    api: ApiService?,
+    isDoctor: Boolean,
+    onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    var input by remember { mutableStateOf("") }
+    var consent by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var output by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun run(block: (ApiService, String) -> String) {
+        val service = api
+        if (service == null) { error = "Нет подключения к серверу."; return }
+        if (!consent) { error = "Отметьте согласие на отправку текста в ИИ."; return }
+        val text = input.trim()
+        if (text.isEmpty()) { error = "Введите текст."; return }
+        busy = true
+        error = null
+        output = ""
+        Thread {
+            try {
+                val result = block(service, text)
+                output = result
+            } catch (e: Exception) {
+                error = e.message ?: "Ошибка ИИ"
+            } finally {
+                busy = false
+            }
+        }.start()
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = onBack) { Text("‹  Назад") }
+                Text("ИИ-помощник", style = MaterialTheme.typography.headlineSmall)
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Согласие на отправку", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Switch(checked = consent, onCheckedChange = { consent = it })
+                        Text("Разрешить отправку открытого текста на сервер /api/ai",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    Text("Без согласия запросы не отправляются. Текст идёт до вашего сервера Loomed; не вставляйте лишние персональные данные.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Текст для ИИ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = { Text("Вставьте текст переписки или заметку врача") },
+                        modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = { run { s, text -> s.aiChatSummary(JSONArray().put(JSONObject().put("role", "user").put("text", text))) } },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)) { Text("Выжимка") }
+                    if (isDoctor) {
+                        OutlinedButton(
+                            onClick = { run { s, text -> s.aiPrescriptionDraft(text).toString(2) } },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)) { Text("Черновик рецепта") }
+                        Text("Черновик требует подтверждения врача.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    if (busy) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.padding(4.dp))
+                            Text("Запрос к ИИ…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (output.isNotEmpty()) {
+                        Text("Ответ ИИ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        Text(output, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}

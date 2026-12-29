@@ -622,6 +622,33 @@ class ApiService private constructor(val baseUrl: String) {
         return OlmClaim(identityKey = identityKey, oneTimeKey = oneTimeKey)
     }
 
+    // ИИ (сервер /api/ai, зеркало web/src/services/aiClient.js и desktop):
+    //   GET  /api/ai/models → { data: { enabled, provider, model, ... } }
+    //   POST /api/ai/chat-summary { chatId?, messages: [{role,text}], locale, consent: true }
+    //        → { data: { summary } }
+    //   POST /api/ai/prescription-draft { text } (только врач) → { data: { draft } }
+    // Открытый текст уходит на сервер только при явном согласии (consent=true).
+    fun aiModels(): JSONObject =
+        request("/api/ai/models").optJSONObject("data") ?: JSONObject()
+
+    fun aiChatSummary(messages: JSONArray, chatId: String? = null, locale: String = "ru"): String {
+        val body = JSONObject()
+            .put("messages", messages)
+            .put("locale", locale)
+            .put("consent", true)
+        if (!chatId.isNullOrBlank()) body.put("chatId", chatId)
+        val data = request("/api/ai/chat-summary", "POST", body).optJSONObject("data") ?: JSONObject()
+        return data.optString("summary")
+    }
+
+    fun aiPrescriptionDraft(text: String): JSONObject {
+        val data = request("/api/ai/prescription-draft", "POST", JSONObject().put("text", text))
+            .optJSONObject("data") ?: JSONObject()
+        val draft = data.optJSONObject("draft")
+            ?: throw ApiError(0, "ai: пустой черновик рецепта")
+        return draft
+    }
+
     internal fun parseUser(row: JSONObject): UserProfile = UserProfile(
         id = anyId(row.opt("id")) ?: "",
         email = row.optString("email"),

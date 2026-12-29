@@ -10,10 +10,14 @@ RUN npm install --no-audit --no-fund
 # The build context is medchat-v2/. Never copy .env or credentials into an image.
 COPY server/ ./
 
-RUN mkdir -p logs
+RUN mkdir -p logs && chown -R 1000:1000 /app
+USER 1000:1000
 
 ENV NODE_ENV=development
 ENV PORT=3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/health" >/dev/null || exit 1
 
 EXPOSE 3000
 CMD ["npm", "run", "dev"]

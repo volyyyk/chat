@@ -83,3 +83,23 @@
 - До завершения этих работ использовать только синтетические данные.
 
 Исторические серверные дефекты из таблицы исправлены в соответствующей итерации и покрыты тестами. Это не заменяет повторный аудит текущего HEAD.
+
+## Аудит 29.12.2026: автоматические сканеры и инструмент Alibaba
+
+Проверка выполнена на текущем `main` локально и оформлена как постоянный workflow `.github/workflows/security.yml` (push/PR в `main`, еженедельно по расписанию, ручной запуск).
+
+| Инструмент | Что проверяет | Результат на этом прогоне |
+|---|---|---|
+| [gitleaks](https://github.com/gitleaks/gitleaks) v8.30.1 + `.gitleaks.toml` | утечки ключей/токенов в истории и файлах | без конфига — 14 срабатываний (тестовые JWT/векторы, константа `loomed.trace.v1`, `Cargo.lock`); с allowlist только для этих путей — **0** |
+| [Trivy](https://github.com/aquasecurity/trivy) v0.77.0 | уязвимости зависимостей, секреты, misconfig | `fs`: уязвимостей 0, секретов 0; `config`: исправлены 4 замечания Dockerfile (`DS-0002` запуск от root ×2, `DS-0026` нет HEALTHCHECK ×2) → **0** |
+| `npm audit --omit=dev` | зависимости сервера и web | **0** уязвимостей в обоих пакетах |
+| [CodeQL](https://codeql.github.com/) (`github/codeql-action@v4`) | статический анализ JS/TS и Python | добавлен в workflow, локально не запускался (выполняется в GitHub Actions) |
+| [OpenCodeReview](https://github.com/alibaba/open-code-review) (`@alibaba-group/open-code-review@1.15.5`, Alibaba) | ревью изменений ИИ-моделью | `ocr scan --preview` работает офлайн (показал список изменённых файлов); полный `ocr scan`/`ocr review` требует endpoint и ключ LLM — в workflow оставлен только `--preview`, полный запуск включается переменными окружения |
+
+Что изменено по итогам:
+- `medchat-v2/docker/Dockerfile.server`, `medchat-v2/docker/Dockerfile.web`: процесс запускается от пользователя `1000:1000`, добавлен `HEALTHCHECK`.
+- `.gitleaks.toml`: включены правила по умолчанию и узкий allowlist для тестовых фикстур, тест-векторов, `Cargo.lock` и имени ключа хранилища трасс.
+- `.github/workflows/security.yml`: jobs `gitleaks`, `trivy`, `codeql`, `open-code-review`.
+- ИИ-панель в desktop (`medchat-v2/desktop/ui/index.html`) и Android (`ApiService.kt`, `MedchatApp.kt`) вызывает те же `/api/ai/*`, отправка открытого текста — только по явному согласию.
+
+Ограничения: автоматические сканеры не заменяют независимый пентест и аудит криптографии; полный ИИ-ревью OpenCodeReview без ключа LLM недоступен.

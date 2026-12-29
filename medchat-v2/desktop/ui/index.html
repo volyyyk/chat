@@ -263,6 +263,17 @@
         <button id="olm-toggle" class="ghost" title="Протокол olm-v1 (по умолчанию включён)">Olm-v1: вкл</button>
         <pre id="out" class="out"></pre>
       </div>
+      <div class="core-panel">
+        <div class="side-title">ИИ (сервер /api/ai)</div>
+        <label style="display: flex; gap: 8px; align-items: flex-start; font-weight: 400;">
+          <input id="ai-consent" type="checkbox" style="width: auto; margin-top: 3px;" />
+          <span style="font-weight: 400; font-size: 13px;">Согласен передать текст чата ИИ (152-ФЗ)</span>
+        </label>
+        <button id="ai-summary" class="ghost" type="button">Выжимка чата</button>
+        <textarea id="ai-draft-text" rows="3" placeholder="Заметки консультации (врач)" style="width: 100%; min-height: 64px; resize: vertical;"></textarea>
+        <button id="ai-draft" class="ghost" type="button">Черновик рецепта</button>
+        <pre id="ai-out" class="out"></pre>
+      </div>
     </aside>
     <section id="chat-panel">
       <div id="chat-title" class="chat-header">Выберите чат</div>
@@ -1593,6 +1604,50 @@ function probe(command, label) {
   };
 }
 
+// ИИ (сервер /api/ai): выжимка чата по явному согласию и черновик рецепта
+// для врача. Открытый текст уходит только после отметки согласия; для E2E-
+// сообщений без ключа расшифровки текста нет — такие сообщения пропускаются.
+async function aiSummary() {
+  var out = $("ai-out");
+  if (!$("ai-consent").checked) { out.textContent = "Нужно согласие на обработку текста ИИ"; return; }
+  if (!state.chatId) { out.textContent = "Выберите чат"; return; }
+  out.textContent = "Считаем выжимку...";
+  try {
+    var recent = state.msgs.slice(-200);
+    var texts = await decryptWindow(recent);
+    var isDoctor = state.user && state.user.role === "doctor";
+    var messages = [];
+    recent.forEach(function (m, i) {
+      var text = String((texts[i] && texts[i].text) || "").replace(/\s+/g, " ").trim();
+      if (!text || text.indexOf("🔒") === 0) return;
+      var mine = state.user && m.senderId === state.user.id;
+      messages.push({ role: mine ? (isDoctor ? "doctor" : "patient") : "other", text: text.slice(0, 4000) });
+    });
+    if (!messages.length) { out.textContent = "Нет доступного текста для выжимки"; return; }
+    var r = await api("/api/ai/chat-summary", {
+      method: "POST",
+      body: { messages: messages.slice(-200), chatId: state.chatId, locale: "ru", consent: true }
+    });
+    out.textContent = (r && r.data && r.data.summary) || "Пустой ответ";
+  } catch (e) {
+    out.textContent = "Ошибка ИИ: " + e.message;
+  }
+}
+
+async function aiDraft() {
+  var out = $("ai-out");
+  var text = trimValue($("ai-draft-text").value);
+  if (!text) { out.textContent = "Введите заметки консультации"; return; }
+  out.textContent = "Готовим черновик...";
+  try {
+    var r = await api("/api/ai/prescription-draft", { method: "POST", body: { text: text } });
+    var d = (r && r.data) || {};
+    out.textContent = JSON.stringify(d.draft || d, null, 2) + "\nЧерновик требует подтверждения врача.";
+  } catch (e) {
+    out.textContent = "Ошибка ИИ: " + e.message;
+  }
+}
+
 async function init() {
   $("server-url").value = state.server;
   $("login-server").textContent = state.server ? ("Сервер: " + state.server) : "";
@@ -1617,6 +1672,8 @@ async function init() {
   $("probe-core").addEventListener("click", probe("core_probe", "Конверт x25519-box"));
   $("probe-ratchet").addEventListener("click", probe("ratchet_probe", "Double Ratchet"));
   $("probe-storage").addEventListener("click", probe("ratchet_storage_probe", "Secure storage"));
+  $("ai-summary").addEventListener("click", aiSummary);
+  $("ai-draft").addEventListener("click", aiDraft);
 
   if (state.server && state.token) {
     try {

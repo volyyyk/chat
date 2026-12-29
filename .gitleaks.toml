@@ -1,0 +1,21 @@
+# Конфигурация gitleaks (скан секретов в коде и истории git).
+# Базовые правила gitleaks + allowlist только для тестовых фикстур/векторов
+# и не-секретных констант. Реальные ключи в allowlist не добавлять.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Тестовые фикстуры, векторы и несекретные константы"
+paths = [
+  '''medchat-v2/server/tests/.*''',
+  '''medchat-v2/web/scripts/.*\.test\.mjs''',
+  '''medchat-v2/web/src/services/.*\.test\.mjs''',
+  '''medchat-v2/core/test-vectors/.*''',
+  '''medchat-v2/core/tests/.*''',
+  '''medchat-v2/android/app/src/test/.*''',
+  '''medchat-v2/desktop/src-tauri/Cargo\.lock''',
+]
+regexTarget = "match"
+regexes = [
+  '''TRACE_STORAGE_KEY''',
+]

@@ -59,7 +59,9 @@ jobs:
         run: |
           set -e
           exec > >(tee -a release-build.log) 2>&1
-          RUN_ID=$(gh api -X GET "repos/${{ github.repository }}/actions/runs?branch=main&per_page=30" --jq '[.workflow_runs[] | select(.name == "CI") | select(.conclusion == "success")] | .[0].id')
+          # per_page=100: на main много прогонов (CI, Olm core, e2e-live и т.д.),
+          # при 30 последний зелёный CI выпадал из выборки и релиз падал.
+          RUN_ID=$(gh api -X GET "repos/${{ github.repository }}/actions/runs?branch=main&per_page=100" --jq '[.workflow_runs[] | select(.name == "CI") | select(.conclusion == "success")] | .[0].id')
           if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
             echo "no green CI run on main found" >&2
             exit 1

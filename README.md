@@ -50,7 +50,8 @@ Loomed (прежнее рабочее название — MedChat) объеди
 
 - **Сервер:** `/api/ai/models` (доступность локальной модели), `/api/ai/chat-summary` (выжимка чата), `/api/ai/transcribe` (Whisper), `/api/ai/prescription-draft` (черновик рецепта/МКБ для врача, всегда с `requiresDoctorConfirmation`). Доступ ограничен ролью и согласием пациента.
 - **Веб и Expo-клиент:** полноценные экраны «ИИ-инструменты» и клиенты `aiClient`.
-- **Desktop и нативный Android:** ИИ-экранов пока нет — открытая задача (нужен UI к тем же `/api/ai/*`).
+- **Desktop:** панель «ИИ (сервер /api/ai)» в боковой колонке — выжимка чата по согласию и черновик рецепта для врача.
+- **Нативный Android:** `ApiService.aiModels/aiChatSummary/aiPrescriptionDraft` и экран «ИИ-помощник» в настройках (согласие обязательно, черновик рецепта — только врач). Компиляция проверяется в CI, на устройстве не проверялось.
 
 ### 📄 Лицензия
 
@@ -158,9 +159,10 @@ cd medchat-v2/server && npm run test:smoke # e2e по всем ролям
 
 ## 🚢 Релизы и CI
 
-- Все релизы и готовые сборки — в [GitHub Releases](https://github.com/volyyyk/chat/releases) (Linux `.deb`/`.AppImage`, Windows NSIS, статический web-бандл, iOS xcframework, `.node`-ядро, UniFFI-биндинги, `SHA256SUMS.txt`).
+- Все релизы и готовые сборки — в [GitHub Releases](https://github.com/volyyyk/chat/releases) (Linux `.deb`/`.AppImage`, Windows NSIS, статический web-бандл, iOS xcframework, `.node`-ядро, UniFFI-биндинги, `Loomed-Android-debug.apk`, `SHA256SUMS.txt`).
 - Релиз запускается пушем ветки `release/vX.Y.Z`; ассеты берутся из последнего зелёного прогона `CI` на `main`.
 - CI проверяет сервер, реальный PostgreSQL, web-сборку, Olm web/mobile, Rust core, cargo/npm audit, Android/Expo/iOS/desktop, k6 и fuzz smoke.
+- Отдельный workflow `Security audit` запускает gitleaks (`.gitleaks.toml`), Trivy (уязвимости, секреты, Dockerfile), CodeQL и предпросмотр Alibaba [OpenCodeReview](https://github.com/alibaba/open-code-review) по `medchat-v2/server/src`.
 - Зелёный CI означает проверку конкретного commit, а не готовность продукта к эксплуатации.
 
 ## 🧭 Дорожная карта
