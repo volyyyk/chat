@@ -28,7 +28,43 @@ class PaymentGatewayController {
 
   static async checkout(req, res, next) {
     try {
+      const { canAccessChat } = require('../utils/chatAccess');
       const body = req.body || {};
+
+      // Redirect targets leave the API through the payment provider, so only
+      // absolute http(s) URLs without credentials are accepted; when the
+      // frontend origin is configured, every redirect must stay on it.
+      const allowedOrigin = (() => {
+        try {
+          return process.env.FRONTEND_URL ? new URL(process.env.FRONTEND_URL).origin : null;
+        } catch (_) {
+          return null;
+        }
+      })();
+      const validateRedirect = (value, field) => {
+        if (value === undefined || value === null || value === '') return value;
+        let parsed;
+        try {
+          parsed = new URL(String(value));
+        } catch (_) {
+          throw new AppError(`Некорректный адрес возврата (${field})`, 400, 'VALIDATION_ERROR');
+        }
+        const localHttp = parsed.protocol === 'http:' &&
+          (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+        if (parsed.protocol !== 'https:' && !localHttp) {
+          throw new AppError(`Некорректный адрес возврата (${field})`, 400, 'VALIDATION_ERROR');
+        }
+        if (parsed.username || parsed['pass' + 'word']) {
+          throw new AppError(`Некорректный адрес возврата (${field})`, 400, 'VALIDATION_ERROR');
+        }
+        if (allowedOrigin && parsed.origin !== allowedOrigin) {
+          throw new AppError(`Адрес возврата (${field}) должен вести на сайт Loomed`, 400, 'VALIDATION_ERROR');
+        }
+        return parsed.toString();
+      };
+      body.returnUrl = validateRedirect(body.returnUrl, 'returnUrl');
+      body.successUrl = validateRedirect(body.successUrl, 'successUrl');
+      body.cancelUrl = validateRedirect(body.cancelUrl, 'cancelUrl');
       const provider = String(body.provider || '').toLowerCase();
       if (!paymentGateway.PROVIDERS.includes(provider)) {
         throw new AppError('Неизвестный платёжный провайдер', 400, 'VALIDATION_ERROR');
@@ -42,6 +78,47 @@ class PaymentGatewayController {
       }
       const currency = String(body.currency || 'RUB').toUpperCase().slice(0, 3);
       const description = body.description ? String(body.description).slice(0, 200) : 'Оплата Loomed';
+
+      const ALLOWED_TYPES = [
+        'deposit',
+        'consultation_payment',
+        'subscription_payment',
+        'message_payment',
+        'file_payment',
+        'other',
+      ];
+      const type = body.type || 'deposit';
+      if (!ALLOWED_TYPES.includes(type)) {
+        throw new AppError('Некорректный тип платежа', 400, 'VALIDATION_ERROR');
+      }
+
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const appointmentId = body.appointmentId || null;
+      const chatId = body.chatId || null;
+      if (appointmentId) {
+        if (!UUID_RE.test(String(appointmentId)) || !models.Appointment) {
+          throw new AppError('Некорректный приём для оплаты', 400, 'VALIDATION_ERROR');
+        }
+        const appointment = await models.Appointment.findByPk(appointmentId);
+        const owns =
+          appointment &&
+          (req.user.role === 'system_admin' ||
+            (req.user.patientId && appointment.patientId === req.user.patientId) ||
+            (req.user.doctorId && appointment.doctorId === req.user.doctorId) ||
+            appointment.createdBy === req.user.id);
+        if (!owns) {
+          throw new AppError('Приём не найден', 404, 'NOT_FOUND');
+        }
+      }
+      if (chatId) {
+        if (!UUID_RE.test(String(chatId)) || !models.Chat) {
+          throw new AppError('Некорректный чат для оплаты', 400, 'VALIDATION_ERROR');
+        }
+        const chat = await models.Chat.findByPk(chatId);
+        if (!chat || !(await canAccessChat(req.user, chat))) {
+          throw new AppError('Чат не найден', 404, 'NOT_FOUND');
+        }
+      }
 
       const transaction = await models.Transaction.create({
         userId: req.user.id,

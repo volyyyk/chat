@@ -2,7 +2,7 @@
   "expo": {
     "name": "Loomed",
     "slug": "medchat",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

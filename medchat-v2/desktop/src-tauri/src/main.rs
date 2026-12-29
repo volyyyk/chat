@@ -879,6 +879,23 @@ fn olm_open(
 }
 
 /// Проверка адреса веб-клиента Loomed: только http/https с хостом.
+/// Открытый http допустим лишь для локальной сети (localhost и частные
+/// адреса): внешний сервер по незашифрованному каналу загрузил бы чужую
+/// страницу в привилегированное окно приложения.
+fn is_local_network_host(host: &str) -> bool {
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        Ok(std::net::IpAddr::V6(v6)) => {
+            let first = v6.segments()[0];
+            v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+        Err(_) => false,
+    }
+}
+
 fn normalize_web_client_url(server_url: &str) -> Result<tauri::Url, String> {
     let trimmed = server_url.trim().trim_end_matches('/');
     if trimmed.is_empty() {
@@ -888,8 +905,20 @@ fn normalize_web_client_url(server_url: &str) -> Result<tauri::Url, String> {
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err("Адрес должен начинаться с http:// или https://".into());
     }
-    if parsed.host_str().is_none() {
-        return Err("В адресе сервера нет хоста".into());
+    let has_userinfo = {
+        let s = parsed.as_str();
+        let after_scheme = s.split_once("://").map(|(_, rest)| rest).unwrap_or(s);
+        let authority = after_scheme.split('/').next().unwrap_or("");
+        authority.contains('@')
+    };
+    if !parsed.username().is_empty() || has_userinfo {
+        return Err("Адрес не должен содержать логин или пароль".into());
+    }
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "В адресе сервера нет хоста".to_string())?;
+    if parsed.scheme() == "http" && !is_local_network_host(host) {
+        return Err("Для внешнего сервера используйте https://".into());
     }
     Ok(parsed)
 }
@@ -960,6 +989,11 @@ mod ratchet_persistence_tests {
     #[test]
     fn web_client_url_validation() {
         assert!(normalize_web_client_url("http://localhost:3000/").is_ok());
+        assert!(normalize_web_client_url("http://192.168.1.20:3000/").is_ok());
+        assert!(normalize_web_client_url("https://loomed.example/app").is_ok());
+        assert!(normalize_web_client_url("http://evil.example/").is_err());
+        assert!(normalize_web_client_url("https://user:secret@loomed.example/").is_err());
+        assert!(normalize_web_client_url("javascript:alert(1)").is_err());
         assert_eq!(
             normalize_web_client_url("https://loomed.example.ru").unwrap().as_str(),
             "https://loomed.example.ru/"

@@ -32,12 +32,18 @@ function verifyTelegramAuth(data, botToken) {
   const secret = crypto.createHash('sha256').update(String(botToken).trim()).digest();
   const expected = crypto.createHmac('sha256', secret).update(dataCheckString).digest('hex');
 
-  if (expected !== String(hash)) {
+  const provided = Buffer.from(String(hash || ''), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (
+    provided.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, provided)
+  ) {
     return { ok: false, reason: 'Invalid signature' };
   }
 
   const authDate = parseInt(data.auth_date, 10);
-  if (!authDate || Date.now() / 1000 - authDate > MAX_AGE_SECONDS) {
+  const nowSeconds = Date.now() / 1000;
+  if (!authDate || nowSeconds - authDate > MAX_AGE_SECONDS || authDate - nowSeconds > 300) {
     return { ok: false, reason: 'Auth data expired' };
   }
 

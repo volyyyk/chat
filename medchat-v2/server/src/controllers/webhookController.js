@@ -191,6 +191,10 @@ class WebhookController {
           provider: 'yookassa',
           providerTransactionId: paymentId,
           status: 'completed',
+          paidAmount:
+            payload.object && payload.object.amount ? payload.object.amount.value : undefined,
+          paidCurrency:
+            payload.object && payload.object.amount ? payload.object.amount.currency : undefined,
         });
         if (!outcome.applied) {
           logger.warn('YooKassa payment has no matching local transaction', { event });
@@ -219,7 +223,14 @@ class WebhookController {
     }
   }
 
-  static async applyPaymentOutcome({ provider, providerTransactionId, status }) {
+  static async applyPaymentOutcome({
+    provider,
+    providerTransactionId,
+    status,
+    paidAmount,
+    paidMinor,
+    paidCurrency,
+  }) {
     if (!providerTransactionId || !models || !models.Transaction) {
       return { applied: false };
     }
@@ -230,6 +241,42 @@ class WebhookController {
     if (transaction.status === status) return { applied: true, ignored: true };
     if (transaction.status !== 'pending') {
       return { applied: true, ignored: true };
+    }
+
+    // The provider event must describe the same amount and currency as the
+    // local pending transaction; a mismatch is refused and logged (no payload
+    // data or secrets are logged).
+    if (paidCurrency && transaction.currency &&
+        String(paidCurrency).toUpperCase() !== String(transaction.currency).toUpperCase()) {
+      logger.error('Payment event currency mismatch', { provider, providerTransactionId });
+      return { applied: false, mismatch: true };
+    }
+    if (paidAmount !== undefined && paidAmount !== null && transaction.amount != null) {
+      const expected = Number(transaction.amount);
+      const received = Number(paidAmount);
+      if (!Number.isFinite(received) || Math.abs(expected - received) > 0.009) {
+        logger.error('Payment event amount mismatch', { provider, providerTransactionId });
+        return { applied: false, mismatch: true };
+      }
+    }
+    if (paidMinor !== undefined && paidMinor !== null && transaction.amount != null) {
+      const { minorUnits } = require('../services/paymentGateway');
+      const expectedMinor = minorUnits(Number(transaction.amount), transaction.currency || 'RUB');
+      if (!Number.isFinite(Number(paidMinor)) || Number(paidMinor) !== expectedMinor) {
+        logger.error('Payment event amount mismatch', { provider, providerTransactionId });
+        return { applied: false, mismatch: true };
+      }
+    }
+
+    // Conditional update: a cancellation racing this webhook cannot be
+    // overwritten because only a still-pending row transitions.
+    if (typeof models.Transaction.update === 'function') {
+      const [updated] = await models.Transaction.update(
+        { status, provider },
+        { where: { id: transaction.id, status: 'pending' } }
+      );
+      if (updated === 0) return { applied: true, ignored: true };
+      return { applied: true };
     }
     await transaction.update({ status, provider });
     return { applied: true };
@@ -245,6 +292,10 @@ class WebhookController {
           provider: 'stripe',
           providerTransactionId: sessionId,
           status: 'completed',
+          paidMinor:
+            payload.data && payload.data.object ? payload.data.object.amount_total : undefined,
+          paidCurrency:
+            payload.data && payload.data.object ? payload.data.object.currency : undefined,
         });
         if (!outcome.applied) {
           logger.warn('Stripe session has no matching local transaction', { event });
@@ -280,6 +331,8 @@ class WebhookController {
           provider: 'sbp',
           providerTransactionId: qrId,
           status: 'completed',
+          paidMinor: payload.amount !== undefined ? payload.amount : undefined,
+          paidCurrency: payload.currency,
         });
         if (!outcome.applied) {
           logger.warn('SBP payment has no matching local transaction', { event });

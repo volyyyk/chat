@@ -6,6 +6,9 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { Op } = require('sequelize');
+function isAdmin(user) {
+  return Boolean(user) && (user.role === 'system_admin' || user.role === 'admin');
+}
 
 class ReminderController {
   /**
@@ -111,7 +114,7 @@ class ReminderController {
       const where = {};
 
       // Access control for non-admin users
-      if (!req.user.roles?.includes('admin')) {
+      if (!isAdmin(req.user)) {
         where[Op.or] = [
           { userId: req.user.id },
           { recipientId: req.user.id },
@@ -185,7 +188,7 @@ class ReminderController {
       }
 
       // Access control
-      if (!req.user.roles?.includes('admin') &&
+      if (!isAdmin(req.user) &&
           reminder.userId !== req.user.id &&
           reminder.recipientId !== req.user.id) {
         throw new AppError('Cannot access this reminder', 403, 'FORBIDDEN');
@@ -223,7 +226,7 @@ class ReminderController {
       }
 
       // Access control
-      if (!req.user.roles?.includes('admin') && reminder.userId !== req.user.id) {
+      if (!isAdmin(req.user) && reminder.userId !== req.user.id) {
         throw new AppError('Cannot update this reminder', 403, 'FORBIDDEN');
       }
 
@@ -282,7 +285,7 @@ class ReminderController {
       }
 
       // Access control
-      if (!req.user.roles?.includes('admin') &&
+      if (!isAdmin(req.user) &&
           reminder.recipientId !== req.user.id &&
           reminder.userId !== req.user.id) {
         throw new AppError('Cannot complete this reminder', 403, 'FORBIDDEN');
@@ -330,7 +333,7 @@ class ReminderController {
       }
 
       // Access control
-      if (!req.user.roles?.includes('admin') && reminder.userId !== req.user.id) {
+      if (!isAdmin(req.user) && reminder.userId !== req.user.id) {
         throw new AppError('Cannot cancel this reminder', 403, 'FORBIDDEN');
       }
 
@@ -376,7 +379,7 @@ class ReminderController {
       }
 
       // Access control
-      if (!req.user.roles?.includes('admin') && reminder.userId !== req.user.id) {
+      if (!isAdmin(req.user) && reminder.userId !== req.user.id) {
         throw new AppError('Cannot delete this reminder', 403, 'FORBIDDEN');
       }
 
@@ -458,7 +461,7 @@ class ReminderController {
       } = req.query;
 
       // Access control
-      if (doctorId !== req.user.doctorId && !req.user.roles?.includes('admin')) {
+      if (doctorId !== req.user.doctorId && !isAdmin(req.user)) {
         throw new AppError('Cannot access other doctor reminders', 403, 'FORBIDDEN');
       }
 
@@ -511,7 +514,7 @@ class ReminderController {
       } = req.query;
 
       // Access control
-      if (patientId !== req.user.patientId && !req.user.roles?.includes('admin')) {
+      if (patientId !== req.user.patientId && !isAdmin(req.user)) {
         throw new AppError('Cannot access other patient reminders', 403, 'FORBIDDEN');
       }
 
@@ -593,7 +596,7 @@ class ReminderController {
       const where = {};
 
       if (doctorId) {
-        if (doctorId !== req.user.doctorId && !req.user.roles?.includes('admin')) {
+        if (doctorId !== req.user.doctorId && !isAdmin(req.user)) {
           throw new AppError('Cannot access other doctor statistics', 403, 'FORBIDDEN');
         }
         where.doctorId = doctorId;

@@ -144,6 +144,7 @@ HTTP-статусы, сетевые ошибки, стадия регистра�
 ## Обновление 2026-12-29 (вечер)
 
 - Релиз `v2.2.0` опубликован: 9 ассетов, включая `Loomed-Android-debug.apk` (`medchat.android`, versionName 2.2.0); CI `main` собирает debug APK и проверяет release-сборку с R8 (`assembleRelease`).
+- Релиз `v2.2.1` (29.12.2026): аудит безопасности по 150 векторам и исправления на сервере, в desktop Tauri, конфигурации CSP и CI; отчёт — `docs/SECURITY_AUDIT.md` («Аудит 29.12.2026»). Мобильные клиенты: `versionName 2.2.1`, `versionCode 204`; серверный набор 959 passed, mobile Jest 119/119.
 - ИИ-инструменты есть во всех клиентах: web (`AiToolsPage`), mobile (`AiToolsScreen`), desktop (панель «ИИ (сервер /api/ai)» в `desktop/ui/index.html`), Android (экран «ИИ-помощник» в настройках). Везде запрос идёт только при явном согласии; desktop и Android требуют отметки согласия.
 - Безопасность: workflow `Security audit` (gitleaks с `.gitleaks.toml`, Trivy, CodeQL, предпросмотр Alibaba OpenCodeReview), Docker-образы сервера и web запускаются от пользователя 1000 и имеют `HEALTHCHECK`.
 - Тесты: добавлен `server/tests/integration/appointmentsEprescriptions.test.js` (14 тестов: приёмы и e-рецепты, роли, soft-delete); исправлена утечка в `appointmentController.getByPatient` (врач видел все приёмы пациента клиники). Вместе с `clinicalApi.test.js` и `clinicalControllers.test.js` — 41 тест, все прошли.

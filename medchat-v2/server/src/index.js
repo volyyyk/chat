@@ -260,6 +260,26 @@ app.use('/api', authCookie.csrfGuard);
 mountSyncRateLimiter(app);
 app.use(rateLimiter, storeFailureHandler);
 
+// Pagination bounds: no endpoint may be asked to materialize an unbounded
+// page (limit=1000000) or a negative offset.
+app.use('/api', (req, _res, next) => {
+  if (req.query && typeof req.query === 'object') {
+    if (req.query.limit !== undefined) {
+      const raw = parseInt(req.query.limit, 10);
+      req.query.limit = Number.isFinite(raw) ? Math.min(Math.max(raw, 1), 100) : 20;
+    }
+    if (req.query.page !== undefined) {
+      const raw = parseInt(req.query.page, 10);
+      req.query.page = Number.isFinite(raw) ? Math.min(Math.max(raw, 1), 100000) : 1;
+    }
+    if (req.query.offset !== undefined) {
+      const raw = parseInt(req.query.offset, 10);
+      req.query.offset = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 1000000) : 0;
+    }
+  }
+  next();
+});
+
 // Request logging
 app.use(requestLogger);
 

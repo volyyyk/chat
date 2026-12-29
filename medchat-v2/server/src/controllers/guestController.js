@@ -255,7 +255,7 @@ class GuestController {
           chatCreatedAt: new Date(),
         }, { transaction });
 
-        const chatId = 'CHAT_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9).toUpperCase();
+        const chatId = 'CHAT_' + Date.now() + '_' + crypto.randomBytes(8).toString('hex').toUpperCase();
         const keyPair = CryptoService.generateX25519KeyPair();
         const chat = await models.Chat.create({
           chatId,

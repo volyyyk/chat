@@ -324,7 +324,29 @@ class PatientController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      const data = req.body;
+      // Mass-assignment guard: only medical fields may be written; ownership
+      // columns (userId, doctorId, clinicId) are never accepted from the body.
+      const ALLOWED_MEDICAL_FIELDS = [
+        'dateOfBirth',
+        'gender',
+        'bloodType',
+        'medicalHistory',
+        'allergies',
+        'chronicConditions',
+        'emergencyContactName',
+        'emergencyContactPhone',
+        'emergencyContactRelation',
+        'insuranceCompany',
+        'insurancePolicyNumber',
+        'insuranceExpiryDate',
+      ];
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const data = {};
+      for (const field of ALLOWED_MEDICAL_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(body, field)) {
+          data[field] = body[field];
+        }
+      }
       await patient.update(data);
 
       res.json(patient);

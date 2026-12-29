@@ -188,16 +188,15 @@ jobs:
 
   refresh-node-lockfiles:
     name: Refresh all npm and Cargo dependency manifests and locks
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/full-stack-modernization-2026-12'
+    # Disabled: its branch was deleted and a write-scoped checkout of an
+    # arbitrary PR head is a pwn-request risk on workflow_dispatch.
+    if: false
     permissions:
-      contents: write
-      actions: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout PR branch
+      - name: Checkout main
         uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.ref }}
       - name: Setup Node.js 26
         uses: actions/setup-node@v7
         with:

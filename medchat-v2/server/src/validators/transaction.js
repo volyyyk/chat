@@ -20,7 +20,7 @@ const createTransactionSchema = Joi.object({
     'message_payment', 'file_payment', 'consultation_payment', 'subscription_payment',
     'refund', 'withdrawal', 'deposit', 'payout', 'other'
   ).required(),
-  amount: Joi.number().min(0).required(),
+  amount: Joi.number().min(0.01).max(1000000).required(),
   currency: Joi.string().length(3).default('RUB'),
   paymentMethod: Joi.string().valid(
     'test_balance', 'yoo_money', 'tinkoff', 'stripe', 'bank_card', 'bank_transfer',

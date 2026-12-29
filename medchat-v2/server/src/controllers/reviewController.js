@@ -6,6 +6,9 @@
 const models = require('../models');
 const { AppError } = require('../middleware/errorHandler');
 const { Op } = require('sequelize');
+function isAdmin(user) {
+  return Boolean(user) && (user.role === 'system_admin' || user.role === 'admin');
+}
 
 class ReviewController {
   /**
@@ -117,7 +120,7 @@ class ReviewController {
       const where = { status: 'published' }; // Only show published reviews by default
 
       // Admin can see all reviews
-      if (req.user.roles?.includes('admin')) {
+      if (isAdmin(req.user)) {
         delete where.status;
         if (status) where.status = status;
       }
@@ -186,9 +189,10 @@ class ReviewController {
       }
 
       // Access control - only published reviews are public
-      if (review.status !== 'published' && !req.user.roles?.includes('admin')) {
-        // Check if this is the user's own review
-        if (review.patientId !== req.user.patientId && review.createdBy !== req.user.id) {
+      if (review.status !== 'published' && !isAdmin(req.user)) {
+        // Check if this is the user's own review (anonymous viewers get 404)
+        const viewer = req.user || {};
+        if (review.patientId !== viewer.patientId && review.createdBy !== viewer.id) {
           throw new AppError('Review not found or not accessible', 404, 'NOT_FOUND');
         }
       }
@@ -228,7 +232,7 @@ class ReviewController {
       }
 
       // Access control - only the author or admin can update
-      if (!req.user.roles?.includes('admin') && review.createdBy !== req.user.id) {
+      if (!isAdmin(req.user) && review.createdBy !== req.user.id) {
         throw new AppError('Cannot update this review', 403, 'FORBIDDEN');
       }
 
@@ -290,7 +294,7 @@ class ReviewController {
       }
 
       // Access control - only doctor or admin can respond
-      if (!req.user.roles?.includes('admin') && review.doctorId !== req.user.doctorId) {
+      if (!isAdmin(req.user) && review.doctorId !== req.user.doctorId) {
         throw new AppError('Cannot respond to this review', 403, 'FORBIDDEN');
       }
 
@@ -437,7 +441,7 @@ class ReviewController {
       }
 
       // Access control - only author or admin can delete
-      if (!req.user.roles?.includes('admin') && review.createdBy !== req.user.id) {
+      if (!isAdmin(req.user) && review.createdBy !== req.user.id) {
         throw new AppError('Cannot delete this review', 403, 'FORBIDDEN');
       }
 
@@ -471,7 +475,7 @@ class ReviewController {
       const where = { createdBy: req.user.id };
 
       // Non-admin users can only see their own reviews
-      if (!req.user.roles?.includes('admin')) {
+      if (!isAdmin(req.user)) {
         where.createdBy = req.user.id;
       }
 
@@ -529,7 +533,7 @@ class ReviewController {
       const where = { doctorId };
 
       // Admin can see all reviews
-      if (req.user.roles?.includes('admin')) {
+      if (isAdmin(req.user)) {
         if (status) where.status = status;
       } else {
         where.status = 'published';
@@ -587,7 +591,7 @@ class ReviewController {
       const where = { clinicId };
 
       // Admin can see all reviews
-      if (req.user.roles?.includes('admin')) {
+      if (isAdmin(req.user)) {
         if (status) where.status = status;
       } else {
         where.status = 'published';
@@ -711,7 +715,7 @@ class ReviewController {
       }
 
       // Only admin can approve
-      if (!req.user.roles?.includes('admin')) {
+      if (!isAdmin(req.user)) {
         throw new AppError('Only admin can approve reviews', 403, 'FORBIDDEN');
       }
 
@@ -767,7 +771,7 @@ class ReviewController {
       }
 
       // Only admin can reject
-      if (!req.user.roles?.includes('admin')) {
+      if (!isAdmin(req.user)) {
         throw new AppError('Only admin can reject reviews', 403, 'FORBIDDEN');
       }
 
@@ -818,7 +822,7 @@ class ReviewController {
       }
 
       // Only admin can publish
-      if (!req.user.roles?.includes('admin')) {
+      if (!isAdmin(req.user)) {
         throw new AppError('Only admin can publish reviews', 403, 'FORBIDDEN');
       }
 

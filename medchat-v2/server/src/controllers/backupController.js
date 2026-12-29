@@ -484,11 +484,23 @@ class BackupController {
         throw new AppError('Auto backup is not enabled for this user', 400, 'VALIDATION_ERROR');
       }
 
+      // Auto backups must not be encrypted with the user's e-mail: anyone
+      // holding the DB and backup files already knows it. Derive the
+      // passphrase from a server-side secret and the user id instead.
+      const autoSecret = process.env.BACKUP_AUTO_KEY_SECRET || process.env.JWT_SECRET;
+      if (!autoSecret || autoSecret.length < 32) {
+        throw new AppError('Auto backup encryption is not configured', 503, 'BACKUP_KEY_NOT_CONFIGURED');
+      }
+      const autoPassphrase = require('crypto')
+        .createHmac('sha256', autoSecret)
+        .update('loomed:auto-backup:' + userId)
+        .digest('base64');
+
       const result = await BackupService.createBackup(
         userId,
         'Auto Backup - ' + new Date().toISOString().split('T')[0],
         'Automatic backup',
-        user.email, // deterministic password for auto backups (test mode)
+        autoPassphrase, // derived from server secret; password for auto backups (test mode)
         user.backupSettings.dataTypes,
         'json'
       );
@@ -512,8 +524,13 @@ class BackupController {
 
       const userId = req.user.id;
 
+      const days = Number(olderThanDays);
+      if (!Number.isInteger(days) || days < 1 || days > 3650) {
+        throw new AppError('olderThanDays must be an integer between 1 and 3650', 400, 'VALIDATION_ERROR');
+      }
+
       const cutoffDate = new Date();
-      cutoffDate.setDate(cutoffDate.getDate() - parseInt(olderThanDays));
+      cutoffDate.setDate(cutoffDate.getDate() - days);
 
       const backups = await models.Backup.findAll({
         where: {

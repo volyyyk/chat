@@ -446,12 +446,35 @@ class ChatController {
         throw new AppError('Access denied', 403, 'AUTHORIZATION_ERROR');
       }
 
-      // Never allow participants to overwrite accounting fields directly
-      delete data.totalMessages;
-      delete data.totalPaidMessages;
-      delete data.totalFreeMessages;
+      const isAdmin = req.user.role === 'system_admin' || req.user.role === 'clinic_admin';
+      const allowedFields = isAdmin
+        ? ['title', 'status', 'priority', 'settings']
+        : ['title', 'settings'];
+      const patch = {};
+      for (const field of allowedFields) {
+        if (Object.prototype.hasOwnProperty.call(data, field)) {
+          patch[field] = data[field];
+        }
+      }
+      if (patch.title !== undefined) {
+        if (typeof patch.title !== 'string' || patch.title.length > 255) {
+          throw new AppError('Invalid chat title', 400, 'VALIDATION_ERROR');
+        }
+      }
+      if (patch.settings !== undefined) {
+        if (patch.settings === null || typeof patch.settings !== 'object' || Array.isArray(patch.settings)) {
+          throw new AppError('Invalid chat settings', 400, 'VALIDATION_ERROR');
+        }
+        patch.settings = { ...(chat.settings || {}), ...patch.settings };
+      }
+      if (patch.status !== undefined && !['active', 'archived', 'closed', 'blocked'].includes(patch.status)) {
+        throw new AppError('Invalid chat status', 400, 'VALIDATION_ERROR');
+      }
+      if (patch.priority !== undefined && !['low', 'normal', 'high', 'urgent'].includes(patch.priority)) {
+        throw new AppError('Invalid chat priority', 400, 'VALIDATION_ERROR');
+      }
 
-      await chat.update(data);
+      await chat.update(patch);
 
       const fullChat = await models.Chat.findByPk(chat.id, { include: CHAT_INCLUDE });
       res.json(fullChat);

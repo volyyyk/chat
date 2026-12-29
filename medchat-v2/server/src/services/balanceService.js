@@ -108,7 +108,7 @@ class BalanceService {
    */
   static async deposit(userId, amount, currency = 'RUB', description = 'Test deposit', options = {}) {
     this.assertTestBalanceEnabled();
-    if (!(Number(amount) > 0)) {
+    if (!Number.isFinite(Number(amount)) || !(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
 
@@ -182,7 +182,7 @@ class BalanceService {
    */
   static async withdraw(userId, amount, currency = 'RUB', description = 'Withdrawal') {
     this.assertTestBalanceEnabled();
-    if (!(Number(amount) > 0)) {
+    if (!Number.isFinite(Number(amount)) || !(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
 
@@ -247,7 +247,7 @@ class BalanceService {
     const t = options.transaction || null;
     const amt = Number(amount);
 
-    if (!(amt > 0)) {
+    if (!Number.isFinite(amt) || !(amt > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
 
@@ -297,7 +297,7 @@ class BalanceService {
    */
   static async transfer(fromUserId, toUserId, amount, currency = 'RUB', description = 'Transfer') {
     this.assertTestBalanceEnabled();
-    if (!(Number(amount) > 0)) {
+    if (!Number.isFinite(Number(amount)) || !(Number(amount) > 0)) {
       throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
     }
 
@@ -351,6 +351,9 @@ class BalanceService {
    */
   static async reserve(userId, amount, currency = 'RUB', reference) {
     this.assertTestBalanceEnabled();
+    if (!Number.isFinite(Number(amount)) || !(Number(amount) > 0)) {
+      throw new AppError('Amount must be positive', 400, 'VALIDATION_ERROR');
+    }
     return models.sequelize.transaction(async (t) => {
       const balance = await this.getOrCreateBalance(userId, currency, t);
 
@@ -408,6 +411,7 @@ class BalanceService {
       const reserve = await models.BalanceReserve.findOne({
         where: { reference, status: 'active' },
         transaction: t,
+        lock: t.LOCK.UPDATE,
       });
       if (!reserve) {
         throw new AppError('Reserve not found', 404, 'NOT_FOUND');
@@ -446,6 +450,7 @@ class BalanceService {
       const reserve = await models.BalanceReserve.findOne({
         where: { reference, status: 'active' },
         transaction: t,
+        lock: t.LOCK.UPDATE,
       });
       if (!reserve) {
         throw new AppError('Reserve not found', 404, 'NOT_FOUND');

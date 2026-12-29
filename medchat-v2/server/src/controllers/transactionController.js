@@ -271,6 +271,16 @@ class TransactionController {
         throw new AppError('Only pending transactions can be cancelled', 400, 'VALIDATION_ERROR');
       }
 
+      // Atomic transition pending -> cancelled: of two concurrent cancels (or a
+      // cancel racing a webhook completion) exactly one wins the row.
+      const [cancelledCount] = await models.Transaction.update(
+        { status: 'cancelled' },
+        { where: { id: transaction.id, status: 'pending' } }
+      );
+      if (cancelledCount !== 1) {
+        throw new AppError('Only pending transactions can be cancelled', 400, 'VALIDATION_ERROR');
+      }
+
       // Release reserved amount if any
       if (transaction.type === 'message_payment' || transaction.type === 'file_payment') {
         try {
@@ -280,10 +290,6 @@ class TransactionController {
           logger.warn('No active reserve found for transaction ' + transaction.id);
         }
       }
-
-      await transaction.update({
-        status: 'cancelled',
-      });
 
       const refreshed = await transaction.reload();
 
@@ -598,7 +604,7 @@ class TransactionController {
       };
 
       if (!isSystemAdmin(req)) {
-        if (doctorId && doctorId !== req.user.doctorId) {
+        if (doctorId && String(doctorId) !== String(req.user.doctorId)) {
           throw new AppError('Cannot access other doctor payouts', 403, 'FORBIDDEN');
         }
         if (req.user.doctorId) where.doctorId = req.user.doctorId;
@@ -653,14 +659,14 @@ class TransactionController {
 
       const allowed =
         isSystemAdmin(req) ||
-        doctorId === req.user.doctorId ||
+        String(doctorId) === String(req.user.doctorId) ||
         (req.user.role === 'clinic_admin' && req.user.clinicId);
       if (!allowed) {
         throw new AppError('Cannot access other doctor transactions', 403, 'FORBIDDEN');
       }
 
       const where = { doctorId };
-      if (req.user.role === 'clinic_admin' && req.user.clinicId && doctorId !== req.user.doctorId) {
+      if (req.user.role === 'clinic_admin' && req.user.clinicId && String(doctorId) !== String(req.user.doctorId)) {
         where.clinicId = req.user.clinicId;
       }
 
@@ -710,7 +716,7 @@ class TransactionController {
       } = req.query;
 
       // Clinic admins may only see their own clinic
-      if (req.user.role === 'clinic_admin' && clinicId !== req.user.clinicId) {
+      if (req.user.role === 'clinic_admin' && String(clinicId) !== String(req.user.clinicId)) {
         throw new AppError('Cannot access other clinic transactions', 403, 'FORBIDDEN');
       }
 
@@ -758,23 +764,40 @@ class TransactionController {
       } = req.query;
 
       const where = {};
+      const admin = isSystemAdmin(req);
+      const userClinicId = req.user.clinicId != null ? String(req.user.clinicId) : null;
+      const userDoctorId = req.user.doctorId != null ? String(req.user.doctorId) : null;
 
-      if (doctorId) {
-        if (
-          doctorId !== req.user.doctorId &&
-          !isSystemAdmin(req) &&
-          !(req.user.role === 'clinic_admin' && req.user.clinicId)
-        ) {
-          throw new AppError('Cannot access other doctor statistics', 403, 'FORBIDDEN');
-        }
-        where.doctorId = doctorId;
-      } else if (req.user.doctorId) {
-        where.doctorId = req.user.doctorId;
-      } else if (req.user.role === 'clinic_admin' && req.user.clinicId) {
-        where.clinicId = req.user.clinicId;
+      if (!admin && !userDoctorId && req.user.role !== 'clinic_admin') {
+        throw new AppError('Insufficient permissions', 403, 'FORBIDDEN');
       }
 
-      if (clinicId) where.clinicId = clinicId;
+      if (clinicId && !admin && String(clinicId) !== userClinicId) {
+        throw new AppError('Cannot access other clinic statistics', 403, 'FORBIDDEN');
+      }
+
+      if (doctorId && !admin) {
+        if (req.user.role === 'clinic_admin') {
+          const doctor = await models.Doctor.findByPk(doctorId);
+          if (!doctor || String(doctor.clinicId) !== userClinicId) {
+            throw new AppError('Cannot access other doctor statistics', 403, 'FORBIDDEN');
+          }
+        } else if (String(doctorId) !== userDoctorId) {
+          throw new AppError('Cannot access other doctor statistics', 403, 'FORBIDDEN');
+        }
+      }
+
+      if (doctorId) {
+        where.doctorId = doctorId;
+      } else if (userDoctorId && req.user.role !== 'clinic_admin') {
+        where.doctorId = userDoctorId;
+      }
+
+      if (clinicId) {
+        where.clinicId = clinicId;
+      } else if (req.user.role === 'clinic_admin' && userClinicId) {
+        where.clinicId = userClinicId;
+      }
 
       applyDateFilter(where, startDate, endDate);
 

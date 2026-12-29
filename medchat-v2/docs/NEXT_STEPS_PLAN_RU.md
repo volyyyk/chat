@@ -2,6 +2,14 @@
 
 Составлен по состоянию GitHub на 2026-12-29: основная ветка `main` (`be2e2bb4`), релиз `v2.1.1`, открытые PR и issues. Это рабочий план «что делать дальше, что обновить и что доделать»; приоритеты — сверху вниз. Дорожная карта этапов — [ROADMAP.md](ROADMAP.md), фактический статус — [PROJECT_STATUS_AND_PLAN_RU.md](PROJECT_STATUS_AND_PLAN_RU.md).
 
+## Обновление 2026-12-29 (аудит безопасности и релиз v2.2.1)
+
+- Проведён аудит по 150 векторам атак (аутентификация/JWT, IDOR/BOLA, массовое присваивание, деньги и вебхуки, бэкапы, XSS/CSP, SSRF, rate limiting, WebSocket, гости/Telegram/ИИ, desktop/Tauri, CI/CD, мобильные клиенты, криптопротокол). Полный отчёт с таблицей исправлений — `docs/SECURITY_AUDIT.md`, раздел «Аудит 29.12.2026».
+- Исправлено 16 групп дефектов: проверки сумм и блокировки в `balanceService`, область доступа `transactionController.getStatistics` и атомарная отмена, whitelist медкарты и чатов, проверка суммы/валюты/гонок в вебхуках и платёжном шлюзе, `isAdmin` в отзывах и напоминаниях, `timingSafeEqual` и `auth_date` в Telegram OAuth, случайный `chatId` гостя, `olderThanDays` и производный ключ автобэкапа, clamp пагинации, проверка URL в desktop Tauri, CSP-хэш деплоя, отключение небезопасного CI-job `refresh-node-lockfiles`.
+- Регрессионные тесты: `server/tests/security/hardening2026.test.js` (19 тестов); полный серверный набор — 959 passed / 9 skipped / 0 failed; mobile Jest — 119/119; `scripts/ci/tests` — 87/87; ESLint server/mobile/web — 0 ошибок; web build — успешно.
+- Версия поднята до `2.2.1` во всех манифестах; релиз `v2.2.1` выпущен из ветки `release/v2.2.1`.
+- Остаётся: независимый криптоаудит и пентест инфраструктуры, pin GitHub Actions по SHA, `FLAG_SECURE` в Android, нагрузочный лимит socket-событий, защита от prompt injection в ИИ, release-подпись Android и проверки на физических устройствах.
+
 ## 0. Снимок состояния
 
 - `main` = `be2e2bb4` (`chore(ci): release log from run 52445394217 [skip ci]`); последний продуктовый коммит — `729bb989` (merge PR #111 из `feat/closed-beta-2026-12`).
