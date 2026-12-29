@@ -194,7 +194,7 @@ cd medchat-v2/server && npm run test:smoke # e2e по всем ролям
 
 - **Только синтетические данные.** Нет независимого аудита криптографии и пентеста, нет production-подписей приложений и завершённой юридической/эксплуатационной подготовки.
 - **Реальные платежи, SMS, Telegram/WhatsApp/VK и почта не подключены**; платёжные адаптеры работают в тестовом контуре.
-- **Android APK не собирается в CI** (только compile + unit tests); iOS IPA/TestFlight и подпись desktop не настроены.
+- **Android APK** собирается в CI как debug (`medchat.android`, `Loomed-Android-debug.apk` в релизе); release-подпись, iOS IPA/TestFlight и подпись desktop не настроены.
 - **Публичного production-хостинга** (домен, TLS, постоянные БД, backup/restore, мониторинг) ещё нет.
 
 ## 📁 Структура репозитория
