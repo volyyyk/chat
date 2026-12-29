@@ -96,6 +96,7 @@ jobs:
           dl medchat-core-xcframework dist/ios
           dl medchat-core-linux-x64-gnu dist/node
           dl medchat-core-uniffi-bindings dist/uniffi
+          dl medchat-android-debug-apk dist/android
           echo "[release] downloaded files:"
           find dist -type f | sort
 
@@ -134,6 +135,8 @@ jobs:
           # Ядро: napi-аддон и UniFFI-обвязка (Swift/Kotlin)
           cp dist/node/medchat-core.linux-x64-gnu.node assets/
           (cd dist/uniffi && zip -qr "$GITHUB_WORKSPACE/assets/medchat-core-uniffi-bindings.zip" .)
+          # Android: отладочный APK нативного Kotlin-клиента (без релизной подписи)
+          find dist/android -name "*.apk" -exec cp {} assets/Loomed-Android-debug.apk \;
           # Контрольные суммы всех ассетов
           (cd assets && sha256sum * > SHA256SUMS.txt)
           ls -la assets
@@ -149,8 +152,9 @@ jobs:
           PREV=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
             --jq "[.[] | select(.draft == false) | select(.tag_name != \"$TAG\")] | .[0].tag_name // empty" | head -n 1)
           {
-            echo "Loomed — release assets из последнего зелёного прогона CI (main). Android APK packaging намеренно не входит в этот pipeline."
+            echo "Loomed — release assets из последнего зелёного прогона CI (main), включая отладочный Android APK."
             echo ""
+            echo "- Android: Loomed-Android-debug.apk — отладочная сборка нативного Kotlin-клиента (не подписана релизным ключом; для установки разрешить установку из неизвестных источников)."
             echo "- Linux: .deb и .AppImage — неподписанные установщики Tauri 2 (подписи/GPG — оператор, medchat-v2/docs/DESKTOP_RELEASE.md)."
             echo "- Windows: Loomed-Windows-Setup-unsigned.exe — NSIS-установщик без Authenticode."
             echo "- Web: Loomed-Web-static.zip — статический бандл React-клиента (врачи/клиника; разворачивается за nginx/TLS, адрес API — REACT_APP_API_URL при сборке)."
