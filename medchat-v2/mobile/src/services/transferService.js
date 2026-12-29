@@ -33,6 +33,7 @@ import {
 import { databaseService } from './database';
 import { extensionForName, persistIncomingFile, readDurableFileBase64 } from './fileVault';
 import { createTraceId, traceEvent } from './trace';
+import { setSecret } from './secureStorage';
 
 const API_URL = API_BASE_URL + '/api';
 export const TRANSFER_QR_PREFIX = 'medchat-transfer://t/';
@@ -404,11 +405,11 @@ export async function receiveTransfer(transferToken, keyB64, applySession) {
   if (applySession) {
     await applySession(res.data.token, res.data.user);
   } else {
-    await AsyncStorage.setItem('authToken', res.data.token);
+    await setSecret('authToken', res.data.token);
     await AsyncStorage.setItem('userData', JSON.stringify(res.data.user));
   }
   if (res.data.refreshToken) {
-    await AsyncStorage.setItem('refreshToken', res.data.refreshToken);
+    await setSecret('refreshToken', res.data.refreshToken);
   }
   return { ...res.data, report };
 }

@@ -103,3 +103,27 @@
 - ИИ-панель в desktop (`medchat-v2/desktop/ui/index.html`) и Android (`ApiService.kt`, `MedchatApp.kt`) вызывает те же `/api/ai/*`, отправка открытого текста — только по явному согласию.
 
 Ограничения: автоматические сканеры не заменяют независимый пентест и аудит криптографии; полный ИИ-ревью OpenCodeReview без ключа LLM недоступен.
+
+## Пентест-аудит 29.12.2026: методики и ручные атаки
+
+Задача — попытаться сломать собственное приложение (авторизованный аудит). Применены 10 методик; интернет-поиск реестров в этом прогоне недоступен (прокси блокирует semgrep.dev и поисковые источники), поэтому методики взяты из известных стандартов и применены локальными инструментами и ручным разбором кода.
+
+| № | Методика | Что сделано | Результат |
+|---|---|---|---|
+| 1 | OWASP WSTG (auth, session, input validation) | Проверены JWT (`middleware/auth.js`: `algorithms: ['HS256']`, роль/статус из БД, отзыв сессии), refresh-токены (хэш, атомарный `update` с условием `isRevoked:false`), сброс пароля (`authService.js`: `randomBytes(32)`, хэш в БД, одноразовое погашение, отзыв сессий, общий ответ без перечисления пользователей) | нарушений не найдено |
+| 2 | OWASP ASVS L1–L2 (storage, config) | Токены мобильного клиента: найдены 5 файлов, читавших/писавших `authToken`/`refreshToken` через `AsyncStorage` в обход `SecureStore` — исправлено | найдено и исправлено |
+| 3 | OWASP Top 10 2021 | A01 (IDOR — проверка владельца файла/чата, врач в `getByPatient`), A03 (инъекции: raw SQL только параметризованный, `order` статический, `eval`/`new Function` нет), A07 (аутентификация), A08 (данные) | нарушений не найдено |
+| 4 | OWASP API Security Top 10 | Массовое присваивание: Joi `stripUnknown` оставляет в `req.body` только разрешённые поля; `role` при регистрации ограничен `doctor`/`patient`; админ-обновление удаляет `email/username/passwordHash/role/status/currentPassword` | нарушений не найдено |
+| 5 | PTES (информационная разведка → эксплуатация) | Секреты в репозитории (regex на ключи GitHub/OpenAI/AWS/PEM), исходящие запросы (единственный внешний URL — `EXPO_PUSH_URL`, SSRF-точек нет), Tauri-оболочка desktop | найдено: CSP у Tauri был `null` — исправлено |
+| 6 | Semgrep (статический анализ) | Локальный набор из 8 правил (SQL-конкатенация, `eval`/`new Function`, `jwt.verify` без `algorithms`, HTML-синки, `exec`/`shell:true`, захардкоженные секреты, отключение TLS, open redirect) по `server/src`, `web/src`, `mobile/src`, `desktop/ui` | 423 файла, 0 находок, 0 ошибок |
+| 7 | Bandit (Python) | `bandit -r scripts medchat-v2/deploy` | 1 Medium `B108` в тестовой фикстуре `medchat-v2/deploy/tests/test_validate_minio_archive.py:62` (временный каталог в тесте), продового кода не касается |
+| 8 | Trivy / npm audit (зависимости и образы) | `npm audit --omit=dev` в `server` и `web` | 0 уязвимостей в обоих пакетах; Trivy/Trivy config — в workflow `security.yml`, см. раздел выше |
+| 9 | Gitleaks / поиск секретов | regex-скан ключей и PEM по дереву (без тестов/фикстур) | 0 находок |
+| 10 | PayloadsAllTheThings (ручные полезные нагрузки) | Path traversal в бэкапах (`backupService.js`: только сгенерированные имена, `INVALID_BACKUP_FILENAME`), zip-slip (валидатор архива есть и покрыт тестом), XSS-синки (`innerHTML`, `insertAdjacentHTML`, `document.write`, `dangerouslySetInnerHTML` в клиентах отсутствуют), webhook-подписи (`timingSafeEqual`), загрузки (multer-лимиты, MIME-whitelist, владелец в download/chunk), заголовки файлов (attachment + `nosniff`), Android-манифест (`allowBackup=false`, cleartext только в debug), CORS/CSRF (Origin-проверка, HttpOnly/SameSite cookies) | нарушений не найдено |
+
+Исправлено по итогам аудита:
+- `medchat-v2/mobile/src/hooks/useChat.js`, `src/screens/ChatScreen.js`, `src/screens/PaymentScreen.js`, `src/services/e2eCryptoService.js`, `src/services/transferService.js` — токены читаются и сохраняются только через `getSecret`/`setSecret` (`expo-secure-store`), `AsyncStorage` больше не хранит `authToken`/`refreshToken`.
+- `medchat-v2/mobile/src/styles/ui-contract.test.mjs` — регрессионные тесты: скан всех `src` на `AsyncStorage.*('authToken'|'refreshToken')` и проверка CSP в `tauri.conf.json`.
+- `medchat-v2/desktop/src-tauri/tauri.conf.json` — включена Content-Security-Policy (`default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-src 'none'`, `connect-src` только self/ipc/http(s)/ws(s)), вместо `csp: null`.
+
+Проверки этого прогона: `node --test medchat-v2/mobile/src/styles/ui-contract.test.mjs` — 21/21; `npm audit --omit=dev` (server, web) — 0; semgrep — 0 находок на 423 файлах; bandit — 1 Medium в тесте; `git diff` просмотрен. Не проверено: работа CSP в реальном окне Tauri (локально нет Tauri-сборки), `npm test` мобильного Jest (нет `node_modules` в этом окружении), поведение Android-клиента (нативные исходники в этот JS-скан не входили).

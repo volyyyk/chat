@@ -19,6 +19,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSecret } from '../services/secureStorage';
 import { chatService } from '../services/chatService';
 import config, { API_BASE_URL } from '../config/config';
 import { getMlsService, getMlsDeviceId } from '../services/mlsRuntime';
@@ -61,7 +62,7 @@ import { createTraceId, traceEvent } from '../services/trace';
 
 const E2E_KEY_ERROR = 'У собеседника нет ключа шифрования, сообщение не отправлено';
 
-const getToken = async () => (await AsyncStorage.getItem('authToken')) || null;
+const getToken = async () => (await getSecret('authToken')) || null;
 
 const getUser = async () => {
   try {
@@ -718,7 +719,7 @@ export const useChat = (chatId) => {
     const run = async () => {
       try {
         setMlsStatus('syncing');
-        const token = await AsyncStorage.getItem('authToken');
+        const token = await getSecret('authToken');
         if (!token) throw new Error('Нет активной сессии');
         await ensureMlsRegistered(user.id, token);
         const service = await getMlsService({ userId: user.id, token });
@@ -787,7 +788,7 @@ export const useChat = (chatId) => {
 
     const myUser = myUserRef.current || (await getUser());
     if (mlsChatRef.current) {
-      const token = await AsyncStorage.getItem('authToken');
+      const token = await getSecret('authToken');
       const service = await getMlsService({ userId: myUser && myUser.id, token });
       if (!service) throw new Error('MLS недоступен в этой сборке');
       const info = mlsChatRef.current;

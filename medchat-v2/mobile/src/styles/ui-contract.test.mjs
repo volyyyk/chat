@@ -83,6 +83,30 @@ test('mobile authentication tokens use SecureStore with legacy migration', () =>
   assert.doesNotMatch(service, /AsyncStorage\.(?:getItem|setItem)\('refreshToken'/);
 });
 
+test('no mobile source reads or writes auth tokens through AsyncStorage', () => {
+  const root = resolve(MOBILE_ROOT, 'src');
+  const files = readdirSync(root, { recursive: true })
+    .filter((file) => /\.(?:js|jsx|mjs|ts|tsx)$/.test(file) && !/\.test\.mjs$/.test(file));
+  assert.ok(files.length > 20, 'scanned mobile source files');
+  for (const file of files) {
+    const source = readFileSync(resolve(root, file), 'utf8');
+    assert.doesNotMatch(
+      source,
+      /AsyncStorage\.(?:getItem|setItem|removeItem|multiGet|multiSet)\(\s*['"](?:authToken|refreshToken)['"]/,
+      file
+    );
+  }
+});
+
+test('desktop Tauri shell defines a Content-Security-Policy', () => {
+  const conf = JSON.parse(readFileSync(resolve(MOBILE_ROOT, '../desktop/src-tauri/tauri.conf.json'), 'utf8'));
+  const csp = conf.app && conf.app.security && conf.app.security.csp;
+  assert.equal(typeof csp, 'string');
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'none'/);
+});
+
 test('native credentials fail closed when Keychain or Keystore is unavailable', () => {
   const storage = read('src/services/secureStorage.js');
   assert.match(storage, /import \{ Platform \} from 'react-native'/);

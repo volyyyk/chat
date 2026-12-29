@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Alert } from '../utils/alert';
 import { MaterialIcons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSecret } from '../services/secureStorage';
 import { useAuth } from '../hooks/useAuth';
 import { paymentService } from '../services/paymentService';
 import { API_BASE_URL } from '../config/config';
@@ -37,7 +37,7 @@ const PaymentScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     (async () => {
-      const storedToken = token || (await AsyncStorage.getItem('authToken'));
+      const storedToken = token || (await getSecret('authToken'));
       const result = await paymentService.getPricing(storedToken);
       if (result.success && result.pricing) {
         setPricing(result.pricing);
@@ -54,7 +54,7 @@ const PaymentScreen = ({ navigation, route }) => {
   const sendPendingMessage = async (transactionId) => {
     if (!pendingMessage || !chatId) return true;
     try {
-      const storedToken = token || (await AsyncStorage.getItem('authToken'));
+      const storedToken = token || (await getSecret('authToken'));
       const body = { content: pendingMessage, type: 'text' };
       if (transactionId) {
         body.paymentTransactionId = transactionId;

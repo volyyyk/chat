@@ -26,6 +26,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL } from '../config/config';
 import { planEncryption, createOlmCrypto, createOlmProvider, olmFlag } from './olmCrypto';
 import { logDiagnostic } from './diagnosticsLogger';
+import { getSecret } from './secureStorage';
 import {
   wrapFileKeyForDevices,
   unwrapFileKeyFromDevice,
@@ -891,7 +892,7 @@ const OLM_SECRET_PREFIX = 'olm.secrets.';
 const OLM_STORE_PREFIX = 'olm.store.';
 
 async function authToken() {
-  return (await AsyncStorage.getItem('authToken')) || null;
+  return (await getSecret('authToken')) || null;
 }
 
 // Адаптер к REST: возвращает разобранное тело ответа ({ data: ... }), как web api.

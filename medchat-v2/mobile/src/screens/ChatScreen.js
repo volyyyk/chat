@@ -20,7 +20,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSecret } from '../services/secureStorage';
 import { paymentService } from '../services/paymentService';
 import { getChatKeys, chatFingerprint } from '../services/e2eCryptoService';
 import { apiRequest } from '../services/apiRequest';
@@ -281,7 +281,7 @@ const ChatScreen = ({ navigation, route }) => {
     let cancelled = false;
     (async () => {
       try {
-        const token = await AsyncStorage.getItem('authToken');
+        const token = await getSecret('authToken');
         if (!token || !chatId) return;
         const keys = await getChatKeys(token, chatId);
         const fp = chatFingerprint(keys);
@@ -332,7 +332,7 @@ const ChatScreen = ({ navigation, route }) => {
     // Patients: check the free period before sending
     if (user?.role === 'patient') {
       try {
-        const token = await AsyncStorage.getItem('authToken');
+        const token = await getSecret('authToken');
         const check = await paymentService.checkFree(token, chatId);
         if (check.success && check.isFree === false) {
           // Free period is over: redirect to payment screen,
@@ -422,7 +422,7 @@ const ChatScreen = ({ navigation, route }) => {
   const resolveLocalFileUri = useCallback(async (item) => {
     const file = item && item.file;
     if (!file) return null;
-    const token = await AsyncStorage.getItem('authToken');
+    const token = await getSecret('authToken');
     return ensureDeliveredFile({
       item,
       file,
